@@ -13,5 +13,5 @@ public static class Registration
         gem.Provides(static services => new LevelsGenerator(services.Get<Log>()))
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<Log>()))
             .Provides<IExtraGeometry>(static services => services.Get<Renderer>())
-            .Render<Renderer, GpuWorld, MeshLods>(static part => part.RenderLods);
+            .Render<Renderer, GpuWorld, MeshLevels>(static part => part.RenderMeshLevels);
 }

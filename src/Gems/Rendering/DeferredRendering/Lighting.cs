@@ -125,7 +125,7 @@ internal sealed class Lighting(Assets assets)
             lightsRow.DirectionalLightCount = 1;
         }
 
-        GpuBuffer lights = graph.GetConstants(frame, DeferredRenderingResources.ViewLights, lightsRow);
+        GpuBuffer lights = graph.GetConstants(frame, DeferredRenderingResources.GpuLights, lightsRow);
 
         ShadingImages images = ShadingImages.Read(graph);
         constants = constants with
@@ -142,10 +142,10 @@ internal sealed class Lighting(Assets assets)
             Depth = gbuffer.Depth,
             Normal = gbuffer.Normal,
             Albedo = gbuffer.Albedo,
-            Metallic = gbuffer.Metallic,
-            Emission = gbuffer.Emission,
+            Metalness = gbuffer.Metalness,
+            Emissive = gbuffer.Emissive,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.DrawConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.ShadingConstants, constants);
         if (frame.LacksResource)
             return null;
 
@@ -178,7 +178,7 @@ internal sealed class Lighting(Assets assets)
                 header,
                 DeferredStage.Opaque
             )
-            .Reads(buffer, gbuffer.Depth, gbuffer.Normal, gbuffer.Albedo, gbuffer.Metallic, gbuffer.Emission);
+            .Reads(buffer, gbuffer.Depth, gbuffer.Normal, gbuffer.Albedo, gbuffer.Metalness, gbuffer.Emissive);
         images.DeclareOn(light).DrawTriangle(new Rectangle(Point.Empty, view.Size));
 
         return new LitSurfaces(constants, buffer, graph.IsReady(frame, _shaders.Vertex, _shaders.Pixel));

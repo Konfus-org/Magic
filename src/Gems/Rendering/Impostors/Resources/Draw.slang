@@ -4,7 +4,7 @@
 // scale the radius of the bounds' sphere and positionOffset the bounds' centre.
 //
 // Changes from the source:
-// - Each impostor shows one view of the grid (get_shown_view), in place of the blend of the three views nearest the
+// - Each impostor shows one view of the grid (GetShownView), in place of the blend of the three views nearest the
 //   camera: the camera's move switched a pixel between views, and a strafe made each far tree snap. The quad turns to
 //   the camera, and the view's normals and depths turn with it, as a billboard's do. A pixel reads each atlas once.
 // - fragment()'s parallax, a shift of the uv by the depth times depth_scale 0.05, is left out: it read six more texels
@@ -53,7 +53,7 @@ public struct GpuImpostor
 {
     // The colour of each view, with its coverage in a.
     public TextureRef albedo;
-    // The normal of each view in its own frame, in x and y: its z is the rest of the length (decode_view_normal).
+    // The normal of each view in its own frame, in x and y: its z is the rest of the length (DecodeViewNormal).
     public TextureRef normal;
     // The occlusion and the roughness of each view.
     public TextureRef orm;
@@ -93,21 +93,21 @@ GpuImpostor LoadImpostor(uint mesh)
     return table[mesh];
 }
 
-float3 to_local_direction(GpuInstance instance, float3 world)
+float3 ToLocalDirection(GpuInstance instance, float3 world)
 {
     return mul(instance.local_from_world_transpose, world);
 }
 
 // The half extents of the mesh's box in a view from direction ray, along the view's x and y (GetFrameBasis). The
 // pivot is the box's centre, so the box covers the same distance on each side of it.
-float2 get_box_half_extents(float3 ray, GpuMesh mesh)
+float2 GetBoxHalfExtents(float3 ray, GpuMesh mesh)
 {
     FrameBasis basis = GetFrameBasis(ray);
     return float2(dot(abs(basis.x), mesh.aabb_half_extents), dot(abs(basis.y), mesh.aabb_half_extents));
 }
 
 // The coarsest level of the atlases that the draw reads: the levels stop at 4 texels on a view's side (Mips.slang).
-float get_max_level(GpuImpostor impostor)
+float GetMaxLevel(GpuImpostor impostor)
 {
     return log2(impostor.frame_texels) - 2.0;
 }
@@ -117,7 +117,7 @@ float get_max_level(GpuImpostor impostor)
 // camera never switches it. A forest's trees stand at random turns, so they still show different sides. A view of a
 // directional light shows the view nearest the light, so that the depths in the map are the ones that the tree has
 // from the light, and the tree shadows itself as the mesh does. The light does not move with the camera.
-float2 get_shown_view(float3 pivot_to_camera_ray, bool is_light_view, float2 frames_minus_one)
+float2 GetShownView(float3 pivot_to_camera_ray, bool is_light_view, float2 frames_minus_one)
 {
     float3 ray = is_light_view ? pivot_to_camera_ray : float3(0.0, 0.0, 1.0);
     float2 grid = (vec_to_sphere_oct(ray) + 1.0) * 0.5 * frames_minus_one;
@@ -147,10 +147,10 @@ public ImpostorVaryings DrawImpostorVertex(
     float3 to_camera_world = view.is_orthographic()
         ? -view.world_from_view[2].xyz
         : view.world_position - pivot_world;
-    float3 to_camera = to_local_direction(instance, to_camera_world);
+    float3 to_camera = ToLocalDirection(instance, to_camera_world);
     float3 pivot_to_camera_ray = normalize(to_camera);
 
-    float2 grid = get_shown_view(pivot_to_camera_ray, view.is_light_view != 0u, frames_minus_one);
+    float2 grid = GetShownView(pivot_to_camera_ray, view.is_light_view != 0u, frames_minus_one);
 
     static const float2 corners[6] = {
         float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1)
@@ -163,10 +163,10 @@ public ImpostorVaryings DrawImpostorVertex(
     // The part of the view that the mesh's box covers, from the centre of the view, and the texels that the levels
     // spread past it. The bake covers a texel of level 0 when its centre is in the mesh, so in the box. Each level
     // averages the level above it, and the filter mixes the texels within one texel of a point. So a coverage that the
-    // draw keeps (ALPHA_CLAMP) reaches at most half a texel of the level that a pixel reads past the box. get_level
-    // reads at most get_max_level, so the quad grows by half a texel of that level on each side, and not past the view.
-    float2 box = get_box_half_extents(frame_xy_to_ray(grid, frames_minus_one), mesh) / radius;
-    box = min(box + exp2(get_max_level(impostor)) / impostor.frame_texels, float2(1.0));
+    // draw keeps (ALPHA_CLAMP) reaches at most half a texel of the level that a pixel reads past the box. GetLevel
+    // reads at most GetMaxLevel, so the quad grows by half a texel of that level on each side, and not past the view.
+    float2 box = GetBoxHalfExtents(frame_xy_to_ray(grid, frames_minus_one), mesh) / radius;
+    box = min(box + exp2(GetMaxLevel(impostor)) / impostor.frame_texels, float2(1.0));
     float2 uv = 0.5 + (corners[vertex_index % 6u] - 0.5) * box;
     // The quad stands at the front of the bounds' sphere, so the depth that a pixel writes is never nearer than the
     // quad's, and the depth test still runs before the pixel stage. A corner moves there along the camera's ray through
@@ -200,13 +200,13 @@ public ImpostorVaryings DrawImpostorVertex(
 // and Level-of-Detail", lambda = log2 of the larger of the lengths of the uv's derivatives in texels), with the texels
 // of one view, not of the whole atlas, so that a level stops at the view's border (NVIDIA, "Improve Batching Using
 // Texture Atlases", WP-01387-001-v01).
-float get_level(GpuImpostor impostor, float2 uv)
+float GetLevel(GpuImpostor impostor, float2 uv)
 {
     float2 texels = uv * impostor.frame_texels;
     float2 dx = ddx(texels);
     float2 dy = ddy(texels);
     float level = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8));
-    return clamp(level, 0.0, get_max_level(impostor));
+    return clamp(level, 0.0, GetMaxLevel(impostor));
 }
 
 // The view of the grid that a pixel reads: the impostor's one view, turned with the quad.
@@ -219,7 +219,7 @@ struct PickedView
     float3 ray;
 }
 
-PickedView get_picked_view(GpuImpostor impostor, ImpostorVaryings in)
+PickedView GetPickedView(GpuImpostor impostor, ImpostorVaryings in)
 {
     float2 frames = float2(float(impostor.frames));
     PickedView picked;
@@ -232,13 +232,13 @@ PickedView get_picked_view(GpuImpostor impostor, ImpostorVaryings in)
 // mixes with the empty texels around it, keeps the value of the part that it covers. A value divided by its coverage
 // is the value of what the texel covers. Each caller cuts out a coverage under ALPHA_CLAMP first, so the coverage is
 // never 0.
-float4 get_covered_value(float4 value, float coverage)
+float4 GetCoveredValue(float4 value, float coverage)
 {
     return value / coverage;
 }
 
 // The normal of one view's texel, decoded in the view's own basis, in the mesh's space, times the texel's coverage.
-float3 decode_view_normal(float2 encoded, float coverage, float3 ray)
+float3 DecodeViewNormal(float2 encoded, float coverage, float3 ray)
 {
     // The bake's NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5, in Godot's view space with y up, times the coverage. The
     // atlas holds x and y (BC5): z is what is left of the length, which is the coverage here, and the encoded z
@@ -252,14 +252,14 @@ float3 decode_view_normal(float2 encoded, float coverage, float3 ray)
 
 // The point of the mesh that the atlas's depth at uv places along the quad's view, behind the quad at the front of the
 // bounds' sphere: the bake's depth is 0.5 plus the point's distance towards the camera over 2 times the radius.
-float3 get_depth_offset_position(ImpostorVaryings in, GpuMesh mesh, float depth)
+float3 GetDepthOffsetPosition(ImpostorVaryings in, GpuMesh mesh, float depth)
 {
     float radius = length(mesh.aabb_half_extents);
     return in.local_position + in.quad_z * min((depth - 0.5) * 2.0 * radius - radius, 0.0);
 }
 
 // The depth of a point of the mesh's space in the view, which the pixel writes.
-float get_ndc_depth(GpuView view, GpuInstance instance, float3 local)
+float GetNdcDepth(GpuView view, GpuInstance instance, float3 local)
 {
     float4 clip = view.position_world_to_clip(mul(float4(local, 1.0), instance.world_from_local).xyz);
     return clip.z / clip.w;
@@ -276,15 +276,15 @@ struct ImpostorSurface
 }
 
 // fragment(): what the impostor shows at the pixel, or a discard where the picked view sees nothing.
-ImpostorSurface get_impostor_surface(ImpostorVaryings in, WorldConstants world, GpuInstance instance, GpuMesh gpu_mesh)
+ImpostorSurface GetImpostorSurface(ImpostorVaryings in, WorldConstants world, GpuInstance instance, GpuMesh gpu_mesh)
 {
     if (IsFadedOut(in.position.xy, in.fade))
         discard;
 
     GpuImpostor impostor = LoadImpostor(instance.mesh);
-    PickedView picked = get_picked_view(impostor, in);
+    PickedView picked = GetPickedView(impostor, in);
     // The level from the quad's own uv, which is the same in each view.
-    float level = get_level(impostor, in.uv);
+    float level = GetLevel(impostor, in.uv);
     float4 albedo = impostor.albedo.SampleLevel(impostor.sampler, picked.uv, level);
     float coverage = albedo.a;
     if (coverage < ALPHA_CLAMP)
@@ -292,12 +292,12 @@ ImpostorSurface get_impostor_surface(ImpostorVaryings in, WorldConstants world, 
 
     float2 encoded_normal = impostor.normal.SampleLevel(impostor.sampler, picked.uv, level).xy;
     float atlas_depth = impostor.depth.SampleLevel(impostor.sampler, picked.uv, level).x;
-    float4 orm = get_covered_value(impostor.orm.SampleLevel(impostor.sampler, picked.uv, level), coverage);
-    float3 local_normal = decode_view_normal(encoded_normal, coverage, picked.ray);
+    float4 orm = GetCoveredValue(impostor.orm.SampleLevel(impostor.sampler, picked.uv, level), coverage);
+    float3 local_normal = DecodeViewNormal(encoded_normal, coverage, picked.ray);
     float3 world_normal = normalize(mul(local_normal, instance.local_from_world_transpose));
 
     ImpostorSurface shown;
-    shown.local = get_depth_offset_position(in, gpu_mesh, atlas_depth / coverage);
+    shown.local = GetDepthOffsetPosition(in, gpu_mesh, atlas_depth / coverage);
     shown.mesh.position = in.position;
     shown.mesh.world_position = mul(float4(shown.local, 1.0), instance.world_from_local).xyz;
     shown.mesh.previous_world_position = mul(float4(shown.local, 1.0), instance.previous_world_from_local).xyz;
@@ -309,7 +309,7 @@ ImpostorSurface get_impostor_surface(ImpostorVaryings in, WorldConstants world, 
     shown.mesh.fade = in.fade;
 
     shown.surface.material = standard_material_new();
-    shown.surface.material.base_color = float4(DecodeGamma(get_covered_value(albedo, coverage).rgb), 1.0);
+    shown.surface.material.base_color = float4(DecodeGamma(GetCoveredValue(albedo, coverage).rgb), 1.0);
     shown.surface.material.perceptual_roughness = orm.g;
     shown.surface.N = world_normal;
     shown.surface.occlusion = orm.r;
@@ -331,12 +331,12 @@ public ImpostorPrepassTargets DrawImpostorPrepassPixel(ImpostorVaryings in)
     GpuView view = LoadView(constants.draw);
     WorldConstants world = LoadWorld(constants.draw);
     GpuInstance instance = world.instances[in.instance_index];
-    ImpostorSurface shown = get_impostor_surface(in, world, instance, world.meshes[instance.mesh]);
+    ImpostorSurface shown = GetImpostorSurface(in, world, instance, world.meshes[instance.mesh]);
     ImpostorPrepassTargets out;
     out.prepass = CreatePrepassTargets(constants, view, world, instance, shown.mesh, shown.surface);
     // An impostor is a stand-in, not solid in the depths (the flags of DeferredRendering/GBuffer.slang).
     out.prepass.normal.a += NORMAL_FLAG_STAND_IN;
-    out.depth = get_ndc_depth(view, instance, shown.local);
+    out.depth = GetNdcDepth(view, instance, shown.local);
     return out;
 }
 
@@ -352,12 +352,12 @@ public float DrawImpostorDepthPixel(ImpostorVaryings in) : SV_DepthLessEqual
     WorldConstants world = LoadWorld(constants.draw);
     GpuInstance instance = world.instances[in.instance_index];
     GpuImpostor impostor = LoadImpostor(instance.mesh);
-    PickedView picked = get_picked_view(impostor, in);
-    float level = get_level(impostor, in.uv);
+    PickedView picked = GetPickedView(impostor, in);
+    float level = GetLevel(impostor, in.uv);
     float coverage = impostor.albedo.SampleLevel(impostor.sampler, picked.uv, level).a;
     if (coverage < ALPHA_CLAMP)
         discard;
 
     float depth = impostor.depth.SampleLevel(impostor.sampler, picked.uv, level).x / coverage;
-    return get_ndc_depth(view, instance, get_depth_offset_position(in, world.meshes[instance.mesh], depth));
+    return GetNdcDepth(view, instance, GetDepthOffsetPosition(in, world.meshes[instance.mesh], depth));
 }

@@ -38,7 +38,7 @@ public struct WriteSurfaceShadowsConstants
 // Whether a rect light can light a surface with the normal N at world_position: false only where its light is 0. The
 // rectangle lights its front alone, as the backface test of rect_light finds it. It is inside the sphere through its
 // corners, so a part of it can be above the surface's horizon while its centre is not more than that radius below.
-bool can_rect_light(GpuLight row, float3 world_position, float3 N)
+bool CanRectLight(GpuLight row, float3 world_position, float3 N)
 {
     RectLight light = unpack_clustered_rect_light(row);
     float3 to_light = light.position - world_position;
@@ -51,10 +51,10 @@ bool can_rect_light(GpuLight row, float3 world_position, float3 N)
 // Whether a point, spot or rect light can light a surface with the normal N at world_position: false only where its
 // light is 0, so that the shading reads no shadow that the pass did not fetch. A point or spot light is a sphere, so a
 // part of it is above the surface's horizon while its centre is not more than its radius below.
-bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
+bool CanLight(GpuLight light, bool is_spot, float3 world_position, float3 N)
 {
     if ((light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) != 0u)
-        return can_rect_light(light, world_position, N);
+        return CanRectLight(light, world_position, N);
 
     float3 to_light = light.position_radius.xyz - world_position;
     if (dot(N, to_light) <= -light.position_radius.w)
@@ -68,7 +68,7 @@ bool can_light(GpuLight light, bool is_spot, float3 world_position, float3 N)
 
 // Writes the shadows of the lights at a surface into the image, at the layer of the pixel. N is the normal that lights
 // the surface.
-void store_shadows(
+void StoreShadows(
     WriteSurfaceShadowsConstants constants,
     GpuView view,
     uint2 pixel,
@@ -89,13 +89,13 @@ void store_shadows(
     {
         uint light_id = constants.shadowed_lights[i];
         GpuLight light = constants.lights[light_id];
-        if (!has_shadow_channel(light, world_position))
+        if (!HasShadowChannel(light, world_position))
             continue;
 
         uint taken = channel++;
         // The rects come after the spots. A rect light takes the shadow of a point light at its centre.
         bool is_spot = i >= constants.shadowed_points && (light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) == 0u;
-        if (!can_light(light, is_spot, world_position, N))
+        if (!CanLight(light, is_spot, world_position, N))
             continue;
 
         if (!has_world_normal)
@@ -120,7 +120,7 @@ extension WriteSurfaceShadowsConstants : ISurfaceWriter
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
         float3 N = DecodeNormal(normal.Load(int2(pixel), 0).xyz);
-        store_shadows(this, view, pixel, 0u, depth, N);
+        StoreShadows(this, view, pixel, 0u, depth, N);
     }
 
     // Where no surface is, no light is shadowed.
@@ -128,7 +128,7 @@ extension WriteSurfaceShadowsConstants : ISurfaceWriter
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_shadows(this, view, pixel, layer, depth, N);
+        StoreShadows(this, view, pixel, layer, depth, N);
     }
 }
 

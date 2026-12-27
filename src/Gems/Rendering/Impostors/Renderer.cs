@@ -199,7 +199,7 @@ internal sealed class Renderer
         Kept<GpuBuffer> keptTable = graph.GetKept(
             frame,
             BufferDescription.CreateGrowing(
-                ImpostorsResources.ImpostorTable,
+                ImpostorsResources.Table,
                 (long)meshCount * Unsafe.SizeOf<GpuImpostor>(),
                 minBytes: 64 * Unsafe.SizeOf<GpuImpostor>()
             ),
@@ -207,7 +207,7 @@ internal sealed class Renderer
         );
         Kept<GpuBuffer> keptTexels = graph.GetKept(
             frame,
-            BufferDescription.CreateGrowing(ImpostorsResources.ImpostorTexels, (long)meshCount * sizeof(float)),
+            BufferDescription.CreateGrowing(ImpostorsResources.Texels, (long)meshCount * sizeof(float)),
             _rowsVersion
         );
         if (frame.LacksResource)
@@ -477,20 +477,20 @@ internal sealed class Renderer
         // The bake and its mips go into atlases of the frame, which the compression turns into the atlases that stay.
         GpuTexture sourceAlbedo = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeAlbedo, GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeAlbedo, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceNormalDepth = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeNormalDepth, GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeNormalDepth, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceOrm = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeOrm, GpuFormat.R8G8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeOrm, GpuFormat.R8G8Unorm)
         );
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
-                ImpostorsResources.ImpostorBakeDepth,
+                ImpostorsResources.BakeDepth,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -507,7 +507,7 @@ internal sealed class Renderer
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeView, view);
+        GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.BakeView, view);
         BakeImpostorConstants row = new()
         {
             View = viewRow,
@@ -515,7 +515,7 @@ internal sealed class Renderer
             Instance = (uint)use.FirstInstance,
             Frames = Frames,
         };
-        GpuBuffer constants = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, ImpostorsResources.BakeImpostorConstants, row);
         if (frame.LacksResource)
             return;
 

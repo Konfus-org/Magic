@@ -36,7 +36,7 @@ import Impostors.Octahedral;
 public struct BakeImpostorConstants
 {
     // The view row whose world_position is 0 and mip_bias 0, which EvaluateMaterial reads.
-    public uint view;
+    public ViewRef view;
     public uint world;
     // The instance whose material the mesh bakes with.
     public uint instance;
@@ -111,7 +111,7 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
 public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, bool is_front : SV_IsFrontFace)
 {
     BakeImpostorConstants constants = LoadConstants<BakeImpostorConstants>();
-    GpuView view = LoadConstants<GpuView>(constants.view);
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
 

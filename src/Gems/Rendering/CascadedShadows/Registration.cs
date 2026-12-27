@@ -21,7 +21,7 @@ public static class Registration
                 SurfaceDebugView.DirectionalVisibility,
                 OutputMode.RawValue
             ))
-            .Render<Renderer, CascadeInputs, CasterViews>(
+            .Render<Renderer, CascadeViewInputs, CasterViews>(
                 static part => part.RenderCascadeViews,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Find<MeshProxies>())
             )
@@ -29,8 +29,8 @@ public static class Registration
                 static part => part.RenderCascades,
                 static inputs => new(inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
             )
-            .Render<Renderer, SunShadowInputs>(
-                static part => part.RenderSunShadow,
+            .Render<Renderer, SunShadowSurfaceInputs>(
+                static part => part.RenderSunShadows,
                 static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>(), inputs.Find<DrawnCascades>())
             );
 }

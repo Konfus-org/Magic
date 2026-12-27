@@ -12,7 +12,7 @@ internal record struct ScreenVisibilityConstants
     public GpuBuffer View;
     public GpuTexture Depth;
     public GpuBuffer Occlusion;
-    public GpuTexture Target;
+    public GpuTexture Output;
     public GpuTexture Normal;
     public GpuBuffer Layers;
 }

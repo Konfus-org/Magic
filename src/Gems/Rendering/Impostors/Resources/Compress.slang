@@ -31,7 +31,7 @@ struct CompressHeader
     uint channel_b;
 };
 
-CompressHeader get_header()
+CompressHeader LoadCompressHeader()
 {
     GpuConstants header = GetPassHeader();
     CompressHeader result;
@@ -420,7 +420,7 @@ void store_block(CompressHeader header, uint2 block_id, uint2 blocks_across, uin
 [numthreads(8, 8, 1)]
 public void EncodeBc3(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;
@@ -441,7 +441,7 @@ public void EncodeBc3(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 public void EncodeBc5(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;
@@ -456,7 +456,7 @@ public void EncodeBc5(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 public void EncodeBc4(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;

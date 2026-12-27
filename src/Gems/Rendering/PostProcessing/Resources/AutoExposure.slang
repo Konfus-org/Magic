@@ -39,7 +39,7 @@ static const uint METERING_WEIGHT = 16u;
 public struct AutoExposureConstants
 {
     // The picture that is metered.
-    public TextureRef color;
+    public TextureRef source;
     // The 256 compensation values of the curve, 0 to 1 over its range.
     public TextureRef compensation;
     // 64 bins of 32-bit counts.
@@ -97,10 +97,10 @@ public void ComputeHistogram(
     // Wait for all workgroup threads to clear the shared histogram
     GroupMemoryBarrierWithGroupSync();
 
-    uint2 dim = settings.color.GetSize(0u);
+    uint2 dim = settings.source.GetSize(0u);
     if (global_invocation_id.x < dim.x && global_invocation_id.y < dim.y)
     {
-        float3 col = settings.color.Load(int2(global_invocation_id.xy), 0).rgb;
+        float3 col = settings.source.Load(int2(global_invocation_id.xy), 0).rgb;
         uint index = color_to_bin(settings, col);
 
         // Increment the shared histogram bin by the weight of the pixel

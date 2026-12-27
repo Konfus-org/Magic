@@ -87,7 +87,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
     // What each view keeps of its list from frame to frame, by the view's index.
-    private readonly List<ViewList> _lists = [];
+    private readonly List<ViewState> _views = [];
 
     /// <summary>
     /// Records the list and the resolve of the view of <paramref name="gbuffer"/>, after its prepass, with the
@@ -103,20 +103,15 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
     /// sent, which the frame is told.
     /// </returns>
     public GBuffer? Draw(
-        RenderGraph graph,
         in RenderFrame frame,
+        RenderGraph graph,
         in GBuffer gbuffer,
         in GpuWorld world,
         in DrawLists draws
     )
     {
         RenderView view = gbuffer.View;
-        while (_lists.Count <= view.Index)
-        {
-            _lists.Add(new ViewList());
-        }
-
-        ViewList list = _lists[view.Index];
+        ViewState viewState = GetState(view.Index);
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isShowingCount = frame.DebugView == DeferredDebugViews.LayerCount;
         bool hasBatch = false;
@@ -257,14 +252,14 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
         }
 
         // Told here and not by the read, so that a read that the end of the run stops tells nothing.
-        if (Volatile.Read(ref list.ReadError) is { } error)
+        if (Volatile.Read(ref viewState.ReadError) is { } error)
             frame.Fail(RenderFailureKind.Resource, "The dropped transparency was not counted", error);
 
-        if (view.FrameIndex % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
+        if (view.FrameIndex % ReadFrames == 0 && !Volatile.Read(ref viewState.IsReading))
         {
-            Volatile.Write(ref list.IsReading, true);
+            Volatile.Write(ref viewState.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list, log).FireAndForget(log);
+            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, viewState, log).FireAndForget(log);
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -348,7 +343,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
         GpuBuffer counters,
         uint capacity,
         int view,
-        ViewList list,
+        ViewState state,
         Log log
     )
     {
@@ -357,24 +352,24 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             Result<ReadOnlyMemory<byte>> read = await graph
                 .ReadBackAsync(counters, 0, 12, CancellationToken.None)
                 .ConfigureAwait(false);
-            Volatile.Write(ref list.ReadError, read.Ok ? null : read.Error);
+            Volatile.Write(ref state.ReadError, read.Ok ? null : read.Error);
             if (!read.Ok)
                 return;
 
             ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(read.Value.Span);
             uint dropped = words[1];
-            if (dropped != 0 && dropped != list.DroppedLogged)
+            if (dropped != 0 && dropped != state.DroppedLogged)
             {
                 log.Warn(
                     $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
                 );
             }
 
-            list.DroppedLogged = dropped;
+            state.DroppedLogged = dropped;
         }
         finally
         {
-            Volatile.Write(ref list.IsReading, false);
+            Volatile.Write(ref state.IsReading, false);
         }
     }
 
@@ -403,8 +398,18 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
         return shaders;
     }
 
+    private ViewState GetState(int view)
+    {
+        while (_views.Count <= view)
+        {
+            _views.Add(new ViewState());
+        }
+
+        return _views[view];
+    }
+
     // What a view keeps of its list from frame to frame.
-    private sealed class ViewList
+    private sealed class ViewState
     {
         // Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
         // clears it, so each of them reads and writes it with Volatile.

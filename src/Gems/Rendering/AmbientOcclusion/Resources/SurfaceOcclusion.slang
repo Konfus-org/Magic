@@ -5,7 +5,7 @@
 //
 // The depth of a tap comes from CACAO's view-space depths. CACAO has no bent normal, so the direction of the light is
 // the normal of the surface.
-module "AmbientOcclusion/Surfaces";
+module "AmbientOcclusion/SurfaceOcclusion";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import Magic.View.View;
@@ -35,7 +35,7 @@ public struct WriteSurfaceOcclusionConstants
 }
 
 // Writes the occlusion of the surface with the normal N at the depth into the image, at the layer of the pixel.
-void store_point(WriteSurfaceOcclusionConstants constants, GpuView view, uint2 pixel, uint layer, float depth, float3 N)
+void StorePoint(WriteSurfaceOcclusionConstants constants, GpuView view, uint2 pixel, uint layer, float depth, float3 N)
 {
     float view_depth = view.depth_ndc_to_view_z(depth);
     HalfSizeTaps taps = GetHalfSizeTaps(int2(pixel), int2(constants.occlusion_size));
@@ -58,14 +58,14 @@ extension WriteSurfaceOcclusionConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
-        store_point(this, view, pixel, 0u, depth, DecodeNormal(normal.Load(pixel, 0).xyz));
+        StorePoint(this, view, pixel, 0u, depth, DecodeNormal(normal.Load(pixel, 0).xyz));
     }
 
     void StoreNone(uint2 pixel) { surface_occlusion.Store(pixel, 0u, float4(0.0, 0.0, 0.0, 1.0)); }
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_point(this, view, pixel, layer, depth, N);
+        StorePoint(this, view, pixel, layer, depth, N);
     }
 }
 

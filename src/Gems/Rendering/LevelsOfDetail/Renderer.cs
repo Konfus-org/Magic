@@ -16,7 +16,7 @@ using Magic.Utils;
 namespace Magic.LevelsOfDetail;
 
 /// <summary>
-/// Keeps the levels of detail of the world's meshes on the GPU: the <see cref="GpuMeshLod"/> rows of each mesh.
+/// Keeps the levels of detail of the world's meshes on the GPU: the <see cref="GpuMeshLevel"/> rows of each mesh.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -40,9 +40,9 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 {
     private const int MinRowBytes = 1 << 20;
 
-    private static readonly int _rowBytes = Unsafe.SizeOf<GpuMeshLod>();
+    private static readonly int _rowBytes = Unsafe.SizeOf<GpuMeshLevel>();
 
-    private static readonly GpuMeshLod[] _noLevels = new GpuMeshLod[GpuWorld.MaxLevels];
+    private static readonly GpuMeshLevel[] _noLevels = new GpuMeshLevel[GpuWorld.MaxLevels];
 
     private readonly Assets _assets;
 
@@ -63,7 +63,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
     // The GpuWorld.MaxLevels rows of each mesh of the world, by the mesh's index, as the GPU has them
     // or gets them this frame.
-    private readonly List<GpuMeshLod> _rows = [];
+    private readonly List<GpuMeshLevel> _rows = [];
 
     // The ranges of meshes whose rows changed since they were last sent.
     private readonly List<(int First, int Count)> _changed = [];
@@ -82,7 +82,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
         });
     }
 
-    public MeshLods? RenderLods(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public MeshLevels? RenderMeshLevels(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
 
@@ -123,7 +123,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
         AddLevels(meshes, loaded);
         SendRows(graph, rows);
 
-        return new MeshLods(rows);
+        return new MeshLevels(rows);
     }
 
     public async Task<Result<ImmutableArray<ExtraGeometry>>> LoadExtraGeometryAsync(
@@ -140,13 +140,13 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     // Writes the rows of a mesh: level 0, which is its own range of the world's indices, then levels, whose indices
     // follow it there. firstIndex is the index in the model's levels at which those of the mesh start.
     private static void WriteLevels(
-        Span<GpuMeshLod> rows,
+        Span<GpuMeshLevel> rows,
         in WorldMesh mesh,
         ReadOnlySpan<LevelRange> levels,
         int firstIndex
     )
     {
-        rows[0] = new GpuMeshLod
+        rows[0] = new GpuMeshLevel
         {
             FirstIndex = (uint)mesh.FirstIndex,
             IndexCount = (uint)mesh.IndexCount,
@@ -154,7 +154,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
         };
         for (int i = 0; i < levels.Length; i++)
         {
-            rows[i + 1] = new GpuMeshLod
+            rows[i + 1] = new GpuMeshLevel
             {
                 FirstIndex = (uint)(mesh.FirstIndex + mesh.IndexCount + levels[i].FirstIndex - firstIndex),
                 IndexCount = (uint)levels[i].IndexCount,
@@ -208,7 +208,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     }
 
     // The rows of the mesh at index.
-    private Span<GpuMeshLod> GetLevels(int index) =>
+    private Span<GpuMeshLevel> GetLevels(int index) =>
         CollectionsMarshal.AsSpan(_rows).Slice(index * GpuWorld.MaxLevels, GpuWorld.MaxLevels);
 
     // Adds the levels that loaded to their meshes' rows. A model whose levels were not made keeps level 0 alone. Level

@@ -28,7 +28,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The part of the sky that a solid point sees (`get_sky_horizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
+The part of the sky that a solid point sees (`GetSkyHorizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
 sources. Each is used under the MIT licence, whose text is above.
 
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
@@ -58,7 +58,7 @@ occluders' height and the other metres of the gem's tests are Magic's: each is i
 ## The half-size map of the view
 
 `Resources/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
-sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
+sees at half the view's size, and `GetScreenSkyVisibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
 uses a port:
 
 - Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, Copyright (C)

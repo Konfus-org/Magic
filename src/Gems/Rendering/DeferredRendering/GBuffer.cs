@@ -48,7 +48,7 @@ public readonly record struct GBuffer
     /// The prepass's third word of the G-buffer: the reflectance, the metallic and the occlusion, and in alpha the
     /// diffuse transmission.
     /// </summary>
-    public required GpuTexture Metallic { get; init; }
+    public required GpuTexture Metalness { get; init; }
 
     /// <summary>
     /// The prepass's second word of the G-buffer: the emissive light, with the exposure.
@@ -56,7 +56,7 @@ public readonly record struct GBuffer
     /// <remarks>
     /// In a debug view it holds what the prepass shows of the emissive light.
     /// </remarks>
-    public required GpuTexture Emission { get; init; }
+    public required GpuTexture Emissive { get; init; }
 
     /// <summary>
     /// The prepass motion, in UV units since the last frame.

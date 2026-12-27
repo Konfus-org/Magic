@@ -36,13 +36,13 @@ public float4 DrawDeferredLightingPixel(float4 position : SV_Position) : SV_Targ
 
     GpuView view = LoadView(constants.draw);
     GpuLights lights = LoadLights(constants);
-    MaterialSurface surface = LoadGBuffer(constants.albedo, constants.metallic, constants.normal, pixel);
+    MaterialSurface surface = LoadGBuffer(constants.albedo, constants.metalness, constants.normal, pixel);
     float3 world_position = get_world_position(view, pixel, frag_coord.z);
     float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, 0u);
 
     // The emissive light of the prepass, or what the prepass shows of it in a debug view.
-    float3 emission = constants.emission.Load(pixel, 0).rgb;
-    return float4(color.rgb + emission, 1.0);
+    float3 emissive = constants.emissive.Load(pixel, 0).rgb;
+    return float4(color.rgb + emissive, 1.0);
 }
 
 // Lights a surface at a point of the view, or shows a debug view of it: the deferred lighting and the light of the

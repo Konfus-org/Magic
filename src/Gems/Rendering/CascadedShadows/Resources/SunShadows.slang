@@ -33,7 +33,7 @@ public struct WriteSunShadowsConstants
 
 // Writes the sun's shadow at a surface into the image, at the layer of the pixel. N is the normal that lights the
 // surface.
-void store_sun_shadow(
+void StoreSunShadow(
     WriteSunShadowsConstants constants,
     GpuView view,
     uint2 pixel,
@@ -76,8 +76,8 @@ extension WriteSunShadowsConstants : ISurfaceWriter
         // The normal of the G-buffer, and the porous flag that it holds.
         float4 encoded_normal = normal.Load(int2(pixel), 0);
         float3 N = DecodeNormal(encoded_normal.xyz);
-        uint flags = is_porous_normal_flag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
-        store_sun_shadow(this, view, pixel, 0u, depth, N, flags);
+        uint flags = IsPorousNormalFlag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
+        StoreSunShadow(this, view, pixel, 0u, depth, N, flags);
     }
 
     // Where no surface is, nothing shadows the sun.
@@ -85,7 +85,7 @@ extension WriteSunShadowsConstants : ISurfaceWriter
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_sun_shadow(this, view, pixel, layer, depth, N, mesh_flags);
+        StoreSunShadow(this, view, pixel, layer, depth, N, mesh_flags);
     }
 }
 

@@ -54,7 +54,7 @@ internal sealed class VolumeEffects
     private const int MaxPointVolumes = 64;
 
     // The bytes of a point effect's params in a row, after its GpuVolume: the most that the point
-    // effect contract allows. The twin of the size of PointEffectParams in Effect/IPointEffect.slang.
+    // effect contract allows. The twin of the size of PointEffectParams in PostProcessing/Effect/IPointEffect.slang.
     private const int PointParamsBytes = 64;
 
     // The lists of the WorldEffects of the frame.
@@ -102,7 +102,7 @@ internal sealed class VolumeEffects
         _compiler = compiler;
         _log = log;
         _skyOcclusionEffect = assets.Find<Shader>("PostProcessing/SkyOcclusionEffect.slang");
-        _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/Surfaces", "WriteSurfaceVolumes");
+        _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/SurfaceVolumes", "WriteSurfaceVolumes");
     }
 
     /// <summary>
@@ -292,7 +292,7 @@ internal sealed class VolumeEffects
     /// <summary>
     /// The surfaces step: writes the images of each of the gem's point effects that the view sees.
     /// </summary>
-    public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumesViewInputs input)
+    public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumeSurfaceInputs input)
     {
         RenderView view = input.GBuffer.View;
         ViewPointEffects effects = input.Camera.PointEffects;
@@ -472,4 +472,4 @@ internal readonly record struct CameraViewInputs(RenderView View, WorldEffects? 
 /// The renderer drew the G-buffer, with the transparency's layers. The world gives its light and its ambiance, and the
 /// step reads the point effects of the view.
 /// </remarks>
-internal readonly record struct VolumesViewInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);
+internal readonly record struct VolumeSurfaceInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);

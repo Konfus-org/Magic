@@ -27,7 +27,7 @@ internal static class ScreenSpaceShadows
     /// depth.
     /// </summary>
     /// <returns>The texture that the passes write, or none when the frame lacks it.</returns>
-    public static GpuTexture Draw(
+    public static GpuTexture Write(
         in RenderFrame frame,
         RenderGraph graph,
         ShaderEntry shader,
@@ -62,7 +62,11 @@ internal static class ScreenSpaceShadows
             Width = (uint)view.Size.Width,
             Height = (uint)view.Size.Height,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, CascadedShadowsResources.ScreenSpaceShadowConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(
+            frame,
+            CascadedShadowsResources.WriteScreenSpaceShadowConstants,
+            constants
+        );
         if (frame.LacksResource)
             return GpuTexture.None;
 

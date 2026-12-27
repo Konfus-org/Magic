@@ -31,7 +31,7 @@ namespace Magic.ShadowMaps;
 /// <see cref="SurfaceImages.LocalLightVisibility"/>, which a renderer's shading reads.
 /// </para>
 /// <para>
-/// Each shadow view has a depth texture of its own, not a tile of an atlas: the GPU provider sets the viewport to the
+/// Each caster view has a depth texture of its own, not a tile of an atlas: the GPU provider sets the viewport to the
 /// whole target, and an indirect draw sets no scissor, so a tile would need its own clip in the vertex stage and a
 /// clamp in each sample. The heap makes the id of a texture as cheap to pass as a tile's place. Render thread.
 /// </para>
@@ -50,7 +50,7 @@ internal sealed class Renderer
     private readonly List<uint> _shadowed = [];
 
     // What each view holds of its shadows this frame, by its index.
-    private readonly List<ViewShadows> _views = [];
+    private readonly List<ViewState> _views = [];
 
     // The names of the resources, made once each, so that a frame formats no text.
     private readonly List<ResourceHandle<GpuTexture>> _pointMaps = [];
@@ -75,19 +75,14 @@ internal sealed class Renderer
     /// <remarks>
     /// They come after the views that another gem made, such as the sun's.
     /// </remarks>
-    public CasterViews? RenderShadowViews(in RenderFrame frame, RenderGraph graph, in ShadowInputs input)
+    public CasterViews? RenderCasterViews(in RenderFrame frame, RenderGraph graph, in ShadowViewInputs input)
     {
-        while (_views.Count <= frame.View)
-        {
-            _views.Add(new ViewShadows());
-        }
-
-        ViewShadows shadows = _views[frame.View];
-        shadows.Views.Clear();
-        shadows.FirstFaces.Clear();
-        shadows.Faces.Clear();
+        ViewState state = GetState(frame.View);
+        state.Views.Clear();
+        state.FirstFaces.Clear();
+        state.Faces.Clear();
         CasterViews casters = input.Casters ?? default;
-        shadows.FirstList = DrawLists.FirstCasterList + casters.ClipFromWorld.Length;
+        state.FirstList = DrawLists.FirstCasterList + casters.ClipFromWorld.Length;
 
         // With nothing that casts a shadow, no light needs a map. A capture view shares the camera's maps of the
         // lights, which do not follow the view (the draw step).
@@ -106,12 +101,12 @@ internal sealed class Renderer
             int max = isSpot ? _limits.MaxSpotMaps : _limits.MaxPointMaps;
             if (!light.CastsShadows || index >= max)
             {
-                shadows.FirstFaces.Add(-1);
+                state.FirstFaces.Add(-1);
 
                 continue;
             }
 
-            shadows.FirstFaces.Add(shadows.Faces.Count);
+            state.FirstFaces.Add(state.Faces.Count);
             int slot = isSpot ? _limits.MaxPointMaps + index : index;
             int size = isSpot ? _settings.SpotMapSize : _settings.PointMapSize;
             Vector3 position = light.Position;
@@ -119,16 +114,16 @@ internal sealed class Renderer
             int faces = isSpot ? 1 : CubeFaces.Count;
 
             // The maps of a light are drawn in this frame when one of them does not hold the light as it is now.
-            LightKey key = GetKey(shadows, slot, light, size, input.World, input.Proxies.HasValue);
-            int firstFace = shadows.Faces.Count;
+            MapKey key = GetKey(state, slot, light, size, input.World, input.Proxies.HasValue);
+            int firstFace = state.Faces.Count;
             bool isDrawn = false;
             for (int face = 0; face < faces; face++)
             {
                 ResourceHandle<GpuTexture> map = isSpot
                     ? GetId(_spotMaps, "Spot shadow map", index)
                     : GetId(_pointMaps, "Point shadow map", (index * faces) + face);
-                isDrawn |= graph.GetKept(frame, CasterDepth.CreateTarget(map, size), key).IsStale;
-                shadows.Faces.Add(new LightFace(map, size, -1, key));
+                isDrawn |= graph.GetKept(frame, CasterDepth.CreateTargetDescription(map, size), key).IsStale;
+                state.Faces.Add(new LightFace(map, size, -1, key));
             }
 
             // The culling gets the views of the light only when its kept maps are drawn in this frame. Only then are
@@ -138,12 +133,12 @@ internal sealed class Renderer
                 (Matrix4x4 viewFromWorld, Matrix4x4 clipFromView) = isSpot
                     ? LightViews.CreateSpotView(light)
                     : LightViews.CreateCubeFaceView(position, face);
-                CollectionsMarshal.AsSpan(shadows.Faces)[firstFace + face] = shadows.Faces[firstFace + face] with
+                CollectionsMarshal.AsSpan(state.Faces)[firstFace + face] = state.Faces[firstFace + face] with
                 {
-                    DrawIndex = shadows.Views.Count,
+                    DrawIndex = state.Views.Count,
                 };
-                shadows.Views.Add(
-                    new ShadowView(
+                state.Views.Add(
+                    new CasterView(
                         viewFromWorld,
                         clipFromView,
                         GpuFrustum.FromClipFromWorld(viewFromWorld * clipFromView).WithFar(viewFromWorld, range)
@@ -157,20 +152,20 @@ internal sealed class Renderer
                 points++;
         }
 
-        return AddViews(shadows, casters);
+        return AddViews(state, casters);
     }
 
     /// <summary>
-    /// The draw step: each shadow view's casters into its map, and the constants that the surfaces step reads.
+    /// The draw step: each caster view's casters into its map, and the constants that the surfaces step reads.
     /// </summary>
     public DrawnShadowMaps? RenderShadowMaps(in RenderFrame frame, RenderGraph graph, in ShadowDrawInputs input)
     {
-        ViewShadows shadows = _views[frame.View];
+        ViewState state = _views[frame.View];
         ReadOnlySpan<GpuLight> lights = input.Lights.List.Span;
         // The maps of the lights: a capture view's are those of its camera's view, which drew them before it. When
         // the camera's view did not draw them all in this frame, the capture view's lights are unshadowed.
         bool isCapture = input.View.CaptureOf is not null;
-        ViewShadows? lightMaps = shadows;
+        ViewState? lightMaps = state;
         if (input.View.CaptureOf is { } owner)
             lightMaps = _views[owner].DrawnFrame == frame.Index ? _views[owner] : null;
 
@@ -191,23 +186,23 @@ internal sealed class Renderer
         // The map of each face of the lights. A kept map whose pass waits for a shader is drawn again in the next
         // frame, which the render graph tells.
         _casterDepth.FindFailedShaders(frame, graph, input.World, input.Draws);
-        shadows.Maps.Clear();
+        state.Maps.Clear();
         for (int i = 0; i < lightMaps.Faces.Count; i++)
         {
             if (isCapture)
             {
-                shadows.Maps.Add(lightMaps.Maps[i]);
+                state.Maps.Add(lightMaps.Maps[i]);
 
                 continue;
             }
 
-            if (!TryDrawShadowView(frame, graph, input, shadows, shadows.Faces[i], out GpuTexture map))
+            if (!TryDrawCasterView(frame, graph, input, state, state.Faces[i], out GpuTexture map))
                 return null;
 
-            shadows.Maps.Add(map);
+            state.Maps.Add(map);
         }
 
-        shadows.DrawnFrame = frame.Index;
+        state.DrawnFrame = frame.Index;
 
         // The row of each clustered light: its cube faces or its spot map, or none.
         Span<GpuShadowLight> rows = graph.Upload<GpuShadowLight>(lightRows, lights.Length);
@@ -226,18 +221,18 @@ internal sealed class Renderer
             int faces = lights[i].IsSpot ? 1 : CubeFaces.Count;
             for (int face = 0; face < faces; face++)
             {
-                rows[i].Faces[face] = shadows.Maps[first + face];
+                rows[i].Faces[face] = state.Maps[first + face];
             }
         }
 
-        shadows.Reads.Clear();
-        shadows.Reads.Add(lightRows);
-        foreach (GpuTexture map in shadows.Maps)
+        state.Reads.Clear();
+        state.Reads.Add(lightRows);
+        foreach (GpuTexture map in state.Maps)
         {
-            shadows.Reads.Add(map);
+            state.Reads.Add(map);
         }
 
-        graph.Link(constants, CollectionsMarshal.AsSpan(shadows.Reads));
+        graph.Link(constants, CollectionsMarshal.AsSpan(state.Reads));
 
         return new DrawnShadowMaps(constants);
     }
@@ -248,7 +243,7 @@ internal sealed class Renderer
     /// <remarks>
     /// It writes the image when a light casts a shadow and the maps are drawn.
     /// </remarks>
-    public void RenderShadows(in RenderFrame frame, RenderGraph graph, in SurfaceShadowInputs input)
+    public void RenderShadows(in RenderFrame frame, RenderGraph graph, in ShadowSurfaceInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
         RenderView view = gbuffer.View;
@@ -306,41 +301,41 @@ internal sealed class Renderer
     }
 
     // casters with the views that shadows draws in this frame after its own.
-    private static CasterViews AddViews(ViewShadows shadows, in CasterViews casters)
+    private static CasterViews AddViews(ViewState state, in CasterViews casters)
     {
         int first = casters.ClipFromWorld.Length;
-        int count = first + shadows.Views.Count;
-        if (shadows.Views.Count == 0)
+        int count = first + state.Views.Count;
+        if (state.Views.Count == 0)
             return casters;
 
-        if (shadows.ClipFromWorld.Length < count)
+        if (state.ClipFromWorld.Length < count)
         {
             int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)count);
-            shadows.ClipFromWorld = new Matrix4x4[capacity];
-            shadows.Frustums = new GpuFrustum[capacity];
-            shadows.TexelSizes = new float[capacity];
-            shadows.Modes = new CullViewMode[capacity];
+            state.ClipFromWorld = new Matrix4x4[capacity];
+            state.Frustums = new GpuFrustum[capacity];
+            state.TexelSizes = new float[capacity];
+            state.Modes = new CullViewMode[capacity];
         }
 
-        casters.ClipFromWorld.Span.CopyTo(shadows.ClipFromWorld);
-        casters.Frustums.Span.CopyTo(shadows.Frustums);
-        casters.TexelSizes.Span.CopyTo(shadows.TexelSizes);
-        Array.Clear(shadows.Modes);
-        casters.Modes.Span.CopyTo(shadows.Modes);
-        for (int i = 0; i < shadows.Views.Count; i++)
+        casters.ClipFromWorld.Span.CopyTo(state.ClipFromWorld);
+        casters.Frustums.Span.CopyTo(state.Frustums);
+        casters.TexelSizes.Span.CopyTo(state.TexelSizes);
+        Array.Clear(state.Modes);
+        casters.Modes.Span.CopyTo(state.Modes);
+        for (int i = 0; i < state.Views.Count; i++)
         {
-            shadows.ClipFromWorld[first + i] = shadows.Views[i].ClipFromWorld;
-            shadows.Frustums[first + i] = shadows.Views[i].Frustum;
-            shadows.TexelSizes[first + i] = 0;
-            shadows.Modes[first + i] = CullViewMode.Finest;
+            state.ClipFromWorld[first + i] = state.Views[i].ClipFromWorld;
+            state.Frustums[first + i] = state.Views[i].Frustum;
+            state.TexelSizes[first + i] = 0;
+            state.Modes[first + i] = CullViewMode.Finest;
         }
 
         return casters with
         {
-            ClipFromWorld = shadows.ClipFromWorld.AsMemory(0, count),
-            Frustums = shadows.Frustums.AsMemory(0, count),
-            TexelSizes = shadows.TexelSizes.AsMemory(0, count),
-            Modes = shadows.Modes.AsMemory(0, count),
+            ClipFromWorld = state.ClipFromWorld.AsMemory(0, count),
+            Frustums = state.Frustums.AsMemory(0, count),
+            TexelSizes = state.TexelSizes.AsMemory(0, count),
+            Modes = state.Modes.AsMemory(0, count),
         };
     }
 
@@ -360,8 +355,8 @@ internal sealed class Renderer
     // What the map of the light in slot is made from in this frame: the light, the map's size,
     // the instances, the count of the frames in which an instance moved within the light's range, and whether the
     // culling of this frame has the proxies of the meshes, which the map draws with.
-    private static LightKey GetKey(
-        ViewShadows shadows,
+    private static MapKey GetKey(
+        ViewState state,
         int slot,
         in GpuLight light,
         int size,
@@ -369,12 +364,12 @@ internal sealed class Renderer
         bool hasProxies
     )
     {
-        while (shadows.Kept.Count <= slot)
+        while (state.Kept.Count <= slot)
         {
-            shadows.Kept.Add(default);
+            state.Kept.Add(default);
         }
 
-        ref KeptLight kept = ref CollectionsMarshal.AsSpan(shadows.Kept)[slot];
+        ref KeptLight kept = ref CollectionsMarshal.AsSpan(state.Kept)[slot];
         Vector3 position = light.Position;
         float range = light.Range;
         if (world.TakeMoves(ref kept.MovedVersion, out bool isPlaceKnown))
@@ -384,7 +379,7 @@ internal sealed class Renderer
                 kept.Moves++;
         }
 
-        return new LightKey(
+        return new MapKey(
             position,
             light.Direction,
             range,
@@ -397,14 +392,24 @@ internal sealed class Renderer
         );
     }
 
-    // Draws the casters that the culling kept for the shadow view of face into its kept map, with
+    private ViewState GetState(int view)
+    {
+        while (_views.Count <= view)
+        {
+            _views.Add(new ViewState());
+        }
+
+        return _views[view];
+    }
+
+    // Draws the casters that the culling kept for the caster view of face into its kept map, with
     // CasterDepth. A kept map carries from frame to frame, and with a draw index of -1 it is not drawn.
     // Returns: False when the step stops, because an ask of the step failed.
-    private bool TryDrawShadowView(
+    private bool TryDrawCasterView(
         in RenderFrame frame,
         RenderGraph graph,
         in ShadowDrawInputs input,
-        ViewShadows shadows,
+        ViewState state,
         in LightFace face,
         out GpuTexture map
     )
@@ -413,15 +418,15 @@ internal sealed class Renderer
         RenderView view = input.View;
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
-        map = graph.GetKept(frame, CasterDepth.CreateTarget(face.Map, face.Size), face.Key).Resource;
+        map = graph.GetKept(frame, CasterDepth.CreateTargetDescription(face.Map, face.Size), face.Key).Resource;
         if (index < 0)
             return !frame.LacksResource;
 
-        ShadowView shadowView = shadows.Views[index];
-        // The draws read the shadow view as their view, and the world; the material's depth needs nothing else.
+        CasterView casterView = state.Views[index];
+        // The draws read the caster view as their view, and the world; the material's depth needs nothing else.
         GpuBuffer viewRow = graph.GetBuffer(
             frame,
-            new BufferDescription(GetId(_viewRows, "Shadow view", index), Unsafe.SizeOf<GpuView>())
+            new BufferDescription(GetId(_viewRows, "Caster view", index), Unsafe.SizeOf<GpuView>())
         );
         DrawConstants constants = new()
         {
@@ -433,9 +438,9 @@ internal sealed class Renderer
             viewRow,
             [
                 GpuView.CreateStill(
-                    shadowView.ViewFromWorld,
-                    shadowView.ClipFromView,
-                    shadowView.ClipFromWorld,
+                    casterView.ViewFromWorld,
+                    casterView.ClipFromView,
+                    casterView.ClipFromWorld,
                     face.Size,
                     view.Exposure,
                     view.FrameIndex
@@ -452,13 +457,13 @@ internal sealed class Renderer
             return false;
 
         // The lists of the views of the lights come after those of the views that the step took.
-        _casterDepth.Draw(graph, world, draws, shadows.FirstList + index, map, drawConstants, viewRow, false, false);
+        _casterDepth.Draw(graph, world, draws, state.FirstList + index, map, drawConstants, viewRow, false, false);
 
         return true;
     }
 
     // One view of a light that is drawn in this frame: its matrices and its frustum.
-    private readonly record struct ShadowView(Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView, GpuFrustum Frustum)
+    private readonly record struct CasterView(Matrix4x4 ViewFromWorld, Matrix4x4 ClipFromView, GpuFrustum Frustum)
     {
         public Matrix4x4 ClipFromWorld => ViewFromWorld * ClipFromView;
     }
@@ -466,10 +471,10 @@ internal sealed class Renderer
     // A face of a point or rect light or the view of a spot light: the name of its map, the texels along an edge of
     // the map, its index in the views that the step adds, which is -1 when its kept map is not drawn in this frame,
     // and what its kept map is made from.
-    private readonly record struct LightFace(ResourceHandle<GpuTexture> Map, int Size, int DrawIndex, LightKey Key);
+    private readonly record struct LightFace(ResourceHandle<GpuTexture> Map, int Size, int DrawIndex, MapKey Key);
 
     // What a kept map of a light is made from: a change to any of it draws the map again.
-    private readonly record struct LightKey(
+    private readonly record struct MapKey(
         Vector3 Position,
         Vector3 Direction,
         float Range,
@@ -492,7 +497,7 @@ internal sealed class Renderer
     }
 
     // What a view holds of its shadows this frame, kept across frames so that a frame allocates nothing.
-    private sealed class ViewShadows
+    private sealed class ViewState
     {
         public Matrix4x4[] ClipFromWorld = [];
 
@@ -509,7 +514,7 @@ internal sealed class Renderer
         public uint DrawnFrame = uint.MaxValue;
 
         // The views that are drawn in this frame, in the order that the step adds them to CasterViews.
-        public List<ShadowView> Views { get; } = [];
+        public List<CasterView> Views { get; } = [];
 
         // The index in Faces of the first face of each light of the world, by its index; -1 for a light
         // with no map.
@@ -536,7 +541,7 @@ internal sealed class Renderer
 /// The caster views of another gem, such as the sun's, come before those of the lights. The culling of this frame gives
 /// the proxies to the maps of the lights.
 /// </remarks>
-internal readonly record struct ShadowInputs(
+internal readonly record struct ShadowViewInputs(
     RenderView View,
     GpuWorld World,
     WorldLights Lights,
@@ -565,4 +570,4 @@ internal readonly record struct ShadowDrawInputs(
 /// <remarks>
 /// The renderer drew the G-buffer. The maps are none when the draw step drew none.
 /// </remarks>
-internal readonly record struct SurfaceShadowInputs(GBuffer GBuffer, WorldLights Lights, DrawnShadowMaps? Maps);
+internal readonly record struct ShadowSurfaceInputs(GBuffer GBuffer, WorldLights Lights, DrawnShadowMaps? Maps);

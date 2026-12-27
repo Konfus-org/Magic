@@ -53,7 +53,7 @@ internal sealed class Renderer
 
     private readonly ShaderEntry _apply;
 
-    private readonly ShaderEntry _surfaces;
+    private readonly ShaderEntry _surfaceOcclusion;
 
     internal Renderer(AmbientOcclusionSettings settings, Assets assets)
     {
@@ -62,7 +62,7 @@ internal sealed class Renderer
         _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
         _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
         _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
-        _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
+        _surfaceOcclusion = ShaderEntry.Create(assets, "AmbientOcclusion/SurfaceOcclusion", "WriteSurfaceOcclusion");
     }
 
     /// <summary>
@@ -76,7 +76,7 @@ internal sealed class Renderer
     {
         if (
             gbuffer.View.CaptureOf is not null
-            || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces)
+            || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaceOcclusion)
         )
         {
             return;
@@ -200,7 +200,7 @@ internal sealed class Renderer
         graph
             .Compute(
                 "Write surface occlusion",
-                _surfaces,
+                _surfaceOcclusion,
                 new GpuConstants(occlusionConstants.Id),
                 DeferredStage.Lighting
             )

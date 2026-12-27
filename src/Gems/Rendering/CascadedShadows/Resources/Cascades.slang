@@ -53,7 +53,7 @@ public struct CascadeConstants
 // The depth map of a cascade of the sun. It picks one item of the array that the shader holds by value, with a loop
 // that is unrolled, so each index into the array is a constant. An index that is known only as the shader runs makes
 // the compiler keep the whole array in memory for each pixel, which makes the shading slow.
-TextureRef get_cascade_map(CascadeConstants constants, uint index)
+TextureRef GetCascadeMap(CascadeConstants constants, uint index)
 {
     TextureRef map = constants.cascades[0];
     [unroll]
@@ -128,20 +128,20 @@ float sample_directional_cascade(
     if (light_local.w == 0.0)
         return 1.0;
 
-    TextureRef map = get_cascade_map(constants, cascade_index);
+    TextureRef map = GetCascadeMap(constants, cascade_index);
     return sample_shadow_map(map, constants.sampler, light_local.xy, light_local.z);
 }
 
 // The cascades of the sun that the gem fitted on the GPU in this frame: the depth range that they split is this
 // frame's, so a sudden move of the camera finds no surface past the last cascade. None before its passes are ready.
-uint get_cascade_count(CascadeConstants constants)
+uint GetCascadeCount(CascadeConstants constants)
 {
     return min(constants.fitted_count, MAX_CASCADES_PER_LIGHT);
 }
 
 uint get_cascade_index(CascadeConstants constants, float view_z)
 {
-    uint count = get_cascade_count(constants);
+    uint count = GetCascadeCount(constants);
     for (uint i = 0u; i < count; i = i + 1u)
     {
         if (view_z < constants.fitted[i].extra)
@@ -155,7 +155,7 @@ public float fetch_directional_shadow(
     float2 frag_coord_xy, uint frame)
 {
     CascadeConstants constants = LoadConstants<CascadeConstants>(cascades.id);
-    uint count = get_cascade_count(constants);
+    uint count = GetCascadeCount(constants);
     uint cascade_index = get_cascade_index(constants, view_z);
     if (cascade_index >= count)
         return 1.0;

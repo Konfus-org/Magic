@@ -32,7 +32,7 @@ import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
 import DeferredRendering.CubeFaces;
 
-// The twin of FilteringConstants in ShadingConstants.cs.
+// The twin of FilteringConstants in FilteringConstants.cs.
 struct FilteringConstants
 {
     uint sample_count;
@@ -49,7 +49,7 @@ struct FilteringConstants
     uint output_face_size;
 }
 
-FilteringConstants get_constants()
+FilteringConstants LoadFilteringConstants()
 {
     GpuConstants header = GetPassHeader();
     ArrayRef<FilteringConstants> rows = { header.x };
@@ -209,7 +209,7 @@ float3 get_mean_radiance(float3 radiance, float total_weight)
 [numthreads(8, 8, 1)]
 void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint size = constants.output_face_size + 2u;
 
     uint2 coords = global_id.xy;
@@ -255,9 +255,9 @@ groupshared float4 s_radiance_sums[SPLIT_THREADS];
 // level took up to 512 samples one after the other, and the filter's pass took up to 0.2 ms.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
+void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint index : SV_GroupIndex)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint2 coords = group_id.xy;
     uint face = group_id.z + GetPassHeader().z;
 
@@ -267,19 +267,19 @@ void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupI
 
     float3 radiance = float3(0.0);
     float total_weight = 0.0;
-    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+    for (uint i = index; i < constants.sample_count; i += SPLIT_THREADS)
         add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
 
-    s_radiance_sums[lane] = float4(radiance, total_weight);
+    s_radiance_sums[index] = float4(radiance, total_weight);
     GroupMemoryBarrierWithGroupSync();
     for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
     {
-        if (lane < stride)
-            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        if (index < stride)
+            s_radiance_sums[index] += s_radiance_sums[index + stride];
         GroupMemoryBarrierWithGroupSync();
     }
 
-    if (lane == 0u)
+    if (index == 0u)
         store_output(constants, coords, face, get_mean_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
 }
 
@@ -301,9 +301,9 @@ float3 get_irradiance_sample(FilteringConstants constants, float3 normal, uint2 
 // took 1024 samples one after the other.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
+void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint index : SV_GroupIndex)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint2 coords = group_id.xy;
     uint face = group_id.z + GetPassHeader().z;
 
@@ -312,19 +312,19 @@ void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint lane : SV_GroupInde
 
     // Use uniform sampling on a hemisphere
     float3 irradiance = float3(0.0);
-    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+    for (uint i = index; i < constants.sample_count; i += SPLIT_THREADS)
         irradiance += get_irradiance_sample(constants, normal, coords, face, i);
 
-    s_radiance_sums[lane] = float4(irradiance, 0.0);
+    s_radiance_sums[index] = float4(irradiance, 0.0);
     GroupMemoryBarrierWithGroupSync();
     for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
     {
-        if (lane < stride)
-            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        if (index < stride)
+            s_radiance_sums[index] += s_radiance_sums[index + stride];
         GroupMemoryBarrierWithGroupSync();
     }
 
     // Normalize by number of samples (cosine-weighted sampling already accounts for PDF)
-    if (lane == 0u)
+    if (index == 0u)
         store_output(constants, coords, face, s_radiance_sums[0].xyz / float(constants.sample_count));
 }

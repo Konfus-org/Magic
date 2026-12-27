@@ -56,7 +56,7 @@ internal static class RoomLight
             DeferredRenderingResources.MeasureRoomLightConstants,
             new MeasureRoomLightConstants
             {
-                Picture = picture,
+                Source = picture,
                 Room = room,
                 NitsPerUnit = 1 / view.Exposure,
             }
@@ -75,7 +75,7 @@ internal static class RoomLight
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private record struct MeasureRoomLightConstants
     {
-        public GpuTexture Picture;
+        public GpuTexture Source;
 
         public GpuTexture Room;
 

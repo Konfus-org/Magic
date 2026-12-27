@@ -63,13 +63,13 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     private readonly ShaderEntry _downsampleFirst = ShaderEntry.Create(
         assets,
         "DeferredRendering/Downsample",
-        "DownsampleFirst"
+        "DownsampleEnvironmentFirst"
     );
 
     private readonly ShaderEntry _downsampleSecond = ShaderEntry.Create(
         assets,
         "DeferredRendering/Downsample",
-        "DownsampleSecond"
+        "DownsampleEnvironmentSecond"
     );
 
     private readonly ShaderEntry _radiance = ShaderEntry.Create(
@@ -147,7 +147,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     /// the filter keeps is not of that cube either, so the gem draws the cube and filters all of it again.
     /// </remarks>
     public Kept<GpuTexture> GetEnvironment<TFrom>(in RenderFrame frame, RenderGraph graph, in TFrom madeFrom)
-        where TFrom : struct, IEquatable<TFrom> => graph.GetKept(frame, DescribeEnvironment(), madeFrom);
+        where TFrom : struct, IEquatable<TFrom> => graph.GetKept(frame, CreateEnvironmentDescription(), madeFrom);
 
     /// <summary>
     /// Gets the environment of a cube that is made from nothing that changes.
@@ -156,7 +156,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     /// See <see cref="GetEnvironment{TFrom}(in RenderFrame, RenderGraph, in TFrom)"/>.
     /// </remarks>
     public Kept<GpuTexture> GetEnvironment(in RenderFrame frame, RenderGraph graph) =>
-        graph.GetKept(frame, DescribeEnvironment());
+        graph.GetKept(frame, CreateEnvironmentDescription());
 
     /// <summary>
     /// Whether a map of the light holds nothing that the filter made, so that all of it must be filtered.
@@ -260,7 +260,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
         return isStale;
     }
 
-    private TextureDescription DescribeEnvironment() =>
+    private TextureDescription CreateEnvironmentDescription() =>
         new(_environment, 6 * faceSize, faceSize, Format, LevelCount: Levels);
 
     // A row of the filter that reads environment and writes output, whose faces

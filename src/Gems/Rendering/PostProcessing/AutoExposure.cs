@@ -43,16 +43,16 @@ internal static class AutoExposure
     /// <summary>
     /// The exposure in stops that a view starts at, as Bevy's <c>prepare_buffers</c> sets it.
     /// </summary>
-    public static float GetInitialState(in AutoExposureEffect eye) => Math.Clamp(0f, eye.MinEv, eye.MaxEv);
+    public static float GetInitialState(in AutoExposureEffect effect) => Math.Clamp(0f, effect.MinEv, effect.MaxEv);
 
     /// <summary>
     /// The constants of the two passes, as Bevy's <c>prepare_buffers</c> makes them from the eye's values and the
     /// extents of the compensation curve.
     /// </summary>
-    public static AutoExposureConstants CreateConstants(in AutoExposureEffect eye)
+    public static AutoExposureConstants CreateConstants(in AutoExposureEffect effect)
     {
-        float minLogLum = eye.MinEv;
-        float maxLogLum = eye.MaxEv;
+        float minLogLum = effect.MinEv;
+        float maxLogLum = effect.MaxEv;
         CompensationCurve curve = _compensation;
         float curveRange = curve.MaxLogLum - curve.MinLogLum;
 
@@ -61,11 +61,11 @@ internal static class AutoExposure
             MinLogLum = minLogLum,
             InvLogLumRange = 1 / (maxLogLum - minLogLum),
             LogLumRange = maxLogLum - minLogLum,
-            LowPercent = eye.FilterLow,
-            HighPercent = eye.FilterHigh,
-            SpeedUp = eye.SpeedBrighten,
-            SpeedDown = eye.SpeedDarken,
-            ExponentialTransitionDistance = eye.TransitionDistance,
+            LowPercent = effect.FilterLow,
+            HighPercent = effect.FilterHigh,
+            SpeedUp = effect.SpeedBrighten,
+            SpeedDown = effect.SpeedDarken,
+            ExponentialTransitionDistance = effect.TransitionDistance,
             CurveMinLogLum = curve.MinLogLum,
             CurveInvLogLumRange = curveRange > 0 ? 1 / curveRange : 0,
             MinCompensation = curve.MinCompensation,

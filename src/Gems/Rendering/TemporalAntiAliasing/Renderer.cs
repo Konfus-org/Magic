@@ -97,7 +97,7 @@ internal sealed class Renderer
             Math.Min(view.OutputSize.Height, (int)(view.Size.Height * MaxUpscaling))
         );
         TextureDescription history = new(
-            TemporalAntiAliasingResources.TaaHistory,
+            TemporalAntiAliasingResources.History,
             size.Width,
             size.Height,
             GpuFormat.R16G16B16A16Sfloat
@@ -110,7 +110,7 @@ internal sealed class Renderer
             frame,
             history with
             {
-                Handle = TemporalAntiAliasingResources.TaaOutput,
+                Handle = TemporalAntiAliasingResources.Output,
                 Usage = history.Usage | TextureUsages.CopySource,
             }
         );

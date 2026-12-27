@@ -31,7 +31,7 @@ A render step is a method that takes records and gives a record. Start at `Rende
   one time for each view.
 - An input with a nullable type is optional. Without the gem that makes it, the step runs without it.
 - More than one step can give the same record, when each later one also takes it. Each reader gets the newest one,
-  in the order of the project's gems. The picture and the shadow views work this way, so each gem works without the
+  in the order of the project's gems. The picture and the caster views work this way, so each gem works without the
   other.
 - A stage gives the order of the passes in a frame. Core names the stages of its own passes, and a gem names its
   stages between them.

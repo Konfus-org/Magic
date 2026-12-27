@@ -34,8 +34,8 @@ public struct ShadingConstants
     public TextureRef depth;
     public TextureRef normal;
     public TextureRef albedo;
-    public TextureRef metallic;
-    public TextureRef emission;
+    public TextureRef metalness;
+    public TextureRef emissive;
 }
 
 public ShadingConstants LoadShadingConstants() { return LoadConstants<ShadingConstants>(); }

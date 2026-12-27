@@ -6,22 +6,6 @@ using Magic.Graphics.Worlds;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The twin of <c>EnvironmentLightConstants</c> in <c>DeferredRendering/EnvironmentLight.slang</c>: the environment's
-/// light that the shading reads (<see cref="EnvironmentLight.Constants"/>).
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct EnvironmentLightConstants
-{
-    public GpuTexture DiffuseEnvironmentMap;
-    public GpuSampler EnvironmentMapSampler;
-    public uint DiffuseFaceSize;
-    public uint SpecularFaceSize;
-    public uint SmallestSpecularMipLevelForView;
-    public float IntensityForView;
-    public SpecularLevels SpecularEnvironmentMaps;
-}
-
-/// <summary>
 /// The twin of <c>ShadingConstants</c> in <c>DeferredRendering/Shading.slang</c>: what each pass of the shading of a
 /// view reads.
 /// </summary>
@@ -109,48 +93,12 @@ internal record struct ShadingConstants
     public GpuTexture Albedo;
 
     /// <summary>
-    /// The reflectance, metallic and occlusion of the view's prepass, with the diffuse transmission in the alpha.
+    /// The reflectance, metalness and occlusion of the view's prepass, with the diffuse transmission in the alpha.
     /// </summary>
-    public GpuTexture Metallic;
+    public GpuTexture Metalness;
 
     /// <summary>
     /// The emissive light of the view's prepass, with the exposure.
     /// </summary>
-    public GpuTexture Emission;
-}
-
-/// <summary>
-/// The twin of <c>TransparencyConstants</c> in <c>DeferredRendering/Layers.slang</c>: the transparency list of a view
-/// and its layers, which the renderer fills and <see cref="GBuffer.Layers"/> holds.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct TransparencyConstants
-{
-    public uint Width;
-    public uint Height;
-    public uint RowCapacity;
-    public uint TilesX;
-    public GpuBuffer Heads;
-    public GpuBuffer Rows;
-    public GpuBuffer Counters;
-    public GpuBuffer TileCounts;
-    public GpuBuffer Tiles;
-    public GpuBuffer Layers;
-}
-
-/// <summary>
-/// The twin of <c>FilteringConstants</c> in <c>DeferredRendering/EnvironmentFilter.slang</c>: Bevy's
-/// <c>FilteringConstants</c>, with the heap ids and the sizes of the filter's input and output.
-/// </summary>
-[StructLayout(LayoutKind.Sequential, Pack = 4)]
-internal record struct FilteringConstants
-{
-    public uint SampleCount;
-    public float Roughness;
-    public GpuTexture InputTexture;
-    public GpuSampler InputSampler;
-    public uint InputFaceSize;
-    public uint InputLevels;
-    public GpuTexture OutputTexture;
-    public uint OutputFaceSize;
+    public GpuTexture Emissive;
 }

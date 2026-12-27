@@ -31,7 +31,7 @@ public static class Registration
                 services.Get<Assets>()
             ))
             .Render<Renderer, GpuWorld, WorldLights>(static part => part.RenderLightRows)
-            .Render<Renderer, DrawInputs, GBuffer>(
+            .Render<Renderer, SurfaceDrawInputs, GBuffer>(
                 static part => part.RenderSurfaces,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
             )
@@ -54,7 +54,7 @@ public static class Registration
                         inputs.Get<RenderView>(),
                         inputs.Get<GpuWorld>(),
                         inputs.Find<CasterViews>(),
-                        inputs.Find<MeshLods>(),
+                        inputs.Find<MeshLevels>(),
                         inputs.Find<AuxiliaryViews>(),
                         inputs.Find<MeshProxies>()
                     )

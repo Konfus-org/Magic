@@ -12,7 +12,7 @@ public static class Registration
             .Provides(static services => new Renderer(services.Get<AmbientOcclusionSettings>(), services.Get<Assets>()))
             .DebugView(static _ => new SurfaceDebugView(
                 "AmbientOcclusion",
-                "Raw",
+                "Visibility",
                 "The visibility that CACAO gives each pixel, before the material.",
                 SurfaceDebugView.SurfaceOcclusion,
                 OutputMode.RawValue

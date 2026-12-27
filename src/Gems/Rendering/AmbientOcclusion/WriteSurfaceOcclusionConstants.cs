@@ -5,7 +5,7 @@ using Magic.Graphics.Graph;
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The twin of <c>WriteSurfaceOcclusionConstants</c> in <c>AmbientOcclusion/Surfaces.slang</c>.
+/// The twin of <c>WriteSurfaceOcclusionConstants</c> in <c>AmbientOcclusion/SurfaceOcclusion.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSurfaceOcclusionConstants

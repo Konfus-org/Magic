@@ -72,9 +72,9 @@ internal sealed class Renderer
         _materials = materials;
         _histogram = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeHistogram");
         _average = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeAverage");
-        _downsampleFirst = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleFirst");
-        _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Downsample");
-        _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "Upsample");
+        _downsampleFirst = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleBloomFirst");
+        _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleBloom");
+        _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "UpsampleBloom");
         _tonemap = ShaderEntry.Create(assets, "PostProcessing/Tonemapping", "Tonemap");
         _pixelEffect = assets.Find<Shader>("PostProcessing/PixelEffect.slang");
         _bloomEffect = assets.Find<Shader>("PostProcessing/BloomEffect.slang");
@@ -125,17 +125,17 @@ internal sealed class Renderer
         RenderView view = camera.View;
         if (
             !TryGetDefaults(frame, _bloomEffect, out BloomEffect bloomDefaults)
-            || !TryGetDefaults(frame, _autoExposureEffect, out AutoExposureEffect eyeDefaults)
+            || !TryGetDefaults(frame, _autoExposureEffect, out AutoExposureEffect autoExposureDefaults)
         )
         {
             return null;
         }
 
         BloomEffect bloomValues = BlendEffect(camera, _bloomEffect, bloomDefaults);
-        AutoExposureEffect eye = BlendEffect(camera, _autoExposureEffect, eyeDefaults);
+        AutoExposureEffect autoExposure = BlendEffect(camera, _autoExposureEffect, autoExposureDefaults);
 
         Size sourceSize = input.Picture.Size;
-        if (RecordPixelEffects(graph, frame, camera, sourceSize, input.Picture.Hdr) is not { } source)
+        if (ApplyPixelEffects(frame, graph, camera, sourceSize, input.Picture.Hdr) is not { } source)
             return null;
 
         (Size bloomSize, int bloomLevels) = Bloom.GetTextureSize(sourceSize);
@@ -192,9 +192,9 @@ internal sealed class Renderer
         GpuBuffer exposure = keptExposure.Resource;
 
         // The constants and the data that each frame sends.
-        AutoExposureConstants exposureRow = AutoExposure.CreateConstants(eye) with
+        AutoExposureConstants exposureRow = AutoExposure.CreateConstants(autoExposure) with
         {
-            Color = source,
+            Source = source,
             Compensation = compensation,
             Histogram = histogram,
             Exposure = exposure,
@@ -238,7 +238,7 @@ internal sealed class Renderer
         // initial state.
         if (keptExposure.IsStale || !hasExposure)
         {
-            graph.Upload(exposure, [AutoExposure.GetInitialState(eye)]);
+            graph.Upload(exposure, [AutoExposure.GetInitialState(autoExposure)]);
             if (frame.LacksResource)
                 return null;
         }
@@ -283,20 +283,20 @@ internal sealed class Renderer
                     .DispatchOver(levelSize.Width, levelSize.Height);
             }
 
-            for (int mip = bloomLevels - 1; mip >= 1; mip--)
+            for (int level = bloomLevels - 1; level >= 1; level--)
             {
-                float constant = Bloom.ComputeBlendFactor(bloomValues, mip, bloomLevels - 1);
-                Size levelSize = GetLevelSize(bloomSize, mip - 1);
+                float constant = Bloom.ComputeBlendFactor(bloomValues, level, bloomLevels - 1);
+                Size levelSize = GetLevelSize(bloomSize, level - 1);
                 GpuConstants header = new(
                     bloomConstants.Id,
-                    (uint)(mip - 1),
+                    (uint)(level - 1),
                     BitConverter.SingleToUInt32Bits(constant)
                 );
                 graph
                     .Compute("Upsample bloom", _upsample, header, _stage)
                     .Reads(bloomConstants)
-                    .Reads(bloom, mip)
-                    .Writes(bloom, mip - 1)
+                    .Reads(bloom, level)
+                    .Writes(bloom, level - 1)
                     .DispatchOver(levelSize.Width, levelSize.Height);
             }
         }
@@ -367,9 +367,9 @@ internal sealed class Renderer
     // wrote, the first one on picture. An effect whose shader is not built is left out.
     // Returns: The last picture, which is picture when the view has no effect. Null when the step stops, because an
     // ask of the step failed.
-    private GpuTexture? RecordPixelEffects(
-        RenderGraph graph,
+    private GpuTexture? ApplyPixelEffects(
         in RenderFrame frame,
+        RenderGraph graph,
         CameraView camera,
         Size sourceSize,
         GpuTexture picture
@@ -445,7 +445,7 @@ internal sealed class Renderer
             {
                 Source = picture,
                 Sampler = sampler,
-                Destination = written,
+                Output = written,
                 Params = camera.CameraEffects.Params,
                 ParamsOffset = effect.ParamsOffset,
                 Weight = effect.Weight,

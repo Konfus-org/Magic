@@ -12,7 +12,7 @@ internal record struct ApplyPixelEffectConstants
 {
     public GpuTexture Source;
     public GpuSampler Sampler;
-    public GpuTexture Destination;
+    public GpuTexture Output;
     public GpuBuffer Params;
     public uint ParamsOffset;
     public float Weight;

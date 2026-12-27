@@ -10,7 +10,7 @@ import Magic.Core.Pass;
 // The twin of CopyProbeFaceConstants in Renderer.cs.
 struct CopyProbeFaceConstants
 {
-    TextureRef picture;
+    TextureRef source;
     uint cube;
     uint face;
     float nits_per_unit;
@@ -31,13 +31,13 @@ public void CopyProbeFace(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= face_size))
         return;
 
-    uint scale = max(constants.picture.GetSize(0u).y / face_size, 1u);
+    uint scale = max(constants.source.GetSize(0u).y / face_size, 1u);
     float3 light = float3(0.0);
     for (uint y = 0u; y < scale; y++)
     {
         for (uint x = 0u; x < scale; x++)
         {
-            light += constants.picture.Load(id.xy * scale + uint2(x, y), 0u).rgb;
+            light += constants.source.Load(id.xy * scale + uint2(x, y), 0u).rgb;
         }
     }
 
@@ -55,8 +55,8 @@ public void ShowProbeFaces(uint3 id : SV_DispatchThreadID)
 {
     GpuConstants header = GetPassHeader();
     TextureRef cube = { header.x };
-    StorageRef target = { header.y, 0u };
-    uint2 size = target.GetSize();
+    StorageRef output = { header.y, 0u };
+    uint2 size = output.GetSize();
     if (any(id.xy >= size))
         return;
 
@@ -66,5 +66,5 @@ public void ShowProbeFaces(uint3 id : SV_DispatchThreadID)
     float2 local = (float2(id.xy) + 0.5) * float2(3.0, 2.0) / float2(size) - float2(cell);
     uint2 texel = min(uint2(local * float(face_size)), uint2(face_size - 1u));
     float3 light = cube.Load(uint2(face * face_size + texel.x, texel.y), 0u).rgb;
-    target.Store(id.xy, float4(light * asfloat(header.z), 1.0));
+    output.Store(id.xy, float4(light * asfloat(header.z), 1.0));
 }

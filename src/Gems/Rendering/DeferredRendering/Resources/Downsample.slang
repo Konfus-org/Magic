@@ -26,17 +26,17 @@ import Magic.Core.Heap;
 import Magic.Core.Math;
 import Magic.Core.Pass;
 
-struct Constants
+struct DownsampleConstants
 {
     uint texture;
     uint mips;
     uint face_size;
 }
 
-Constants get_constants()
+DownsampleConstants LoadDownsampleConstants()
 {
     GpuConstants header = GetPassHeader();
-    Constants constants;
+    DownsampleConstants constants;
     constants.texture = header.x;
     constants.mips = header.y;
     constants.face_size = header.z;
@@ -51,13 +51,13 @@ groupshared float spd_intermediate_a[16][16];
 // Bevy's downsample_first.
 [shader("compute")]
 [numthreads(256, 1, 1)]
-void DownsampleFirst(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
+void DownsampleEnvironmentFirst(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
 {
     uint2 xy = GetDownsampleTexel(local_invocation_index);
     uint x = xy.x;
     uint y = xy.y;
 
-    Constants constants = get_constants();
+    DownsampleConstants constants = LoadDownsampleConstants();
     spd_downsample_mips_0_1(x, y, workgroup_id.xy, local_invocation_index, constants.mips, workgroup_id.z);
 
     spd_downsample_next_four(x, y, workgroup_id.xy, local_invocation_index, 2u, constants.mips, workgroup_id.z);
@@ -66,13 +66,13 @@ void DownsampleFirst(uint3 workgroup_id : SV_GroupID, uint local_invocation_inde
 // Bevy's downsample_second.
 [shader("compute")]
 [numthreads(256, 1, 1)]
-void DownsampleSecond(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
+void DownsampleEnvironmentSecond(uint3 workgroup_id : SV_GroupID, uint local_invocation_index : SV_GroupIndex)
 {
     uint2 xy = GetDownsampleTexel(local_invocation_index);
     uint x = xy.x;
     uint y = xy.y;
 
-    Constants constants = get_constants();
+    DownsampleConstants constants = LoadDownsampleConstants();
     spd_downsample_mips_6_7(x, y, constants.mips, workgroup_id.z);
 
     spd_downsample_next_four(x, y, uint2(0u), local_invocation_index, 8u, constants.mips, workgroup_id.z);
@@ -254,7 +254,7 @@ void spd_downsample_mips_6_7(uint x, uint y, uint mips, uint slice)
 // Texel `coords` of face `slice` of `level`, clamped to the face.
 float4 load_face(uint2 coords, uint level, uint slice)
 {
-    Constants constants = get_constants();
+    DownsampleConstants constants = LoadDownsampleConstants();
     uint size = constants.face_size >> level;
     uint2 texel = min(coords, uint2(size - 1u));
     StorageRef source = { constants.texture, level };
@@ -273,7 +273,7 @@ float4 spd_reduce_load_source_image(uint2 uv, uint slice)
 
 void spd_store(uint2 pix, float4 value, uint mip, uint slice)
 {
-    Constants constants = get_constants();
+    DownsampleConstants constants = LoadDownsampleConstants();
     if (mip >= constants.mips)
         return;
 

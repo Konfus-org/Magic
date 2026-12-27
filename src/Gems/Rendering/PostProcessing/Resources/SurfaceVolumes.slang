@@ -2,7 +2,7 @@
 // occlusion effect into the renderer's EnvironmentVisibility, and Core's Ambiance components that have a Volume into
 // its AmbientLight and AmbientFloor. The pass runs after the prepass and the resolve of the transparency's layers, in
 // each frame in which the view sees one of the two.
-module "PostProcessing/Surfaces";
+module "PostProcessing/SurfaceVolumes";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import Magic.View.View;
@@ -41,7 +41,7 @@ public struct WriteSurfaceVolumesConstants
 
 // a moved towards b by weight, from 0 to 1, value by value. Each is a * (1 - weight) + b * weight, not lerp: a ceiling
 // with no top, float.MaxValue, then gives b's own ceiling at a weight of 1, where a + (b - a) * weight gives 0.
-GpuAmbiance get_blended_ambiance(GpuAmbiance a, GpuAmbiance b, float weight)
+GpuAmbiance GetBlendedAmbiance(GpuAmbiance a, GpuAmbiance b, float weight)
 {
     float rest = 1.0 - weight;
     GpuAmbiance blended;
@@ -54,7 +54,7 @@ GpuAmbiance get_blended_ambiance(GpuAmbiance a, GpuAmbiance b, float weight)
 }
 
 // Writes the effects of the volumes at a point into each image, at the layer of the pixel.
-void store_point(WriteSurfaceVolumesConstants constants, uint2 pixel, uint layer, float3 world_position)
+void StorePoint(WriteSurfaceVolumesConstants constants, uint2 pixel, uint layer, float3 world_position)
 {
     if (constants.environment_visibility.table != 0u)
     {
@@ -73,7 +73,7 @@ void store_point(WriteSurfaceVolumesConstants constants, uint2 pixel, uint layer
         float4 floor = float4(0.0);
         if (effect.weight > 0.0)
         {
-            GpuAmbiance ambiance = get_blended_ambiance(constants.world_ambiance, effect.value.ambiance, effect.weight);
+            GpuAmbiance ambiance = GetBlendedAmbiance(constants.world_ambiance, effect.value.ambiance, effect.weight);
             light = float4(ambiance.GetLight(), 1.0);
             floor = float4(ambiance.GetFloor(constants.world_illuminance), 1.0);
         }
@@ -101,14 +101,14 @@ extension WriteSurfaceVolumesConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
-        store_point(this, pixel, 0u, get_world_position(view, int2(pixel), depth));
+        StorePoint(this, pixel, 0u, get_world_position(view, int2(pixel), depth));
     }
 
     void StoreNone(uint2 pixel) { store_none(this, pixel); }
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_point(this, pixel, layer, get_world_position(view, int2(pixel), depth));
+        StorePoint(this, pixel, layer, get_world_position(view, int2(pixel), depth));
     }
 }
 

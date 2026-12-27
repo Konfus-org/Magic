@@ -10,7 +10,7 @@ namespace Magic.PostProcessing;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct AutoExposureConstants
 {
-    public GpuTexture Color;
+    public GpuTexture Source;
     public GpuTexture Compensation;
     public GpuBuffer Histogram;
     public GpuBuffer Exposure;

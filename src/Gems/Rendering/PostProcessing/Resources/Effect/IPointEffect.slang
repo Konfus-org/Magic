@@ -22,9 +22,9 @@ public struct GpuVolume
 {
     // The rows of the matrix from the world to the volume's own space, in metres, with its centre at 0: its rotation
     // and its position, with no scale.
-    public float4 localFromWorld[3];
+    public float4 local_from_world[3];
     // xyz: half the size of the volume's box in metres. w: the blend distance in metres.
-    public float4 halfSizeAndBlend;
+    public float4 half_size_and_blend;
     // 0 everywhere, otherwise 1 plus the VolumeShape of Core: 1 a box, 2 a sphere.
     public uint shape;
 }
@@ -33,25 +33,25 @@ public extension GpuVolume
 {
     // The weight of the volume at a point: 1 at the blend distance or more inside, down to 0 at the surface. The same
     // as Volume.GetWeight of Core.
-    public float GetWeight(float3 worldPosition)
+    public float GetWeight(float3 world_position)
     {
-        float4 point = float4(worldPosition, 1.0);
-        float3 local = float3(dot(localFromWorld[0], point), dot(localFromWorld[1], point),
-            dot(localFromWorld[2], point));
-        float3 halfSize = halfSizeAndBlend.xyz;
+        float4 point = float4(world_position, 1.0);
+        float3 local = float3(dot(local_from_world[0], point), dot(local_from_world[1], point),
+            dot(local_from_world[2], point));
+        float3 half_size = half_size_and_blend.xyz;
         float depth;
         if (shape == 2u)
         {
             // A stretched sphere: exact along its shortest axis.
-            depth = (1.0 - length(local / halfSize)) * min(halfSize.x, min(halfSize.y, halfSize.z));
+            depth = (1.0 - length(local / half_size)) * min(half_size.x, min(half_size.y, half_size.z));
         }
         else
         {
-            float3 inside = halfSize - abs(local);
+            float3 inside = half_size - abs(local);
             depth = min(inside.x, min(inside.y, inside.z));
         }
 
-        float blend = halfSizeAndBlend.w;
+        float blend = half_size_and_blend.w;
         return blend > 0.0 ? saturate(depth / blend) : (depth >= 0.0 ? 1.0 : 0.0);
     }
 }
@@ -60,7 +60,7 @@ public extension GpuVolume
 // the lowest first. Each row is a GpuVolume, then the 64 bytes of the effect's params.
 public struct GpuPointEffects
 {
-    public uint rows;
+    public BufferRef rows;
     public uint first;
     public uint count;
 }
@@ -85,20 +85,19 @@ struct PointEffectParams
 // The effect at a point after the volumes of the view: each moves the params towards its own by its weight, in order,
 // as a stack of layers does. The value is the blend of the volumes alone, so that
 // lerp(the value outside, effect.value, effect.weight) is what holds at the point.
-public PointEffect<T> GetPointEffect<T : IPointEffect>(GpuPointEffects effects, float3 worldPosition)
+public PointEffect<T> GetPointEffect<T : IPointEffect>(GpuPointEffects effects, float3 world_position)
 {
-    BufferRef rows = { effects.rows };
     PointEffectParams blended = { float4(0.0), float4(0.0), float4(0.0), float4(0.0) };
     float total = 0.0;
     for (uint i = 0u; i < effects.count; i++)
     {
         uint offset = (effects.first + i) * (sizeof(GpuVolume) + sizeof(PointEffectParams));
-        float weight = rows.Load<GpuVolume>(offset).GetWeight(worldPosition);
+        float weight = effects.rows.Load<GpuVolume>(offset).GetWeight(world_position);
         if (weight <= 0.0)
             continue;
 
         // This layer covers its weight of what the layers under it left, and takes that part of the total.
-        PointEffectParams own = rows.Load<PointEffectParams>(offset + sizeof(GpuVolume));
+        PointEffectParams own = effects.rows.Load<PointEffectParams>(offset + sizeof(GpuVolume));
         total += weight * (1.0 - total);
         float part = weight / total;
         blended.first = lerp(blended.first, own.first, part);

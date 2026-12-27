@@ -6,7 +6,7 @@ using Magic.Graphics.Graph;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The twin of <c>WriteSurfaceVolumesConstants</c> in <c>PostProcessing/Surfaces.slang</c>.
+/// The twin of <c>WriteSurfaceVolumesConstants</c> in <c>PostProcessing/SurfaceVolumes.slang</c>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WriteSurfaceVolumesConstants

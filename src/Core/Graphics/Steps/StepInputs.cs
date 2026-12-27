@@ -5,7 +5,7 @@ namespace Magic.Graphics.Steps;
 
 /// <summary>
 /// What a render step takes from the steps before it, by type: a gem builds the input of its step from it, as
-/// <c>inputs =&gt; new DrawInputs(inputs.Get&lt;RenderView&gt;(), inputs.Find&lt;MeshLods&gt;())</c>.
+/// <c>inputs =&gt; new SurfaceDrawInputs(inputs.Get&lt;RenderView&gt;(), inputs.Find&lt;MeshLevels&gt;())</c>.
 /// </summary>
 /// <remarks>
 /// Core calls the gem's function once to learn what the step takes, and then once each frame before the step runs.

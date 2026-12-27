@@ -350,17 +350,17 @@ Output resolve(ResolveTaaConstants bindings, float2 uv)
 // Bevy's fragment entry taa, as a compute pass: resolves one pixel into the view's target and its history.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void ResolveTaa(uint3 thread : SV_DispatchThreadID)
+void ResolveTaa(uint3 id : SV_DispatchThreadID)
 {
     ResolveTaaConstants bindings = LoadConstants<ResolveTaaConstants>();
     StorageRef history = { bindings.out_history, 0u };
     uint2 size = history.GetSize();
-    if (any(thread.xy >= size))
+    if (any(id.xy >= size))
         return;
 
-    let uv = (float2(thread.xy) + 0.5) / float2(size);
+    let uv = (float2(id.xy) + 0.5) / float2(size);
     Output out = resolve(bindings, uv);
     StorageRef view_target = { bindings.out_view_target, 0u };
-    view_target.Store(thread.xy, out.view_target);
-    history.Store(thread.xy, out.history);
+    view_target.Store(id.xy, out.view_target);
+    history.Store(id.xy, out.history);
 }

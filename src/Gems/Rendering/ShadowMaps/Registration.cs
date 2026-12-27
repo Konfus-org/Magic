@@ -16,8 +16,8 @@ public static class Registration
                 services.Get<LightShadowSettings>(),
                 services.Get<Assets>()
             ))
-            .Render<Renderer, ShadowInputs, CasterViews>(
-                static part => part.RenderShadowViews,
+            .Render<Renderer, ShadowViewInputs, CasterViews>(
+                static part => part.RenderCasterViews,
                 static inputs =>
                     new(
                         inputs.Get<RenderView>(),
@@ -38,7 +38,7 @@ public static class Registration
                         inputs.Get<DrawLists>()
                     )
             )
-            .Render<Renderer, SurfaceShadowInputs>(
+            .Render<Renderer, ShadowSurfaceInputs>(
                 static part => part.RenderShadows,
                 static inputs => new(inputs.Get<GBuffer>(), inputs.Get<WorldLights>(), inputs.Find<DrawnShadowMaps>())
             );

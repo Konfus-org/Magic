@@ -14,10 +14,10 @@ public struct ApplyPixelEffectConstants
     // Linear, clamped.
     public SamplerRef sampler;
     // The picture after the effect, which the pass writes.
-    public uint destination;
+    public uint output;
     // The params of the effect, as the volumes at the camera blend them, and where they start in bytes.
     public BufferRef params;
-    public uint paramsOffset;
+    public uint params_offset;
     // How much of the effect holds at the camera, from 0 to 1.
     public float weight;
 }
@@ -29,8 +29,8 @@ public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThrea
     GpuConstants header = GetPassHeader();
     ArrayRef<ApplyPixelEffectConstants> rows = { header.x };
     ApplyPixelEffectConstants constants = rows[header.y];
-    StorageRef destination = { constants.destination, 0u };
-    uint2 size = destination.GetSize();
+    StorageRef output = { constants.output, 0u };
+    uint2 size = output.GetSize();
     if (any(id.xy >= size))
         return;
 
@@ -41,6 +41,6 @@ public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThrea
     inputs.size = float2(size);
     inputs.source = constants.source;
     inputs.sampler = constants.sampler;
-    TEffect effect = constants.params.Load<TEffect>(constants.paramsOffset);
-    destination.Store(id.xy, lerp(inputs.color, effect.Apply(inputs), constants.weight));
+    TEffect effect = constants.params.Load<TEffect>(constants.params_offset);
+    output.Store(id.xy, lerp(inputs.color, effect.Apply(inputs), constants.weight));
 }

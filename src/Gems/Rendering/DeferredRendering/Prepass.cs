@@ -45,8 +45,8 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
     /// No buffer when an ask of the step failed, which the frame is told.
     /// </returns>
     public GpuBuffer Draw(
-        RenderGraph graph,
         in RenderFrame frame,
+        RenderGraph graph,
         in GBuffer gbuffer,
         in GpuWorld world,
         in DrawLists draws,
@@ -76,7 +76,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
                     continue;
 
                 (DrawShaders shaders, string name) = GetShaders(batch);
-                if (!CanDraw(graph, frame, shaders))
+                if (!CanDraw(frame, graph, shaders))
                     continue;
 
                 graph
@@ -107,7 +107,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
     }
 
     // Whether the shaders are built, so that a batch can draw with them. The frame is told when they failed.
-    private static bool CanDraw(RenderGraph graph, in RenderFrame frame, in DrawShaders shaders)
+    private static bool CanDraw(in RenderFrame frame, RenderGraph graph, in DrawShaders shaders)
     {
         GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
         if (state == GpuState.Failed)

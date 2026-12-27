@@ -7,7 +7,7 @@
 // of crates/bevy_pbr/src/render/utils.wesl) are in Core/Noise.slang.
 //
 // Changes from the source:
-// - Magic has no cube textures, no texture arrays and no comparison samplers. So each shadow view has a 2D depth
+// - Magic has no cube textures, no texture arrays and no comparison samplers. So each caster view has a 2D depth
 //   texture of its own, and the constants hold the heap id of each: for each clustered light its six cube faces or
 //   its spot map. A light that has no map (beyond the gem's count) is unshadowed.
 // - The cube filters read each face with the 2x2 gather of sample_shadow_map_hardware

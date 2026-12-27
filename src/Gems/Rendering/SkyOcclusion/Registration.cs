@@ -25,7 +25,7 @@ public static class Registration
                 static part => part.RenderTopView,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>())
             )
-            .Render<Renderer, SkyOcclusionInputs>(
+            .Render<Renderer, SkyOcclusionSurfaceInputs>(
                 static part => part.RenderOcclusion,
                 static inputs =>
                     new(

@@ -50,20 +50,20 @@ internal static class LightRows
         int mapped = 0;
         foreach ((Transform transform, PointLight light) in world.PointLights)
         {
-            rows[next] = ToPoint(transform, light);
+            rows[next] = CreatePointRow(transform, light);
             SetMapped(ref rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
         int mappedSpots = 0;
         foreach ((Transform transform, SpotLight light) in world.SpotLights)
         {
-            rows[next] = ToSpot(transform, light);
+            rows[next] = CreateSpotRow(transform, light);
             SetMapped(ref rows[next++], ref mappedSpots, settings.MaxSpotMaps);
         }
 
         foreach ((Transform transform, RectLight light) in world.RectLights)
         {
-            rows[next] = ToRect(transform, light);
+            rows[next] = CreateRectRow(transform, light);
             SetMapped(ref rows[next++], ref mapped, settings.MaxPointMaps);
         }
 
@@ -83,7 +83,7 @@ internal static class LightRows
     }
 
     // The row of a point light.
-    private static GpuLight ToPoint(in Transform transform, in PointLight light)
+    private static GpuLight CreatePointRow(in Transform transform, in PointLight light)
     {
         float range = light.Reach;
         // For point lights: the lower-right 2x2 values of the projection matrix [2][2] [2][3] [3][2] [3][3], of
@@ -110,7 +110,7 @@ internal static class LightRows
     }
 
     // The row of a spot light.
-    private static GpuLight ToSpot(in Transform transform, in SpotLight light)
+    private static GpuLight CreateSpotRow(in Transform transform, in SpotLight light)
     {
         float range = light.Reach;
         float outer = light.OuterAngle * (MathF.PI / 180);
@@ -145,7 +145,7 @@ internal static class LightRows
     }
 
     // The row of a rect light.
-    private static GpuLight ToRect(in Transform transform, in RectLight light)
+    private static GpuLight CreateRectRow(in Transform transform, in RectLight light)
     {
         // The scale of the entity changes the size of the rectangle: Bevy's effective_width and effective_height.
         float effectiveWidth = light.Width * MathF.Abs(transform.Scale.X);

@@ -18,7 +18,7 @@
 //   parts that the source turns off at this level are not either: the tilt of the samples and the smaller radius at
 //   the border of the screen.
 // - Apply runs at half the view's size, where the source's downsampled mode has its bilateral upscale. The pass of the
-//   surfaces (AmbientOcclusion/Surfaces.slang) brings the result to each pixel, for the transparency's layers too.
+//   surfaces (AmbientOcclusion/SurfaceOcclusion.slang) brings the result to each pixel, for the transparency's layers too.
 // - Apply adds 0.5 to the pixel: the centre, as ASSAO's pixel shader gets it in SV_POSITION, which the offsets of the
 //   samples count on. The source's compute pass leaves it out, which moves each sample by a quarter of a texel.
 // - Apply writes the visibility as it is, where the source raises it to the power 2.2: the shading reads it as linear.

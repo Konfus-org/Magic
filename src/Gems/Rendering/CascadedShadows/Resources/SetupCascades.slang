@@ -14,7 +14,7 @@
 // - The light's rotation is the orthonormal basis of the direction that it shines in, as Magic's sun is a direction
 //   alone. It is orthogonal and has no translation, as Bevy asks of it.
 // - The near plane moves towards the sun by as far as the receivers' biases can move a receiver, and one texel more
-//   (write_cascade), so that a receiver on it never gets in front of a caster that clamps to it.
+//   (WriteCascade), so that a receiver on it never gets in front of a caster that clamps to it.
 // - It writes two things: the row of each cascade that the shadow sampling (Cascades.slang) and the culling read
 //   (GpuCullView), and the view row that each cascade's map draws with (GpuView), whose inverses are those of an
 //   orthographic cascade.
@@ -54,7 +54,7 @@ static const float CASTER_RADIUS_THRESHOLD = 0.01;
 // depths of Unreal Engine (r.Shadow.CSMShadowDepthReuse, "Directional Lights in Unreal Engine"), whose cascades do
 // not all update in the same frame. No code is ported.
 // Magic: a kept map also draws out of its turn when its fit no longer covers the fit of this frame, or the sun turned
-// (KeepSunMaps), and its fit is wider than the cascade's and snapped to its texels (create_kept_fit).
+// (KeepSunMaps), and its fit is wider than the cascade's and snapped to its texels (CreateKeptFit).
 static const uint KEPT_MAP_TURN = 2u;
 
 // The fit of one cascade of the sun, in the light's space: the centre and the side of its square, and the depth of its
@@ -102,7 +102,7 @@ struct SetupCascadesConstants
     float exposure;
     uint frame_count;
     // The camera's GpuView row and depth, and the light-space box of each cascade's samples.
-    uint view;
+    ViewRef view;
     TextureRef depth;
     BufferRef partitions;
     // The sun's depth bias in metres and its normal bias in texels (CascadedShadows/Cascades.slang).
@@ -132,7 +132,7 @@ float4x4 orthonormalize(float3 z_basis)
 }
 
 // The far bound of the cascade at index: Bevy's calculate_cascade_bounds.
-float get_far_bound(SetupCascadesConstants setup, uint index)
+float GetFarBound(SetupCascadesConstants setup, uint index)
 {
     if (setup.cascade_count == 1u)
         return setup.max_distance;
@@ -142,7 +142,7 @@ float get_far_bound(SetupCascadesConstants setup, uint index)
 }
 
 // Bevy's HalfSpace::new: the plane scaled so that its normal has a length of 1.
-float4 to_half_space(float4 plane)
+float4 ToHalfSpace(float4 plane)
 {
     return plane / length(plane.xyz);
 }
@@ -151,7 +151,7 @@ float4 to_half_space(float4 plane)
 // read, with an extra of 0, and the view row that its map draws with. The view is a square of the side diameter
 // around center_xy, from near_z to far_z along the light. As Bevy's calculate_cascade, the projection keeps the depth
 // reversed.
-ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, float2 center_xy, float near_z,
+ViewRows CreateViewRows(SetupCascadesConstants setup, float texture_size, float2 center_xy, float near_z,
     float far_z, float diameter, float4x4 world_from_light, float4x4 light_from_world)
 {
     // near_z is the near plane, as the light looks along its +Z.
@@ -186,12 +186,12 @@ ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, floa
 
     GpuCullView row;
     row.clip_from_world = clip_from_world;
-    row.planes[0] = to_half_space(w + x);
-    row.planes[1] = to_half_space(w - x);
-    row.planes[2] = to_half_space(w + y);
-    row.planes[3] = to_half_space(w - y);
+    row.planes[0] = ToHalfSpace(w + x);
+    row.planes[1] = ToHalfSpace(w - x);
+    row.planes[2] = ToHalfSpace(w + y);
+    row.planes[3] = ToHalfSpace(w - y);
     row.planes[4] = float4(0.0, 0.0, 0.0, 1.0);
-    row.planes[5] = to_half_space(z);
+    row.planes[5] = ToHalfSpace(z);
     row.texel_size = diameter / texture_size;
     row.extra = 0.0;
     row.min_radius = CASTER_RADIUS_THRESHOLD * diameter / 2.0;
@@ -224,7 +224,7 @@ ViewRows create_view_rows(SetupCascadesConstants setup, float texture_size, floa
 }
 
 // Stores a view row at the heap id view_row.
-void store_view(uint view_row, GpuView view)
+void StoreView(uint view_row, GpuView view)
 {
     BufferRef view_buffer = { view_row };
     view_buffer.Store<GpuView>(0u, view);
@@ -233,7 +233,7 @@ void store_view(uint view_row, GpuView view)
 // Writes the cascade at index from its light-space box, low to high, and the side of its square projection: its row,
 // its map's view row and its fit (KeepSunMaps). As Bevy's calculate_cascade, the near plane's centre is at whole
 // texels.
-void write_cascade(
+void WriteCascade(
     SetupCascadesConstants setup, uint index, float far, float4x4 world_from_light, float4x4 light_from_world,
     float3 low, float3 high, float diameter)
 {
@@ -251,9 +251,9 @@ void write_cascade(
     float far_z = high.z + normal_reach;
     float2 center = floor(0.5 * (low.xy + high.xy) / texel_size) * texel_size;
 
-    ViewRows rows = create_view_rows(setup, texture_size, center, near_z, far_z, diameter, world_from_light,
+    ViewRows rows = CreateViewRows(setup, texture_size, center, near_z, far_z, diameter, world_from_light,
         light_from_world);
-    store_view(setup.view_rows[index], rows.view);
+    StoreView(setup.view_rows[index], rows.view);
     GpuCullView row = rows.row;
     row.extra = far;
     setup.fitted[index] = row;
@@ -270,10 +270,10 @@ public void SetupCascades(uint3 id : SV_DispatchThreadID)
     if (index >= setup.cascade_count)
         return;
 
-    float far = get_far_bound(setup, index);
+    float far = GetFarBound(setup, index);
     float near = index == 0u
         ? MINIMUM_DISTANCE
-        : (1.0 - CASCADES_OVERLAP_PROPORTION) * get_far_bound(setup, index - 1u);
+        : (1.0 - CASCADES_OVERLAP_PROPORTION) * GetFarBound(setup, index - 1u);
 
     // It is very important to the numerical and thus visual stability of shadows that world_from_light has
     // orthogonal upper-left 3x3 and zero translation. The transpose is the inverse for orthogonal matrices.
@@ -306,7 +306,7 @@ public void SetupCascades(uint3 id : SV_DispatchThreadID)
     float body_diagonal = dot(corners[0] - corners[6], corners[0] - corners[6]);
     float far_diagonal = dot(corners[4] - corners[6], corners[4] - corners[6]);
     float diameter = ceil(sqrt(max(body_diagonal, far_diagonal)));
-    write_cascade(setup, index, far, world_from_light, light_from_world, low, high, diameter);
+    WriteCascade(setup, index, far, world_from_light, light_from_world, low, high, diameter);
 
     // The cascade's box of the partition bounds starts empty: its min at the largest order-keeping uint and its max
     // at the least (ComputePartitionBounds).
@@ -315,14 +315,14 @@ public void SetupCascades(uint3 id : SV_DispatchThreadID)
 }
 
 // The order-keeping uint of a float, so that an atomic min and max of uints is one of floats of any sign.
-uint to_ordered(float value)
+uint ToOrdered(float value)
 {
     uint bits = asuint(value);
     return (bits & 0x80000000u) != 0u ? ~bits : bits | 0x80000000u;
 }
 
-// The floats of three order-keeping uints: to_ordered undone.
-float3 to_float(uint3 bits)
+// The floats of three order-keeping uints: ToOrdered undone.
+float3 ToFloat(uint3 bits)
 {
     return asfloat(select((bits & 0x80000000u) != 0u, bits & 0x7FFFFFFFu, ~bits));
 }
@@ -346,7 +346,7 @@ public void ComputePartitionBounds(uint3 id : SV_DispatchThreadID, uint group_in
 
     GroupMemoryBarrierWithGroupSync();
     uint2 size = setup.depth.GetSize(0u);
-    // Each PARTITION_PIXEL_STEP-th pixel, the twin of DepthPixelStep in Renderer.cs: tighten_cascades pads each box.
+    // Each PARTITION_PIXEL_STEP-th pixel, the twin of DepthPixelStep in Renderer.cs: TightenCascades pads each box.
     // A surface one pixel thin that no sample reads can be outside the box of its cascade.
     uint2 pixel = id.xy * PARTITION_PIXEL_STEP;
     if (any(pixel >= size))
@@ -356,7 +356,7 @@ public void ComputePartitionBounds(uint3 id : SV_DispatchThreadID, uint group_in
     if (depth <= 0.0)
         return;
 
-    GpuView view = LoadConstants<GpuView>(setup.view);
+    GpuView view = LoadConstants<GpuView>(setup.view.id);
     float2 uv = (float2(pixel) + 0.5) / float2(size);
     float3 world = view.position_ndc_to_world(float3(uv_to_ndc(uv), depth));
     float view_z = view.position_world_to_view(world).z;
@@ -369,12 +369,12 @@ public void ComputePartitionBounds(uint3 id : SV_DispatchThreadID, uint group_in
             continue;
 
         uint first = index * 24u;
-        setup.partitions.InterlockedMin(first + 0u, to_ordered(light.x));
-        setup.partitions.InterlockedMin(first + 4u, to_ordered(light.y));
-        setup.partitions.InterlockedMin(first + 8u, to_ordered(light.z));
-        setup.partitions.InterlockedMax(first + 12u, to_ordered(light.x));
-        setup.partitions.InterlockedMax(first + 16u, to_ordered(light.y));
-        setup.partitions.InterlockedMax(first + 20u, to_ordered(light.z));
+        setup.partitions.InterlockedMin(first + 0u, ToOrdered(light.x));
+        setup.partitions.InterlockedMin(first + 4u, ToOrdered(light.y));
+        setup.partitions.InterlockedMin(first + 8u, ToOrdered(light.z));
+        setup.partitions.InterlockedMax(first + 12u, ToOrdered(light.x));
+        setup.partitions.InterlockedMax(first + 16u, ToOrdered(light.y));
+        setup.partitions.InterlockedMax(first + 20u, ToOrdered(light.z));
     }
 }
 
@@ -401,8 +401,8 @@ public void TightenCascades(uint3 id : SV_DispatchThreadID)
     if (any(high_bits < low_bits))
         return;
 
-    float3 low = to_float(low_bits);
-    float3 high = to_float(high_bits);
+    float3 low = ToFloat(low_bits);
+    float3 high = ToFloat(high_bits);
 
     float texture_size = setup.texture_sizes[index];
     float side = max(high.x - low.x, high.y - low.y) * (texture_size + 9.0) / texture_size;
@@ -414,13 +414,13 @@ public void TightenCascades(uint3 id : SV_DispatchThreadID)
     // The receivers' depth along the light bounds the map; a caster nearer the light clamps to its near plane.
     float4x4 world_from_light = orthonormalize(-setup.direction_to_light);
     float4x4 light_from_world = transpose(world_from_light);
-    write_cascade(setup, index, setup.fitted[index].extra, world_from_light, light_from_world, low, high, diameter);
+    WriteCascade(setup, index, setup.fitted[index].extra, world_from_light, light_from_world, low, high, diameter);
 }
 
 // Whether the fit kept serves the fit wanted: its square and its depth range hold those of the fit wanted, and its
 // texels are at most kept_map_growth times coarser than those of a kept map of the fit wanted. A map of a far larger
 // fit has its texels, and the levels of detail and the least radius of its casters, for that fit.
-bool can_reuse_fit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wanted)
+bool CanReuseFit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wanted)
 {
     float2 reach = abs(wanted.center - kept.center) + 0.5 * wanted.diameter;
     return all(reach <= 0.5 * kept.diameter) && wanted.near_z >= kept.near_z && wanted.far_z <= kept.far_z
@@ -429,7 +429,7 @@ bool can_reuse_fit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wan
 
 // The fit of a kept map with kept_size texels along an edge, around the fit wanted: kept_map_growth times wider, as
 // far again along the light, and its centre at whole texels of the kept map.
-SunViewFit create_kept_fit(SetupCascadesConstants setup, SunViewFit wanted, float kept_size)
+SunViewFit CreateKeptFit(SetupCascadesConstants setup, SunViewFit wanted, float kept_size)
 {
     SunViewFit kept = wanted;
     kept.diameter = wanted.diameter * setup.kept_map_growth;
@@ -443,8 +443,8 @@ SunViewFit create_kept_fit(SetupCascadesConstants setup, SunViewFit wanted, floa
 
 // The sun's maps that the camera's view keeps across frames: its far cascades. A kept map draws again in its turn,
 // every other frame, when it lacks what it was drawn with, when its fit does not serve the fit of this frame
-// (can_reuse_fit), and when the sun turned by more than a texel across its depth. Its fit is then the fit of this
-// frame, wider (create_kept_fit). The pass writes the culling's row of each kept map: its fit's row in a frame that
+// (CanReuseFit), and when the sun turned by more than a texel across its depth. Its fit is then the fit of this
+// frame, wider (CreateKeptFit). The pass writes the culling's row of each kept map: its fit's row in a frame that
 // draws it, and else a row that the culling skips. It writes the rows that the surfaces step reads: the fitted row of
 // each first view, and the row of the fit that drew each kept map, with the far bound of this frame's cascade. And it
 // writes the count of the draw that clears each kept map: 1 in a frame that draws it.
@@ -476,18 +476,18 @@ public void KeepSunMaps(uint3 id : SV_DispatchThreadID)
     bool has_sun_turned = turn * (kept.fit.far_z - kept.fit.near_z) > kept_texel;
     bool is_drawn = ((setup.stale_kept_maps >> slot) & 1u) != 0u
         || setup.frame_count % KEPT_MAP_TURN == slot
-        || !can_reuse_fit(setup, kept.fit, wanted)
+        || !CanReuseFit(setup, kept.fit, wanted)
         || has_sun_turned;
     if (is_drawn)
     {
-        kept.fit = create_kept_fit(setup, wanted, kept_size);
+        kept.fit = CreateKeptFit(setup, wanted, kept_size);
         kept.direction_to_light = setup.direction_to_light;
         setup.kept_fits[slot] = kept;
     }
 
     float4x4 world_from_light = orthonormalize(-kept.direction_to_light);
     float4x4 light_from_world = transpose(world_from_light);
-    ViewRows rows = create_view_rows(setup, kept_size, kept.fit.center, kept.fit.near_z, kept.fit.far_z,
+    ViewRows rows = CreateViewRows(setup, kept_size, kept.fit.center, kept.fit.near_z, kept.fit.far_z,
         kept.fit.diameter, world_from_light, light_from_world);
     GpuCullView row = rows.row;
     // The casters as small as those of the fit of this frame cast, as its map has as many texels for each metre.
@@ -495,7 +495,7 @@ public void KeepSunMaps(uint3 id : SV_DispatchThreadID)
     // The cascade holds the surfaces of this frame's split, which its map holds.
     row.extra = setup.fitted[index].extra;
     if (is_drawn)
-        store_view(setup.view_rows[index], rows.view);
+        StoreView(setup.view_rows[index], rows.view);
 
     setup.shading_rows[index] = row;
     row.is_skipped = is_drawn ? 0u : 1u;

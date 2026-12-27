@@ -50,7 +50,7 @@ internal sealed class Renderer
     // The levels of the pyramid that the first downsample writes: the second writes the rest.
     private const int FirstDownsampleLevels = 6;
 
-    // The texels of one shadow view's receiver mask with its pyramid, as MASK_TEXELS in
+    // The texels of one caster view's receiver mask with its pyramid, as MASK_TEXELS in
     // Culling/ReceiverMask.slang.
     private const int ReceiverMaskTexels = 1365;
 
@@ -265,7 +265,7 @@ internal sealed class Renderer
             Instances = world.Instances,
             Meshes = world.Meshes,
             Batches = world.BatchRows,
-            Lods = input.Lods?.Levels ?? GpuBuffer.None,
+            MeshLevels = input.MeshLevels?.Levels ?? GpuBuffer.None,
             Arguments = arguments,
             Counts = counts,
             Draws = world.Draws,
@@ -275,13 +275,13 @@ internal sealed class Renderer
             Slots = slots,
             LateWorkItems = workItems,
             LateDispatch = lateDispatch,
-            LightViews = lightFrustums,
+            LightFrustums = lightFrustums,
             LightTexels = lightTexels,
             LightModes = lightModes,
             InstanceCount = (uint)world.InstanceCount,
             DrawCount = (uint)world.DrawCount,
             BatchCount = (uint)batchCount,
-            ShadowViewCount = (uint)casterViews.Length,
+            CasterViewCount = (uint)casterViews.Length,
             DepthPyramidLevels = (uint)pyramidLevels,
             DetailTolerance = _settings.DetailTolerance,
             PicturePixelScale = (float)view.Size.Height / Math.Max(view.OutputSize.Height, 1),
@@ -329,7 +329,7 @@ internal sealed class Renderer
             world.Instances,
             world.Meshes,
             world.BatchRows,
-            input.Lods?.Levels ?? GpuBuffer.None,
+            input.MeshLevels?.Levels ?? GpuBuffer.None,
             world.Draws,
             input.Proxies?.Texels ?? GpuBuffer.None,
         ];
@@ -356,7 +356,7 @@ internal sealed class Renderer
         // the same stage, so that the culling reads the GPU views of this frame.
         GpuBuffer gpuViews = casters.GpuViews;
 
-        // The receivers that the camera sees, marked into each shadow view's mask, then each mask's pyramid.
+        // The receivers that the camera sees, marked into each caster view's mask, then each mask's pyramid.
         if (masks is { } receivers)
         {
             GpuConstants receiverHeader = new(receivers.Constants.Id);
@@ -472,7 +472,7 @@ internal sealed class Renderer
     // Bevy's previous_power_of_two: x rounded down to a power of two.
     private static int GetPreviousPowerOfTwo(int x) => 1 << BitOperations.Log2((uint)x);
 
-    // The buffers of the shadow views' receiver masks, with each view's matrix and the constants of their passes; null
+    // The buffers of the caster views' receiver masks, with each view's matrix and the constants of their passes; null
     // when no view casts shadows, a shader is not ready or a buffer was not made or sent.
     private ReceiverMasks? GetReceiverMasks(
         in RenderFrame frame,
@@ -548,7 +548,7 @@ internal sealed class Renderer
             graph.Compute(name, _downsampleSecond, header, stage).Writes(pyramid).Dispatch(1);
     }
 
-    // The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their
+    // The buffers of the caster views' receiver masks: the masks, each view's matrix and the constants of their
     // passes.
     private readonly record struct ReceiverMasks(
         GpuBuffer Masks,
@@ -566,7 +566,7 @@ internal readonly record struct CullInputs(
     RenderView View,
     GpuWorld World,
     CasterViews? Casters,
-    MeshLods? Lods,
+    MeshLevels? MeshLevels,
     AuxiliaryViews? Auxiliary,
     MeshProxies? Proxies
 );

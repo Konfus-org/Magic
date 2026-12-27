@@ -195,10 +195,10 @@ internal sealed class Renderer
         GpuTexture picture = input.Picture.Hdr;
         GpuBuffer constants = graph.GetConstants(
             frame,
-            ProbeReflectionsResources.ProbeFaceConstants,
+            ProbeReflectionsResources.CopyProbeFaceConstants,
             new CopyProbeFaceConstants
             {
-                Picture = picture,
+                Source = picture,
                 Cube = environment,
                 Face = (uint)cube.NextFace,
                 NitsPerUnit = 1 / view.Exposure,
@@ -470,7 +470,7 @@ internal sealed class Renderer
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private record struct CopyProbeFaceConstants
     {
-        public GpuTexture Picture;
+        public GpuTexture Source;
 
         public GpuTexture Cube;
 

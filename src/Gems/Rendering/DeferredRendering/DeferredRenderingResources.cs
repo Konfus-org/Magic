@@ -9,6 +9,8 @@ internal static class DeferredRenderingResources
 {
     public static readonly ResourceHandle<GpuTexture> Albedo = new("Albedo");
 
+    public static readonly ResourceHandle<GpuTexture> AreaLightLuts = new("Area light LUTs");
+
     public static readonly ResourceHandle<GpuBuffer> CasterViewMatrices = new("Caster view matrices");
 
     public static readonly ResourceHandle<GpuBuffer> ClusterIndices = new("Cluster indices");
@@ -21,17 +23,17 @@ internal static class DeferredRenderingResources
 
     public static readonly ResourceHandle<GpuBuffer> DrawArguments = new("Draw arguments");
 
-    public static readonly ResourceHandle<GpuBuffer> DrawConstants = new("Draw constants");
-
     public static readonly ResourceHandle<GpuBuffer> DrawCounts = new("Draw counts");
 
     public static readonly ResourceHandle<GpuBuffer> DrawKeyBases = new("Draw key bases");
 
     public static readonly ResourceHandle<GpuBuffer> DrawKeyCounts = new("Draw key counts");
 
-    public static readonly ResourceHandle<GpuTexture> Emission = new("Emission");
+    public static readonly ResourceHandle<GpuTexture> Emissive = new("Emissive");
 
     public static readonly ResourceHandle<GpuTexture> Final = new("Final");
+
+    public static readonly ResourceHandle<GpuBuffer> GpuLights = new("GPU lights");
 
     public static readonly ResourceHandle<GpuBuffer> InstanceSlots = new("Instance slots");
 
@@ -51,9 +53,13 @@ internal static class DeferredRenderingResources
 
     public static readonly ResourceHandle<GpuBuffer> Lights = new("Lights");
 
-    public static readonly ResourceHandle<GpuTexture> Metallic = new("Metallic");
+    public static readonly ResourceHandle<GpuBuffer> MeasureRoomLightConstants = new("Measure room light constants");
+
+    public static readonly ResourceHandle<GpuTexture> Metalness = new("Metalness");
 
     public static readonly ResourceHandle<GpuTexture> Motion = new("Motion");
+
+    public static readonly ResourceHandle<GpuTexture> Normal = new("Normal");
 
     public static readonly ResourceHandle<GpuBuffer> PrepassConstants = new("Prepass constants");
 
@@ -65,7 +71,9 @@ internal static class DeferredRenderingResources
 
     public static readonly ResourceHandle<GpuBuffer> ReceiverMasks = new("Receiver masks");
 
-    public static readonly ResourceHandle<GpuBuffer> MeasureRoomLightConstants = new("Measure room light constants");
+    public static readonly ResourceHandle<GpuTexture> RoomLight = new("Room light");
+
+    public static readonly ResourceHandle<GpuBuffer> ShadingConstants = new("Shading constants");
 
     public static readonly ResourceHandle<GpuTexture> TransmissionBackground = new("Transmission background");
 
@@ -82,12 +90,4 @@ internal static class DeferredRenderingResources
     public static readonly ResourceHandle<GpuBuffer> TransparencyTileCounts = new("Transparency tile counts");
 
     public static readonly ResourceHandle<GpuBuffer> TransparencyTiles = new("Transparency tiles");
-
-    public static readonly ResourceHandle<GpuBuffer> ViewLights = new("View lights");
-
-    public static readonly ResourceHandle<GpuTexture> RoomLight = new("Room light");
-
-    public static readonly ResourceHandle<GpuTexture> Normal = new("Normal");
-
-    public static readonly ResourceHandle<GpuTexture> AreaLightLuts = new("Area light LUTs");
 }
