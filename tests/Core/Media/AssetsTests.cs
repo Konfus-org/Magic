@@ -156,6 +156,54 @@ public sealed class AssetsTests
     }
 
     [Fact]
+    public async Task AFileThatChangesDuringItsLoadGivesTheNewerValue()
+    {
+        using Library library = new();
+        library.Notes.Held = new TaskCompletionSource();
+        AssetHandle<Note> note = library.Write<Note>("First.note", 1, "before");
+        Task<Result<Note>> load = library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+        // The import has the old bytes when it began.
+        await library.Notes.WaitUntilBegunAsync();
+        library.Write<Note>("First.note", 1, "after");
+        library.Notes.Held.SetResult();
+
+        Result<Note> loaded = await library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("after", loaded.Value?.Text);
+        GC.KeepAlive(load);
+    }
+
+    [Fact]
+    public void AChangedSidecarMakesItsHeldAssetAgainWithTheNewSettings()
+    {
+        using TestRun run = new(static gem => gem.Provides(static _ => new UsageImporter()));
+        AssetHandle<Texture> bark = run.WriteAsset<Texture>("Bark.usage", 7, string.Empty);
+        Result<Texture> held = run.Wait(run.Get<Assets>().LoadAsync(bark, null, CancellationToken.None));
+        run.Files.WriteText("Tests/Bark.usage.meta", """{ "id": 7, "type": "Texture", "usage": "mask" }""");
+        run.Get<Assets>().Reload(["Tests/Bark.usage.meta"]);
+
+        Result<Texture> loaded = run.Wait(run.Get<Assets>().LoadAsync(bark, null, CancellationToken.None));
+
+        Assert.Equal(TextureUsage.Mask, loaded.Value?.Import.Usage);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
+    public void AChangedFileOfAGemMakesItsHeldAssetAgain()
+    {
+        using TestRun run = new([new TestAsset("Paint.slang", 7, nameof(Shader), "before", Gem: "Garden")]);
+        AssetHandle<Shader> paint = new(7);
+        Result<Shader> held = run.Wait(run.Get<Assets>().LoadAsync(paint, null, CancellationToken.None));
+        run.Files.WriteText("Garden/Paint.slang", "after");
+        run.Get<Assets>().Reload(["Garden/Paint.slang"]);
+
+        Result<Shader> loaded = run.Wait(run.Get<Assets>().LoadAsync(paint, null, CancellationToken.None));
+
+        Assert.Equal("after", loaded.Value?.Text);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
     public async Task AChangedFilePublishesTheChangeOfItsAsset()
     {
         using Library library = new();
@@ -752,6 +800,33 @@ public sealed class AssetsTests
             throw new InvalidOperationException("The asset was not collected.");
     }
 
+    // Makes a texture that holds only the import settings of its file.
+    private sealed class UsageImporter : IAssetImporter<Texture>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions { get; } = [".usage"];
+
+        public Task<Result<Texture>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        ) =>
+            Task.FromResult(
+                Result.Success(
+                    new Texture
+                    {
+                        Width = 0,
+                        Height = 0,
+                        Format = TextureFormat.Rgba8Unorm,
+                        Pixels = default,
+                        Levels = [],
+                        Import = file.Import<TextureImport>(),
+                    }
+                )
+            );
+    }
+
     // Reads a model, and keeps the assets that were in its folder at each import.
     private sealed class NeighborImporter(Assets assets, ConcurrentQueue<ImmutableArray<string>> seen)
         : IAssetImporter<Model>
@@ -887,6 +962,8 @@ public sealed class AssetsTests
     // Reads a note, and counts the imports. A test can make it fail, throw, or wait.
     private sealed class NoteFile : IAssetImporter<Note>
     {
+        private readonly TaskCompletionSource _began = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         private int _count;
 
         public int Count => Volatile.Read(ref _count);
@@ -902,6 +979,9 @@ public sealed class AssetsTests
 
         public ImmutableArray<string> Extensions => [".note"];
 
+        // Ends when the first import has the bytes of its file.
+        public Task WaitUntilBegunAsync() => _began.Task;
+
         public async Task<Result<Note>> ImportAsync(
             AssetFile file,
             IProgress<LoadProgress>? progress,
@@ -909,6 +989,7 @@ public sealed class AssetsTests
         )
         {
             Interlocked.Increment(ref _count);
+            _began.TrySetResult();
             if (Held is { } held)
                 await held.Task.ConfigureAwait(false);
 
