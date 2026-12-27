@@ -24,5 +24,5 @@ internal record struct SkyOcclusionConstants
     public float Falloff;
     public float UnderBias;
     public float HorizonReach;
-    public float OwnSlopeLeastUp;
+    public float MinOwnSlopeUp;
 }

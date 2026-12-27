@@ -27,7 +27,7 @@ public sealed class CascadedShadowsSettings
     /// <remarks>
     /// Farther surfaces are not shadowed.
     /// </remarks>
-    public float MaximumDistance { get; set; } = 1000;
+    public float MaxDistance { get; set; } = 1000;
 
     /// <summary>
     /// Whether the sun's shadow adds Bend Studio's screen-space shadow, which marches the depth of the view towards

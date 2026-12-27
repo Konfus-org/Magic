@@ -7,7 +7,7 @@ namespace Magic.CLI.BuiltIn;
 
 /// <summary>
 /// Reads and writes a setting, or a member of its value, named by a CLI path such as <c>Window.Title</c> or
-/// <c>Sky.Sun.Direction</c>.
+/// <c>Rendering.Sky.Sun.DirectionToLight</c>.
 /// </summary>
 /// <remarks>
 /// The first words of a path are the key of the setting: its category, which can hold a dot, and its name. The words

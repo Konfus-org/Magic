@@ -281,7 +281,7 @@ and the Blender script both read their values from the scene's data.
 
 | Value | Where |
 | --- | --- |
-| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Sky.Brightness` prints it |
+| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Rendering.Sky.Brightness` prints it |
 | The fire and the lantern | The cabin's prefab. A run holds them at `fireIntensity` and `lanternIntensity` of the limits file |
 | The grade of the pictures | `grade` in the limits file. Magic's own window shows no grade |
 
@@ -301,13 +301,13 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 | A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'go-to ReferenceView.<Name>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
 | Magic's light before the exposure, as a PFM | The CLI command `screenshot --hdr`, in place of `screenshot` |
 | The light at a point of a picture, in nits | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `<Blender>/<version>/python/bin/python.exe` |
-| The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Sky.Sun` |
+| The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` |
 | A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -View <view> -Hour <hour>`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc>` ([RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture)) |
 
 ### The engine's own commands
 
-A tool asks the engine with `query domain`, `query components`, `query asset`, `query Sky.Sun`,
-`query Sky.Brightness` and `go-to`. `help` gives the form of each, and the rules of the JSON are in
+A tool asks the engine with `query domain`, `query components`, `query asset`, `query Rendering.Sky.Sun`,
+`query Rendering.Sky.Brightness` and `go-to`. `help` gives the form of each, and the rules of the JSON are in
 [Queries](../../../docs/CLI.md#queries). Each `query` takes `--out <file>`. Get the JSON from a headless run:
 
 ```powershell
@@ -387,20 +387,20 @@ gives. "No row" means that no row measures the fault: do the manual check that t
 | --- | --- | --- |
 | Light leak | `leak at <point>` and `leak at the brightest pixel` of `leak-room` (`leakNits`). The `terms/indirect/` crops. The inside views at hour 22 | `SkyOcclusion.Visibility`, `CascadedShadows.SunVisibility`, `DeferredRendering.IndirectDiffuse` |
 | Too dark or too bright | `patch ratio 10th, relative` (`patchRelativeLow`), `patch ratio 90th, relative` (`patchRelativeHigh`), `contrast`. `patch ratio median` is information only | `DeferredRendering.LightingOnly`, `DeferredRendering.IndirectDiffuse`, the `indirect` rows |
-| The wrong light for the hour | No row. `set Day.Hour <hour>`, then `query Sky.Sun` | The directional lights of the domain, in `query domain` |
-| Light or shadows that do not fit a room | No row. `side.png` and `ratio.png` of the inside views | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Raw`, the stage settings |
-| Wrong colour | `colour of <point>` (`pointColour`) | `DeferredRendering.Albedo` and the `albedo colour off, median` row, then the light's colour in `query Sky.Sun` |
-| Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Raw`, the `Share` of the world's `Ambiance` |
-| Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Raw`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
+| The wrong light for the hour | No row. `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` | The directional lights of the domain, in `query domain` |
+| Light or shadows that do not fit a room | No row. `side.png` and `ratio.png` of the inside views | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Visibility`, the stage settings |
+| Wrong colour | `colour of <point>` (`pointColour`) | `DeferredRendering.Albedo` and the `albedo colour off, median` row, then the light's colour in `query Rendering.Sky.Sun` |
+| Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Visibility`, the `Share` of the world's `Ambiance` |
+| Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Visibility`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
 | Soft or lit contact | No row. `side.png` at full size, close up and far | `CascadedShadows.SunVisibility`, which shows the maps' shadow |
 | Texel steps on the edge of a sun patch | No row. A screenshot of the edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `Rendering.Shadows.DirectionalMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
 | A bright rim at a silhouette | No row. `side.png` at full size | `CascadedShadows.SunVisibility` |
 | Shadow acne and peter-panning | No row. `side.png`, close up, with the sun at a grazing angle | `CascadedShadows.SunVisibility`, `CascadedShadows.Cascades` |
 | Streaks and dashes in motion | No row. (Full) The frames of each turn and of the strafe, at full size | `DeferredRendering.Motion`, the TemporalAntiAliasing gem |
 | Shadow swim and flicker | `flicker` (`flickerPart`), `flicker map 99th` (`noiseFlickerHigh`), the `flicker/` crops. (Full) The frames of each turn | `CascadedShadows.Cascades`: the cascades fit the depth of each frame |
-| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaximumDistance` |
+| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaxDistance` |
 | A missing shadow | No row. `ratio.png` of the inside views shows a missing shadow as a bright shape | `Rendering.Shadows.MaxPointMaps`, `Rendering.Shadows.MaxSpotMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
-| Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Raw` |
+| Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Visibility` |
 | Noise at the screen's edges | (Full) `turn<speed> edge noise`, `strafe whole picture noise` (`edgeNoise`) | The TemporalAntiAliasing gem: the count of the frames of its history |
 | Smearing and ghosting | `mean FLIP` (`meanFlip`) and `flip.png`. (Full) The frames of each turn and of the strafe | `DeferredRendering.Motion`: a surface that writes no motion leaves a trail |
 | Slow settle, or light that holds after a change | (Full) `<move> settle frames` and `light change settle frames` (`settleFrames`) | The TemporalAntiAliasing gem, then the filter of the Sky gem, which runs when the sky changes |

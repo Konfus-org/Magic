@@ -172,14 +172,14 @@ def query_light(view, hours):
     held = [[] if hour is None else [f'set Day.Hour {hour:g}', 'wait 2s'] for hour in hours]
     held[0] = opened_domain(view) + held[0]
     answers = run_queries(project_path(view),
-                          [(*lines, 'query Sky.Sun') for lines in held]
-                          + [('query Sky.Brightness',)])
+                          [(*lines, 'query Rendering.Sky.Sun') for lines in held]
+                          + [('query Rendering.Sky.Brightness',)])
     return {hour: lit_by(answers[at]['value']) for at, hour in enumerate(hours)}, answers[-1]['value']
 
 
 def set_view(domain, view, sun, brightness, pose):
     """Everything one picture changes: the camera at the pose of the view, and the light of the hour, from what
-    `query Sky.Sun` prints at it."""
+    `query Rendering.Sky.Sun` prints at it."""
     if CAMERA_NAME in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[CAMERA_NAME], do_unlink=True)
     position = place_camera(domain.scene, view, pose)

@@ -432,7 +432,7 @@ internal sealed class Renderer
             DirectionToLight = sun.DirectionToLight,
             TanHalfFov = MathF.Tan(view.Matrices.VerticalFieldOfView / 2),
             AspectRatio = view.Size.Width / (float)view.Size.Height,
-            MaximumDistance = _settings.MaximumDistance,
+            MaxDistance = _settings.MaxDistance,
             CascadeCount = CascadeCount,
             Exposure = view.Exposure,
             FrameCount = view.FrameIndex,

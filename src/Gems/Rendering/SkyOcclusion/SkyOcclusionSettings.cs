@@ -92,5 +92,5 @@ public sealed class SkyOcclusionSettings
     /// 0.5 is a slope of 60 degrees.
     /// </remarks>
     [Restart]
-    public float OwnSlopeLeastUp { get; set; } = 0.5f;
+    public float MinOwnSlopeUp { get; set; } = 0.5f;
 }

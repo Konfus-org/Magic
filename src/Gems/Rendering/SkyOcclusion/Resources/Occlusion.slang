@@ -66,12 +66,12 @@ public struct SkyOcclusionConstants
     // along the view in green, 0 for none (SkyOcclusion/ScreenVisibility.slang).
     public TextureRef screen_visibility;
     // The metres of SkyOcclusionSettings that the tests use, which its doc gives: NormalOffset, Falloff, UnderBias,
-    // HorizonReach and OwnSlopeLeastUp.
+    // HorizonReach and MinOwnSlopeUp.
     public float normal_offset;
     public float falloff;
     public float under_bias;
     public float horizon_reach;
-    public float own_slope_least_up;
+    public float min_own_slope_up;
 }
 
 // The steps of the march along each direction. The distance of a step grows with the square of its index, so the
@@ -166,7 +166,7 @@ struct OpenPart
 OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height, float3 N)
 {
     // The rise of the surface's plane for each metre along x and z.
-    float2 slope = N.y > constants.own_slope_least_up ? -N.xz / N.y : float2(0.0);
+    float2 slope = N.y > constants.min_own_slope_up ? -N.xz / N.y : float2(0.0);
     float texel_metres = 1.0 / (float(constants.size) * constants.inverse_extent);
     int last = int(constants.size) - 1;
     float2 at = uv * float(constants.size) - 0.5;

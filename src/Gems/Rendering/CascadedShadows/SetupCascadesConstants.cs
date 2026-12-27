@@ -17,7 +17,7 @@ internal record struct SetupCascadesConstants
     public Vector3 DirectionToLight;
     public float TanHalfFov;
     public float AspectRatio;
-    public float MaximumDistance;
+    public float MaxDistance;
     public CascadeSizes TextureSizes;
     public uint CascadeCount;
     public float Exposure;

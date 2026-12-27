@@ -96,7 +96,7 @@ struct SetupCascadesConstants
     float3 direction_to_light;
     float tan_half_fov;
     float aspect_ratio;
-    float maximum_distance;
+    float max_distance;
     float4 texture_sizes;
     uint cascade_count;
     float exposure;
@@ -135,9 +135,9 @@ float4x4 orthonormalize(float3 z_basis)
 float get_far_bound(SetupCascadesConstants setup, uint index)
 {
     if (setup.cascade_count == 1u)
-        return setup.maximum_distance;
+        return setup.max_distance;
 
-    float factor = pow(setup.maximum_distance / FIRST_CASCADE_FAR_BOUND, 1.0 / (float(setup.cascade_count) - 1.0));
+    float factor = pow(setup.max_distance / FIRST_CASCADE_FAR_BOUND, 1.0 / (float(setup.cascade_count) - 1.0));
     return FIRST_CASCADE_FAR_BOUND * pow(factor, float(index));
 }
 

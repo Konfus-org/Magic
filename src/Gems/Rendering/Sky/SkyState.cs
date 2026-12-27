@@ -8,10 +8,10 @@ namespace Magic.Sky;
 /// <summary>
 /// The light that lights the world, as a tool reads it.
 /// </summary>
-/// <param name="Towards">The direction towards it.</param>
+/// <param name="DirectionToLight">The direction towards it.</param>
 /// <param name="Illuminance">Its colour times its lux.</param>
 /// <param name="Mode">What it is to the sky.</param>
-internal readonly record struct SunLight(Vector3 Towards, Vector3 Illuminance, DirectionalLightMode Mode);
+internal readonly record struct SunLight(Vector3 DirectionToLight, Vector3 Illuminance, DirectionalLightMode Mode);
 
 /// <summary>
 /// What the gem tells the CLI about the light of the world.
@@ -29,8 +29,8 @@ internal sealed class SkyState
     /// The directional light that lights the world, as Core's world step picks it.
     /// </summary>
     /// <remarks>
-    /// A tool that lights the same scene reads <c>query Sky.Sun</c>. With no directional light, it has no light and no
-    /// direction.
+    /// A tool that lights the same scene reads <c>query Rendering.Sky.Sun</c>. With no directional light, it has
+    /// no light and no direction.
     /// </remarks>
     public SunLight Sun
     {
@@ -57,7 +57,7 @@ internal sealed class SkyState
     /// with no sky.
     /// </summary>
     /// <remarks>
-    /// A tool reads <c>query Sky.Brightness</c>.
+    /// A tool reads <c>query Rendering.Sky.Brightness</c>.
     /// </remarks>
     public float Brightness
     {

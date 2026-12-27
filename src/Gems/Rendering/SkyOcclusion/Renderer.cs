@@ -87,7 +87,7 @@ internal sealed class Renderer
             Falloff = settings.Falloff,
             UnderBias = settings.UnderBias,
             HorizonReach = settings.HorizonReach,
-            OwnSlopeLeastUp = settings.OwnSlopeLeastUp,
+            MinOwnSlopeUp = settings.MinOwnSlopeUp,
         };
         _depthShaders = new DepthShaders(
             assets,

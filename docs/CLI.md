@@ -34,7 +34,7 @@ the command line, such as `--headless`, apply to the process: a run does not tak
 ### Settings
 
 - A setting of a gem has the path `Category.Member`, as in `set Rendering.Resolution 2560 1440`. A category can hold
-  a dot, as in `set Rendering.Shadows.MaximumDistance 200`. A key is not case sensitive.
+  a dot, as in `set Rendering.Shadows.MaxDistance 200`. A key is not case sensitive.
 - `reset` puts a setting back at its default. With a category, it puts back each setting of that category and of the
   categories under it, as in `reset Rendering.Output`. A setting that a part of a gem gives has no default.
 - `save settings` keeps the settings that are not at their defaults, for this user and project.
