@@ -33,6 +33,9 @@ public sealed class RenderingTests
 {
     // The files of the crate that some tests draw: its model, its material, and the texture and the shader of
     // that material.
+    // The pass that draws the views of a porous mesh, which the bake of its occlusion reads.
+    private const string BakeViews = "Bake occlusion views";
+
     private const ulong CrateId = 7;
 
     private const ulong PaintId = 8;
@@ -309,9 +312,9 @@ public sealed class RenderingTests
         run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
 
         // The third load is at the index of the first one, whose occlusion was baked.
-        RenderUntil(run, () => GetMeshVersion(painter) != second);
+        RenderUntil(run, () => GetMeshVersion(painter) != second && HasOcclusionBake(api));
 
-        Assert.True(HasOcclusionBake(api));
+        Assert.DoesNotContain(true, painter.World?.PendingOcclusion.ToArray() ?? []);
     }
 
     // What a gem keeps from the look of a mesh, such as an impostor, follows the version of the mesh. What it keeps from
@@ -454,9 +457,64 @@ public sealed class RenderingTests
         Render(run);
         api.ShaderStates["BakeOcclusionPixel"] = GpuState.Ready;
 
+        RenderUntil(run, () => HasOcclusionBake(api));
+
+        Assert.DoesNotContain(true, painter.World?.PendingOcclusion.ToArray() ?? []);
+    }
+
+    // A provider starts to build a pipeline at its first draw, and leaves the draw out until the pipeline is there.
+    [Fact]
+    public void APorousMeshWhoseBakeWasLeftOutStillWaitsForItsOcclusion()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32), LeftOut = { BakeViews } };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+        RenderUntil(run, () => HasPass(api, BakeViews));
+
         Render(run);
 
-        Assert.True(HasOcclusionBake(api));
+        Assert.Contains(true, painter.World?.PendingOcclusion.ToArray() ?? []);
+    }
+
+    [Fact]
+    public void APorousMeshWhoseBakeWasLeftOutKeepsItsVertices()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32), LeftOut = { BakeViews } };
+        using TestRun run = CreateCrateRun(api, new FakeRenderer(), isPorous: true);
+
+        RenderUntil(run, () => HasPass(api, BakeViews));
+
+        // The pass that writes the vertices would find no surface in the views, and take their occlusion away.
+        Assert.False(HasOcclusionBake(api));
+    }
+
+    [Fact]
+    public void APorousMeshWhoseBakeWasLeftOutIsBakedOnceItsViewsDraw()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32), LeftOut = { BakeViews } };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+        RenderUntil(run, () => HasPass(api, BakeViews));
+        api.LeftOut.Clear();
+
+        RenderUntil(run, () => HasOcclusionBake(api));
+
+        Assert.DoesNotContain(true, painter.World?.PendingOcclusion.ToArray() ?? []);
+    }
+
+    [Fact]
+    public void APorousMeshWhoseBakeShaderChangedInTheMiddleOfItsBakeDrawsItsViewsAgain()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        using TestRun run = CreateCrateRun(api, new FakeRenderer(), isPorous: true);
+        RenderUntil(run, () => HasPass(api, BakeViews));
+        api.ShaderStates["BakeOcclusionPixel"] = GpuState.Reloading;
+        Render(run);
+        api.ShaderStates["BakeOcclusionPixel"] = GpuState.Ready;
+
+        Render(run);
+
+        Assert.True(HasPass(api, BakeViews));
     }
 
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
@@ -589,8 +647,10 @@ public sealed class RenderingTests
             ? world.MeshList.ToArray().First(static mesh => mesh.Version != 0).Version
             : 0;
 
-    private static bool HasOcclusionBake(FakeGraphicsApi api) =>
-        api.Passes.Any(static pass => pass.Name == "Occlusion bake");
+    // Whether the last frame wrote the occlusion of a mesh into its vertices.
+    private static bool HasOcclusionBake(FakeGraphicsApi api) => HasPass(api, "Occlusion bake");
+
+    private static bool HasPass(FakeGraphicsApi api, string name) => api.Passes.Any(pass => pass.Name == name);
 
     private static Entity CreateCamera(TestRun run, Vector3 position, ScreenSection section = ScreenSection.Full) =>
         run.Get<World>()

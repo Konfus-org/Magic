@@ -106,8 +106,8 @@ with what is behind it:
 Core bakes the occlusion of each vertex of a porous mesh, so a leaf deep in a crown is dark. The bake is a port of
 [BNAO](https://github.com/Fewes/BNAO) (Felix Westin, MIT).
 
-- The bake runs one mesh a frame. Until its bake, a mesh draws with no occlusion. A gem that bakes something from the
-  vertices of a mesh waits for it.
+- The bake takes one mesh at a time, and two frames for each mesh. Until its bake, a mesh draws with no occlusion. A
+  gem that bakes something from the vertices of a mesh waits for it.
 - Only the mesh's own surfaces hide the sky: a tree's leaves do not darken its trunk, which is another mesh.
 - A mesh that two materials draw bakes with the material of its first instance.
 

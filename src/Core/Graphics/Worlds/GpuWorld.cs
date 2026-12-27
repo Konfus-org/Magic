@@ -181,7 +181,7 @@ public readonly record struct GpuWorld
     /// </summary>
     /// <remarks>
     /// A gem that bakes something of a mesh from its vertices waits until it is false. Core bakes the occlusion of a
-    /// porous mesh that an opaque or masked material draws, one mesh a frame, before the passes of this frame that read
+    /// porous mesh that an opaque or masked material draws, one mesh at a time, before the passes of this frame that read
     /// the vertices.
     /// </remarks>
     public bool IsOcclusionPending(int mesh) =>

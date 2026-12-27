@@ -23,9 +23,14 @@ namespace Magic.Graphics.Gpu;
 /// <para>
 /// Without it, a leaf deep in a crown is as bright as a leaf on its outside. The holes of a masked material let the
 /// sky through, so the gaps between the needles of a fir let light into the crown. A mesh is baked when it comes into
-/// the pool, one mesh a frame, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
+/// the pool, one mesh at a time, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
 /// gem that bakes something of the mesh from its vertices waits for it (<see cref="GpuWorld.IsOcclusionPending"/>).
 /// Other meshes get none: the screen's ambient occlusion darkens them.
+/// </para>
+/// <para>
+/// A bake takes two frames: one draws the views of the mesh, and the next writes the vertices from them. The provider
+/// leaves a draw out while its pipeline builds, and only the frame after knows it. The vertices would take from views
+/// with no surface that nothing hides the sky.
 /// </para>
 /// </remarks>
 internal sealed class OcclusionBaker
@@ -66,6 +71,9 @@ internal sealed class OcclusionBaker
     // Whether the bake's own shaders were built again at the last call. What they baked before is then old.
     private bool _isRebuilding;
 
+    // Counts the times that the bake's own shaders were built again: views that the old ones drew are old too.
+    private int _rebuildCount;
+
     internal OcclusionBaker(Assets assets)
     {
         _vertex = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionVertex", ShaderStage.Vertex);
@@ -80,7 +88,7 @@ internal sealed class OcclusionBaker
     }
 
     /// <summary>
-    /// Bakes the first mesh of <paramref name="world"/> whose occlusion is pending, in
+    /// Goes on with the bake of the first mesh of <paramref name="world"/> whose occlusion is pending, in
     /// <see cref="RenderStage.Prepare"/>, and gives whether each mesh still waits for its occlusion, by the index of
     /// the mesh.
     /// </summary>
@@ -90,7 +98,7 @@ internal sealed class OcclusionBaker
     /// </remarks>
     public ReadOnlyMemory<bool> Bake(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        if (_baked.Count > 0)
+        if (_baked.Count > 0 || _pendingCount > 0)
             ForgetOld(graph.GetState(_vertex, _pixel, _compute));
 
         (int, uint) versions = (world.MeshesVersion, world.InstancesVersion);
@@ -125,6 +133,7 @@ internal sealed class OcclusionBaker
         else if (shaders == GpuState.Ready && _isRebuilding)
         {
             _isRebuilding = false;
+            _rebuildCount++;
             _baked.Clear();
             _scannedAt = null;
         }
@@ -143,7 +152,7 @@ internal sealed class OcclusionBaker
         return !_baked.TryGetValue(mesh, out uint version) || version != world.MeshList.Span[mesh].Version;
     }
 
-    // Bakes the first mesh whose occlusion is pending.
+    // Goes on with the bake of the first mesh whose occlusion is pending.
     private void BakeNext(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         ReadOnlySpan<MeshUse> uses = world.MeshUses.Span;
@@ -174,29 +183,26 @@ internal sealed class OcclusionBaker
             if (state != GpuState.Ready)
                 return;
 
-            WorldMesh loaded = world.MeshList.Span[mesh];
-            BakeMesh(frame, graph, world, loaded, uses[mesh], pixel);
-            if (frame.LacksResource)
-                return;
-
-            _baked[mesh] = loaded.Version;
+            if (BakeMesh(frame, graph, world, mesh, pixel))
+                _baked[mesh] = world.MeshList.Span[mesh].Version;
 
             return;
         }
     }
 
-    // Records the bake of one mesh: one draw of the mesh into each view's tile of the depth atlas, then the pass
-    // that writes the occlusion of each of its vertices.
-    private void BakeMesh(
+    // Records the part of the bake of one mesh that comes next: one draw of the mesh into each view's tile of the depth
+    // atlas, or, once the atlas holds them, the pass that writes the occlusion of each of its vertices.
+    // Returns: Whether it recorded the pass that writes the vertices, which ends the bake.
+    private bool BakeMesh(
         in RenderFrame frame,
         RenderGraph graph,
         in GpuWorld world,
-        in WorldMesh mesh,
-        in MeshUse use,
+        int meshIndex,
         in ShaderEntry pixel
     )
     {
-        GpuTexture depth = graph.GetTexture(
+        WorldMesh mesh = world.MeshList.Span[meshIndex];
+        Kept<GpuTexture> views = graph.GetKept(
             frame,
             new TextureDescription(
                 CoreResources.OcclusionBakeDepth,
@@ -204,8 +210,10 @@ internal sealed class OcclusionBaker
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
                 TextureUsages.DepthTarget | TextureUsages.Sampled
-            )
+            ),
+            (meshIndex, mesh.Version, _rebuildCount)
         );
+        GpuTexture depth = views.Resource;
 
         // The material reads the mesh's own space as the world, with the camera at its origin.
         GpuView view = GpuView.CreateStill(
@@ -221,14 +229,26 @@ internal sealed class OcclusionBaker
         {
             View = viewRow.Id,
             World = world.Constants.Id,
-            Instance = (uint)use.FirstInstance,
+            Instance = (uint)world.MeshUses.Span[meshIndex].FirstInstance,
             Sides = Sides,
             ViewTexels = ViewTexels,
             Depth = depth.Id,
         };
         GpuBuffer constants = graph.GetConstants(frame, CoreResources.BakeOcclusionConstants, row);
         if (frame.LacksResource)
-            return;
+            return false;
+
+        if (!views.IsStale)
+        {
+            graph
+                .Compute("Occlusion bake", _compute, new GpuConstants(constants.Id), RenderStage.Prepare)
+                .Reads(constants, depth)
+                .Reads(world.Constants)
+                .Writes(world.Vertices)
+                .DispatchOver(mesh.VertexCount, 1);
+
+            return true;
+        }
 
         Span<IndexedDraw> draws = new IndexedDraw[Sides * Sides];
         for (int direction = 0; direction < draws.Length; direction++)
@@ -262,11 +282,6 @@ internal sealed class OcclusionBaker
             .Reads(world.Constants)
             .DrawIndexed(world.Indices, draws);
 
-        graph
-            .Compute("Occlusion bake", _compute, new GpuConstants(constants.Id), RenderStage.Prepare)
-            .Reads(constants, depth)
-            .Reads(world.Constants)
-            .Writes(world.Vertices)
-            .DispatchOver(mesh.VertexCount, 1);
+        return false;
     }
 }
