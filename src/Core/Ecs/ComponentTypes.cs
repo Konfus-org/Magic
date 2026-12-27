@@ -32,9 +32,12 @@ public sealed class ComponentTypes
     public Result<ComponentType> Find(string name) => _named.Find(name);
 
     /// <summary>
-    /// Finds the component type of the struct <paramref name="type"/>, or null when nothing declares it.
+    /// Finds the component type of the struct <paramref name="type"/>, or says why there is none.
     /// </summary>
-    public ComponentType? Find(Type type) => _named.All.FirstOrDefault(declared => declared.Type == type);
+    public Result<ComponentType> Find(Type type) =>
+        _named.All.FirstOrDefault(declared => declared.Type == type) is { } found
+            ? Result.Success(found)
+            : Result.Failure($"no gem that runs declares the component {type.Name}.");
 
     /// <summary>
     /// Adds the component types that <paramref name="gem"/> declares, until the subscription is disposed when the gem

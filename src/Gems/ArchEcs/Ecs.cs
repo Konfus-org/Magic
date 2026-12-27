@@ -317,12 +317,15 @@ internal sealed class Ecs : Disposable, IEcs
         if (_columns.TryGetValue(type, out Column? column))
             return column;
 
-        ComponentType declared =
-            _componentTypes.Find(type)
-            ?? throw new InvalidOperationException(
+        Result<ComponentType> declared = _componentTypes.Find(type);
+        if (!declared.Ok)
+        {
+            throw new InvalidOperationException(
                 $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
             );
-        column = Column.Create(declared);
+        }
+
+        column = Column.Create(declared.Value);
         _columns[type] = column;
 
         return column;

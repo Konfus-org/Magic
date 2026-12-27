@@ -35,19 +35,19 @@ public sealed class ComponentTypesTests
     {
         ComponentTypes types = new();
 
-        ComponentType? found = types.Find(typeof(Transform));
+        Result<ComponentType> found = types.Find(typeof(Transform));
 
-        Assert.Equal(nameof(Transform), found?.Name);
+        Assert.Equal(nameof(Transform), found.Value?.Name);
     }
 
     [Fact]
-    public void FindByTypeGivesNullForATypeThatNothingDeclares()
+    public void FindByTypeFailsForATypeThatNothingDeclares()
     {
         ComponentTypes types = new();
 
-        ComponentType? found = types.Find(typeof(ComponentTypesTests));
+        Result<ComponentType> found = types.Find(typeof(ComponentTypesTests));
 
-        Assert.Null(found);
+        Assert.False(found.Ok);
     }
 
     [Fact]
