@@ -22,8 +22,8 @@ A part that reads or writes JSON takes the `JsonDialect` of the run from the ser
 `services.Get<JsonDialect>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
 the run has, so a run does not know the types of a gem of another run. Do not keep it after the run ends.
 
-A part that finds a component type by its name, or by its struct, takes the `ComponentDefinitions` of the run the
-same way.
+A part that finds a component type by its name, or by its struct, takes the `ComponentTypes` of the run the same
+way.
 
 A part that logs takes the `Log` the same way. The host makes it one time for the process, so its lines and its counts
 of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it was made.

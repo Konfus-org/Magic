@@ -101,14 +101,14 @@ internal static class Registration
                 services.Get<Log>()
             ))
             .Provides(static _ => new HandleRecords())
-            .Provides(static _ => new ComponentDefinitions())
+            .Provides(static _ => new ComponentTypes())
             .Provides(static _ => new TagNames())
             .Provides(static _ => new MaterialSets())
             .Provides(static _ => new ScriptValueSets())
             .Provides(static services => new JsonDialect(
                 services.Get<JsonContexts>().All,
                 services.Get<HandleRecords>(),
-                new ComponentJsonConverter(services.Get<ComponentDefinitions>()),
+                new ComponentJsonConverter(services.Get<ComponentTypes>()),
                 new MaterialSetJsonConverter(services.Get<MaterialSets>()),
                 new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
             ))

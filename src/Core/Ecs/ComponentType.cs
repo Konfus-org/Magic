@@ -8,9 +8,9 @@ namespace Magic.Ecs;
 /// work through <see cref="Visit"/>. A published game cannot make a generic type at run time, so the type argument
 /// comes from the declaration.
 /// </remarks>
-public abstract class ComponentDefinition
+public abstract class ComponentType
 {
-    private protected ComponentDefinition(Type type) => Type = type;
+    private protected ComponentType(Type type) => Type = type;
 
     /// <summary>
     /// The name that files give the component: the name of its struct.
@@ -24,10 +24,10 @@ public abstract class ComponentDefinition
     /// </summary>
     public abstract TResult Visit<TResult>(IComponentVisitor<TResult> visitor);
 
-    internal static ComponentDefinition Create<T>()
+    internal static ComponentType Create<T>()
         where T : unmanaged, IComponent => new Typed<T>();
 
-    private sealed class Typed<T>() : ComponentDefinition(typeof(T))
+    private sealed class Typed<T>() : ComponentType(typeof(T))
         where T : unmanaged, IComponent
     {
         public override TResult Visit<TResult>(IComponentVisitor<TResult> visitor) => visitor.Visit<T>();
@@ -35,10 +35,10 @@ public abstract class ComponentDefinition
 }
 
 /// <summary>
-/// Typed work over a component that is known only by its <see cref="ComponentDefinition"/>.
+/// Typed work over a component that is known only by its <see cref="ComponentType"/>.
 /// </summary>
 /// <remarks>
-/// A visitor: <see cref="ComponentDefinition.Visit"/> calls back with the type argument.
+/// A visitor: <see cref="ComponentType.Visit"/> calls back with the type argument.
 /// </remarks>
 public interface IComponentVisitor<out TResult>
 {

@@ -57,7 +57,7 @@ public sealed class GemDescription
 
     internal List<Func<Assets, AssetType>> AssetTypes { get; } = [];
 
-    internal List<ComponentDefinition> Components { get; } = [];
+    internal List<ComponentType> ComponentTypes { get; } = [];
 
     internal List<ScriptClass> Scripts { get; } = [];
 
@@ -339,7 +339,7 @@ public sealed class GemDescription
         where T : unmanaged, IComponent
     {
         AddContext(jsonType);
-        Components.Add(ComponentDefinition.Create<T>());
+        ComponentTypes.Add(ComponentType.Create<T>());
 
         return this;
     }

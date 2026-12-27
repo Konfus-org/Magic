@@ -53,9 +53,5 @@ public sealed class ComponentJsonConverterTests
 
     // As a run makes it, over Core's own components.
     private static JsonDialect CreateDialect() =>
-        new(
-            Registration.Core.Given.Contexts,
-            new HandleRecords(),
-            new ComponentJsonConverter(new ComponentDefinitions())
-        );
+        new(Registration.Core.Given.Contexts, new HandleRecords(), new ComponentJsonConverter(new ComponentTypes()));
 }

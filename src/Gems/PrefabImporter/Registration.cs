@@ -14,7 +14,7 @@ public static class Registration
             .Provides(static services => new Importer(
                 services.Get<Assets>(),
                 services.Get<JsonDialect>(),
-                services.Get<ComponentDefinitions>(),
+                services.Get<ComponentTypes>(),
                 services.Get<TagNames>(),
                 services.Get<Log>()
             ))

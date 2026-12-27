@@ -77,7 +77,7 @@ internal sealed class Gems : Disposable
         _debugViews = services.Get<DebugViews>();
         _metrics = services.Get<Metrics>();
         _renderSteps = new(services.Get<RenderState>(), _metrics);
-        ComponentDefinitions components = services.Get<ComponentDefinitions>();
+        ComponentTypes componentTypes = services.Get<ComponentTypes>();
         Scripts scripts = services.Get<Scripts>();
 
         // For the query that names the gems of the run.
@@ -116,7 +116,7 @@ internal sealed class Gems : Disposable
                 assets.AddDirectory(resources, gem.Name);
 
             Track(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
-            gem.Components = components.Register(gem.Name, gem.Given.Components);
+            gem.Components = componentTypes.Register(gem.Name, gem.Given.ComponentTypes);
         }
 
         // A constructor may load an asset of a type that a part made after it reads.

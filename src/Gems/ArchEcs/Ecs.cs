@@ -7,8 +7,10 @@ using Arch.Core;
 using Magic.Ecs;
 using Magic.Threading;
 using Magic.Utils;
+using ArchComponentType = Arch.Core.ComponentType;
 using ArchEntity = Arch.Core.Entity;
 using ArchWorld = Arch.Core.World;
+using ComponentType = Magic.Ecs.ComponentType;
 using Entity = Magic.Ecs.Entity;
 
 namespace Magic.ArchEcs;
@@ -28,7 +30,7 @@ internal sealed class Ecs : Disposable, IEcs
     // Which thread is the game thread, the only one that may change the world.
     private readonly Threads _threads;
 
-    private readonly ComponentDefinitions _definitions;
+    private readonly ComponentTypes _componentTypes;
 
     // One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
     private readonly Dictionary<Type, object> _queryWalks = [];
@@ -47,7 +49,7 @@ internal sealed class Ecs : Disposable, IEcs
     // The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
     private long _version = 1;
 
-    internal Ecs(Threads threads, ComponentDefinitions definitions)
+    internal Ecs(Threads threads, ComponentTypes componentTypes)
     {
         // An entity becomes Arch's and back by reinterpreting its bits, so an Arch that laid its own out differently
         // would scramble every handle.
@@ -60,7 +62,7 @@ internal sealed class Ecs : Disposable, IEcs
         }
 
         _threads = threads;
-        _definitions = definitions;
+        _componentTypes = componentTypes;
         _world = ArchWorld.Create();
         Track(_world);
     }
@@ -68,7 +70,7 @@ internal sealed class Ecs : Disposable, IEcs
     public Entity Create(ReadOnlySpan<IComponent> components)
     {
         ThrowIfCannotChange();
-        ComponentType[] types = new ComponentType[components.Length];
+        ArchComponentType[] types = new ArchComponentType[components.Length];
         object[] values = new object[components.Length];
         for (int i = 0; i < components.Length; i++)
         {
@@ -315,8 +317,8 @@ internal sealed class Ecs : Disposable, IEcs
         if (_columns.TryGetValue(type, out Column? column))
             return column;
 
-        ComponentDefinition declared =
-            _definitions.Find(type)
+        ComponentType declared =
+            _componentTypes.Find(type)
             ?? throw new InvalidOperationException(
                 $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
             );
@@ -328,7 +330,7 @@ internal sealed class Ecs : Disposable, IEcs
 
     private Group CreateGroup(ImmutableArray<IComponent> components)
     {
-        ComponentType[] types = new ComponentType[components.Length];
+        ArchComponentType[] types = new ArchComponentType[components.Length];
         Type[] clrTypes = new Type[components.Length];
         for (int i = 0; i < types.Length; i++)
         {
@@ -582,9 +584,9 @@ internal sealed class Ecs : Disposable, IEcs
     }
 
     // The entities of one bulk create that have the same components.
-    private sealed class Group(ComponentType[] types, Type[] clrTypes)
+    private sealed class Group(ArchComponentType[] types, Type[] clrTypes)
     {
-        public ComponentType[] Types { get; } = types;
+        public ArchComponentType[] Types { get; } = types;
 
         public Type[] ClrTypes { get; } = clrTypes;
 
@@ -608,11 +610,11 @@ internal sealed class Ecs : Disposable, IEcs
 
     // The typed work on a component that the ECS holds only as IComponent. The type argument comes from the component's
     // declaration, because a published game cannot make a generic type at run time.
-    private abstract class Column(ComponentType type)
+    private abstract class Column(ArchComponentType type)
     {
-        public ComponentType Type { get; } = type;
+        public ArchComponentType Type { get; } = type;
 
-        public static Column Create(ComponentDefinition declared) => declared.Visit(new Maker());
+        public static Column Create(ComponentType declared) => declared.Visit(new Maker());
 
         public abstract void Write(Array column, int index, IComponent value);
 

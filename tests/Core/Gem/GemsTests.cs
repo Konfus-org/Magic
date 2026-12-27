@@ -219,7 +219,7 @@ public sealed partial class GemsTests
 
         using Gems gems = new([gem], services);
 
-        Assert.True(services.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok);
+        Assert.True(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed partial class GemsTests
 
         gems.Dispose();
 
-        Assert.False(services.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok);
+        Assert.False(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -440,8 +440,8 @@ public sealed partial class GemsTests
     // Whether the run finds the mark, and whether it finds the flag.
     private static bool[] FindComponents(TestRun run) =>
         [
-            run.Get<ComponentDefinitions>().Find(nameof(GemsTestsMark)).Ok,
-            run.Get<ComponentDefinitions>().Find(nameof(GemsTestsFlag)).Ok,
+            run.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok,
+            run.Get<ComponentTypes>().Find(nameof(GemsTestsFlag)).Ok,
         ];
 
     private static Frame CreateFrame() =>

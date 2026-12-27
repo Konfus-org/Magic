@@ -23,17 +23,17 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static Command CreateCommand(JsonDialect json, ComponentDefinitions definitions, Log log) =>
+    internal static Command CreateCommand(JsonDialect json, ComponentTypes types, Log log) =>
         new(
             "query components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
-            _ => Result.Success<JsonObject?>(Describe(json, definitions, log))
+            _ => Result.Success<JsonObject?>(Describe(json, types, log))
         );
 
-    private static JsonObject Describe(JsonDialect json, ComponentDefinitions definitions, Log log) =>
+    private static JsonObject Describe(JsonDialect json, ComponentTypes types, Log log) =>
         new()
         {
-            ["components"] = DescribeTypes(json, definitions.All.Select(component => component.Type), log),
+            ["components"] = DescribeTypes(json, types.All.Select(component => component.Type), log),
             ["assets"] = DescribeTypes(json, [typeof(Material), typeof(MaterialParam)], log),
         };
 
