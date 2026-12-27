@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -51,11 +50,6 @@ public sealed class LogFile : Disposable, ILogSink
     /// <remarks>
     /// Without a file that it can write, it logs a warning, and the run goes on with no log file.
     /// </remarks>
-    [SuppressMessage(
-        "Reliability",
-        "CA2000:Dispose objects before losing scope",
-        Justification = "The log file that it returns disposes the writer."
-    )]
     internal static LogFile Open(IFileSystem files, string path, Log log)
     {
         string folder = IFileSystem.GetParent(path);

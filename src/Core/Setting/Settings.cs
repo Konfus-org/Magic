@@ -4,6 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Gem;
+using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Setting;
@@ -113,7 +114,7 @@ public sealed class Settings
                 saved[key] = value;
         }
 
-        string file = _folders.RelativeToUser(project.Name, "Settings.json");
+        string file = GetFile(project);
         Result written;
         if (saved.Count > 0)
         {
@@ -183,6 +184,8 @@ public sealed class Settings
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
+
+    private string GetFile(Project project) => _folders.RelativeToUser(project.Name, "Settings.json");
 
     // For settings that the store made, it keeps only each value that differs from its default.
     private void Capture(Registered registered)
@@ -307,7 +310,7 @@ public sealed class Settings
         if (_app.Project is not { } project)
             return overrides;
 
-        string file = _folders.RelativeToUser(project.Name, "Settings.json");
+        string file = GetFile(project);
         if (!_files.FileExists(file))
             return overrides;
 
