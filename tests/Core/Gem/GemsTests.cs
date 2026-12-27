@@ -169,7 +169,7 @@ public sealed partial class GemsTests
         using App app = new(new Log());
         RegisteredGem gem = Describe(
             "Clashing",
-            gem => gem.Provides(_ => new Scripts()).Update(_ => () => calls.Add("Clashing"))
+            gem => gem.Provides(_ => new ScriptTypes()).Update(_ => () => calls.Add("Clashing"))
         );
         using Gems gems = new([gem], CreateServices(app));
 
@@ -243,7 +243,7 @@ public sealed partial class GemsTests
 
         using Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
 
-        Assert.IsType<Greeter>(services.Get<Scripts>().Create(nameof(Greeter)).Value);
+        Assert.IsType<Greeter>(services.Get<ScriptTypes>().Find(nameof(Greeter)).Value?.Create());
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed partial class GemsTests
 
         gems.Dispose();
 
-        Assert.False(services.Get<Scripts>().Create(nameof(Greeter)).Ok);
+        Assert.False(services.Get<ScriptTypes>().Find(nameof(Greeter)).Ok);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ using Xunit;
 namespace Magic.Tests.Gem;
 
 /// <summary>
-/// What the gems of a run declare by name, such as a component or a script class.
+/// What the gems of a run declare by name, such as a component type or a script type.
 /// </summary>
 public sealed class NamedTests
 {

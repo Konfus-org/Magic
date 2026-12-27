@@ -78,7 +78,7 @@ internal sealed class Gems : Disposable
         _metrics = services.Get<Metrics>();
         _renderSteps = new(services.Get<RenderState>(), _metrics);
         ComponentTypes componentTypes = services.Get<ComponentTypes>();
-        Scripts scripts = services.Get<Scripts>();
+        ScriptTypes scriptTypes = services.Get<ScriptTypes>();
 
         // For the query that names the gems of the run.
         services.Add(this);
@@ -297,7 +297,7 @@ internal sealed class Gems : Disposable
                 return;
 
             Track(gem.Components);
-            Track(scripts.Register(gem.Name, given.Scripts));
+            Track(scriptTypes.Register(gem.Name, given.ScriptTypes));
 
             // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
             try

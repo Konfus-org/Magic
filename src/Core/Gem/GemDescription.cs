@@ -59,7 +59,7 @@ public sealed class GemDescription
 
     internal List<ComponentType> ComponentTypes { get; } = [];
 
-    internal List<ScriptClass> Scripts { get; } = [];
+    internal List<ScriptType> ScriptTypes { get; } = [];
 
     /// <summary>
     /// The frame hooks, each with its kind, in the order of the calls.
@@ -345,7 +345,7 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Declares the script class <typeparamref name="T"/>, which runs the script file of the same name, as
+    /// Declares the script type <typeparamref name="T"/>, which runs the script file of the same name, as
     /// <c>Spin.cs</c> runs <c>Spin</c>.
     /// </summary>
     /// <remarks>
@@ -355,7 +355,7 @@ public sealed class GemDescription
     public GemDescription Script<T>()
         where T : class, IScript, new()
     {
-        Scripts.Add(new ScriptClass(typeof(T).Name, static () => new T()));
+        ScriptTypes.Add(new ScriptType(typeof(T).Name, static () => new T()));
 
         return this;
     }

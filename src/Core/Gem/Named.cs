@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.Gem;
 
 /// <summary>
-/// What Core and the gems registered by name, such as the components or the script classes, each until its gem ends.
+/// What Core and the gems registered by name, such as the component types or the script types, each until its gem ends.
 /// </summary>
 /// <remarks>
 /// A name that two gems registered is an error when it is asked for, and the error names both gems. It is replaced

@@ -23,7 +23,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
     // The members that did not go into a save or come back out of one, as Class.member, each logged one time.
     private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
 
-    // The members of each script class by name, whatever the case of its first letter, found the first time a copy
+    // The members of each script type by name, whatever the case of its first letter, found the first time a copy
     // of it is read or set.
     private readonly Dictionary<Type, Dictionary<string, Member>> _members = [];
 
@@ -92,7 +92,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
         }
     }
 
-    // The members of the script class type that a save keeps: found the first time, and the same
+    // The members of the script type that a save keeps: found the first time, and the same
     // ones for every copy after.
     private Dictionary<string, Member> GetMembers(Type type)
     {

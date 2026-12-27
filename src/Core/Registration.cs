@@ -130,7 +130,7 @@ internal static class Registration
             .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
             .Provides(static services => new DebugViews(services.Get<Log>()))
-            .Provides(static _ => new Scripts())
+            .Provides(static _ => new ScriptTypes())
             .Component(JsonTypes.Default.Ambiance)
             .Component(JsonTypes.Default.Camera)
             .Component(JsonTypes.Default.Contacts)

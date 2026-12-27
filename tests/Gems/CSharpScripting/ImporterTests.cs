@@ -10,7 +10,7 @@ namespace Magic.CSharpScripting.Tests;
 /// A <c>.cs</c> file as a script asset: it makes copies of the class that has the name of the file.
 /// </summary>
 /// <remarks>
-/// Each test has a run with this gem and a gem that declares the script class of the tests.
+/// Each test has a run with this gem and a gem that declares the script type of the tests.
 /// </remarks>
 public sealed class ImporterTests
 {
