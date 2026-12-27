@@ -110,33 +110,12 @@ public sealed class TestRun : Disposable
         List<RegisteredGem> registered = [];
         foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
         {
-            registered.Add(
-                new RegisteredGem(
-                    gem,
-                    "Tests",
-                    string.Empty,
-                    new Version(1, 0, 0),
-                    GemDescription.Describe(gem, static _ => { }),
-                    [],
-                    gem
-                )
-            );
+            registered.Add(CreateGem(gem, static _ => { }, gem));
         }
 
         foreach (Action<GemDescription> register in gems)
         {
-            string name = $"Gem{registered.Count + 1}";
-            registered.Add(
-                new RegisteredGem(
-                    name,
-                    "Tests",
-                    string.Empty,
-                    new Version(1, 0, 0),
-                    GemDescription.Describe(name, register),
-                    [],
-                    null
-                )
-            );
+            registered.Add(CreateGem($"Gem{registered.Count + 1}", register, resources: null));
         }
 
         _gems = new Gems(registered, Services);
@@ -319,6 +298,9 @@ public sealed class TestRun : Disposable
 
         return task.GetAwaiter().GetResult();
     }
+
+    private static RegisteredGem CreateGem(string name, Action<GemDescription> register, string? resources) =>
+        new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], resources);
 
     // Hands the frame to the thread that draws, which this thread is too. With no GPU, nothing is drawn.
     private void Draw(in Frame frame)

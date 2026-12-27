@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Testing;
@@ -11,8 +9,7 @@ using Xunit;
 namespace Magic.Tests.CLI.BuiltIn;
 
 /// <summary>
-/// The commands of Core that have no class of their own: <c>exit</c> and <c>restart</c> end the run, and <c>save
-/// settings</c> saves the settings.
+/// The commands of Core whose tests have no class of their own.
 /// </summary>
 public sealed class BuiltInCommandsTests
 {
@@ -65,7 +62,7 @@ public sealed class BuiltInCommandsTests
         using CliRun cli = new(
             new TestProject { Assets = Scene.Assets, EntryPoint = new AssetHandle<Domain>(Scene.YardId) },
             Scene.Register,
-            static gem => gem.Provides(static _ => new Staller())
+            static gem => gem.Provides(static _ => new EndlessLoad())
         );
         cli.Run.BeginWorld();
 
@@ -97,14 +94,5 @@ public sealed class BuiltInCommandsTests
         cli.Enter("flush");
 
         Assert.Empty(sets.Get(state));
-    }
-
-    // A gem whose loads never end.
-    private sealed class Staller : IHookIntoDomainLoading
-    {
-        public Task OnDomainLoadingAsync(
-            ImmutableArray<ImmutableArray<IComponent>> entities,
-            CancellationToken cancel
-        ) => Task.Delay(Timeout.Infinite, cancel);
     }
 }

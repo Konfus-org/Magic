@@ -30,8 +30,6 @@ public sealed class FakeGraphicsApi : IGraphicsApi
 
     private readonly Dictionary<GpuBuffer, string> _bufferNames = [];
 
-    private readonly Dictionary<GpuSampler, SamplerDescription> _samplers = [];
-
     private readonly List<ulong> _reloaded = [];
 
     private readonly List<byte[]> _staged = [];
@@ -94,11 +92,6 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public IReadOnlyList<ulong> Reloaded => _reloaded;
 
     /// <summary>
-    /// How many frames were presented.
-    /// </summary>
-    public int PresentCount { get; private set; }
-
-    /// <summary>
     /// The passes of the frame that was presented last, in the order that they run.
     /// </summary>
     public IReadOnlyList<GpuPass> Passes { get; private set; } = [];
@@ -143,13 +136,8 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     }
 
     /// <inheritdoc/>
-    public Result<GpuSampler> CreateSampler(in SamplerDescription description)
-    {
-        GpuSampler sampler = new(++_lastId);
-        _samplers[sampler] = description;
-
-        return Result.Success(sampler);
-    }
+    public Result<GpuSampler> CreateSampler(in SamplerDescription description) =>
+        Result.Success(new GpuSampler(++_lastId));
 
     /// <inheritdoc/>
     public void Destroy(GpuTexture texture) => _textures.Remove(texture);
@@ -224,8 +212,6 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     /// <inheritdoc/>
     public void Present(in GpuCommands commands, Span<bool> isLeftOut)
     {
-        PresentCount++;
-
         // The render graph uses its lists again in the next frame, so the passes are copied.
         GpuPass[] passes =
         [
@@ -267,11 +253,6 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     /// The bytes that the frames presented so far uploaded into a level of the texture.
     /// </summary>
     public byte[] GetPixels(GpuTexture texture, int level = 0) => _levels[(texture.Id, level)];
-
-    /// <summary>
-    /// The description that the sampler with the heap id <paramref name="id"/> was made with.
-    /// </summary>
-    public SamplerDescription GetSampler(uint id) => _samplers[new GpuSampler(id)];
 
     private void RunUpload(in GpuCommand command)
     {

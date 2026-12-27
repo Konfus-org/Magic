@@ -82,7 +82,10 @@ public sealed class GemDescriptionTests
     {
         TestProject project = new() { IsHeadless = isHeadless };
 
-        using TestRun run = new(project, static gem => gem.Provides<IWindow>(static _ => new FakeWindow()));
+        using TestRun run = new(
+            project,
+            static gem => gem.Provides<IWindow>(static _ => new FakeWindow(default) { Title = "Garden" })
+        );
 
         Assert.Equal(title, run.Get<App>().Window?.Title);
     }
@@ -90,7 +93,7 @@ public sealed class GemDescriptionTests
     [Fact]
     public void TheAppLetsTheWindowGoWhenTheRunEnds()
     {
-        TestRun run = new(static gem => gem.Provides<IWindow>(static _ => new FakeWindow()));
+        TestRun run = new(static gem => gem.Provides<IWindow>(static _ => new FakeWindow(default)));
         App app = run.Get<App>();
 
         run.Dispose();
@@ -160,20 +163,5 @@ public sealed class GemDescriptionTests
         }
 
         public void Dispose() => _steps.Add("stopped");
-    }
-
-    private sealed class FakeWindow : IWindow
-    {
-        public string Title { get; set; } = "Garden";
-
-        public AssetHandle<Icon> Icon { get; set; }
-
-        public int Width => 640;
-
-        public int Height => 480;
-
-        public float DisplayScale => 1;
-
-        public WindowHandle Handle => default;
     }
 }

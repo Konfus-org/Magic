@@ -1,6 +1,4 @@
-using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
-using Magic.Ecs;
 using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -202,17 +200,4 @@ public sealed class DebugLinesTests
             .DebugView(static _ => new DebugView("Output", "Normals", "Where each pixel faces."));
 
     private static IReadOnlyList<string> GetLines(TestRun run) => Assert.IsType<FakeDebugUI>(run.Get<IDebugUI>()).Lines;
-
-    // Prepares a domain for ever, so that a world that opens one goes on loading.
-    private sealed class EndlessLoad : IHookIntoDomainLoading
-    {
-        public bool IsWaitedFor { get; private set; }
-
-        public Task OnDomainLoadingAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
-        {
-            IsWaitedFor = true;
-
-            return new TaskCompletionSource().Task;
-        }
-    }
 }

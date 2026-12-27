@@ -481,19 +481,6 @@ public sealed partial class StreamerTests
                 : Result.Failure("the test gives no more copies.");
     }
 
-    // Prepares a domain that loads for ever, so that a world that opens one goes on loading.
-    private sealed class EndlessLoad : IHookIntoDomainLoading
-    {
-        public bool IsWaitedFor { get; private set; }
-
-        public Task OnDomainLoadingAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
-        {
-            IsWaitedFor = true;
-
-            return new TaskCompletionSource().Task;
-        }
-    }
-
     private sealed class Sweeper : ISystem
     {
         public int Runs { get; private set; }

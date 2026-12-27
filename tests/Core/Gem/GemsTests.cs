@@ -78,7 +78,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using App app = new(new FakeTime(), _ => { }, log);
+        using App app = CreateApp(log);
         using Gems gems = new([Describe("Logging", gem => gem.Provides(_ => lines))], CreateServices(app, log));
 
         log.Info(Marker);
@@ -91,7 +91,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using App app = new(new FakeTime(), _ => { }, log);
+        using App app = CreateApp(log);
         RegisteredGem gem = Describe(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
@@ -407,7 +407,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using App app = new(new FakeTime(), _ => { }, log);
+        using App app = CreateApp(log);
         Gems first = new([], CreateServices(app, log));
         first.Dispose();
         log.Info(Marker);
@@ -417,7 +417,7 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    private static App CreateApp() => new(new FakeTime(), _ => { }, new Log(new FakeTime()));
+    private static App CreateApp(Log? log = null) => new(new FakeTime(), _ => { }, log ?? new Log(new FakeTime()));
 
     // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
     // settings, the file system and its folders, the clock and the terminal.
