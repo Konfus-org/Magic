@@ -361,10 +361,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         api.Reload(id);
         foreach (ShaderEntry shader in _askedShaders)
         {
-            if (shader.Module.Id != id && !shader.TypeArguments.Any(argument => argument.Module.Id == id))
-                continue;
-
-            if (api.GetState(shader) is GpuState.Reloading or GpuState.Failed && !_rebuilding.Contains(shader))
+            bool isChanged = shader.Module.Id == id || shader.TypeArguments.Any(argument => argument.Module.Id == id);
+            if (isChanged && !_rebuilding.Contains(shader))
                 _rebuilding.Add(shader);
         }
     }
