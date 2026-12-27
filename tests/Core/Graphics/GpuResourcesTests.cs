@@ -262,6 +262,19 @@ public sealed class GpuResourcesTests
         Assert.True(IsTableStale(resources));
     }
 
+    // A fast compile can end before the reload returns, so the shader is ready again and was never seen reloading.
+    [Fact]
+    public void AKeptTextureIsStaleOnceAShaderIsBuiltAgainWithinItsReload()
+    {
+        GpuResources resources = Create(new FakeGraphicsApi());
+        WriteTable(resources);
+        resources.Reload(ModuleId);
+
+        resources.Present(default);
+
+        Assert.True(IsTableStale(resources));
+    }
+
     [Fact]
     public void AKeptTextureIsStaleOnceTheShaderOfAMaterialIsBuiltAgain()
     {
