@@ -137,8 +137,9 @@ internal sealed class VulkanTransients(
     }
 
     /// <summary>
-    /// Places each transient texture of frame <paramref name="frameInFlight"/> in the block, from its lifetime in the passes of
-    /// <paramref name="commands"/> that <paramref name="recordings"/> record, and readies it for its first use.
+    /// Places each transient texture of frame <paramref name="frameInFlight"/> in the block, from its lifetime in the
+    /// passes of <paramref name="commands"/> that <paramref name="recordings"/> record, and readies it for its first
+    /// use.
     /// </summary>
     /// <remarks>
     /// <para>

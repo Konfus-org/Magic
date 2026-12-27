@@ -215,7 +215,7 @@ logs them. Read `magic.core.*`, `magic.gems.<gem>.*` and `dotnet.*`.
 | Allocations | `gc.heap.total_allocated`, `gc.collections`, `gc.pause.time` | |
 
 For VRAM, compare `usage` with `limit`, and `driver_usage` with `driver_budget` where the driver gives them. `host`
-is the system RAM of the blocks. The driver limits `blocks` to a few thousand.
+is the host memory of the blocks. The driver limits `blocks` to a few thousand.
 
 ## Rendering
 

@@ -70,7 +70,7 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
         index = (uint)(_rows.Count / RowBytes);
         _indices[(kind, what)] = index;
         string text = $"{_kinds[(int)kind]} failed: {what}";
-        log.Error($"{text}. {reason}");
+        log.Error($"{text}: {reason}");
         Span<byte> row = stackalloc byte[RowBytes];
         row.Clear();
         _ = Ascii.FromUtf16(text, row.Slice(4, TextBytes), out int length);

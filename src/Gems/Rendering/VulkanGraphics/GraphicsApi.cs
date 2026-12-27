@@ -270,7 +270,8 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     /// <summary>
     /// <c>query vram</c>, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
-    /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name, largest first.
+    /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
+    /// largest first.
     /// </summary>
     internal Command CreateVramQuery() =>
         new(

@@ -97,7 +97,8 @@ public sealed class CasterDepth(Assets assets)
     /// <param name="target">The depth target.</param>
     /// <param name="drawConstants">The <see cref="DrawConstants"/> of the draws.</param>
     /// <param name="viewRow">The view row that <paramref name="drawConstants"/> names.</param>
-    /// <param name="isDepthClamped">Whether the draws clamp their depth (<see cref="DrawShaders.HasDepthClamp"/>).</param>
+    /// <param name="isDepthClamped">Whether the draws clamp their depth
+    /// (<see cref="DrawShaders.HasDepthClamp"/>).</param>
     /// <param name="isTargetCleared">Whether an earlier pass of the frame cleared <paramref name="target"/>. Else the
     /// first pass clears it.</param>
     public void Draw(

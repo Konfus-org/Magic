@@ -31,8 +31,8 @@ internal interface IGpuUpload<TSource, T>
     GpuResource<T> Upload(ulong id, TSource source);
 
     /// <summary>
-    /// Destroys what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and when
-    /// a new upload of it took its place.
+    /// Destroys what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and
+    /// when a new upload of it took its place.
     /// </summary>
     void Destroy(ulong id, T value);
 }

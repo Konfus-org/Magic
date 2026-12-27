@@ -19,7 +19,7 @@ internal sealed class SlangWorkers : Disposable
     private const int IdleMs = 10_000;
 
     // How many compiles and reflections run at the same time, each on its own SlangWorker: at most
-    // half of the processor's threads, and at most SlangShaderCompilerSettings.MaxCompilers.
+    // half of the processor's threads, and at most SlangShaderCompilerSettings.MaxCompileWorkers.
     private readonly int _workerCount;
 
     // One slot for each worker that can run: work holds one while it uses a worker.

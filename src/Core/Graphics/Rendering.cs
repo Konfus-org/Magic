@@ -919,8 +919,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             )
             .DrawTriangle(Rectangle.Empty);
 
-    // Puts the light of each view of the window, or its output, in its section of one picture, as the window shows them.
-    // A section that no view draws is black.
+    // Puts the light of each view of the window, or its output, in its section of one picture, as the window shows
+    // them. A section that no view draws is black.
     // Returns: The picture, or none when no view draws into the window or it was not made.
     private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
     {

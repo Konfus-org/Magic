@@ -98,7 +98,7 @@ public readonly record struct RenderFrame
     // Tells that an ask of this step failed with the reason, so that the step lacks a resource.
     internal void FailAsk(string reason) => _state.FailAsk(reason);
 
-    // Tells that a shader that this step runs was not built.
+    // Tells that a shader that this step runs did not build.
     internal void FailShader() => _state.FailShader();
 }
 
@@ -147,7 +147,7 @@ internal sealed class RenderState(Log log)
 
         _failures.Add(failure);
         if (!_failedBefore.Contains(failure))
-            log.Error($"{kind} failed: {what}. {reason}");
+            log.Error($"{kind} failed: {what}: {reason}");
     }
 
     internal void FailAsk(string reason)
@@ -160,7 +160,7 @@ internal sealed class RenderState(Log log)
         Fail(
             RenderFailureKind.Shader,
             _lacksShader ?? "The frame lacks a shader",
-            "a shader that the step runs was not built."
+            "a shader that the step runs did not build."
         );
 
     internal void FailUpload(bool isAlone)

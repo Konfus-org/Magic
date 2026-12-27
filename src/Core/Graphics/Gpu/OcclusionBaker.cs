@@ -143,7 +143,7 @@ internal sealed class OcclusionBaker
                 frame.Fail(
                     RenderFailureKind.Shader,
                     "A mesh's occlusion was not baked",
-                    "its bake shader was not built."
+                    "its bake shader did not build."
                 );
 
                 continue;
