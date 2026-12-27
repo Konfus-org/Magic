@@ -38,7 +38,7 @@ public delegate void FrameHook(in Frame frame);
 /// into the world's saves or the loading of a domain, an ECS, a platform, a window, a save serializer or a GPU.
 /// </para>
 /// <para>
-/// A gem that takes a part of its own, directly or through other gems, is a cycle, and is not made.
+/// A gem that takes a part of its own, directly or through other gems, is a cycle, and is not started.
 /// </para>
 /// </remarks>
 public sealed class GemDescription

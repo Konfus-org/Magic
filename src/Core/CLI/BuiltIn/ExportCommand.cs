@@ -7,8 +7,8 @@ using Magic.Utils;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>export &lt;asset&gt; [file]</c>: loads an asset, found by its path, its id or its name, and writes it to a file, or
-/// to the asset's own file when no file is named.
+/// <c>export &lt;asset&gt; [file]</c>: loads an asset, found by its path, its id or its name, and writes it to a file,
+/// or to the asset's own file when no file is named.
 /// </summary>
 /// <remarks>
 /// The gem that writes the asset's type makes the file, or Core for a type that it reads itself. The command completes

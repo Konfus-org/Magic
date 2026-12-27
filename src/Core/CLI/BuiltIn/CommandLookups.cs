@@ -101,8 +101,7 @@ internal static class CommandLookups
             : null;
     }
 
-    // The assets whose file is named name, without its extension and in any case, in the order of
-    // their paths.
+    // The assets whose file is named name, without its extension and in any case, in the order of their paths.
     private static IEnumerable<IndexedFile> FindNamed(Assets assets, string name) =>
         assets
             .Files.Where(other =>

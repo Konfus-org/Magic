@@ -23,8 +23,8 @@ namespace Magic.Gem;
 /// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
 /// </summary>
 /// <remarks>
-/// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
-/// Core is made as the first gem, and the run does not start without it.
+/// A gem that cannot be started is logged, and the others go on without it. A gem that throws in a hook leaves the
+/// frame. Core is made as the first gem, and the run does not start without it.
 /// </remarks>
 internal sealed class Gems : Disposable
 {
@@ -45,7 +45,7 @@ internal sealed class Gems : Disposable
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Whatever a part's constructor throws, it is logged and its gem is not made; the others go on."
+        Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
     )]
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
@@ -238,8 +238,8 @@ internal sealed class Gems : Disposable
                 gem.LoadingHooks.Add(loadingHooks);
         }
 
-        // A missing part, a gem it needs that wasn't made, or a part that can't start says why in the message; anything
-        // else is a bug in the gem, and its stack says where.
+        // A missing part, a gem it needs that was not started, or a part that can't start says why in the message;
+        // anything else is a bug in the gem, and its stack says where.
         void Fail(StartedGem gem, Exception ex)
         {
             if (gem.HasFailed)
@@ -411,7 +411,7 @@ internal sealed class Gems : Disposable
         // The parts that hook into a save of the world, which register when every gem is made.
         public List<IHookIntoWorldSave> SaveHooks { get; } = [];
 
-        // Its components stay registered until it ends, or until it is not made. Core's own are never removed.
+        // Its components stay registered until it ends, or until it fails to start. Core's own are never removed.
         public Subscription Components { get; set; } = new(static () => { });
 
         // A part of it was not made, or it threw in a hook and no longer runs. Its made parts still end with the

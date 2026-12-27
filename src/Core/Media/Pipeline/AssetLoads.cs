@@ -10,7 +10,7 @@ namespace Magic.Media.Pipeline;
 internal enum AssetStage : byte
 {
     /// <summary>
-    /// To be read once the gem expected to read its type registers, or is not made.
+    /// To be read once the gem expected to read its type registers, or is not started.
     /// </summary>
     Wanted,
 

@@ -4,8 +4,8 @@ namespace Magic.Ecs.Components;
 /// A label with no data: a hash of its name, so a compare costs nothing and a file can name a tag no code declares.
 /// </summary>
 /// <remarks>
-/// <see cref="Create"/> makes one from a name, the same on each run and machine. <see cref="TagNames"/> has the names of
-/// the run. An entity holds its tags in a <see cref="Tags"/>.
+/// <see cref="Create"/> makes one from a name, the same on each run and machine. <see cref="TagNames"/> has the
+/// names of the run. An entity holds its tags in a <see cref="Tags"/>.
 /// </remarks>
 public readonly record struct Tag(int Id)
 {

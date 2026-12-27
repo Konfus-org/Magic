@@ -16,8 +16,8 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 /// <remarks>
 /// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key of a
-/// setting or a member of its value, the category of settings, a value of an entity or a value of an asset. A tool reads
-/// the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
+/// setting or a member of its value, a category of settings, a value of an entity or a value of an asset. A tool
+/// reads the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
 /// </remarks>
 internal static class QueryCommand
 {

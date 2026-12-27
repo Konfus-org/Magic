@@ -165,7 +165,7 @@ internal static class GemRegistry
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Whatever a gem's registration throws, it is logged and the gem is not made; the others go on."
+        Justification = "Whatever a gem's registration throws is logged, and the gem does not start; the others go on."
     )]
     [SuppressMessage(
         "ApiDesign",

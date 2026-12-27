@@ -79,7 +79,7 @@ public record struct Physics : IComponent
     public float Mass;
 
     /// <summary>
-    /// Metres per second, as the body moves after each step; set it to throw the body.
+    /// Meters per second, as the body moves after each step; set it to throw the body.
     /// </summary>
     public Vector3 Velocity;
 

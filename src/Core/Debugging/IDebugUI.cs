@@ -117,9 +117,9 @@ public interface IDebugUI
     /// </summary>
     /// <remarks>
     /// With <paramref name="isFocused"/>, it takes the keyboard when its window appears. A line wider than the field
-    /// wraps. When the text has more lines than the field shows, a scrollbar appears. With <paramref name="lines"/> 0, the
-    /// field fills the height that is left in its window, less one row for a button under it, and grows as the user
-    /// sizes a scrollable window.
+    /// wraps. When the text has more lines than the field shows, a scrollbar appears. With <paramref name="lines"/> 0,
+    /// the field fills the height that is left in its window, less one row for a button under it, and grows as the
+    /// user sizes a scrollable window.
     /// </remarks>
     /// <returns>True when the value changed.</returns>
     bool DrawTextArea(string label, ref string text, int lines, bool isFocused = false);

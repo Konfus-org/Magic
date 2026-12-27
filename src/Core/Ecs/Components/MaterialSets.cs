@@ -29,7 +29,7 @@ public sealed class MaterialSets
     // The shortest time between two sweeps.
     private static readonly TimeSpan _sweepInterval = TimeSpan.FromSeconds(0.25);
 
-    // The lists by the number of their set. 0, the empty set, is none of them.
+    // The lists by the number of their set. 0, the number of MaterialSet.None, is none of them.
     private readonly ConcurrentDictionary<int, Stored> _byId = [];
 
     // The same lists by their slots, so that equal slots are one set.

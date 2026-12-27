@@ -16,7 +16,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 /// <remarks>
 /// The domain query writes only what differs from a default, as a prefab file does, so a tool reads the defaults
-/// from here instead of holding a copy of them. The types are Magic's own and each loaded gem's.
+/// from here instead of holding a copy of them. The types are Magic's own and those of each gem of the run.
 /// </remarks>
 internal static class ComponentsQuery
 {

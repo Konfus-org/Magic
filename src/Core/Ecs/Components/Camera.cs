@@ -35,12 +35,12 @@ public record struct Camera : IComponent
     public float FieldOfView = 60;
 
     /// <summary>
-    /// Metres from the camera to the nearest it sees.
+    /// Meters from the camera to the nearest it sees.
     /// </summary>
     public float Near = 0.05f;
 
     /// <summary>
-    /// Metres from the camera to the farthest it sees: by default no limit, so nothing is cut off for being far away.
+    /// Meters from the camera to the farthest it sees: by default no limit, so nothing is cut off for being far away.
     /// </summary>
     public float Far = float.PositiveInfinity;
 

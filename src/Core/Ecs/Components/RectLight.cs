@@ -6,7 +6,7 @@ namespace Magic.Ecs.Components;
 /// Light from a rectangle, like a window or a panel, that faces along the +Z of its entity.
 /// </summary>
 /// <remarks>
-/// <see cref="Width"/> and <see cref="Height"/> give its size in metres along the X and the Y of its entity, before
+/// <see cref="Width"/> and <see cref="Height"/> give its size in meters along the X and the Y of its entity, before
 /// the scale of the entity. <see cref="Intensity"/>, in candela as from its center, scales <see cref="Color"/>: each
 /// part of the rectangle gives the same light to all of its front, so its luminance in nits is its intensity over
 /// its area. It lights nothing behind it, and nothing past its reach. It has no texture. Its shadow comes from the
@@ -24,7 +24,7 @@ public record struct RectLight : IComponent
     public float Height = 1;
 
     /// <summary>
-    /// Metres it reaches; 0 for as far as its intensity is seen.
+    /// Meters it reaches; 0 for as far as its intensity is seen.
     /// </summary>
     public float Range;
 

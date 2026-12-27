@@ -19,7 +19,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 /// <remarks>
 /// A tool that draws the same scene reads this file, so that no tool reads a prefab, a material or a <c>.meta</c>
-/// itself. The values are Magic's own: left-handed, +Y up, metres, and the units of each component. Every entity of
+/// itself. The values are Magic's own: left-handed, +Y up, meters, and the units of each component. Every entity of
 /// the live world is in it, with its world transform, its components as <c>query</c> prints them, and each handle as
 /// its id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
 /// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
@@ -154,8 +154,8 @@ internal static class DomainQuery
         return names;
     }
 
-    // value as a JSON node of its own, with or without the defaults of its type as a file is
-    // written, or none when JSON cannot hold it, which it logs.
+    // value as a JSON node of its own, with or without the defaults of its type, or null when JSON cannot hold it,
+    // which it logs.
     private static JsonNode? WriteNode(JsonDialect json, object value, Type type, bool includesDefaults, Log log)
     {
         Result<JsonElement> written = json.Write(value, type, includesDefaults);
@@ -169,8 +169,8 @@ internal static class DomainQuery
         return JsonNode.Parse(written.Value.GetRawText());
     }
 
-    // value with each field that other holds the same left out; null when the
-    // two are the same. A field that the other does not have at all stays.
+    // value with each field that other holds the same left out; null when the two are the same. A field that the other
+    // does not have at all stays.
     private static JsonNode? RemoveSame(JsonNode? value, JsonNode? other)
     {
         if (other is null)

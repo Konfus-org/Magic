@@ -22,7 +22,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
     public static MaterialSet None => default;
 
     /// <summary>
-    /// The number of the list in the run, which a file never holds; 0 for the empty set.
+    /// The number of the list in the run, which a file never holds; 0 for <see cref="None"/>.
     /// </summary>
     internal int Id { get; }
 

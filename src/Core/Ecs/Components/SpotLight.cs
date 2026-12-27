@@ -28,7 +28,7 @@ public record struct SpotLight : IComponent
     public float Intensity = 255;
 
     /// <summary>
-    /// Metres that it reaches: its light fades to nothing there.
+    /// Meters that it reaches: its light fades to nothing there.
     /// </summary>
     /// <remarks>
     /// The part that draws the light can leave it out of everything farther. 0 means where its light falls below
@@ -37,7 +37,7 @@ public record struct SpotLight : IComponent
     public float Range;
 
     /// <summary>
-    /// Metres from the bulb's center to its surface, which widens its highlights as a real bulb's are.
+    /// Meters from the bulb's center to its surface, which widens its highlights as a real bulb's are.
     /// </summary>
     public float Radius = 0.05f;
 
@@ -66,7 +66,7 @@ public record struct SpotLight : IComponent
     public SpotLight() { }
 
     /// <summary>
-    /// Metres it reaches: its <see cref="Range"/>, or where its light fades out when that is 0.
+    /// Meters it reaches: its <see cref="Range"/>, or where its light fades out when that is 0.
     /// </summary>
     public readonly float Reach => Range == 0 ? GetReach(Intensity) : Range;
 
@@ -77,7 +77,7 @@ public record struct SpotLight : IComponent
     public readonly float FadeAngle => InnerAngle == 0 ? OuterAngle * 0.75f : InnerAngle;
 
     /// <summary>
-    /// Metres from a point or spot light of <paramref name="intensity"/> candela at which its light falls to
+    /// Meters from a point or spot light of <paramref name="intensity"/> candela at which its light falls to
     /// <see cref="FaintestLux"/>.
     /// </summary>
     public static float GetReach(float intensity) => MathF.Sqrt(Math.Max(intensity, 0) / FaintestLux);

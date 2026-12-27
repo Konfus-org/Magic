@@ -155,7 +155,8 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
         return [.. words];
     }
 
-    // Writes the answer or the error of a command to what the parse of its line writes to.
+    // Writes the answer or the error of a command to what the parse of its line writes to. It is a method of its own
+    // because VSTHRD103 refuses a synchronous write in the async action, and a write to a string never blocks.
     private static void Write(InvocationConfiguration to, Result<string> answer)
     {
         if (answer.Ok)
