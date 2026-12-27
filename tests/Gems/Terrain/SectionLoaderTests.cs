@@ -5,10 +5,8 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Testing;
-using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.Terrain.Tests;
 
@@ -82,20 +80,16 @@ public sealed class SectionLoaderTests
     public void ATerrainInAChunkThatIsNoCornerOfASectionLogsAnError(int x, int y, int z, int chunks)
     {
         using TestRun run = CreateRun(x, y, z);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Read(run, GetPlaced(chunks));
 
-        Assert.Contains(lines.Messages, line => line.Contains($"spans {chunks} chunks", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains($"spans {chunks} chunks", StringComparison.Ordinal));
     }
 
     [Fact]
     public void ATerrainWhosePrefabIsInNoChunkLogsAnError()
     {
         using TestRun run = CreateRun(2, 0, 3);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Read(
             run,
@@ -105,7 +99,7 @@ public sealed class SectionLoaderTests
             ]
         );
 
-        Assert.Contains(lines.Messages, line => line.Contains("is in no chunk", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains("is in no chunk", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -113,12 +107,10 @@ public sealed class SectionLoaderTests
     {
         using TestRun run = CreateRun(2, 0, 3);
         AssetHandle<Model> plain = run.WriteAsset<Model>("Plain.glb", 4, string.Empty);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Read(run, [new Terrain { Source = plain, Chunks = 1 }, CreateOwner()]);
 
-        Assert.Contains(lines.Messages, line => line.Contains("has no tag terrain", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains("has no tag terrain", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -127,12 +119,10 @@ public sealed class SectionLoaderTests
         using TestRun run = CreateRun(7, 0, 7);
         CreateGround(run, chunks: 1);
         Read(run, GetPlaced(chunks: 1));
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Arrive(run);
 
-        Assert.Contains(lines.Messages, line => line.Contains("did not load", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains("did not load", StringComparison.Ordinal));
     }
 
     // A run whose yard places the prefab of the terrain in the chunk at x, y, z.

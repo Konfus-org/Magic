@@ -3,6 +3,7 @@ using System.Numerics;
 using Magic.Ecs.Components;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
+using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Utils;
@@ -145,11 +146,7 @@ public sealed class WorldEffectsTests
 
     private static Ambiance CreateAmbiance(float luminance) => new() { Luminance = luminance };
 
-    private static Graphics.Worlds.GpuWorld CreateWorld(StepRun run) =>
-        run.CreateWorld() with
-        {
-            Frame = run.CreateWorldFrame(),
-        };
+    private static GpuWorld CreateWorld(StepRun run) => run.CreateWorld() with { Frame = run.CreateWorldFrame() };
 
     // The effects of the world once the material and its shader have loaded.
     private static WorldEffects Settle(StepRun run)

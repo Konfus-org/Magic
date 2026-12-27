@@ -1,17 +1,14 @@
 using System.Linq;
 using Magic.Ecs.Components;
 using Magic.Testing;
-using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.SaveFiles.Tests;
 
 /// <summary>
 /// <c>save</c> writes the game to a file by its name, and <c>load</c> puts the game back as that file holds it.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SaveCommandsTests
 {
     private const string SavePath = "User/Tests/Saves/First.save";
@@ -47,12 +44,13 @@ public sealed class SaveCommandsTests
     public void LoadOfANameWithNoSaveFailsWithThatName()
     {
         using CliRun cli = CreateRun();
-        Lines lines = new();
-        using Subscription sink = cli.Run.Get<Log>().Register(lines);
 
         cli.Enter("load Never");
 
-        Assert.Contains(lines.Messages, line => line.Contains("Never was not loaded", StringComparison.Ordinal));
+        Assert.Contains(
+            cli.Run.Logged.Messages,
+            line => line.Contains("Never was not loaded", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -70,13 +68,11 @@ public sealed class SaveCommandsTests
     {
         using CliRun cli = CreateRun();
         cli.Run.Files.IsFull = true;
-        Lines lines = new();
-        using Subscription sink = cli.Run.Get<Log>().Register(lines);
 
         cli.Enter("save First");
 
         Assert.Contains(
-            lines.Messages,
+            cli.Run.Logged.Messages,
             line =>
                 line.Contains("was not saved as First", StringComparison.Ordinal)
                 && line.Contains("the disk is full", StringComparison.Ordinal)
@@ -88,13 +84,11 @@ public sealed class SaveCommandsTests
     {
         using CliRun cli = CreateRun();
         cli.Run.Files.WriteText(SavePath, "not a save");
-        Lines lines = new();
-        using Subscription sink = cli.Run.Get<Log>().Register(lines);
 
         cli.Enter("load First");
 
         Assert.Contains(
-            lines.Messages,
+            cli.Run.Logged.Messages,
             line =>
                 line.Contains("First was not loaded", StringComparison.Ordinal)
                 && line.Contains("header", StringComparison.Ordinal)

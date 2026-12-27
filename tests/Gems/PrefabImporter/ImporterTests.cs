@@ -6,7 +6,6 @@ using Magic.Media;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.PrefabImporter.Tests;
 
@@ -48,12 +47,13 @@ public sealed class ImporterTests
     public void ATagPastTheCapacityOfAnEntityIsLeftOutWithAWarning()
     {
         using TestRun run = new(Registration.Register);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Load(run, """{ "entities": [ { "tags": ["a", "b", "c", "d", "e", "f", "g", "h", "ninth"] } ] }""");
 
-        Assert.Single(lines.Messages, line => line.Contains("\"ninth\", which is left out", StringComparison.Ordinal));
+        Assert.Single(
+            run.Logged.Messages,
+            line => line.Contains("\"ninth\", which is left out", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -70,13 +70,11 @@ public sealed class ImporterTests
     public void AComponentThatNoGemDeclaresLogsAnErrorWithTheEntity()
     {
         using TestRun run = new(Registration.Register);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Load(run, """{ "entities": [ { "name": "Lamp", "components": { "Unknown": {} } } ] }""");
 
         Assert.Single(
-            lines.Messages,
+            run.Logged.Messages,
             line => line.Contains("Lamp goes without component Unknown", StringComparison.Ordinal)
         );
     }
@@ -85,13 +83,11 @@ public sealed class ImporterTests
     public void AComponentWhoseValuesDoNotFitLogsAnErrorWithTheEntity()
     {
         using TestRun run = new(Registration.Register);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         Load(run, """{ "entities": [ { "name": "Lamp", "components": { "Transform": { "size": 1 } } } ] }""");
 
         Assert.Single(
-            lines.Messages,
+            run.Logged.Messages,
             line => line.Contains("Lamp goes without component Transform", StringComparison.Ordinal)
         );
     }

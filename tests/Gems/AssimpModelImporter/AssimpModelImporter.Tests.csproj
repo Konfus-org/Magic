@@ -12,7 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
-    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
   </ItemGroup>
   <!-- In a run, the load context of the gem finds its native libraries in their runtimes folder. The tests have no such
        context, so they need the libraries beside the assembly. -->

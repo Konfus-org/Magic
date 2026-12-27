@@ -1,14 +1,10 @@
-using Magic.Testing;
-using Magic.Utils;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.ErrorReport.Tests;
 
 /// <summary>
 /// The steps of a report: the window that asks, the capture under the notice, and the world and the input as they were.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ReportWindowTests
 {
     [Fact]
@@ -163,13 +159,14 @@ public sealed class ReportWindowTests
     {
         using ReportRun report = new();
         _ = report.Window.OpenAsync(null);
-        Lines lines = new();
-        using Subscription sink = report.Run.Get<Log>().Register(lines);
 
         Task second = report.Window.OpenAsync("it broke");
 
         Assert.True(second.IsCompletedSuccessfully);
-        Assert.Contains(lines.Messages, static line => line.Contains("open already", StringComparison.Ordinal));
+        Assert.Contains(
+            report.Run.Logged.Messages,
+            static line => line.Contains("open already", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -177,12 +174,13 @@ public sealed class ReportWindowTests
     {
         using ReportRun report = new();
         report.Run.Files.IsFull = true;
-        Lines lines = new();
-        using Subscription sink = report.Run.Get<Log>().Register(lines);
 
         report.Finish(report.Window.OpenAsync("it broke"));
 
-        Assert.Contains(lines.Messages, static line => line.Contains("the disk is full", StringComparison.Ordinal));
+        Assert.Contains(
+            report.Run.Logged.Messages,
+            static line => line.Contains("the disk is full", StringComparison.Ordinal)
+        );
     }
 
     [Fact]

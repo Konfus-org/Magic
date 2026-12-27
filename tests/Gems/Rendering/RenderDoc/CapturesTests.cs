@@ -18,23 +18,21 @@ public sealed class CapturesTests
     [Fact]
     public void ARunThatRenderDocDidNotStartSaysThatItIsNotAttached()
     {
-        Lines lines = new();
-        using CliRun cli = CreateRun(lines, api: null, hasWindow: true);
+        using CliRun cli = CreateRun(api: null, hasWindow: true);
 
         cli.Enter("render-doc");
 
-        Assert.Contains(lines.Messages, static line => line.Contains("not attached", Ordinal));
+        Assert.Contains(cli.Run.Logged.Messages, static line => line.Contains("not attached", Ordinal));
     }
 
     [Fact]
     public void ARunWithNoWindowHasNoFramesToCapture()
     {
-        Lines lines = new();
-        using CliRun cli = CreateRun(lines, CreateApi(), hasWindow: false);
+        using CliRun cli = CreateRun(CreateApi(), hasWindow: false);
 
         cli.Enter("render-doc");
 
-        Assert.Contains(lines.Messages, static line => line.Contains("this run has none", Ordinal));
+        Assert.Contains(cli.Run.Logged.Messages, static line => line.Contains("this run has none", Ordinal));
     }
 
     [Theory]
@@ -42,27 +40,24 @@ public sealed class CapturesTests
     [InlineData(-1)]
     public void ACaptureOfNoFrameIsRefused(int frames)
     {
-        Lines lines = new();
-        using CliRun cli = CreateRun(lines, CreateApi(), hasWindow: true);
+        using CliRun cli = CreateRun(CreateApi(), hasWindow: true);
 
         cli.Enter($"render-doc --frames {frames}");
 
-        Assert.Contains(lines.Messages, static line => line.Contains("give 1 or more frames", Ordinal));
+        Assert.Contains(cli.Run.Logged.Messages, static line => line.Contains("give 1 or more frames", Ordinal));
     }
 
     private static unsafe RenderDocApi CreateApi() => new(null);
 
-    private static CliRun CreateRun(Lines lines, RenderDocApi? api, bool hasWindow) =>
-        new(
-            gem => gem.Provides<ILogSink>(_ => lines),
-            gem =>
-                gem.Provides(services => new Captures(
-                        api,
-                        hasWindow,
-                        TestFolders.Create(),
-                        new FakeTime(),
-                        services.Get<Log>()
-                    ))
-                    .Command(static services => services.Get<Captures>().CreateCommand())
+    private static CliRun CreateRun(RenderDocApi? api, bool hasWindow) =>
+        new(gem =>
+            gem.Provides(services => new Captures(
+                    api,
+                    hasWindow,
+                    TestFolders.Create(),
+                    new FakeTime(),
+                    services.Get<Log>()
+                ))
+                .Command(static services => services.Get<Captures>().CreateCommand())
         );
 }

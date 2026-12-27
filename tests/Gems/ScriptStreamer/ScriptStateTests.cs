@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using Magic.Files;
 using Magic.Scripting;
 using Magic.Testing;
-using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -126,28 +125,24 @@ public sealed partial class ScriptStateTests
     public void AValueThatTheScriptHasNoMemberForIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
         ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
         state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
-        Assert.Single(lines.Messages, line => line.Contains("no settable armor", StringComparison.Ordinal));
+        Assert.Single(run.Logged.Messages, line => line.Contains("no settable armor", StringComparison.Ordinal));
     }
 
     [Fact]
     public void AValueThatCannotBeReadIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
         ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
 
         state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
 
-        Assert.Single(lines.Messages, line => line.Contains("range was not read", StringComparison.Ordinal));
+        Assert.Single(run.Logged.Messages, line => line.Contains("range was not read", StringComparison.Ordinal));
     }
 
     [Fact]

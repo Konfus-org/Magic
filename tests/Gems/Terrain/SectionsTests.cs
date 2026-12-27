@@ -155,13 +155,11 @@ public sealed class SectionsTests
     public void ASectionOfOneMeshWarnsThatItsBorderIsNotKept()
     {
         using TestRun run = new();
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
         Sections sections = new(run.Get<Log>());
 
         sections.Generate(CreateHill(new Vector3(2, 0, 2)), "Hill", "10/0_0");
 
-        Assert.Contains(lines.Messages, line => line.Contains("10/0_0 is one mesh", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains("10/0_0 is one mesh", StringComparison.Ordinal));
     }
 
     private static Model CreateHill(params Vector3[] centers) => new() { Meshes = [CreateMesh(0, centers)] };

@@ -4,7 +4,6 @@ using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
 using Magic.Testing;
-using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
 using Log = Magic.Debugging.Log;
@@ -118,15 +117,13 @@ public sealed class WatcherTests
     public void AFolderThatCannotBeWatchedWarnsWithItsName()
     {
         using TestRun run = CreateRun([]);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
         run.Files.Delete(run.Folders.Resources, recursive: true);
 
         using Watcher watcher = CreateWatcher(run);
 
         Assert.Contains(
             run.Folders.Resources,
-            Assert.Single(lines.Messages, static line => line.Contains("not watched", StringComparison.Ordinal)),
+            Assert.Single(run.Logged.Messages, static line => line.Contains("not watched", StringComparison.Ordinal)),
             StringComparison.Ordinal
         );
     }

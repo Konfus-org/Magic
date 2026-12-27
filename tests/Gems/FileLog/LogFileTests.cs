@@ -3,7 +3,6 @@ using System.Linq;
 using System.Text;
 using Magic.Files;
 using Magic.Testing;
-using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -93,12 +92,13 @@ public sealed class LogFileTests
     public void AFileThatCannotBeMadeWarnsWithTheReason(bool hasFolder)
     {
         using TestRun run = CreateRunWithFullDisk(hasFolder);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
 
         using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
 
-        Assert.Contains(lines.Messages, static line => line.Contains("the disk is full", StringComparison.Ordinal));
+        Assert.Contains(
+            run.Logged.Messages,
+            static line => line.Contains("the disk is full", StringComparison.Ordinal)
+        );
     }
 
     [Fact]

@@ -14,6 +14,5 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
-    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
   </ItemGroup>
 </Project>

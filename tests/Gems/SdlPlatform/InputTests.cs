@@ -454,12 +454,13 @@ public sealed class InputTests
     {
         using Stage stage = new();
         stage.InputDevices.Opened = Result.Failure("no permission");
-        Lines lines = new();
-        using Subscription sink = stage.Run.Get<Log>().Register(lines);
 
         stage.ConnectGamepad(7);
 
-        Assert.Contains(lines.Messages, static line => line.Contains("no permission", StringComparison.Ordinal));
+        Assert.Contains(
+            stage.Run.Logged.Messages,
+            static line => line.Contains("no permission", StringComparison.Ordinal)
+        );
     }
 
     [Fact]

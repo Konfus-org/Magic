@@ -8,14 +8,12 @@ using Magic.Media;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.ErrorReport.Tests;
 
 /// <summary>
 /// What the writer captures of a run, and the zip that it makes of it, in a file system in memory.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ErrorReportWriterTests
 {
     [Fact]
@@ -122,13 +120,11 @@ public sealed class ErrorReportWriterTests
     public void AScreenshotThatDoesNotComeWarnsWithItsName()
     {
         using ReportRun report = new() { IsDrawing = false };
-        Lines lines = new();
-        using Subscription sink = report.Run.Get<Log>().Register(lines);
 
         CaptureWithNoRenderer(report);
 
         Assert.Contains(
-            lines.Messages,
+            report.Run.Logged.Messages,
             static line => line.Contains("has no screenshot.png", StringComparison.Ordinal)
         );
     }
@@ -284,12 +280,13 @@ public sealed class ErrorReportWriterTests
         using ReportRun report = new();
         ReportContents contents = CreateContents(report);
         report.Run.Files.IsFull = true;
-        Lines lines = new();
-        using Subscription sink = report.Run.Get<Log>().Register(lines);
 
         Write(report, contents, "it broke");
 
-        Assert.Contains(lines.Messages, static line => line.Contains("the disk is full", StringComparison.Ordinal));
+        Assert.Contains(
+            report.Run.Logged.Messages,
+            static line => line.Contains("the disk is full", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -297,12 +294,13 @@ public sealed class ErrorReportWriterTests
     {
         using ReportRun report = new(logPath: ReportRun.LogPath);
         ReportContents contents = CreateContents(report);
-        Lines lines = new();
-        using Subscription sink = report.Run.Get<Log>().Register(lines);
 
         Write(report, contents, "it broke");
 
-        Assert.Contains(lines.Messages, static line => line.Contains(ReportRun.LogPath, StringComparison.Ordinal));
+        Assert.Contains(
+            report.Run.Logged.Messages,
+            static line => line.Contains(ReportRun.LogPath, StringComparison.Ordinal)
+        );
     }
 
     [Fact]

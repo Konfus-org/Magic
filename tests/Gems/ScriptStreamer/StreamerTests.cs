@@ -6,13 +6,11 @@ using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Scripting;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.ScriptStreamer.Tests;
 
@@ -288,13 +286,11 @@ public sealed partial class StreamerTests
     public void AScriptThatDoesNotLoadIsLoggedOneTime()
     {
         using Stage stage = new();
-        Lines lines = new();
-        using Subscription sink = stage.Run.Get<Log>().Register(lines);
         stage.Place(new AssetHandle<Script>(99));
 
         stage.RunFrames(3);
 
-        Assert.Single(lines.Messages, line => line.Contains("runs nowhere", StringComparison.Ordinal));
+        Assert.Single(stage.Run.Logged.Messages, line => line.Contains("runs nowhere", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -396,7 +392,7 @@ public sealed partial class StreamerTests
                 Registration.Register,
                 gem =>
                     gem.Json(StreamerTestsJson.Default)
-                        .Provides(_ => new ScriptFile(left))
+                        .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(left)))
                         .Provides(_ => new FixedImporter<Domain>(".domain", new Domain()))
                         .Provides(_ => new EndlessLoad())
             );
@@ -476,26 +472,13 @@ public sealed partial class StreamerTests
         protected override void OnDispose() => GC.KeepAlive(_loaded.Value);
     }
 
-    // Reads a script asset as a script that makes the copies of the test.
-    private sealed class ScriptFile(Queue<IScript> copies) : IAssetImporter<Script>
+    // A script asset that makes the copies of the test.
+    private sealed class ScriptOfCopies(Queue<IScript> copies) : Script
     {
-        public int Version => 1;
-
-        public ImmutableArray<string> Extensions => [".script"];
-
-        public Task<Result<Script>> ImportAsync(
-            AssetFile file,
-            IProgress<LoadProgress>? progress,
-            CancellationToken cancel
-        ) => Task.FromResult(Result.Success<Script>(new Made(copies)));
-
-        private sealed class Made(Queue<IScript> copies) : Script
-        {
-            public override Result<IScript> Create() =>
-                copies.TryDequeue(out IScript? copy)
-                    ? Result.Success(copy)
-                    : Result.Failure("the test gives no more copies.");
-        }
+        public override Result<IScript> Create() =>
+            copies.TryDequeue(out IScript? copy)
+                ? Result.Success(copy)
+                : Result.Failure("the test gives no more copies.");
     }
 
     // Prepares a domain that loads for ever, so that a world that opens one goes on loading.

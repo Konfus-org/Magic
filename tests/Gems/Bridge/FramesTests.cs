@@ -130,8 +130,6 @@ public sealed class FramesTests
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
         using Frames frames = CreateFrames(run);
-        Lines lines = new();
-        using Subscription sink = run.Get<Log>().Register(lines);
         RenderGraph graph = TestGpu.CreateGraph(
             new FakeGraphicsApi
             {
@@ -141,7 +139,7 @@ public sealed class FramesTests
 
         frames.SendFrame(TestGpu.CreateFrame(0), graph, new FrameInput(CreateView(), default));
 
-        Assert.Contains(lines.Messages, line => line.Contains("the device is lost", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Messages, line => line.Contains("the device is lost", StringComparison.Ordinal));
     }
 
     [Fact]
