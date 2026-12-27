@@ -318,6 +318,26 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void AScriptWhoseConstructorThrowsIsTakenOffItsEntity()
+    {
+        using Stage stage = new(new Queue<Func<IScript>>([CreateBroken]));
+
+        Entity entity = stage.Attach();
+
+        Assert.False(stage.HasScript(entity));
+    }
+
+    [Fact]
+    public void AScriptWhoseConstructorThrowsIsLoggedWithTheReason()
+    {
+        using Stage stage = new(new Queue<Func<IScript>>([CreateBroken]));
+
+        stage.Attach();
+
+        Assert.Contains("cannot be made", Assert.Single(stage.Run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AScriptWhoseEntityTheOneBeforeItDestroyedDoesNotStart()
     {
         Entity second = default;
@@ -353,6 +373,19 @@ public sealed partial class StreamerTests
         stage.RunFrames(3);
 
         Assert.True(stage.World.Get<ScriptContainer>(entity).Has(missing));
+    }
+
+    [Fact]
+    public void AChangedScriptAssetThatNoLongerLoadsStaysOnItsEntity()
+    {
+        using Stage stage = new(new Counter());
+        Entity entity = stage.Attach();
+        stage.DeleteScript();
+
+        stage.Run.UpdateUntil(() => stage.Run.Logged.Errors.Count > 0);
+        stage.RunFrames(3);
+
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
@@ -428,6 +461,8 @@ public sealed partial class StreamerTests
         Assert.Equal(5, counter.LastUpdateDeltaSec, 6);
     }
 
+    private static IScript CreateBroken() => throw new FormatException("The script cannot be made.");
+
     // A run with the ECS, the streamer and one script asset that makes the copies of the test. It holds what loaded of
     // the asset, as the assets hold it weakly, so the streamer finds it loaded.
     private sealed class Stage : Disposable
@@ -435,14 +470,17 @@ public sealed partial class StreamerTests
         private readonly Result<Script> _loaded;
 
         public Stage(params IReadOnlyList<IScript> copies)
+            : this(new Queue<Func<IScript>>(copies.Select(static copy => (Func<IScript>)(() => copy)))) { }
+
+        // The asset makes each copy with the next of creates.
+        public Stage(Queue<Func<IScript>> creates)
         {
-            Queue<IScript> left = new(copies);
             Run = new TestRun(
                 ArchEcs.Registration.Register,
                 Registration.Register,
                 gem =>
                     gem.Json(StreamerTestsJson.Default)
-                        .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(left)))
+                        .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(creates)))
                         .Provides(_ => new FixedImporter<Domain>(".domain", new Domain()))
                         .Provides(_ => new EndlessLoad())
             );
@@ -499,6 +537,13 @@ public sealed partial class StreamerTests
 
         public void ChangeScript() => Run.WriteAsset<Script>("Counter.script", Script.Id, "changed");
 
+        public void DeleteScript()
+        {
+            string file = $"{TestRun.ProjectFolder}/Counter.script";
+            Run.Files.Delete(file);
+            Run.Get<Assets>().Reload([file]);
+        }
+
         // Puts the entity as far from a camera as a behavior is that runs one time in intervalFrames frames.
         public void PlaceFarFromTheCamera(Entity entity, int intervalFrames)
         {
@@ -523,11 +568,11 @@ public sealed partial class StreamerTests
     }
 
     // A script asset that makes the copies of the test.
-    private sealed class ScriptOfCopies(Queue<IScript> copies) : Script
+    private sealed class ScriptOfCopies(Queue<Func<IScript>> creates) : Script
     {
         public override Result<IScript> Create() =>
-            copies.TryDequeue(out IScript? copy)
-                ? Result.Success(copy)
+            creates.TryDequeue(out Func<IScript>? create)
+                ? Result.Success(create())
                 : Result.Failure("the test gives no more copies.");
     }
 
