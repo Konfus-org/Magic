@@ -7,6 +7,7 @@ using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Platform;
+using Magic.Scripting;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -139,6 +140,19 @@ public sealed class GemDescriptionTests
         using TestRun second = new(new TestProject { Files = files }, gem => gem.Provides(_ => new Pump(steps)));
 
         Assert.Equal(["started", "stopped", "started"], steps);
+    }
+
+    [Fact]
+    public void AScriptOfTheSecondRunTakesThePartOfTheSecondRunInItsConstructor()
+    {
+        TestRun first = new(RegisterDebtor);
+        CreateDebtor(first);
+        first.Dispose();
+        using TestRun second = new(RegisterDebtor);
+
+        Debtor made = CreateDebtor(second);
+
+        Assert.Same(second.Get<Lender>(), made.Lender);
     }
 
     [Fact]
@@ -280,6 +294,20 @@ public sealed class GemDescriptionTests
                 ? new Seed(Encoding.UTF8.GetString(read.Value))
                 : throw new InvalidOperationException(read.Error);
         });
+
+    private static void RegisterDebtor(GemDescription gem) =>
+        gem.Provides(static _ => new Lender()).Script(static services => new Debtor(services.Get<Lender>()));
+
+    private static Debtor CreateDebtor(TestRun run) =>
+        run.Get<ScriptTypes>().Find(nameof(Debtor)).Value?.Create() as Debtor
+        ?? throw new InvalidOperationException("The run made no debtor.");
+
+    private sealed class Lender;
+
+    private sealed class Debtor(Lender lender) : IScript
+    {
+        public Lender Lender => lender;
+    }
 
     private sealed class Seed(string tree) : IAsset<Seed>
     {
