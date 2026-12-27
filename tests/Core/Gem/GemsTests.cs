@@ -463,7 +463,6 @@ public sealed partial class GemsTests
         return services;
     }
 
-    // A gem with the name name and what register describes.
     private sealed class Lender
     {
         public Lender(List<string> made) => made.Add(nameof(Lender));

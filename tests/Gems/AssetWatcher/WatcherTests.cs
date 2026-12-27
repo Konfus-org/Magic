@@ -154,7 +154,8 @@ public sealed class WatcherTests
 
         watcher.Dispose();
 
-        Assert.False(run.Time.HasTimer);
+        // The timer goes on the thread that waits for it, so the test waits for that. A wait that never ends fails here.
+        run.UpdateUntil(() => !run.Time.HasTimer);
     }
 
     private static Watcher CreateWatcher(TestRun run) => new(run.Get<Assets>(), run.Files, run.Time, run.Get<Log>());

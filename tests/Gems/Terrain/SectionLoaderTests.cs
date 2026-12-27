@@ -87,6 +87,21 @@ public sealed class SectionLoaderTests
         Assert.Contains(run.Logged.Messages, line => line.Contains($"spans {chunks} chunks", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(2, 1, 3, 1)]
+    [InlineData(3, 0, 2, 2)]
+    [InlineData(2, 0, 3, 2)]
+    public void ATerrainInAChunkThatIsNoCornerOfASectionGetsNoSection(int x, int y, int z, int chunks)
+    {
+        using TestRun run = CreateRun(x, y, z);
+        Entity ground = CreateGround(run, chunks);
+        Read(run, GetPlaced(chunks));
+
+        Arrive(run);
+
+        Assert.Equal(new AssetHandle<Model>(HillId), GetModel(run, ground));
+    }
+
     [Fact]
     public void ATerrainWhosePrefabIsInNoChunkLogsAnError()
     {

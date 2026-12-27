@@ -57,7 +57,7 @@ public sealed class BuiltInCommandsTests
     }
 
     [Fact]
-    public void ExitEndsTheRunWhileTheWorldStillStarts()
+    public void ExitNowDoesNotWaitForTheStartOfTheWorld()
     {
         using CliRun cli = new(
             new TestProject { Assets = Scene.Assets, EntryPoint = new AssetHandle<Domain>(Scene.YardId) },

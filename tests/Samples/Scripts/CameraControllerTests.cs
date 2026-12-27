@@ -13,7 +13,6 @@ namespace Magic.Samples.Tests.Scripts;
 /// <summary>
 /// A camera that the keyboard moves and the mouse turns.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class CameraControllerTests
 {
     [Theory]
@@ -23,7 +22,7 @@ public sealed class CameraControllerTests
     [InlineData(Control.KeyA, -2, 0)]
     public void AKeyMovesTheCameraInRealTimeWhileTheWorldIsPaused(Control key, float x, float z)
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new();
@@ -38,7 +37,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void TheCameraMovesTheWayItFaces()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion facesRight = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
         Entity camera = world.Create([new Transform { Rotation = facesRight }, default(ScriptContainer)]);
@@ -54,7 +53,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void ShiftMovesTheCameraFaster()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new();
@@ -70,7 +69,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void TheMouseTurnsTheCameraWithTheRightButtonDown()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new() { [Control.MouseMotionX] = CreateMotion(45) };
@@ -86,7 +85,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void TheMouseDoesNotTurnTheCameraWithTheRightButtonUp()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new() { [Control.MouseMotionX] = CreateMotion(45) };
@@ -100,7 +99,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void ACameraThatLooksDownDoesNotRollWhenItTurns()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion looksDown = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 6);
         Entity camera = world.Create([new Transform { Rotation = looksDown }, default(ScriptContainer)]);
@@ -122,7 +121,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void TheFirstInputTakesTheSpinOffTheCamera()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         AssetHandle<Script> spin = new(7);
         ScriptContainer scripts = default;
@@ -140,7 +139,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void TheSpinStaysOnTheCameraWithNoInput()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         AssetHandle<Script> spin = new(7);
         ScriptContainer scripts = default;
@@ -156,7 +155,7 @@ public sealed class CameraControllerTests
     [Fact]
     public void ARunWithNoInputGemLeavesTheCameraAsItIs()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Transform start = new() { Position = new Vector3(1, 2, 3) };
         Entity camera = world.Create([start, default(ScriptContainer)]);

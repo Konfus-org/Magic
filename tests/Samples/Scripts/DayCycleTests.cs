@@ -18,7 +18,6 @@ namespace Magic.Samples.Tests.Scripts;
 /// <remarks>
 /// The light of each test starts level and shines along +Z, which is so the west: the sun goes down there. South is -X.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class DayCycleTests
 {
     [Theory]
@@ -28,7 +27,7 @@ public sealed class DayCycleTests
     [InlineData(18, 0, 0, -1)]
     public void TheLightAtTheEquatorShinesFromTheEastToTheWestThroughTheDay(float hour, float x, float y, float z)
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
@@ -47,7 +46,7 @@ public sealed class DayCycleTests
     [Fact]
     public void TheSunStandsInTheSouthAtNoonNorthOfTheEquator()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
@@ -67,7 +66,7 @@ public sealed class DayCycleTests
     [Fact]
     public void TheDayGoesAtItsSpeedPastMidnight()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day()) { Hour = 23, HoursPerMinute = 4 };
@@ -81,7 +80,7 @@ public sealed class DayCycleTests
     [Fact]
     public void TheHourOfTheDayHoldsTheSun()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight { Mode = DirectionalLightMode.Sun }]);
         DayCycle cycle = new(new Day { Hour = 6 }) { Hour = 15, HoursPerMinute = 60 };
@@ -95,7 +94,7 @@ public sealed class DayCycleTests
     [Fact]
     public void TheHourOfTheDayHoldsTheMoonTwelveHoursFromTheSun()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity moon = world.Create([new Transform(), new DirectionalLight { Mode = DirectionalLightMode.Moon }]);
         DayCycle cycle = new(new Day { Hour = 20 }) { Hour = 15, HoursPerMinute = 60 };
@@ -109,7 +108,7 @@ public sealed class DayCycleTests
     [Fact]
     public void APausedWorldLeavesTheEntityUnwritten()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day()) { Hour = 9, HoursPerMinute = 60 };
@@ -125,7 +124,7 @@ public sealed class DayCycleTests
     [Fact]
     public void AStartAfterTheSunMovedKeepsItsPath()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
@@ -147,7 +146,7 @@ public sealed class DayCycleTests
     [Fact]
     public void ASaveKeepsThePathOfTheSun()
     {
-        using TestRun run = new(ArchEcs.Registration.Register, Code.Registration.Register);
+        using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day());

@@ -11,13 +11,12 @@ namespace Magic.Samples.Tests.Scripts;
 /// <summary>
 /// An entity that turns in place.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SpinTests
 {
     [Fact]
     public void TheEntityTurnsByItsRateInTheTimeOfTheWorld()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Spin spin = new() { DegreesPerSec = 45 };
@@ -32,7 +31,7 @@ public sealed class SpinTests
     [Fact]
     public void TheLengthOfTheAxisDoesNotChangeTheRate()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Spin spin = new() { DegreesPerSec = 90, Axis = new Vector3(3, 0, 0) };
@@ -46,7 +45,7 @@ public sealed class SpinTests
     [Fact]
     public void TheEntityStandsStillWhileTheWorldIsPaused()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Spin spin = new() { DegreesPerSec = 90 };
@@ -59,7 +58,7 @@ public sealed class SpinTests
     [Fact]
     public void AnAxisOfNoLengthLeavesTheEntityAsItIs()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Spin spin = new() { DegreesPerSec = 90, Axis = Vector3.Zero };

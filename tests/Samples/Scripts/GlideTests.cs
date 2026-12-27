@@ -12,7 +12,6 @@ namespace Magic.Samples.Tests.Scripts;
 /// <summary>
 /// An entity that moves along its own axes.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class GlideTests
 {
     // An entity that faces +X has -Z on its right.
@@ -21,7 +20,7 @@ public sealed class GlideTests
     [Fact]
     public void TheEntityMovesToItsOwnRight()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform { Rotation = FacesRight }]);
         Glide glide = new() { MetresPerSec = 2 };
@@ -34,7 +33,7 @@ public sealed class GlideTests
     [Fact]
     public void TheEntityMovesTheWayItFaces()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform { Rotation = FacesRight }]);
         Glide glide = new() { MetresPerSec = 0, ForwardMetresPerSec = 2 };
@@ -47,7 +46,7 @@ public sealed class GlideTests
     [Fact]
     public void TheEntityStandsStillWhileTheWorldIsPaused()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2 };
@@ -60,7 +59,7 @@ public sealed class GlideTests
     [Fact]
     public void TheEntityStaysWhereItIsAfterItsSeconds()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2, Seconds = 1 };
@@ -74,7 +73,7 @@ public sealed class GlideTests
     [Fact]
     public void ALongFrameDoesNotMoveTheEntityPastItsEnd()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2, Seconds = 1 };
@@ -87,7 +86,7 @@ public sealed class GlideTests
     [Fact]
     public void ACopyFromASaveMovesOnlyForTheSecondsThatAreLeft()
     {
-        using TestRun run = new(ArchEcs.Registration.Register, Code.Registration.Register);
+        using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform()]);
         Glide saved = new() { MetresPerSec = 2, Seconds = 3 };

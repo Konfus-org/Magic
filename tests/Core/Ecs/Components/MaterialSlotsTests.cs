@@ -33,11 +33,12 @@ public sealed class MaterialSlotsTests
     public void AReadFailsForMoreSlotsThanTheCapacity()
     {
         using TestRun run = new();
-        byte[] file = """{"effects":[1,2,3,4,5,6,7,8,9]}"""u8.ToArray();
+        byte[] file =
+            """{"effects":[{"id":1},{"id":2},{"id":3},{"id":4},{"id":5},{"id":6},{"id":7},{"id":8},{"id":9}]}"""u8.ToArray();
 
         Result<PostProcessing> read = run.Get<JsonDialect>().Read<PostProcessing>(file);
 
-        Assert.False(read.Ok);
+        Assert.Contains($"at most {MaterialSlots.Capacity}", read.Error, StringComparison.Ordinal);
     }
 
     [Fact]

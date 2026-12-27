@@ -277,7 +277,16 @@ public sealed class MemoryFileSystem : IFileSystem
         if (!FileExists(path))
             Append(path, []);
 
-        return Result.Success<Stream>(new AppendStream(bytes => Append(path, bytes)));
+        return Result.Success<Stream>(
+            new AppendStream(bytes =>
+            {
+                // As on the disk, a stream that was open before the disk got full fails at its write.
+                if (IsFull)
+                    throw new IOException($"{path} was not written: the disk is full.");
+
+                Append(path, bytes);
+            })
+        );
     }
 
     /// <inheritdoc/>

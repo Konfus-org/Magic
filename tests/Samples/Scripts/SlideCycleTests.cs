@@ -12,7 +12,6 @@ namespace Magic.Samples.Tests.Scripts;
 /// <summary>
 /// An entity that slides open and closed.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SlideCycleTests
 {
     // The cycle of 12 seconds is closed for 4, opens in 2, is open for 4 and closes in 2.
@@ -26,7 +25,7 @@ public sealed class SlideCycleTests
     [InlineData(20, 12)]
     public void TheTimeOfTheWorldSaysHowFarTheEntityIsOpen(double simSec, float expectedX)
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
         SlideCycle slide = CreateSlide();
@@ -43,7 +42,7 @@ public sealed class SlideCycleTests
     [Fact]
     public void TheEntityOpensToItsOwnRight()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion facesRight = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
         Entity entity = world.Create([new Transform { Rotation = facesRight }]);
@@ -58,7 +57,7 @@ public sealed class SlideCycleTests
     [Fact]
     public void ACopyFromASaveClosesWhereTheEntityFirstStarted()
     {
-        using TestRun run = new(ArchEcs.Registration.Register, Code.Registration.Register);
+        using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
         SlideCycle saved = CreateSlide();

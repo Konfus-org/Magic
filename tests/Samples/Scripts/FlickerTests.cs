@@ -11,7 +11,6 @@ namespace Magic.Samples.Tests.Scripts;
 /// <summary>
 /// A point light that flickers.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class FlickerTests
 {
     [Theory]
@@ -19,7 +18,7 @@ public sealed class FlickerTests
     [InlineData(0.5, 50, 99)]
     public void TheLightGoesUpAndDownByNoMoreThanTheDepth(double simSec, float low, float high)
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new PointLight { Intensity = 100 }]);
         Flicker flicker = new() { Depth = 0.5f };
@@ -33,7 +32,7 @@ public sealed class FlickerTests
     [Fact]
     public void ADepthOfNothingHoldsTheIntensityThatTheLightStartedWith()
     {
-        using TestRun run = new(ArchEcs.Registration.Register);
+        using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new PointLight { Intensity = 100 }]);
         Flicker flicker = new() { Depth = 0 };
@@ -48,7 +47,7 @@ public sealed class FlickerTests
     [Fact]
     public void ACopyFromASaveFlickersAroundTheFirstIntensity()
     {
-        using TestRun run = new(ArchEcs.Registration.Register, Code.Registration.Register);
+        using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
         Entity entity = world.Create([new PointLight { Intensity = 100 }]);
         Flicker saved = new() { Depth = 0 };

@@ -13,7 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)samples/Samples.csproj" />
     <!-- The ECS of the world that the scripts run in. -->
-    <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

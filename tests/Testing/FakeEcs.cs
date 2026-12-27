@@ -14,6 +14,7 @@ namespace Magic.Testing;
 /// It keeps no static state, so the tests that use it run at the same time. As <see cref="IEcs"/> says, it throws for a
 /// dead entity, for a call from another thread, and for a change of the components of an entity during a loop. Its ids
 /// start at 1 and go up in the order that the entities are created, and no later entity gets the id of a dead one.
+/// A parallel run stays on the game thread, so a test of what a worker thread may not do needs the real world.
 /// </remarks>
 public sealed class FakeEcs(Threads threads, ComponentTypes componentTypes) : IEcs
 {
@@ -174,6 +175,7 @@ public sealed class FakeEcs(Threads threads, ComponentTypes componentTypes) : IE
     public void MutateParallel<TState, T1>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1>> run)
         where T1 : unmanaged, IComponent
     {
+        ThrowIfLoopIsOpen();
         foreach (EcsMutableChunk<T1> chunk in Mutate<T1>())
         {
             run(in state, chunk);
@@ -184,6 +186,7 @@ public sealed class FakeEcs(Threads threads, ComponentTypes componentTypes) : IE
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent
     {
+        ThrowIfLoopIsOpen();
         foreach (EcsMutableChunk<T1, T2> chunk in Mutate<T1, T2>())
         {
             run(in state, chunk);
@@ -241,6 +244,13 @@ public sealed class FakeEcs(Threads threads, ComponentTypes componentTypes) : IE
     {
         if (!threads.IsCurrent(EngineThread.Game))
             throw new InvalidOperationException("The entity world is the game thread's.");
+    }
+
+    private void ThrowIfLoopIsOpen()
+    {
+        ThrowIfNotOnGame();
+        if (_openLoops > 0)
+            throw new InvalidOperationException("A parallel run cannot start while a query's loop is open.");
     }
 
     private void ThrowIfCannotChange()
