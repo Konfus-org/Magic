@@ -1,0 +1,390 @@
+using System.Collections.Concurrent;
+using Magic.Graphics.Api;
+using Magic.Graphics.Shaders;
+using Magic.Media;
+using Magic.Testing;
+using Magic.Threading;
+using Magic.Utils;
+using Magic.VulkanGraphics.Pipelines;
+using Vortice.Vulkan;
+using Xunit;
+using Log = Magic.Debugging.Log;
+
+namespace Magic.VulkanGraphics.Tests.Pipelines;
+
+/// <summary>
+/// The shaders of the passes and the pipelines built from them, as their files change.
+/// </summary>
+/// <remarks>
+/// A compile and a build run on a worker, so a test waits for what they give. No test needs a GPU: a pipeline is only
+/// the compiled shaders that it was built from.
+/// </remarks>
+public sealed class VulkanShadersTests
+{
+    private const ulong VertexModule = 1;
+
+    private const ulong PixelModule = 2;
+
+    private const ulong OtherModule = 3;
+
+    [Fact]
+    public void AComputeShaderThatDoesNotCompileAgainKeepsItsPipeline()
+    {
+        using Bench bench = new();
+        ShaderEntry fill = CreateEntry("Fill", PixelModule, ShaderStage.Compute);
+        bench.Compile(fill);
+        VulkanPipeline? before = bench.Shaders.Get(fill)?.Pipeline;
+        bench.BreakCompile(fill);
+
+        bench.Shaders.Reload(PixelModule);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) != GpuState.Reloading);
+
+        Assert.Equal((GpuState.Ready, before), (bench.Shaders.GetState(fill), bench.Shaders.Get(fill)?.Pipeline));
+    }
+
+    [Fact]
+    public void ADrawKeepsItsPipelineWhenItsShaderDoesNotCompileAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+        bench.BreakCompile(draw.Pixel);
+
+        bench.Shaders.Reload(PixelModule);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) != GpuState.Reloading);
+
+        Assert.Same(before, bench.Get(draw));
+    }
+
+    [Fact]
+    public void ADrawKeepsItsPipelineWhenTheNewOneDoesNotBuild()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+        bench.Pipelines.Refused.TryAdd(bench.Edit(draw.Pixel), true);
+
+        bench.Get(draw);
+        bench.Run.UpdateUntil(() => bench.Run.Logged.Errors.Count == 1);
+
+        Assert.Equal((GpuState.Ready, before), (bench.Shaders.GetState(draw.Pixel), bench.Get(draw)));
+    }
+
+    [Fact]
+    public void AShaderThatIsRepairedIsReadyAgain()
+    {
+        using Bench bench = new();
+        ShaderEntry fill = CreateEntry("Fill", PixelModule, ShaderStage.Compute);
+        bench.BreakCompile(fill);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) == GpuState.Failed);
+        bench.Give(fill);
+
+        bench.Shaders.Reload(PixelModule);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) != GpuState.Failed);
+
+        Assert.Equal(GpuState.Ready, bench.Shaders.GetState(fill));
+    }
+
+    [Fact]
+    public void ARepairedPixelShaderBuildsItsFailedPipeline()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.Pipelines.Refused.TryAdd(bench.Compile(draw.Pixel), true);
+        bench.Compile(draw.Vertex);
+        bench.TryBuild(draw);
+        CompiledShader repaired = bench.Edit(draw.Pixel);
+
+        bench.Run.UpdateUntil(() => bench.Get(draw) is not null);
+
+        Assert.Same(repaired, bench.Pipelines.GetShader(bench.Get(draw)));
+    }
+
+    [Fact]
+    public void AChangedModuleCompilesOnlyTheShadersThatUseIt()
+    {
+        using Bench bench = new();
+        ShaderEntry itself = CreateEntry("Itself", PixelModule, ShaderStage.Pixel);
+        ShaderEntry argument = CreateEntry("Argument", VertexModule, ShaderStage.Pixel) with
+        {
+            TypeArguments = [new ShaderTypeArgument(new AssetHandle<Shader>(PixelModule), "Paint")],
+        };
+        ShaderEntry other = CreateEntry("Other", OtherModule, ShaderStage.Pixel);
+        bench.Compile(itself);
+        bench.Compile(argument);
+        bench.Compile(other);
+        bench.HoldCompiles(itself, argument, other);
+
+        bench.Shaders.Reload(PixelModule);
+
+        Assert.Equal(
+            (GpuState.Reloading, GpuState.Reloading, GpuState.Ready),
+            (bench.Shaders.GetState(itself), bench.Shaders.GetState(argument), bench.Shaders.GetState(other))
+        );
+    }
+
+    [Fact]
+    public void AChangedModuleLeavesThePipelinesOfTheOtherShaders()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        DrawShaders other = draw with { Pixel = CreateEntry("Other", OtherModule, ShaderStage.Pixel) };
+        VulkanPipeline drawBefore = bench.BuildFirst(draw);
+        bench.BuildFirst(other);
+        bench.Edit(draw.Pixel);
+
+        bench.Run.UpdateUntil(() => bench.Get(other) is not null && bench.Get(draw) != drawBefore);
+
+        Assert.Equal([draw.Pixel.Name, other.Pixel.Name, draw.Pixel.Name], bench.Pipelines.Started);
+    }
+
+    [Fact]
+    public void TheOldPipelineDrawsWhileTheNewOneIsBuilt()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+        CompiledShader edited = bench.Edit(draw.Pixel);
+        bench.Pipelines.Hold(edited);
+
+        VulkanPipeline? atTheAsk = bench.Get(draw);
+        bench.Run.UpdateUntil(() => bench.Pipelines.Started.Count == 2);
+
+        Assert.Equal((before, before), (atTheAsk, bench.Get(draw)));
+    }
+
+    [Fact]
+    public void TheNewPipelineTakesThePlaceOfTheOldOne()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+        CompiledShader edited = bench.Edit(draw.Pixel);
+
+        bench.Run.UpdateUntil(() => bench.Get(draw) != before);
+
+        Assert.Same(edited, bench.Pipelines.GetShader(bench.Get(draw)));
+        Assert.Equal([before], bench.Destroyed);
+    }
+
+    [Fact]
+    public void ACompileThatANewerOneReplacedIsDropped()
+    {
+        using Bench bench = new();
+        ShaderEntry fill = CreateEntry("Fill", PixelModule, ShaderStage.Compute);
+        TaskCompletionSource<Result<CompiledShader>> first = new();
+        TaskCompletionSource<Result<CompiledShader>> second = new();
+        bench.Compiler.Compiles[fill.Name] = first.Task;
+        bench.Shaders.GetState(fill);
+        bench.Run.UpdateUntil(() => bench.Compiler.Started.Count == 1);
+        bench.Compiler.Compiles[fill.Name] = second.Task;
+        bench.Shaders.Reload(PixelModule);
+        CompiledShader newest = CreateCompiled(fill);
+
+        first.SetResult(Result.Success(CreateCompiled(fill)));
+        second.SetResult(Result.Success(newest));
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) == GpuState.Ready);
+
+        Assert.Same(newest, bench.Pipelines.GetShader(bench.Shaders.Get(fill)?.Pipeline));
+        Assert.Single(bench.Pipelines.Started);
+    }
+
+    private static ShaderEntry CreateEntry(string name, ulong module, ShaderStage stage) =>
+        new()
+        {
+            Module = new AssetHandle<Shader>(module),
+            Name = name,
+            Stage = stage,
+        };
+
+    private static DrawShaders CreateDraw() =>
+        new(
+            CreateEntry("Vertex", VertexModule, ShaderStage.Vertex),
+            CreateEntry("Pixel", PixelModule, ShaderStage.Pixel)
+        );
+
+    private static CompiledShader CreateCompiled(in ShaderEntry entry) =>
+        new()
+        {
+            Spirv = default,
+            EntryPoint = entry.Name,
+            GroupSize = entry.Stage == ShaderStage.Compute ? (8u, 8u, 1u) : default,
+        };
+
+    /// <summary>
+    /// The shaders of a provider with no GPU, on a run whose thread is the render thread too.
+    /// </summary>
+    private sealed class Bench : Disposable
+    {
+        private static readonly GpuRenderTargets _targets = new()
+        {
+            Color = new GpuTarget { Texture = new GpuTexture(1) },
+        };
+
+        public Bench()
+        {
+            Run = new TestRun();
+            Track(Run);
+            Shaders = new VulkanShaders(
+                Compiler,
+                Pipelines,
+                static _ => GpuFormat.R8G8B8A8Unorm,
+                Destroyed.Add,
+                Run.Get<Threads>(),
+                Run.Time,
+                Run.Get<Log>()
+            );
+            Track(Shaders);
+
+            // Before the shaders go, as they wait for the builds that still run.
+            Track(Pipelines.ReleaseAll);
+        }
+
+        public TestRun Run { get; }
+
+        public FakeShaderCompiler Compiler { get; } = new();
+
+        public FakePipelines Pipelines { get; } = new();
+
+        public VulkanShaders Shaders { get; }
+
+        public List<VulkanPipeline> Destroyed { get; } = [];
+
+        /// <summary>
+        /// Gives the next compiles of the entry a new result, as an edit of its file does.
+        /// </summary>
+        public CompiledShader Give(in ShaderEntry entry)
+        {
+            CompiledShader compiled = CreateCompiled(entry);
+            Compiler.Compiles[entry.Name] = Task.FromResult(Result.Success(compiled));
+
+            return compiled;
+        }
+
+        public void BreakCompile(in ShaderEntry entry) =>
+            Compiler.Compiles[entry.Name] = Task.FromResult<Result<CompiledShader>>(Result.Failure("A bad line."));
+
+        /// <summary>
+        /// Makes the next compiles of the entries run and never end.
+        /// </summary>
+        public void HoldCompiles(params ReadOnlySpan<ShaderEntry> entries)
+        {
+            foreach (ShaderEntry entry in entries)
+            {
+                Compiler.Compiles[entry.Name] = new TaskCompletionSource<Result<CompiledShader>>().Task;
+            }
+        }
+
+        /// <summary>
+        /// Compiles the entry for the first time.
+        /// </summary>
+        public CompiledShader Compile(ShaderEntry entry)
+        {
+            CompiledShader compiled = Give(entry);
+            Run.UpdateUntil(() => Shaders.GetState(entry) == GpuState.Ready);
+
+            return compiled;
+        }
+
+        /// <summary>
+        /// Changes the file of a vertex or pixel shader that compiled, and waits until the new compile is in use.
+        /// </summary>
+        public CompiledShader Edit(ShaderEntry entry)
+        {
+            CompiledShader edited = Give(entry);
+            Shaders.Reload(entry.Module.Id);
+            Run.UpdateUntil(() => Shaders.Get(entry)?.Compiled == edited);
+
+            return edited;
+        }
+
+        public VulkanPipeline? Get(in DrawShaders draw) => Shaders.Get(draw, _targets);
+
+        /// <summary>
+        /// Asks for the pipeline of the draw, and waits until its first build ends.
+        /// </summary>
+        public void TryBuild(DrawShaders draw)
+        {
+            Get(draw);
+            Run.UpdateUntil(() => Shaders.GetState(draw.Pixel) != GpuState.Loading);
+        }
+
+        /// <summary>
+        /// Compiles the shaders of the draw and builds its pipeline.
+        /// </summary>
+        public VulkanPipeline BuildFirst(DrawShaders draw)
+        {
+            Compile(draw.Vertex);
+            Compile(draw.Pixel);
+            TryBuild(draw);
+
+            return Get(draw) ?? throw new InvalidOperationException($"{draw.Pixel.Name} has no pipeline.");
+        }
+    }
+
+    /// <summary>
+    /// Pipelines that are only the shaders that they were built from. Any thread.
+    /// </summary>
+    private sealed class FakePipelines : IVulkanPipelines
+    {
+        private readonly ConcurrentDictionary<VulkanPipeline, CompiledShader> _built = [];
+
+        private readonly ConcurrentDictionary<CompiledShader, ManualResetEventSlim> _held = [];
+
+        /// <summary>
+        /// The shaders whose pipelines do not build.
+        /// </summary>
+        public ConcurrentDictionary<CompiledShader, bool> Refused { get; } = [];
+
+        /// <summary>
+        /// The name of the pixel or compute shader of each build, in the order that the builds started.
+        /// </summary>
+        public ConcurrentQueue<string> Started { get; } = [];
+
+        public int Count => _built.Count;
+
+        public Result<VulkanPipeline> Create(CompiledShader compute, string name) => Build(compute, compute, name);
+
+        public Result<VulkanPipeline> Create(
+            CompiledShader vertex,
+            CompiledShader pixel,
+            in DrawShaders shaders,
+            ReadOnlySpan<GpuFormat> colorFormats,
+            GpuFormat depthFormat
+        ) => Build(vertex, pixel, shaders.Pixel.Name);
+
+        /// <summary>
+        /// The pixel or compute shader that the pipeline was built from; null for no pipeline.
+        /// </summary>
+        public CompiledShader? GetShader(VulkanPipeline? pipeline) =>
+            pipeline is null ? null : _built.GetValueOrDefault(pipeline);
+
+        /// <summary>
+        /// Makes each build with the pixel shader <paramref name="pixel"/> run until <see cref="ReleaseAll"/>.
+        /// </summary>
+        public void Hold(CompiledShader pixel) => _held.TryAdd(pixel, new ManualResetEventSlim());
+
+        public void ReleaseAll()
+        {
+            foreach (ManualResetEventSlim gate in _held.Values)
+            {
+                gate.Set();
+            }
+        }
+
+        private Result<VulkanPipeline> Build(CompiledShader vertex, CompiledShader pixel, string name)
+        {
+            Started.Enqueue(name);
+            if (_held.TryGetValue(pixel, out ManualResetEventSlim? gate))
+                gate.Wait();
+
+            if (Refused.ContainsKey(vertex) || Refused.ContainsKey(pixel))
+                return Result.Failure("The test refuses the pipeline.");
+
+            VulkanPipeline built = new() { Pipeline = default, BindPoint = VkPipelineBindPoint.Graphics };
+            _built.TryAdd(built, pixel);
+
+            return Result.Success(built);
+        }
+    }
+}

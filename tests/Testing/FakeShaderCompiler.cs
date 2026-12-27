@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Magic.Graphics.Shaders;
 using Magic.Utils;
@@ -9,7 +10,8 @@ namespace Magic.Testing;
 /// the test says in <see cref="Fields"/>.
 /// </summary>
 /// <remarks>
-/// The failures draw with a color too, so the struct has room for it. It compiles no shader.
+/// The failures draw with a color too, so the struct has room for it. It compiles only the shaders of
+/// <see cref="Compiles"/>.
 /// </remarks>
 public sealed class FakeShaderCompiler : IShaderCompiler
 {
@@ -24,8 +26,30 @@ public sealed class FakeShaderCompiler : IShaderCompiler
     /// </summary>
     public Dictionary<string, Result<string>> Contracts { get; } = [];
 
-    public Task<Result<CompiledShader>> CompileAsync(ShaderEntry entry, CancellationToken cancel) =>
-        Task.FromResult<Result<CompiledShader>>(Result.Failure("The test compiles no shader."));
+    /// <summary>
+    /// What a compile of an entry gives, by the name of the entry. The others do not compile.
+    /// </summary>
+    /// <remarks>
+    /// A task that has not ended is a compile that still runs.
+    /// </remarks>
+    public ConcurrentDictionary<string, Task<Result<CompiledShader>>> Compiles { get; } = [];
+
+    /// <summary>
+    /// The name of each entry that was to be compiled, in the order that the compiles started.
+    /// </summary>
+    public ConcurrentQueue<string> Started { get; } = [];
+
+    public Task<Result<CompiledShader>> CompileAsync(ShaderEntry entry, CancellationToken cancel)
+    {
+        // Taken before the start is told, so that a test that saw the start can give the next compile.
+        Task<Result<CompiledShader>> compile = Compiles.GetValueOrDefault(
+            entry.Name,
+            Task.FromResult<Result<CompiledShader>>(Result.Failure("The test compiles no such shader."))
+        );
+        Started.Enqueue(entry.Name);
+
+        return compile;
+    }
 
     public Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(ShaderTypeArgument type, CancellationToken cancel) =>
         Task.FromResult(
