@@ -268,6 +268,7 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     }
 
     // Makes a copy of the script of slot for entity, sets the values of the slot on it and starts it, or gives why not.
+    // A copy that throws in that ends here.
     // It is null while the script loads, and when it did not load, which the log tells one time.
     [SuppressMessage(
         "Design",
@@ -285,19 +286,25 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
         if (loaded is not { Ok: true, Value: { } script })
             return null;
 
+        IScript? copy = null;
         try
         {
             Result<IScript> made = script.Create();
             if (!made.Ok)
                 return made;
 
-            _state.Set(world.ScriptValueSets.Get(slot.Values), made.Value, entity);
-            made.Value.Start(entity, world);
+            copy = made.Value;
+            _state.Set(world.ScriptValueSets.Get(slot.Values), copy, entity);
+            copy.Start(entity, world);
 
             return made;
         }
         catch (Exception ex)
         {
+            // Stop undoes what the copy did before it threw, such as a subscription to an event.
+            if (copy is not null)
+                End(entity, copy);
+
             return Result.Failure($"it threw as it was made or started: {ex}");
         }
     }

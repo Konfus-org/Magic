@@ -296,6 +296,28 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void AScriptThatThrowsAsItStartsStops()
+    {
+        Counter counter = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        using Stage stage = new(counter);
+
+        stage.Attach();
+
+        Assert.Equal(1, counter.Stops);
+    }
+
+    [Fact]
+    public void AScriptThatRefusesTheValuesOfItsSlotStops()
+    {
+        Counter counter = new();
+        using Stage stage = new(counter);
+
+        stage.Attach(stage.CreateValues("""{ "step": -1 }"""));
+
+        Assert.Equal(1, counter.Stops);
+    }
+
+    [Fact]
     public void AScriptWhoseEntityTheOneBeforeItDestroyedDoesNotStart()
     {
         Entity second = default;
