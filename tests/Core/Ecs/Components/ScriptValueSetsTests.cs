@@ -17,7 +17,7 @@ namespace Magic.Tests.Ecs.Components;
 public sealed class ScriptValueSetsTests
 {
     [Fact]
-    public void AddGivesNoneForNoValues()
+    public void AddFromFileGivesNoneForNoValues()
     {
         ScriptValueSets sets = new();
 
@@ -27,7 +27,7 @@ public sealed class ScriptValueSetsTests
     }
 
     [Fact]
-    public void AddGivesOneSetForEqualValues()
+    public void AddFromFileGivesOneSetForEqualValues()
     {
         ScriptValueSets sets = new();
         ScriptValues first = sets.AddFromFile([CreateValue("speed", "1")]);
@@ -38,7 +38,7 @@ public sealed class ScriptValueSetsTests
     }
 
     [Fact]
-    public void AddGivesAnotherSetForOtherValues()
+    public void AddFromFileGivesAnotherSetForOtherValues()
     {
         ScriptValueSets sets = new();
         ScriptValues first = sets.AddFromFile([CreateValue("speed", "1")]);

@@ -9,7 +9,7 @@ namespace Magic.Tests.Ecs.Components;
 public sealed class TagTests
 {
     [Fact]
-    public void FromGivesOneTagForOneName()
+    public void CreateGivesOneTagForOneName()
     {
         Tag first = Tag.Create("door");
 
@@ -19,7 +19,7 @@ public sealed class TagTests
     }
 
     [Fact]
-    public void FromGivesDifferentTagsForDifferentNames()
+    public void CreateGivesDifferentTagsForDifferentNames()
     {
         Tag door = Tag.Create("door");
 

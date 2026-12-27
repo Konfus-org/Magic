@@ -49,7 +49,7 @@ public sealed class MaterialSetsTests
     }
 
     [Fact]
-    public void AddGivesTheEmptySetForNoSlots()
+    public void AddGivesNoneForNoSlots()
     {
         MaterialSets sets = new();
 

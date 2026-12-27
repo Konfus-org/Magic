@@ -317,7 +317,7 @@ public sealed partial class SettingsTests
             Path = "Tests.magic",
         };
 
-    // Sets the setting of the key from its words, as the console does.
+    // Sets the setting of the key from its words, as the CLI does.
     private static Result Set(Settings settings, string key, params string[] words)
     {
         Result<SettingProperty> found = settings.Find(key);

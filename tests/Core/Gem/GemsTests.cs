@@ -146,7 +146,7 @@ public sealed partial class GemsTests
     }
 
     [Fact]
-    public void AGemThatProvidesWhatAnotherGemProvidesIsNotMade()
+    public void AGemThatProvidesWhatAnotherGemProvidesIsNotStarted()
     {
         List<string> calls = [];
         using App app = new(new Log());
@@ -163,7 +163,7 @@ public sealed partial class GemsTests
     }
 
     [Fact]
-    public void AGemThatProvidesWhatCoreProvidesIsNotMade()
+    public void AGemThatProvidesWhatCoreProvidesIsNotStarted()
     {
         List<string> calls = [];
         using App app = new(new Log());
@@ -289,7 +289,7 @@ public sealed partial class GemsTests
     }
 
     [Fact]
-    public void AGemThatTakesAPartOfAGemThatWasNotMadeIsNotMade()
+    public void AGemThatTakesAPartOfAGemThatWasNotStartedIsNotStarted()
     {
         List<string> calls = [];
         using App app = new(new Log());
