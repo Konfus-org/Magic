@@ -101,7 +101,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         Track(_resources);
         _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap, log);
         Track(_transients);
-        _frames = new VulkanFrames(_device, _resources, _readbacks, meter, log);
+        _frames = new VulkanFrames(_device, _resources, _readbacks, meter, time, log);
         Track(_frames);
         if (drawn is not null && _device.Surface.IsNotNull)
         {
@@ -109,7 +109,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             Track(_swapchain);
         }
 
-        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads, log);
+        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads, time, log);
         Track(_shaders);
         _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders, log);
 

@@ -40,7 +40,14 @@ internal sealed unsafe class VulkanFrames : Disposable
     // The result of the last submit of a frame: a refusal is logged when it differs from the one before.
     private VkResult _lastSubmit = VkResult.Success;
 
-    public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter, Log log)
+    public VulkanFrames(
+        VulkanDevice device,
+        VulkanResources resources,
+        VulkanReadbacks readbacks,
+        Meter meter,
+        TimeProvider time,
+        Log log
+    )
     {
         _device = device;
         _resources = resources;
@@ -58,7 +65,7 @@ internal sealed unsafe class VulkanFrames : Disposable
         );
         for (int i = 0; i < InFlight; i++)
         {
-            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration, log);
+            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration, time, log);
         }
     }
 

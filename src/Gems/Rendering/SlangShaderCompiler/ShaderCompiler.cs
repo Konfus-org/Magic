@@ -38,6 +38,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         AssetCache assetCache,
         Metrics metrics,
         SlangShaderCompilerSettings settings,
+        int workerCount,
         TimeProvider time,
         Log log
     )
@@ -48,7 +49,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         _time = time;
         _log = log;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(settings.MaxCompileWorkers, metrics, time, app.Lifetime);
+        _workers = new SlangWorkers(workerCount, metrics, time, app.Lifetime);
         Track(_workers);
     }
 

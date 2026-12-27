@@ -18,6 +18,7 @@ internal sealed unsafe class VulkanFrame : Disposable
         int index,
         Histogram<double> frameDuration,
         Histogram<double> passDuration,
+        TimeProvider time,
         Log log
     )
     {
@@ -44,7 +45,7 @@ internal sealed unsafe class VulkanFrame : Disposable
         Track(() => device.Api.vkDestroySemaphore(Acquired));
         Timestamps = new VulkanTimestamps(device, frameDuration, passDuration, log);
         Track(Timestamps);
-        Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index);
+        Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index, time);
     }
 
     /// <summary>

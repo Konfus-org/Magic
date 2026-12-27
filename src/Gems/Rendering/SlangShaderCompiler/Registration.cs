@@ -15,6 +15,10 @@ public static class Registration
                 services.Get<AssetCache>(),
                 services.Get<Metrics>(),
                 services.Get<SlangShaderCompilerSettings>(),
+                SlangWorkers.GetWorkerCount(
+                    Environment.ProcessorCount,
+                    services.Get<SlangShaderCompilerSettings>().MaxCompileWorkers
+                ),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))

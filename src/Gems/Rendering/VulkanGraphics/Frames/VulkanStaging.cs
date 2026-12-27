@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Magic.Graphics.Api;
 using Magic.Utils;
 using Magic.VulkanGraphics.Heap;
@@ -26,23 +25,26 @@ internal sealed unsafe class VulkanStaging
 
     private readonly int _frameInFlight;
 
+    private readonly TimeProvider _time;
+
     private (uint Id, VulkanBuffer Buffer) _ring;
 
     // Where in the ring the next upload starts.
     private long _offset;
 
-    // When the frame last needed more than Bytes, in Stopwatch ticks.
+    // When the frame last needed more than Bytes, as a timestamp of _time.
     private long _neededTimestamp;
 
     /// <summary>
     /// Makes the ring of the frame in flight of index <paramref name="frameInFlight"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">If the ring gets no memory.</exception>
-    public VulkanStaging(VulkanBuffers buffers, int alignment, int frameInFlight)
+    public VulkanStaging(VulkanBuffers buffers, int alignment, int frameInFlight, TimeProvider time)
     {
         _buffers = buffers;
         _alignment = alignment;
         _frameInFlight = frameInFlight;
+        _time = time;
         Result<(uint Id, VulkanBuffer Buffer)> ring = CreateRing(Bytes);
         if (!ring.Ok)
             throw new InvalidOperationException($"Frame {frameInFlight} has no staging ring: {ring.Error}");
@@ -60,7 +62,7 @@ internal sealed unsafe class VulkanStaging
     {
         _offset = 0;
         bool isGrown = _ring.Buffer.Description.Bytes > Bytes;
-        if (!isGrown || Stopwatch.GetElapsedTime(_neededTimestamp).TotalSeconds <= KeptSec)
+        if (!isGrown || _time.GetElapsedTime(_neededTimestamp).TotalSeconds <= KeptSec)
             return;
 
         // The GPU is done with the ring, so a grown one that the frame has not needed for a while is freed at once.
@@ -84,7 +86,7 @@ internal sealed unsafe class VulkanStaging
     {
         long offset = (_offset + _alignment - 1) / _alignment * _alignment;
         if (offset + bytes > Bytes)
-            _neededTimestamp = Stopwatch.GetTimestamp();
+            _neededTimestamp = _time.GetTimestamp();
 
         if (offset + bytes > _ring.Buffer.Description.Bytes)
         {

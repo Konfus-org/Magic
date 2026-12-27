@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -36,6 +35,8 @@ internal sealed class VulkanShaders : Disposable
 
     private readonly Threads _threads;
 
+    private readonly TimeProvider _time;
+
     private readonly Log _log;
 
     private readonly Dictionary<ShaderEntry, VulkanShader> _shaders = [];
@@ -49,8 +50,8 @@ internal sealed class VulkanShaders : Disposable
     // Counts the builds of draw pipelines that still have to end on a worker, and one more until the dispose.
     private readonly CountdownEvent _builds = new(1);
 
-    // When the last frame ended, in Stopwatch ticks: the time of each ask in the frame after it.
-    private long _frameTimestamp = Stopwatch.GetTimestamp();
+    // When the last frame ended, as a timestamp of _time: the time of each ask in the frame after it.
+    private long _frameTimestamp;
 
     public VulkanShaders(
         IShaderCompiler compiler,
@@ -58,6 +59,7 @@ internal sealed class VulkanShaders : Disposable
         VulkanTextures textures,
         VulkanFrames frames,
         Threads threads,
+        TimeProvider time,
         Log log
     )
     {
@@ -66,7 +68,9 @@ internal sealed class VulkanShaders : Disposable
         _textures = textures;
         _frames = frames;
         _threads = threads;
+        _time = time;
         _log = log;
+        _frameTimestamp = time.GetTimestamp();
 
         // Tracked items run last first: the cancel, the wait for the builds that it did not stop, then the dispose.
         Track(_stopping);
@@ -168,8 +172,8 @@ internal sealed class VulkanShaders : Disposable
     public void DestroyUnused()
     {
         int destroyed = 0;
-        _frameTimestamp = Stopwatch.GetTimestamp();
-        long unusedTicks = (long)(UnusedSec * Stopwatch.Frequency);
+        _frameTimestamp = _time.GetTimestamp();
+        long unusedTicks = (long)(UnusedSec * _time.TimestampFrequency);
         foreach (((DrawShaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
         {
             if (_frameTimestamp - entry.Timestamp < unusedTicks)
@@ -385,7 +389,7 @@ internal sealed class VulkanShaders : Disposable
         return Result.Success();
     }
 
-    // A draw pipeline, the time of the last ask for it in Stopwatch ticks, and whether a shader of it
+    // A draw pipeline, the time of the last ask for it as a timestamp, and whether a shader of it
     // compiled again since it was built.
     private record struct Asked(VulkanPipeline? Pipeline, long Timestamp, bool IsStale);
 }

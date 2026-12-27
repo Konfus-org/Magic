@@ -16,10 +16,9 @@ internal sealed class SlangWorkers : Disposable
 {
     // How long the workers stay started once nothing asks them for anything: long enough to bridge the gaps between a
     // cold load's compiles.
-    private const int IdleMs = 10_000;
+    private static readonly TimeSpan _idleTime = TimeSpan.FromSeconds(10);
 
-    // How many compiles and reflections run at the same time, each on its own SlangWorker: at most
-    // half of the processor's threads, and at most SlangShaderCompilerSettings.MaxCompileWorkers.
+    // How many compiles and reflections run at the same time, each on its own SlangWorker.
     private readonly int _workerCount;
 
     // One slot for each worker that can run: work holds one while it uses a worker.
@@ -38,13 +37,19 @@ internal sealed class SlangWorkers : Disposable
 
     private readonly TimeProvider _time;
 
-    // Releases the workers IdleMs after the last work. Each piece of work starts it again, as a
+    // Releases the workers _idleTime after the last work. Each piece of work starts it again, as a
     // debounce.
-    private readonly Timer _idle;
+    private readonly ITimer _idle;
 
-    public SlangWorkers(int maxWorkers, Metrics metrics, TimeProvider time, CancellationToken lifetime)
+    // Held while the timer releases the workers. The timer can still call after it is disposed, so the stop takes the
+    // lock to wait for a release that runs, and _isStopped ends each later one.
+    private readonly Lock _release = new();
+
+    private bool _isStopped;
+
+    public SlangWorkers(int workerCount, Metrics metrics, TimeProvider time, CancellationToken lifetime)
     {
-        _workerCount = Math.Clamp(Environment.ProcessorCount / 2, 1, Math.Max(maxWorkers, 1));
+        _workerCount = workerCount;
         _slots = new SemaphoreSlim(_workerCount, _workerCount);
         // Tracked in creation order, so on disposal the stop below runs first, then the slots, then the meter.
         Meter meter = Track(metrics.CreateMeter("Magic.Gems.SlangShaderCompiler"));
@@ -56,9 +61,9 @@ internal sealed class SlangWorkers : Disposable
             "s",
             "One phase of a shader's load."
         );
-        _idle = new Timer(_ => ReleaseWhenIdle());
+        _idle = time.CreateTimer(_ => ReleaseWhenIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-        // The work already running finishes, then the timer stops, a release it began finishing, before the workers
+        // The work already running finishes, then the timer stops and a release that it began ends, before the workers
         // are freed. Waiting for them is safe: the frame loop has ended, and neither needs an engine thread.
         Track(() =>
         {
@@ -67,15 +72,22 @@ internal sealed class SlangWorkers : Disposable
                 _slots.Wait();
             }
 
-            using (ManualResetEvent stopped = new(false))
+            _idle.Dispose();
+            lock (_release)
             {
-                _idle.Dispose(stopped);
-                stopped.WaitOne();
+                _isStopped = true;
             }
 
             ReleaseFree();
         });
     }
+
+    /// <summary>
+    /// How many workers a machine with <paramref name="processorCount"/> threads gets: at most half of them, and at most
+    /// <paramref name="maxWorkers"/>, but never less than one.
+    /// </summary>
+    public static int GetWorkerCount(int processorCount, int maxWorkers) =>
+        Math.Clamp(processorCount / 2, 1, Math.Max(maxWorkers, 1));
 
     /// <summary>
     /// Runs <paramref name="work"/> on the thread of a free worker, when a slot is free.
@@ -127,7 +139,7 @@ internal sealed class SlangWorkers : Disposable
                 {
                     if (worker is not null)
                         _free.Push(worker);
-                    _idle.Change(IdleMs, Timeout.Infinite);
+                    _idle.Change(_idleTime, Timeout.InfiniteTimeSpan);
                     _slots.Release();
                 }
             },
@@ -137,16 +149,22 @@ internal sealed class SlangWorkers : Disposable
     // Releases the workers when every slot is free. Work that holds a slot starts the timer again as it ends.
     private void ReleaseWhenIdle()
     {
-        int taken = 0;
-        while (taken < _workerCount && _slots.Wait(0))
+        lock (_release)
         {
-            taken++;
-        }
+            if (_isStopped)
+                return;
 
-        if (taken == _workerCount)
-            ReleaseFree();
-        if (taken > 0)
-            _slots.Release(taken);
+            int taken = 0;
+            while (taken < _workerCount && _slots.Wait(0))
+            {
+                taken++;
+            }
+
+            if (taken == _workerCount)
+                ReleaseFree();
+            if (taken > 0)
+                _slots.Release(taken);
+        }
     }
 
     // Stops the free workers and gives their memory back. The next work starts one again.

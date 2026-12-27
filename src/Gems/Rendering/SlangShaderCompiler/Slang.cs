@@ -27,7 +27,8 @@ internal static unsafe partial class Slang
     /// <remarks>
     /// The allocator gives back memory that waited its delay only at a later allocation. After the pool stops its idle
     /// workers, nothing allocates, and their global sessions, about 1 GB, would stay committed for the whole run. The
-    /// allocator reads the variable as the library loads, so it is set before the first call.
+    /// allocator reads the variable as the library loads, so it is set before the first call. The
+    /// compiler's API has no call for it, so the variable of the process is the only way in.
     /// </remarks>
     static Slang()
     {

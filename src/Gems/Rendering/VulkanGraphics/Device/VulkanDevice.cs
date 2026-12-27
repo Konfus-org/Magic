@@ -73,7 +73,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         // Dozen, Vulkan over Direct3D 12, loads Direct3D 12 and each GPU's Direct3D driver, a few hundred MB, for GPUs
         // a native driver gives already: the loader leaves it out, unless the user picks the drivers or no other driver
         // gives a GPU. It reads the variable as it looks for drivers, so a device made again, as after a restart,
-        // decides again.
+        // decides again. The loader has no other way in: it reads only the variables of the process.
         bool isSkippingDozen =
             Environment.GetEnvironmentVariable(DisabledDriversVariable) is null
             && Environment.GetEnvironmentVariable(SelectedDriversVariable) is null;
