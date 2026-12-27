@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering;
@@ -7,6 +8,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
+using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
 using SkyComponent = Magic.Ecs.Components.Sky;
@@ -184,6 +186,94 @@ public sealed class RendererTests
         Assert.Contains("Render sky cube", run.Present().GetNames());
     }
 
+    [Fact]
+    public void AMaterialWhoseFileChangedDrawsTheSkyWithItsNewParams()
+    {
+        using StepRun run = CreateRunOfFiles();
+        GpuWorld world = CreateWorld(run);
+        Renderer renderer = CreateReady(run, world);
+        run.WriteAsset<Material>("Blue.sky", MaterialId, "3");
+
+        run.UpdateUntil(() => DrawSky(run, renderer, world).Exposure != 2);
+
+        Assert.Equal(3, DrawSky(run, renderer, world).Exposure);
+    }
+
+    [Fact]
+    public void AMaterialWhoseFileChangedFiltersTheLightOfTheSkyAgain()
+    {
+        using StepRun run = CreateRunOfFiles();
+        GpuWorld world = CreateWorld(run);
+        Renderer renderer = CreateReady(run, world);
+        run.WriteAsset<Material>("Blue.sky", MaterialId, "3");
+        run.UpdateUntil(() => DrawSky(run, renderer, world).Exposure == 3);
+
+        renderer.RenderSkyLight(run.BeginFrame(), run.Graph, world);
+
+        Assert.Contains("Render sky cube", run.Present().GetNames());
+    }
+
+    [Fact]
+    public void AMaterialWhoseFileIsGoneStaysInUse()
+    {
+        using StepRun run = CreateRunOfFiles();
+        GpuWorld world = CreateWorld(run);
+        Renderer renderer = CreateReady(run, world);
+        run.DeleteAsset("Blue.sky");
+
+        // The assets remember a load that failed, so the ask of the renderer fails too in one of its frames.
+        Task<Result<Material>> load = run.Assets.LoadAsync(
+            new AssetHandle<Material>(MaterialId),
+            null,
+            TestContext.Current.CancellationToken
+        );
+        run.UpdateUntil(() => load.IsCompleted);
+        DrawSky(run, renderer, world);
+
+        SkyConstants constants = DrawSky(run, renderer, world);
+
+        Assert.Equal(2, constants.Exposure);
+    }
+
+    [Fact]
+    public void AMaterialWhoseFileComesAfterItFailedDrawsTheSky()
+    {
+        using StepRun run = CreateRunOfFiles();
+        GpuWorld world = CreateWorld(run, material: 99);
+        Renderer renderer = new(run.Assets);
+        SettleFailure(run, renderer, world);
+        run.WriteAsset<Material>("Late.sky", 99, "4");
+
+        Settle(run, renderer, world);
+
+        Assert.Equal(4, DrawSky(run, renderer, world).Exposure);
+    }
+
+    // A run with the shader of the sky and a material of it whose file holds its energy, which is 2.
+    private static StepRun CreateRunOfFiles() =>
+        new(
+            [
+                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "Sky"),
+                new TestAsset("Blue.sky", MaterialId, nameof(Material), "2"),
+            ],
+            FakeEcs.Register,
+            static gem =>
+                gem.Provides(static _ => new TextImporter<Material>(
+                    ".sky",
+                    static text =>
+                        Result.Success(
+                            new Material
+                            {
+                                Shader = new AssetHandle<Shader>(SkyShaderId),
+                                Params = new()
+                                {
+                                    ["energyMultiplier"] = float.Parse(text, CultureInfo.InvariantCulture),
+                                },
+                            }
+                        )
+                ))
+        );
+
     // A run with the shader of the sky and a material of it that has the params.
     private static StepRun CreateRun(MaterialParamDictionary values, ulong shader = SkyShaderId) =>
         new(
@@ -223,6 +313,13 @@ public sealed class RendererTests
     private static Renderer CreateReady(StepRun run, GpuWorld world)
     {
         Renderer renderer = new(run.Assets);
+        Settle(run, renderer, world);
+
+        return renderer;
+    }
+
+    // Runs frames until the light of the sky is there.
+    private static void Settle(StepRun run, Renderer renderer, GpuWorld world) =>
         run.UpdateUntil(() =>
         {
             EnvironmentLight? light = renderer.RenderSkyLight(run.BeginFrame(), run.Graph, world);
@@ -231,13 +328,12 @@ public sealed class RendererTests
             return light is not null;
         });
 
-        return renderer;
-    }
-
     // Draws the sky of the world, and gives the constants of its pass.
-    private static SkyConstants DrawSky(StepRun run, in GpuWorld world)
+    private static SkyConstants DrawSky(StepRun run, in GpuWorld world) => DrawSky(run, CreateReady(run, world), world);
+
+    private static SkyConstants DrawSky(StepRun run, Renderer renderer, in GpuWorld world)
     {
-        CreateReady(run, world).RenderSky(run.BeginFrame(), run.Graph, CreateInput(run, world));
+        renderer.RenderSky(run.BeginFrame(), run.Graph, CreateInput(run, world));
 
         return run.Api.GetConstants<SkyConstants>(run.Present().Single(IsSky));
     }
@@ -252,9 +348,11 @@ public sealed class RendererTests
     }
 
     // The first frame that fails, as the material loads on another thread.
-    private static RenderFrame SettleFailure(StepRun run, GpuWorld world)
+    private static RenderFrame SettleFailure(StepRun run, GpuWorld world) =>
+        SettleFailure(run, new Renderer(run.Assets), world);
+
+    private static RenderFrame SettleFailure(StepRun run, Renderer renderer, GpuWorld world)
     {
-        Renderer renderer = new(run.Assets);
         RenderFrame frame = default;
         run.UpdateUntil(() =>
         {

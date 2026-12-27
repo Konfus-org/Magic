@@ -8,6 +8,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.Sky;
@@ -68,11 +69,14 @@ internal sealed class Renderer
     // The material whose load was started last.
     private AssetHandle<Material> _asked;
 
-    // The load of _asked, or null before the first ask.
-    private Task<Result<Material>>? _material;
+    // The file of _asked as the last load found it, before the load, so that a change during the load is seen. The
+    // assets give a file that changed as another object, so a frame sees a change without an ask that allocates.
+    private IndexedFile? _file;
 
-    // What the load of _asked gave, or null while it runs. It is made one time, so that a load that threw formats no
-    // text in each frame.
+    // The load of _asked that runs, or null when it ended.
+    private Task<Result<Material>>? _load;
+
+    // The last load of _asked that gave a material, else what the last one gave; null before the first one ended.
     private Result<Material>? _loaded;
 
     internal Renderer(Assets assets)
@@ -205,26 +209,10 @@ internal sealed class Renderer
         if (world.Frame.Sky is not { } sky)
             return false;
 
-        // With no material, the sky is Godot's default. The first ask of a material starts to load it.
-        AssetHandle<Material> handle = sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material;
-        if (_material is null || handle != _asked)
-        {
-            _asked = handle;
-            _material = _assets.LoadAsync(handle, null, CancellationToken.None);
-            _loaded = null;
-        }
-
-        Task<Result<Material>> load = _material;
-        if (!load.IsCompleted)
+        // With no material, the sky is Godot's default.
+        TakeLoad(sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material);
+        if (_loaded is not { } loaded)
             return false;
-
-        // VSTHRD002 permits a read of the result only in an if statement that checks the task.
-        if (_loaded is null && load.IsCompletedSuccessfully)
-            _loaded = load.Result;
-
-        Result<Material> loaded = _loaded ??= Result.Failure(
-            $"its load threw: {load.Exception?.GetBaseException().Message}"
-        );
 
         if (!loaded.Ok)
         {
@@ -243,6 +231,42 @@ internal sealed class Renderer
         constants = CreateConstants(loaded.Value, sky.Brightness, world.Sun);
 
         return true;
+    }
+
+    // Starts a load of material when it is another one than before, or when its file changed since the last load, and
+    // takes in a load that ended. A material whose file changed stays in use until the new one loaded, and when the
+    // new one does not load.
+    private void TakeLoad(AssetHandle<Material> material)
+    {
+        if (material != _asked)
+        {
+            _asked = material;
+            _load = null;
+            _loaded = null;
+        }
+
+        if (_load is null)
+        {
+            IndexedFile? file = _assets.GetPath(material) is { } path ? _assets.FindFile(path) : null;
+            if (_loaded is null || !ReferenceEquals(file, _file))
+            {
+                _file = file;
+                _load = _assets.LoadAsync(material, null, CancellationToken.None);
+            }
+        }
+
+        if (_load is not { IsCompleted: true } load)
+            return;
+
+        _load = null;
+        Result<Material> loaded;
+        if (load.IsCompletedSuccessfully)
+            loaded = load.Result;
+        else
+            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
+
+        if (loaded.Ok || _loaded is not { Ok: true })
+            _loaded = loaded;
     }
 }
 
