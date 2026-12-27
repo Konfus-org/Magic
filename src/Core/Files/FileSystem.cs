@@ -141,6 +141,39 @@ internal sealed class FileSystem : IFileSystem
     public Result Copy(string sourceFile, string destinationFile) =>
         Run(() => File.Copy(sourceFile, destinationFile, overwrite: true));
 
+    public Result<Stream> OpenForAppend(string path) =>
+        Run(() => Result.Success<Stream>(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read)));
+
+    public Result<Subscription> Watch(string folder, Action<string> changed) =>
+        Run(() =>
+        {
+            FileSystemWatcher watch = new(folder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+            };
+            watch.Created += (_, change) => changed(change.FullPath);
+            watch.Changed += (_, change) => changed(change.FullPath);
+            watch.Deleted += (_, change) => changed(change.FullPath);
+            watch.Renamed += (_, change) =>
+            {
+                changed(change.OldFullPath);
+                changed(change.FullPath);
+            };
+            try
+            {
+                watch.EnableRaisingEvents = true;
+            }
+            catch
+            {
+                watch.Dispose();
+
+                throw;
+            }
+
+            return Result.Success(new Subscription(watch.Dispose));
+        });
+
     // Returns the reason when the disk refuses the work. Anything else that it throws is a bug and goes on.
     private static Result<T> Run<T>(Func<Result<T>> work)
     {

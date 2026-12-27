@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -16,9 +17,6 @@ namespace Magic.Testing;
 /// </remarks>
 public sealed class MemoryFileSystem : IFileSystem
 {
-    // The time of the first write. Each later write is one second after the one before it.
-    private static readonly DateTime _firstWrite = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
     private static readonly UTF8Encoding _utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     // Everything on the disk. A change writes a new value whole, so a reader on another thread sees no half of it.
@@ -27,6 +25,14 @@ public sealed class MemoryFileSystem : IFileSystem
         ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
         0
     );
+
+    // Each watched folder, with what gets the paths that change under it.
+    private ImmutableList<(string Folder, Action<string> Changed)> _watches = [];
+
+    /// <summary>
+    /// The time of the first write. Each later write is one second after the one before it.
+    /// </summary>
+    internal static DateTime FirstWrite { get; } = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc/>
     public bool FileExists(string path) => Volatile.Read(ref _disk).Files.ContainsKey(Normalize(path));
@@ -53,7 +59,12 @@ public sealed class MemoryFileSystem : IFileSystem
             }
         );
 
-        return isFound ? Result.Success() : CreateMissing(path);
+        if (!isFound)
+            return CreateMissing(path);
+
+        Tell(path);
+
+        return Result.Success();
     }
 
     /// <inheritdoc/>
@@ -61,6 +72,7 @@ public sealed class MemoryFileSystem : IFileSystem
     {
         string folder = Normalize(path);
         ImmutableInterlocked.Update(ref _disk, disk => disk with { Folders = disk.Folders.Add(folder) });
+        Tell(path);
 
         return Result.Success();
     }
@@ -149,6 +161,7 @@ public sealed class MemoryFileSystem : IFileSystem
     {
         string key = Normalize(path);
         ImmutableInterlocked.Update(ref _disk, disk => disk.Write(key, path, bytes));
+        Tell(path);
     }
 
     /// <inheritdoc/>
@@ -164,13 +177,22 @@ public sealed class MemoryFileSystem : IFileSystem
     {
         string key = Normalize(path);
         Result deleted = Result.Success();
+        string[] gone = [];
         ImmutableInterlocked.Update(
             ref _disk,
             disk =>
             {
                 deleted = Result.Success();
+                gone = [];
                 if (disk.Files.ContainsKey(key))
-                    return disk with { Files = disk.Files.Remove(key) };
+                {
+                    gone = [path];
+
+                    return disk with
+                    {
+                        Files = disk.Files.Remove(key),
+                    };
+                }
 
                 string[] inside = [.. disk.Files.Keys.Where(file => IsUnder(file, key))];
                 if (inside.Length > 0 && !recursive)
@@ -180,6 +202,8 @@ public sealed class MemoryFileSystem : IFileSystem
                     return disk;
                 }
 
+                gone = disk.HasFolder(key) ? [.. inside.Select(file => disk.Files[file].Path), path] : [];
+
                 return disk with
                 {
                     Files = disk.Files.RemoveRange(inside),
@@ -187,6 +211,11 @@ public sealed class MemoryFileSystem : IFileSystem
                 };
             }
         );
+
+        foreach (string deletedPath in gone)
+        {
+            Tell(deletedPath);
+        }
 
         return deleted;
     }
@@ -200,6 +229,42 @@ public sealed class MemoryFileSystem : IFileSystem
         WriteBytes(destinationFile, source.Bytes);
 
         return Result.Success();
+    }
+
+    /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The caller disposes the stream that it returns."
+    )]
+    public Result<Stream> OpenForAppend(string path)
+    {
+        string key = Normalize(path);
+        string folder = GetParent(key);
+        if (folder.Length > 0 && !DirectoryExists(folder))
+            return CreateMissing(folder);
+
+        if (!FileExists(path))
+            Append(path, []);
+
+        return Result.Success<Stream>(new AppendStream(bytes => Append(path, bytes)));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Each write, touch and delete is told on the thread that makes it, before the call returns.
+    /// </remarks>
+    public Result<Subscription> Watch(string folder, Action<string> changed)
+    {
+        if (!DirectoryExists(folder))
+            return CreateMissing(folder);
+
+        (string Folder, Action<string> Changed) watch = (Normalize(folder), changed);
+        ImmutableInterlocked.Update(ref _watches, watches => watches.Add(watch));
+
+        return Result.Success(
+            new Subscription(() => ImmutableInterlocked.Update(ref _watches, watches => watches.Remove(watch)))
+        );
     }
 
     private static Failure CreateMissing(string path) => Result.Failure($"{path} does not exist.");
@@ -227,6 +292,28 @@ public sealed class MemoryFileSystem : IFileSystem
         pattern.StartsWith('*', StringComparison.Ordinal)
             ? name.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
             : name.Equals(pattern, StringComparison.OrdinalIgnoreCase);
+
+    // Gives path, which changed, to each watch of a folder that it is under.
+    private void Tell(string path)
+    {
+        string key = Normalize(path);
+        foreach ((string folder, Action<string> changed) in Volatile.Read(ref _watches))
+        {
+            if (IsUnder(key, folder))
+                changed(path);
+        }
+    }
+
+    private void Append(string path, byte[] bytes)
+    {
+        string key = Normalize(path);
+        ImmutableInterlocked.Update(
+            ref _disk,
+            disk =>
+                disk.Write(key, path, disk.Files.TryGetValue(key, out Entry held) ? [.. held.Bytes, .. bytes] : bytes)
+        );
+        Tell(path);
+    }
 
     private Result<string> ReadText(string path)
     {
@@ -262,13 +349,34 @@ public sealed class MemoryFileSystem : IFileSystem
         public Disk Write(string key, string path, byte[] bytes)
         {
             long writes = Writes + 1;
-            Entry entry = new(path, bytes, _firstWrite.Ticks + (writes * TimeSpan.TicksPerSecond));
+            Entry entry = new(path, bytes, FirstWrite.Ticks + (writes * TimeSpan.TicksPerSecond));
 
             return this with
             {
                 Files = Files.SetItem(key, entry),
                 Writes = writes,
             };
+        }
+    }
+
+    // Gives what was written to append at each flush, and at its end.
+    private sealed class AppendStream(Action<byte[]> append) : MemoryStream
+    {
+        public override void Flush()
+        {
+            if (Length == 0)
+                return;
+
+            append(ToArray());
+            SetLength(0);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && CanWrite)
+                Flush();
+
+            base.Dispose(disposing);
         }
     }
 }

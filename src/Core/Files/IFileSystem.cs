@@ -68,4 +68,24 @@ public interface IFileSystem
     Result Delete(string path, bool recursive = false);
 
     Result Copy(string sourceFile, string destinationFile);
+
+    /// <summary>
+    /// Opens the file at <paramref name="path"/> to write at its end, and makes the file when there is none. The caller
+    /// disposes the stream.
+    /// </summary>
+    /// <remarks>
+    /// The folder of the file must be there. What is written is in the file after a flush. Others can read the file
+    /// while it is open.
+    /// </remarks>
+    Result<Stream> OpenForAppend(string path);
+
+    /// <summary>
+    /// Calls <paramref name="changed"/> with the full path of each file and folder under <paramref name="folder"/> that
+    /// is made, written, deleted or renamed, at any depth, until the subscription is disposed.
+    /// </summary>
+    /// <remarks>
+    /// A rename gives the old path and the new path. One change can give a path more than one time, so read each call as
+    /// "something changed here". The calls come from any thread.
+    /// </remarks>
+    Result<Subscription> Watch(string folder, Action<string> changed);
 }
