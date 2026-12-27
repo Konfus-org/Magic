@@ -258,7 +258,7 @@ public sealed class RenderGraphTests
     public async Task ABufferThatIsReadBackGivesItsBytes()
     {
         using StepRun run = new();
-        run.Api.ReadBack = new byte[] { 1, 2, 3 };
+        run.Api.ReadBackBytes = new byte[] { 1, 2, 3 };
 
         Result<ReadOnlyMemory<byte>> read = await run.Graph.ReadBackAsync(
             run.CreateBuffer("Rows"),

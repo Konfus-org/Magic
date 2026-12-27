@@ -150,7 +150,7 @@ public sealed class RendererTests
     public void ATransparencyListThatDroppedFragmentsWarns()
     {
         using StepRun run = new();
-        run.Api.ReadBack = MemoryMarshal.AsBytes<uint>([0, 7, 5]).ToArray();
+        run.Api.ReadBackBytes = MemoryMarshal.AsBytes<uint>([0, 7, 5]).ToArray();
         GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
         SurfaceDrawInputs input = CreateInput(run, world);
         // The counts are read in one frame of 60.

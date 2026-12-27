@@ -166,7 +166,7 @@ public sealed class RenderingTests
         // An exposure that multiplies the light by a half.
         run.Get<ViewSettings>().Exposure = -MathF.Log2(0.6f);
         Half[] pixels = [(Half)1, (Half)2, (Half)3, (Half)1, (Half)4, (Half)5, (Half)6, (Half)1];
-        api.ReadBack = MemoryMarshal.AsBytes(pixels.AsSpan()).ToArray();
+        api.ReadBackBytes = MemoryMarshal.AsBytes(pixels.AsSpan()).ToArray();
         run.Get<EventCoordinator>().Publish(new ScreenshotRequested("Shot.pfm"));
 
         Render(run);

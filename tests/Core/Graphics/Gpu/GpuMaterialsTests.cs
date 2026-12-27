@@ -220,7 +220,7 @@ public sealed class GpuMaterialsTests
     {
         using StepRun run = new();
         float[] initializers = [0.1f, 0.2f, 0.3f, 0.4f];
-        run.Api.ReadBack = MemoryMarshal.AsBytes(initializers.AsSpan()).ToArray();
+        run.Api.ReadBackBytes = MemoryMarshal.AsBytes(initializers.AsSpan()).ToArray();
         AssetHandle<Shader> shader = new(ShaderId);
         run.UpdateUntil(() =>
         {

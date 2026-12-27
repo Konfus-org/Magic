@@ -315,7 +315,7 @@ public sealed class RendererTests
                         }
                     ))
         );
-        run.Api.ReadBack = MemoryMarshal.AsBytes<float>(_defaults).ToArray();
+        run.Api.ReadBackBytes = MemoryMarshal.AsBytes<float>(_defaults).ToArray();
         ImmutableArray<ShaderField> fields = [new ShaderField("Values", 0, 28, string.Empty)];
         run.Compiler.Fields["BloomEffect"] = fields;
         run.Compiler.Fields["AutoExposureEffect"] = fields;
