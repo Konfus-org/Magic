@@ -263,6 +263,14 @@ public sealed class TestRun : Disposable
     public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
 
     /// <summary>
+    /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
+    /// </summary>
+    /// <remarks>
+    /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
+    /// </remarks>
+    public void Render(in Frame frame) => _gems.Render(frame);
+
+    /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.
     /// </summary>
     public AssetHandle<T> WriteAsset<T>(string name, ulong id, string text)
