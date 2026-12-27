@@ -83,11 +83,13 @@ public sealed class CodeLoadContextTests
     public void ADependencyLoadsFromThePathOfTheDependencyFile()
     {
         MemoryFileSystem files = new();
+        files.WriteBytes(LampPath, new GemSource("Lamp").Compile());
         files.WriteBytes("Magic/Gems/Lamp/Packages/Bulb.dll", new GemSource("Bulb") { Version = "3.0.0" }.Compile());
         CodeLoadContext context = CreateContext(
             files,
             static _ => new(static name => $"Magic/Gems/Lamp/Packages/{name.Name}.dll", static _ => null)
         );
+        context.LoadCode();
 
         Assembly loaded = context.LoadFromAssemblyName(new AssemblyName("Bulb"));
 
@@ -127,17 +129,22 @@ public sealed class CodeLoadContextTests
         return code;
     }
 
-    // The gem has a copy of the assembly of Core, of the version of copy, and Magic carries the version that runs.
+    // The code of the gem is loaded. The gem has a copy of the assembly of Core, of the version of copy, and Magic
+    // carries the version that runs.
     private static CodeLoadContext CreateContextWithItsOwnCopy(AssemblyName copy)
     {
         MemoryFileSystem files = new();
+        files.WriteBytes(LampPath, new GemSource("Lamp").Compile());
         files.WriteBytes("Magic/Magic.Core.dll", CompileCore(typeof(GemDescription).Assembly.GetName()));
         files.WriteBytes("Magic/Gems/Lamp/Magic.Core.dll", CompileCore(copy));
 
-        return CreateContext(
+        CodeLoadContext context = CreateContext(
             files,
             static _ => new(static name => $"Magic/Gems/Lamp/{name.Name}.dll", static _ => null)
         );
+        context.LoadCode();
+
+        return context;
     }
 
     private static byte[] CompileCore(AssemblyName core) =>

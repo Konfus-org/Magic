@@ -47,12 +47,15 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     private readonly NativePlatform _platform;
 
-    private readonly CodeDependencies _dependencies;
+    private readonly Func<string, CodeDependencies> _readDependencies;
 
     // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
 
     private readonly Log _log;
+
+    // Null until its own assembly loads, which asks for the first dependency.
+    private CodeDependencies? _dependencies;
 
     internal CodeLoadContext(
         string path,
@@ -73,7 +76,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         _platform = platform;
         _code = code;
         _log = log;
-        _dependencies = readDependencies(path);
+        _readDependencies = readDependencies;
 
         // It takes only the log, so the handler keeps no reference to the code.
         Unloading += context => LogUnloaded(context, log);
@@ -91,6 +94,16 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
                 return Result.Success(loaded);
         }
 
+        // A build that is still writing the dependency file leaves half of it.
+        try
+        {
+            _dependencies = _readDependencies(CodePath);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result.Failure($"its dependencies were not read: {ex.Message}");
+        }
+
         return LoadFromBytes(CodePath);
     }
 
@@ -105,11 +118,11 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (IsCarried(assemblyName))
             return null;
 
-        return _dependencies.FindAssembly(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
+        return _dependencies?.FindAssembly(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
     }
 
     protected override nint LoadUnmanagedDll(string unmanagedDllName) =>
-        _natives.GetOrLoad(unmanagedDllName, name => _dependencies.FindLibrary(name) ?? FindCarried(name), LoadNative);
+        _natives.GetOrLoad(unmanagedDllName, name => _dependencies?.FindLibrary(name) ?? FindCarried(name), LoadNative);
 
     private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"Unloaded {context.Name}.");
 

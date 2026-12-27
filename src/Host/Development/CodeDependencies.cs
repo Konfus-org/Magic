@@ -13,6 +13,7 @@ internal sealed record CodeDependencies(Func<AssemblyName, string?> FindAssembly
     /// <summary>
     /// Reads the dependency file beside the assembly at <paramref name="path"/> on the disk, as .NET does.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The file does not read, or the assembly is gone.</exception>
     public static CodeDependencies Read(string path)
     {
         AssemblyDependencyResolver resolver = new(path);

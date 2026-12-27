@@ -159,6 +159,29 @@ public sealed class GemRegistryTests
     }
 
     [Fact]
+    public void AGemWithAHalfWrittenDependencyFileLeavesTheOthers()
+    {
+        Disk disk = new() { HalfDependencies = "Lamp" };
+        disk.Write(new GemSource("Lamp"));
+        disk.Write(new GemSource("Power"));
+
+        List<RegisteredGem> gems = disk.Load(["Lamp", "Power"]);
+
+        Assert.Equal(["Power"], GetNames(gems));
+    }
+
+    [Fact]
+    public void AGemWithAHalfWrittenDependencyFileIsAnErrorWithTheReason()
+    {
+        Disk disk = new() { HalfDependencies = "Lamp" };
+        disk.Write(new GemSource("Lamp"));
+
+        disk.Load(["Lamp"]);
+
+        Assert.Matches("Lamp.*half a file", Assert.Single(disk.Errors));
+    }
+
+    [Fact]
     public void AGemWhoseRegistrationThrowsIsAnErrorWithTheReason()
     {
         Disk disk = new();
@@ -280,6 +303,9 @@ public sealed class GemRegistryTests
 
         public MemoryFileSystem Files { get; } = new();
 
+        // The gem whose dependency file a build is still writing.
+        public string? HalfDependencies { get; init; }
+
         public IReadOnlyList<string> Errors => _lines.Errors;
 
         // Gives the compiled code, for a gem that references it.
@@ -316,12 +342,18 @@ public sealed class GemRegistryTests
                 TestFolders.Create(),
                 new NativeLibraries(),
                 new NativePlatform("linux-x64", ".so"),
-                static _ => GemSource.NoDependencies,
+                ReadDependencies,
                 listed,
                 projectCode,
                 log
             );
 
         private static string GetPath(GemSource gem) => $"Magic/Gems/{gem.Name}/{gem.Name}.dll";
+
+        // .NET throws for a dependency file that does not read.
+        private CodeDependencies ReadDependencies(string path) =>
+            path == $"Magic/Gems/{HalfDependencies}/{HalfDependencies}.dll"
+                ? throw new InvalidOperationException("it is half a file.")
+                : GemSource.NoDependencies;
     }
 }
