@@ -14,6 +14,7 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - `tests/` has the same folders as `src/`. Each tested project has one xunit test project, in the folder that its
   own folder has in `src/`: `tests/Core` for Core, `tests/Host` for the host, and `tests/Gems/<Gem>` for a gem. The
   name of the test project is the name of that folder and `.Tests`.
+- `tests/Analyzers` tests the house rules of `tools/Analyzers`, over source text in memory.
 - A gem gets a test project only when it has types with behavior.
 - `tests/Testing` holds what the test files share, and no tests: the fakes of the edges that a test must not
   use, such as the disk and the GPU, and Core's objects for the test of a gem, which only Core can make.
