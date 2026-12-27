@@ -421,6 +421,22 @@ public sealed class RenderingTests
         Assert.Contains(true, painter.World?.PendingOcclusion.ToArray() ?? []);
     }
 
+    [Fact]
+    public void APorousMeshWhoseBakeShaderChangedGetsItsOcclusionAgain()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+        RenderUntil(run, () => HasOcclusionBake(api));
+        api.ShaderStates["BakeOcclusionPixel"] = GpuState.Reloading;
+        Render(run);
+        api.ShaderStates["BakeOcclusionPixel"] = GpuState.Ready;
+
+        Render(run);
+
+        Assert.True(HasOcclusionBake(api));
+    }
+
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(

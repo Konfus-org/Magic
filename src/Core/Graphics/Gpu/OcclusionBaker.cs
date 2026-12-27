@@ -63,6 +63,9 @@ internal sealed class OcclusionBaker
     // bake.
     private (int Meshes, uint Instances)? _scannedAt;
 
+    // Whether the bake's own shaders were built again at the last call. What they baked before is then old.
+    private bool _isRebuilding;
+
     internal OcclusionBaker(Assets assets)
     {
         _vertex = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionVertex", ShaderStage.Vertex);
@@ -82,10 +85,14 @@ internal sealed class OcclusionBaker
     /// the mesh.
     /// </summary>
     /// <remarks>
-    /// The list is good until the next call. While the bake's shaders build, no mesh is baked.
+    /// The list is good until the next call. While the bake's shaders build, no mesh is baked. When they are built
+    /// again after their file changed, each mesh is baked again.
     /// </remarks>
     public ReadOnlyMemory<bool> Bake(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
+        if (_baked.Count > 0)
+            ForgetOld(graph.GetState(_vertex, _pixel, _compute));
+
         (int, uint) versions = (world.MeshesVersion, world.InstancesVersion);
         if (_pendingCount == 0 && _scannedAt == versions)
             return _pending.AsMemory(0, _scannedCount);
@@ -108,6 +115,19 @@ internal sealed class OcclusionBaker
         _scannedAt = versions;
 
         return _pending.AsMemory(0, _scannedCount);
+    }
+
+    // Forgets what is baked once the bake's own shaders, which have the state shaders, are built again.
+    private void ForgetOld(GpuState shaders)
+    {
+        if (shaders == GpuState.Reloading)
+            _isRebuilding = true;
+        else if (shaders == GpuState.Ready && _isRebuilding)
+        {
+            _isRebuilding = false;
+            _baked.Clear();
+            _scannedAt = null;
+        }
     }
 
     // Whether mesh gets occlusion and does not have it yet.
