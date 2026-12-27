@@ -97,6 +97,18 @@ public sealed class ShaderModulesTests
         Assert.Equal("int b;", read.Value[0].Source);
     }
 
+    [Fact]
+    public void AnEditOfAModuleTellsOfTheChangeOfEachShaderAboveIt()
+    {
+        using TestRun run = CreateRun(("Paint", "import Tests.Light;"), ("Light", "import Tests.Math;"), ("Math", ""));
+        Load(run, "Tests/Paint.slang");
+        run.CreateNextFrame();
+
+        run.WriteAsset<Shader>("Math.slang", 3, "int b;");
+
+        Assert.Equal([1UL, 2, 3], GetChanged(run));
+    }
+
     [Theory]
     [InlineData("Light.slang")]
     [InlineData("Shaders/Light.slang")]
