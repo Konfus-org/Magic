@@ -495,7 +495,7 @@ public sealed class VulkanShadersTests
         public VulkanPipeline? Get(in DrawShaders draw) => Shaders.Get(draw, _targets);
 
         /// <summary>
-        /// Asks for the pipeline of the draw, and waits until its first build ends.
+        /// Asks for the pipeline of the draw, and waits until its build ends.
         /// </summary>
         public void TryBuild(DrawShaders draw)
         {
@@ -537,10 +537,8 @@ public sealed class VulkanShadersTests
 
         private readonly ConcurrentDictionary<CompiledShader, ManualResetEventSlim> _held = [];
 
-        /// <summary>
-        /// The shaders whose pipelines do not build.
-        /// </summary>
-        public ConcurrentDictionary<CompiledShader, bool> Refused { get; } = [];
+        // The shaders whose pipelines do not build. The values mean nothing.
+        private readonly ConcurrentDictionary<CompiledShader, bool> _refused = [];
 
         /// <summary>
         /// The name of the pixel or compute shader of each build, in the order that the builds started.
@@ -568,7 +566,7 @@ public sealed class VulkanShadersTests
         /// <summary>
         /// Makes each build with the shader <paramref name="refused"/> fail.
         /// </summary>
-        public void Refuse(CompiledShader refused) => Refused.TryAdd(refused, true);
+        public void Refuse(CompiledShader refused) => _refused.TryAdd(refused, true);
 
         /// <summary>
         /// Makes each build with the pixel shader <paramref name="pixel"/> run until <see cref="ReleaseAll"/>.
@@ -589,7 +587,7 @@ public sealed class VulkanShadersTests
             if (_held.TryGetValue(pixel, out ManualResetEventSlim? gate))
                 gate.Wait();
 
-            if (Refused.ContainsKey(vertex) || Refused.ContainsKey(pixel))
+            if (_refused.ContainsKey(vertex) || _refused.ContainsKey(pixel))
                 return Result.Failure("The test refuses the pipeline.");
 
             VulkanPipeline built = new() { Pipeline = default, BindPoint = VkPipelineBindPoint.Graphics };

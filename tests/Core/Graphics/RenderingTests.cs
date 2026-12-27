@@ -31,7 +31,8 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
-    // The files of the crate that some tests draw: its model, its material, the texture of its material and the shader of its material.
+    // The files of the crate that some tests draw: its model, its material, and the texture and the shader of
+    // that material.
     private const ulong CrateId = 7;
 
     private const ulong PaintId = 8;

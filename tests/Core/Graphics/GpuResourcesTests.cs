@@ -338,7 +338,8 @@ public sealed class GpuResourcesTests
         Assert.False(IsTableStale(resources));
     }
 
-    // Writes the kept table in a frame whose step asks for its vertex shader and its pixel shader, which has a material.
+    // Writes the kept table in a frame whose step asks for its vertex shader and for its pixel shader, which has a
+    // material.
     private static void WriteTable(GpuResources resources)
     {
         AssetHandle<Shader> material = new(MaterialModuleId);

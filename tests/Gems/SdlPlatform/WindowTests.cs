@@ -9,7 +9,8 @@ using Log = Magic.Debugging.Log;
 namespace Magic.SdlPlatform.Tests;
 
 /// <summary>
-/// The pace of the frames, the title and the icon, with no window of SDL. The wait only keeps how long it was asked to wait.
+/// The pace of the frames, the title and the icon, with no window of SDL. The wait only keeps how long it was asked
+/// to wait.
 /// </summary>
 public sealed class WindowTests
 {
