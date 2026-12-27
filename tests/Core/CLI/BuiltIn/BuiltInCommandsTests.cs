@@ -5,7 +5,7 @@ using Xunit;
 namespace Magic.Tests.CLI.BuiltIn;
 
 /// <summary>
-/// The commands of the gem that have no class of their own: <c>exit</c> and <c>restart</c> end the run, and <c>save
+/// The commands of Core that have no class of their own: <c>exit</c> and <c>restart</c> end the run, and <c>save
 /// settings</c> saves the settings.
 /// </summary>
 [Collection<ArchWorlds>]

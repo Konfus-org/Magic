@@ -15,7 +15,6 @@ public sealed class Arguments
     /// <summary>
     /// The value that the line gives for <paramref name="parameter"/>, or its fallback when the line leaves it out.
     /// </summary>
-    /// <exception cref="InvalidOperationException">If the command does not have the parameter.</exception>
     public T Get<T>(Parameter<T> parameter)
     {
         ArgumentNullException.ThrowIfNull(parameter);

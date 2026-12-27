@@ -118,7 +118,9 @@ internal sealed class Renderer
 
     private static readonly ResourceHandle<GpuBuffer>[] _viewRows = CreateHandles<GpuBuffer>("Cascade view");
 
-    private static readonly ResourceHandle<GpuBuffer>[] _drawConstants = CreateHandles<GpuBuffer>("Cascade draw constants");
+    private static readonly ResourceHandle<GpuBuffer>[] _drawConstants = CreateHandles<GpuBuffer>(
+        "Cascade draw constants"
+    );
 
     private readonly CascadedShadowsSettings _settings;
 

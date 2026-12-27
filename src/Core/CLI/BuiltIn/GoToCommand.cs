@@ -21,7 +21,7 @@ internal static class GoToCommand
     {
         Parameter<string[]> place = new(
             "place",
-            "A position x y z; the path or the name of a domain, and then x y z in it when wanted; an entity id; or the name of a place",
+            "A position x y z; the path, the id or the name of a domain, and then x y z in it when wanted; an entity id; or the name of a place",
             []
         );
 
@@ -81,14 +81,13 @@ internal static class GoToCommand
         string asked = place[0];
         bool isNumber = int.TryParse(asked, CultureInfo.InvariantCulture, out int id);
 
-        // A number is the id of an entity here, so a domain with that id does not take its place.
-        Result<AssetHandle<Domain>> domain = CommandLookups.FindAsset<Domain>(assets, asked);
-        if (domain.Ok && !(id > 0 && domain.Value.Id == (ulong)id))
-            return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
-
-        // An entity by its id, else by the name of its part.
+        // A number is the id of an entity first, so a domain with that id does not take its place.
         ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
         DomainQuery.Spawned? found = isNumber ? spawned.FirstOrDefault(item => item.Id == id) : null;
+        if (found is null && CommandLookups.FindAsset<Domain>(assets, asked) is { Ok: true } domain)
+            return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
+
+        // Else an entity by the name of its part.
         found ??= spawned.FirstOrDefault(item =>
             item.Placed is { Part.Name: { Length: > 0 } name } && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
         );
