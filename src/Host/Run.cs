@@ -6,6 +6,7 @@ using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
@@ -101,8 +102,8 @@ internal static class Run
             PumpThreads(app, services, gems, world, terminal, saved, time, log);
 
             // The world is saved while the gems are still whole, for a restart of this same project; they end as this
-            // run does, last made first. No world is saved after an error that ends the process.
-            bool isSameNext = !app.IsExiting && app.Project == project && !log.HasFatalError;
+            // run does, last made first.
+            bool isSameNext = IsNext(app, project, log);
             log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
 
             if (isSameNext)
@@ -116,6 +117,15 @@ internal static class Run
             }
         }
     }
+
+    /// <summary>
+    /// Whether the next run is <paramref name="project"/> again, so that it takes up the world of this run.
+    /// </summary>
+    /// <remarks>
+    /// After an error that ends the process, no run is next.
+    /// </remarks>
+    internal static bool IsNext(App app, Project project, Log log) =>
+        !app.IsExiting && app.Project == project && !log.HasFatalError;
 
     // This thread is the game thread while the world starts, then the platform thread, which pumps the OS's events. It
     // is the game thread again for what ends, after the last frame of the game thread.
