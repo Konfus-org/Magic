@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Gem;
 using Magic.Scripting;
 using Magic.Worlds;
 
@@ -24,7 +23,10 @@ public sealed class DayCycle : IBehavior
     // What the sun turns in an hour: one turn in a day of 24 hours.
     private const float RadiansPerHour = MathF.Tau / 24;
 
-    private Day? _day;
+    private readonly Day _day;
+
+    // Not public: JSON must not read the types of the parameters (docs/GEMS.md, CSharpScripting).
+    internal DayCycle(Day day) => _day = day;
 
     /// <summary>
     /// The time of day in hours, from 0 to 24: the sun is highest at 12, noon, and lowest at 0, midnight.
@@ -60,10 +62,8 @@ public sealed class DayCycle : IBehavior
     [JsonInclude]
     private Vector3 West { get; set; }
 
-    public void Start(Entity owner, World world, Services services)
+    public void Start(Entity owner, World world)
     {
-        _day = services.Get<Day>();
-
         // A copy from a save has the path of the sun already: the entity has turned away from the prefab's rotation.
         if (Axis != Vector3.Zero)
             return;
@@ -87,7 +87,7 @@ public sealed class DayCycle : IBehavior
         // The moon goes the path of the sun 12 hours from it, so the hour that the CLI sets is the sun's.
         bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
         float hoursFromSun = isMoon ? 12 : 0;
-        float gone = _day?.Hour is { } held
+        float gone = _day.Hour is { } held
             ? held + hoursFromSun
             : Hour + (HoursPerMinute * (float)frame.SimDeltaSec / 60);
         Hour = ((gone % 24) + 24) % 24;

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Gem;
 using Magic.Input;
 using Magic.Media;
 using Magic.Scripting;
@@ -18,7 +17,10 @@ namespace Magic.Samples.Code.Scripts;
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
-    private IInput? _input;
+    private readonly IInput? _input;
+
+    // Not public: JSON must not read the types of the parameters (docs/GEMS.md, CSharpScripting).
+    internal CameraController(IInput? input) => _input = input;
 
     /// <summary>
     /// The script that the first input takes off the entity, so that it does not turn the camera too; none for no
@@ -40,8 +42,6 @@ public sealed class CameraController : IBehavior
     /// How far the camera turns for each pixel that the mouse moves.
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
-
-    public void Start(Entity owner, World world, Services services) => _input = services.Find<IInput>();
 
     public void Update(in Frame frame, Entity owner, World world)
     {

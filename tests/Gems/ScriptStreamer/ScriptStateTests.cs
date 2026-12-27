@@ -150,6 +150,18 @@ public sealed partial class ScriptStateTests
         Assert.Single(lines.Messages, line => line.Contains("range was not read", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void SetGivesAScriptThatTakesAPartTheValuesOfItsMembers()
+    {
+        using TestRun run = CreateRun();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        Radar radar = new(run.Get<Log>());
+
+        state.Set(ParseValues("""{ "range": 4 }"""), radar, default);
+
+        Assert.Equal(4, radar.Range);
+    }
+
     private static TestRun CreateRun() => new(gem => gem.Json(ScriptStateTestsJson.Default));
 
     private static List<KeyValuePair<string, JsonElement>> ParseValues(string json)
@@ -187,6 +199,18 @@ public sealed partial class ScriptStateTests
         }
     }
 
+    // A script that takes a part, which JSON cannot give it.
+    private sealed class Radar : IScript
+    {
+        private readonly Log _log;
+
+        internal Radar(Log log) => _log = log;
+
+        public int Range { get; set; }
+
+        public void Stop() => _log.Info("The radar stops.");
+    }
+
     // A script that no JSON context lists.
     private sealed class Unlisted : IScript
     {
@@ -195,5 +219,6 @@ public sealed partial class ScriptStateTests
 
     [JsonSerializable(typeof(Turret))]
     [JsonSerializable(typeof(Jammed))]
+    [JsonSerializable(typeof(Radar))]
     private sealed partial class ScriptStateTestsJson : JsonSerializerContext;
 }

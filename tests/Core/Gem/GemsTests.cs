@@ -247,6 +247,23 @@ public sealed partial class GemsTests
     }
 
     [Fact]
+    public void AScriptOfAGemTakesAPartOfTheRunInItsConstructor()
+    {
+        using App app = CreateApp();
+        Services services = CreateServices(app);
+        RegisteredGem gem = Describe(
+            "Scripted",
+            gem => gem.Provides(_ => new Lender([])).Script(services => new Debtor(services.Get<Lender>()))
+        );
+        using Gems gems = new([gem], services);
+        ScriptType? type = services.Get<ScriptTypes>().Find(nameof(Debtor)).Value;
+
+        IScript? made = type?.Create();
+
+        Assert.Same(services.Get<Lender>(), Assert.IsType<Debtor>(made).Lender);
+    }
+
+    [Fact]
     public void AScriptOfAGemGoesWhenTheRunEnds()
     {
         using App app = CreateApp();
@@ -498,6 +515,11 @@ public sealed partial class GemsTests
     }
 
     private sealed class Greeter : IScript;
+
+    private sealed class Debtor(Lender lender) : IScript
+    {
+        public Lender Lender => lender;
+    }
 
     // What the files of another gem hold.
     private sealed record Note(string Text);

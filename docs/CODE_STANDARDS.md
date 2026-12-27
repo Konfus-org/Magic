@@ -56,7 +56,8 @@ things:
   `Register(GemDescription gem)`, and its parts. The build finds it by its name and writes the code that calls it.
 - `Register` says in plain code what the gem adds. It only describes: it holds no state, and nothing makes it. A
   published game is one program that cannot search its gems, so nothing is found by reflection:
-  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part.
+  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part. For a script
+    whose constructor takes parts, `Script` takes the function that makes a copy.
   - `Provides<T>` makes a part from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an optional
     part. Core and the other gems get the part as `T`. Core also uses a part for what it is: it reads or writes
     assets, writes the log, or hooks into a save or a change of the world.

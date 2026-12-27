@@ -8,7 +8,6 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
-using Magic.Gem;
 using Magic.Media;
 using Magic.Scripting;
 using Magic.Threading;
@@ -30,14 +29,9 @@ namespace Magic.ScriptStreamer;
 /// error is logged and the handle is taken off the entity. A behavior far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(
-    World world,
-    Assets assets,
-    Services services,
-    JsonDialect json,
-    PacingSettings pacing,
-    Log log
-) : Disposable, IHookIntoWorldSave
+internal sealed class Streamer(World world, Assets assets, JsonDialect json, PacingSettings pacing, Log log)
+    : Disposable,
+        IHookIntoWorldSave
 {
     // The state of a copy as JSON, which a save keeps and a copy from a save takes up.
     private readonly ScriptState _state = new(json, log);
@@ -282,7 +276,7 @@ internal sealed class Streamer(
                 return made;
 
             _state.Set(world.ScriptValueSets.Get(slot.Values), made.Value, entity);
-            made.Value.Start(entity, world, services);
+            made.Value.Start(entity, world);
 
             return made;
         }

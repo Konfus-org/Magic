@@ -15,7 +15,6 @@ public static class Registration
             .Provides(static services => new Streamer(
                 services.Get<World>(),
                 services.Get<Assets>(),
-                services,
                 services.Get<JsonDialect>(),
                 services.Get<PacingSettings>(),
                 services.Get<Log>()

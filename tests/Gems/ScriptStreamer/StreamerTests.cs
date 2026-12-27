@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Gem;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Scripting;
@@ -568,7 +567,7 @@ public sealed partial class StreamerTests
         [JsonIgnore]
         public double LastUpdateDeltaSec { get; private set; }
 
-        public void Start(Entity owner, World world, Services services)
+        public void Start(Entity owner, World world)
         {
             Starts++;
             Owner = owner;

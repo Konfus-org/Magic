@@ -295,7 +295,7 @@ internal sealed class Gems : Disposable
                 return;
 
             Track(gem.Components);
-            Track(scriptTypes.Register(gem.Name, given.ScriptTypes));
+            Track(scriptTypes.Register(gem.Name, given.ScriptTypes.Select(create => create(services))));
 
             // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
             try

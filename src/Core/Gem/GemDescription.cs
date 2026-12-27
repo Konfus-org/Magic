@@ -59,7 +59,7 @@ public sealed class GemDescription
 
     internal List<ComponentType> ComponentTypes { get; } = [];
 
-    internal List<ScriptType> ScriptTypes { get; } = [];
+    internal List<Func<Services, ScriptType>> ScriptTypes { get; } = [];
 
     /// <summary>
     /// The frame hooks, each with its kind, in the order of the calls.
@@ -352,9 +352,24 @@ public sealed class GemDescription
     /// gem of the language makes the copies, and the gem that runs scripts runs them.
     /// </remarks>
     public GemDescription Script<T>()
-        where T : class, IScript, new()
+        where T : class, IScript, new() => Script(static _ => new T());
+
+    /// <summary>
+    /// Declares the script type <typeparamref name="T"/>, whose copies take parts or settings in their constructor, as
+    /// <c>gem.Script(static services =&gt; new DayCycle(services.Get&lt;Day&gt;()))</c>.
+    /// </summary>
+    /// <param name="create">
+    /// Makes one copy, from what Core and the gems provide. It is called for each copy: at the first start, after the
+    /// file of the script changed, and from a save.
+    /// </param>
+    /// <remarks>
+    /// Make the constructor <c>internal</c>. The JSON code that .NET generates for the script reads the types of the
+    /// parameters of a public constructor, and a part is no JSON.
+    /// </remarks>
+    public GemDescription Script<T>(Func<Services, T> create)
+        where T : class, IScript
     {
-        ScriptTypes.Add(new ScriptType(typeof(T).Name, static () => new T()));
+        ScriptTypes.Add(services => new ScriptType(typeof(T).Name, () => create(services)));
 
         return this;
     }

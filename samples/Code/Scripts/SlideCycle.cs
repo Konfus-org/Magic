@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Gem;
 using Magic.Scripting;
 using Magic.Worlds;
 
@@ -34,7 +33,7 @@ public sealed class SlideCycle : IBehavior
     [JsonInclude]
     private Vector3? Closed { get; set; }
 
-    public void Start(Entity owner, World world, Services services) => Closed ??= world.Get<Transform>(owner).Position;
+    public void Start(Entity owner, World world) => Closed ??= world.Get<Transform>(owner).Position;
 
     public void Update(in Frame frame, Entity owner, World world)
     {

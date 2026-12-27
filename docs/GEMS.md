@@ -177,16 +177,19 @@ runs them. To write a script:
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
 2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game
-   cannot find a class by its name.
+   cannot find a class by its name. A class that takes parts or settings in its constructor needs a function that
+   makes it: `gem.Script(static services => new DayCycle(services.Get<Day>()))`.
 3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
 4. Give the file a `.meta` file with an id and `"type": "Script"`.
 5. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets
    each one on the public settable property of that name.
 
-- A script has no constructor. Each entity gets its own copy, and `Start` gives the copy its entity, the world and
-  the services, from which it takes what it needs, such as the log with
-  `services.Get<Log>()`. Each frame hook of `IBehavior` gets the frame, the entity and the world, so a copy does not
-  keep them.
+- Each entity gets its own copy. The constructor takes what the script needs, such as the log. A part that can be
+  absent is null: use `services.Find<IInput>()` in the declaration.
+- Make a constructor with parameters `internal`. The JSON code that .NET generates reads the types of the parameters of
+  a public constructor, and a part is no JSON. Magic makes no copy from JSON: it sets the values on a copy.
+- `Start` gives the copy its entity and the world, after its values are set. Each frame hook of `IBehavior` gets
+  them too, with the frame, so a copy does not keep them.
 - Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
   `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
 - `Stop` undoes what `Start` made, such as a subscription to an event.

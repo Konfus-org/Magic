@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Gem;
 using Magic.Scripting;
 using Magic.Worlds;
 
@@ -23,8 +22,7 @@ public sealed class Flicker : IBehavior
     [JsonInclude]
     private float? BaseIntensity { get; set; }
 
-    public void Start(Entity owner, World world, Services services) =>
-        BaseIntensity ??= world.Get<PointLight>(owner).Intensity;
+    public void Start(Entity owner, World world) => BaseIntensity ??= world.Get<PointLight>(owner).Intensity;
 
     public void Update(in Frame frame, Entity owner, World world)
     {
