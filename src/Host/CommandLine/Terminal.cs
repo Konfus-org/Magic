@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Threading.Channels;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Utils;
 

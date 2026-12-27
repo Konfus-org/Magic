@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Events;
@@ -82,6 +83,7 @@ public sealed class TestRun : Disposable
         Services.Add(new Settings(_app, Files, JsonDialect.CreateCore(), log));
         Services.Add<IFileSystem>(Files);
         Services.Add<TimeProvider>(Time);
+        Services.Add<ITerminal>(Terminal);
         List<RegisteredGem> registered = [];
         foreach (Action<GemDescription> register in gems)
         {
@@ -112,6 +114,11 @@ public sealed class TestRun : Disposable
     /// The clock of the run, which the test moves on.
     /// </summary>
     public FakeTime Time { get; } = new();
+
+    /// <summary>
+    /// The terminal of the run, which gives the lines that a test enters.
+    /// </summary>
+    public FakeTerminal Terminal { get; } = new();
 
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.

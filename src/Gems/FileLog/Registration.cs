@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Gem;

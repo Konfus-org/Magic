@@ -28,7 +28,6 @@
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
     <Project Path="Gems/Bridge/Bridge.csproj" />
-    <Project Path="Gems/Cli/Cli.csproj" />
     <Project Path="Gems/DebuggerLog/DebuggerLog.csproj" />
     <Project Path="Gems/FileLog/FileLog.csproj" />
   </Folder>
@@ -65,7 +64,6 @@
     <Project Path="../tests/Gems/ArchEcs/ArchEcs.Tests.csproj" />
     <Project Path="../tests/Gems/Bridge/Bridge.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
-    <Project Path="../tests/Gems/Cli/Cli.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
     <Project Path="../tests/Gems/Terrain/Terrain.Tests.csproj" />

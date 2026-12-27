@@ -73,8 +73,10 @@ internal sealed class Gems : Disposable
         Settings settings = services.Get<Settings>();
         HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
         LoadedGem core = new(Registration.Core);
+        LoadedGem coreCli = new(Registration.CLI);
         LoadedGem coreRendering = new(Registration.Rendering);
         Provide(core);
+        Provide(coreCli);
         Provide(coreRendering);
         _graph = services.Get<RenderGraph>();
         _debugViews = services.Get<DebugViews>();
@@ -83,7 +85,7 @@ internal sealed class Gems : Disposable
         ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
 
-        // For a gem that reads what the others gave, as the Cli gem does.
+        // For the CLI, which reads what the gems gave.
         _started = new(_commands);
         services.Add(_started);
 
@@ -131,13 +133,14 @@ internal sealed class Gems : Disposable
             CreateParts(gem);
         }
 
+        CreateParts(coreCli);
         if (taken.Any(static part => part is IGraphicsApi))
             CreateParts(coreRendering);
 
         importersWait.Dispose();
 
         // The run cannot go on without a part of Core.
-        if (core.HasFailed || coreRendering.HasFailed)
+        if (core.HasFailed || coreCli.HasFailed || coreRendering.HasFailed)
             throw new InvalidOperationException("Core was not made, so the run cannot start.");
 
         // The world gets the hooks of each gem that was made. Once every gem renders, a gem that must take what no

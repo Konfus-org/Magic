@@ -1,4 +1,4 @@
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Gem;
 using Magic.Graphics.Output;

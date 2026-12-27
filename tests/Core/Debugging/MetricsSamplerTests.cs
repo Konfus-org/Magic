@@ -16,7 +16,12 @@ public sealed class MetricsSamplerTests
 
         List<string> lines = MeasureHooks(run, run);
 
-        Assert.Single(lines);
+        // Core has update hooks of its own, and so has its CLI.
+        Assert.Collection(
+            lines,
+            line => Assert.Contains("CLI Update", line, StringComparison.Ordinal),
+            line => Assert.Contains("Core Update", line, StringComparison.Ordinal)
+        );
     }
 
     [Fact]

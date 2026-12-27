@@ -1,3 +1,4 @@
+using Magic.CLI.BuiltIn;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -40,6 +41,21 @@ internal static class Registration
             "The engine itself.",
             typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0),
             GemDescription.Describe("Core", Register),
+            [],
+            null
+        );
+
+    /// <summary>
+    /// The CLI and the commands of Core's features, which a run makes after the gems: the commands run after the
+    /// updates of the gems, and the commands of the gems come first.
+    /// </summary>
+    public static RegisteredGem CLI { get; } =
+        new(
+            "CLI",
+            "Magic",
+            "The commands of Core's features, and what runs each typed line.",
+            typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0),
+            GemDescription.Describe("CLI", BuiltInCommands.Register),
             [],
             null
         );

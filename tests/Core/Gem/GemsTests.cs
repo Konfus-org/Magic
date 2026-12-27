@@ -1,7 +1,9 @@
 using System.Text.Json.Serialization;
+using Magic.CLI;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Gem;
+using Magic.Projects;
 using Magic.Scripting;
 using Magic.Setting;
 using Magic.Testing;
@@ -399,18 +401,26 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    // What the host adds before the parts of a run: the log, the application, its settings, the file system and the
-    // clock.
+    // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
+    // settings, the file system, the clock and the terminal.
     private static Services CreateServices(App app, Log? log = null)
     {
         log ??= new Log();
         MemoryFileSystem files = new();
+        app.Project = new Project
+        {
+            Name = "Tests",
+            Gems = [],
+            Path = "Tests.magic",
+        };
+        app.Start();
         Services services = new();
         services.Add(log);
         services.Add(app);
         services.Add(new Settings(app, files, JsonDialect.CreateCore(), log));
         services.Add<IFileSystem>(files);
         services.Add<TimeProvider>(new FakeTime());
+        services.Add<ITerminal>(new FakeTerminal());
 
         return services;
     }

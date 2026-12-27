@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;

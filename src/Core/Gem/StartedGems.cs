@@ -4,7 +4,7 @@ using System.CommandLine;
 namespace Magic.Gem;
 
 /// <summary>
-/// What the gems of a run gave, for a gem that reads it, as the Cli gem does.
+/// What the gems of a run gave, for the CLI, which reads it.
 /// </summary>
 /// <remarks>
 /// Each list is whole when each gem is made, so read it in a hook and not in a constructor.
@@ -25,7 +25,7 @@ public sealed class StartedGems
     /// The CLI commands that the gems gave, in the order that the gems were made.
     /// </summary>
     /// <remarks>
-    /// Only the game thread uses the commands. A run with no Cli gem keeps them and runs none.
+    /// Only the game thread uses the commands.
     /// </remarks>
     public IReadOnlyList<Command> Commands { get; }
 }

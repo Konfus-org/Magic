@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Threading;
 using Magic.Utils;

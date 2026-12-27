@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Utils;
 
 namespace Magic.Testing;

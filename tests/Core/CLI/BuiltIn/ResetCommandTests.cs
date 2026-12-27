@@ -1,0 +1,51 @@
+using Magic.Graphics.Output;
+using Magic.Testing;
+using Xunit;
+
+namespace Magic.Tests.CLI.BuiltIn;
+
+/// <summary>
+/// <c>reset</c> puts a setting, or each setting of a category, back at its default.
+/// </summary>
+[Collection<ArchWorlds>]
+public sealed class ResetCommandTests
+{
+    [Fact]
+    public void ResetPutsASettingBackAtItsDefault()
+    {
+        using CliRun cli = new();
+        OutputSettings output = cli.Run.Get<OutputSettings>();
+        int atStart = output.ColorBits;
+        output.ColorBits = 3;
+
+        cli.Enter("reset Rendering.Output.ColorBits");
+
+        Assert.Equal(atStart, output.ColorBits);
+    }
+
+    [Fact]
+    public void ResetPutsEachSettingOfACategoryBackAtItsDefault()
+    {
+        using CliRun cli = new();
+        OutputSettings output = cli.Run.Get<OutputSettings>();
+        (int, float) atStart = (output.ColorBits, output.CoverFadeSec);
+        output.ColorBits = 3;
+        output.CoverFadeSec = 9;
+
+        cli.Enter("reset Rendering.Output");
+
+        Assert.Equal(atStart, (output.ColorBits, output.CoverFadeSec));
+    }
+
+    [Fact]
+    public void ResetLeavesTheSettingsOfTheOtherCategories()
+    {
+        using CliRun cli = new();
+        OutputSettings output = cli.Run.Get<OutputSettings>();
+        output.ColorBits = 3;
+
+        cli.Enter("reset Rendering.Textures");
+
+        Assert.Equal(3, output.ColorBits);
+    }
+}

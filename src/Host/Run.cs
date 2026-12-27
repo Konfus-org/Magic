@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Development;
 using Magic.Events;

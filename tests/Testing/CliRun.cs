@@ -2,14 +2,13 @@ using System.Collections.Immutable;
 using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
 using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Testing;
 
 /// <summary>
-/// A run with the Cli gem, the ECS and a terminal in memory.
+/// A run with the ECS whose test types lines into the CLI.
 /// </summary>
 /// <remarks>
 /// A test enters a line and reads what the command did.
@@ -19,33 +18,24 @@ public sealed class CliRun : Disposable
     private bool _isDone;
 
     /// <summary>
-    /// Starts the run with the gems that <paramref name="gems"/> register, then the Cli gem.
+    /// Starts the run with the gems that <paramref name="gems"/> register.
     /// </summary>
     public CliRun(params ReadOnlySpan<Action<GemDescription>> gems)
         : this([], gems) { }
 
     /// <summary>
     /// Starts the run with <paramref name="assets"/> in its project and the gems that <paramref name="gems"/>
-    /// register, then the Cli gem.
+    /// register.
     /// </summary>
     public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
     {
-        Run = new TestRun(
-            assets,
-            [
-                ArchEcs.Registration.Register,
-                gem => gem.Provides<ITerminal>(_ => Terminal),
-                .. gems,
-                CommandLine.Registration.Register,
-                gem => gem.Command(_ => CreateDone()),
-            ]
-        );
+        Run = new TestRun(assets, [ArchEcs.Registration.Register, .. gems, gem => gem.Command(_ => CreateDone())]);
         Track(Run);
     }
 
     public TestRun Run { get; }
 
-    public FakeTerminal Terminal { get; } = new();
+    public FakeTerminal Terminal => Run.Terminal;
 
     /// <summary>
     /// The last result that a command wrote, as JSON.
