@@ -150,7 +150,7 @@ public sealed class GpuTexturesTests
     }
 
     [Fact]
-    public void ATextureThatLoadsAgainIsDestroyedOnlyWhenTheNewOneIsReady()
+    public void ATextureThatLoadsAgainIsInUseUntilTheNewOneIsReady()
     {
         FakeGraphicsApi api = new();
         using TestRun run = CreateRun();
@@ -158,20 +158,25 @@ public sealed class GpuTexturesTests
         MaterialParam wall = CreateParam(WallId);
         Settle(run, textures, wall);
         textures.Get(wall, out uint before, out _);
-        run.WriteAsset<Texture>("Wall.tex", WallId, "ponmlkjihgfedcba");
-        api.IsUploadFull = true;
-        textures.Reload(WallId);
 
-        // The new texture loads, and then it waits for room in the upload ring.
-        run.UpdateUntil(() =>
-        {
-            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
-
-            return textures.PendingCount > 0;
-        });
+        ReloadWallWithNoRoom(run, textures, api);
 
         textures.Get(wall, out uint during, out _);
         Assert.Equal(before, during);
+    }
+
+    [Fact]
+    public void ATextureThatLoadsAgainIsNotDestroyedBeforeTheNewOneIsReady()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+        MaterialParam wall = CreateParam(WallId);
+        Settle(run, textures, wall);
+        textures.Get(wall, out uint before, out _);
+
+        ReloadWallWithNoRoom(run, textures, api);
+
         Assert.Contains(new GpuTexture(before), api.Textures);
     }
 
@@ -253,6 +258,20 @@ public sealed class GpuTexturesTests
         int side = int.Parse(text, CultureInfo.InvariantCulture);
 
         return Result.Success(new RenderTexture { Width = side, Height = side });
+    }
+
+    // Changes the file of the wall, and runs frames until its new texture loaded and waits for room in the upload ring.
+    private static void ReloadWallWithNoRoom(TestRun run, GpuTextures textures, FakeGraphicsApi api)
+    {
+        run.WriteAsset<Texture>("Wall.tex", WallId, "ponmlkjihgfedcba");
+        api.IsUploadFull = true;
+        textures.Reload(WallId);
+        run.UpdateUntil(() =>
+        {
+            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return textures.PendingCount > 0;
+        });
     }
 
     // The size of the one texture on the GPU.
