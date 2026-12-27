@@ -831,7 +831,7 @@ public sealed class AssetsTests
         {
             string file = IFileSystem.Combine(Folder, name);
             _files.WriteText(file, text);
-            _files.WriteText(file + ".meta", $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
+            _files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
             Assets.Reload([file]);
 
             return new AssetHandle<T>(id);
@@ -842,7 +842,7 @@ public sealed class AssetsTests
         {
             string file = IFileSystem.Combine(Folder, name);
             _files.Delete(file);
-            _files.Delete(file + ".meta");
+            _files.Delete(file + IndexedFile.Sidecar);
             Assets.Reload([file]);
         }
     }
