@@ -38,7 +38,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         _settings = settings;
         _textures = new GpuResourceCache<Texture, HeldTexture>(this, log);
         _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(
-            new RenderTextureUpload(assets, gpu),
+            new RenderTextureUpload(assets, gpu, log),
             log
         );
     }
@@ -209,17 +209,28 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     private readonly record struct HeldRenderTexture(TextureDescription Description, GpuTexture Texture);
 
     // The upload of a render texture: a texture that a camera draws into and materials sample.
-    private sealed class RenderTextureUpload(Assets assets, GpuResources gpu)
+    private sealed class RenderTextureUpload(Assets assets, GpuResources gpu, Log log)
         : IGpuUpload<RenderTexture, HeldRenderTexture>
     {
+        // The texture of each render texture that is on the GPU, by its id.
+        private readonly Dictionary<ulong, GpuTexture> _held = [];
+
         public async Task<Result<RenderTexture>> LoadAsync(ulong id, CancellationToken cancel)
         {
+            // Read before the wait, as only this part runs on the render thread.
+            bool isHeld = _held.ContainsKey(id);
             Result<RenderTexture> loaded = await assets
                 .LoadAsync(new AssetHandle<RenderTexture>(id), null, cancel)
                 .ConfigureAwait(false);
 
+            // One that is on the GPU stays as it is when its file does not load again.
+            if (loaded.Ok || isHeld)
+                return loaded;
+
             // A render texture that did not load is one of the default size, so its camera still draws.
-            return loaded.Ok ? loaded : Result.Success(new RenderTexture());
+            log.Error($"{loaded.Error} The render texture has the default size.");
+
+            return Result.Success(new RenderTexture());
         }
 
         public GpuResource<HeldRenderTexture> Upload(in RenderFrame frame, ulong id, RenderTexture source)
@@ -233,12 +244,24 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             );
 
             Result<GpuTexture> created = gpu.Create(description);
+            if (!created.Ok)
+                return new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
 
-            return created.Ok
-                ? new GpuResource<HeldRenderTexture>(GpuState.Ready, new HeldRenderTexture(description, created.Value))
-                : new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
+            _held[id] = created.Value;
+
+            return new GpuResource<HeldRenderTexture>(
+                GpuState.Ready,
+                new HeldRenderTexture(description, created.Value)
+            );
         }
 
-        public void Destroy(ulong id, HeldRenderTexture value) => gpu.Destroy(value.Texture);
+        public void Destroy(ulong id, HeldRenderTexture value)
+        {
+            gpu.Destroy(value.Texture);
+
+            // A new texture is made before the one that it replaces is destroyed.
+            if (_held[id] == value.Texture)
+                _held.Remove(id);
+        }
     }
 }

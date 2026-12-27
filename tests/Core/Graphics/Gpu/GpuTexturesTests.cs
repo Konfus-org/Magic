@@ -204,6 +204,21 @@ public sealed class GpuTexturesTests
         Assert.Equal((32, 32), GetSize(api));
     }
 
+    [Fact]
+    public void ARenderTextureWhoseFileIsGoneKeepsItsSize()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        GpuTextures textures = Create(run, api);
+        MaterialParam target = new() { RenderTexture = new AssetHandle<RenderTexture>(TargetId) };
+        Settle(run, textures, target);
+        run.DeleteAsset("Mirror.target");
+
+        Reload(run, textures, target);
+
+        Assert.Equal((64, 64), GetSize(api));
+    }
+
     // A run whose project holds the file of the wall and of a render texture. The text of the wall is its pixels: a
     // square of one level. The text of the render texture is its width and its height.
     private static TestRun CreateRun() =>
