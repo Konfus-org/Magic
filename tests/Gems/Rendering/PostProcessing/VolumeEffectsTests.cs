@@ -184,7 +184,7 @@ public sealed class VolumeEffectsTests
             [
                 new TestAsset("Dim.effect", Dim, nameof(Material)),
                 new TestAsset("Bright.effect", Bright, nameof(Material)),
-                new TestAsset("SkyOcclusionEffect.slang", 30, nameof(Shader), "PostProcessing"),
+                new TestAsset("SkyOcclusionEffect.slang", 30, nameof(Shader), Gem: "PostProcessing"),
             ],
             static gem => gem.Provides(static _ => new EffectImporter())
         );

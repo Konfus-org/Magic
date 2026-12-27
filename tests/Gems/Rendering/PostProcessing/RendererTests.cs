@@ -297,9 +297,9 @@ public sealed class RendererTests
         const string Gem = "PostProcessing";
         ImmutableArray<TestAsset> assets =
         [
-            new("BloomEffect.slang", BloomId, nameof(Shader), Gem),
-            new("AutoExposureEffect.slang", AutoExposureId, nameof(Shader), Gem),
-            new("Luts/AgX-default_contrast.ktx2", 13, nameof(LookupTable), Gem),
+            new("BloomEffect.slang", BloomId, nameof(Shader), Gem: Gem),
+            new("AutoExposureEffect.slang", AutoExposureId, nameof(Shader), Gem: Gem),
+            new("Luts/AgX-default_contrast.ktx2", 13, nameof(LookupTable), Gem: Gem),
         ];
         StepRun run = new(
             assets,

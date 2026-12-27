@@ -15,7 +15,6 @@ namespace Magic.DeferredRendering.Tests;
 /// Only the first lights of each kind that cast shadows have a map, so only their rows say that they cast shadows. The
 /// rect lights count as point lights.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class LightRowsTests
 {
     [Fact]
@@ -136,7 +135,7 @@ public sealed class LightRowsTests
     // The rows of a world with an entity for each of the lists of components.
     private static GpuLight[] Fill(LightShadowSettings settings, params ReadOnlySpan<IComponent[]> lights)
     {
-        using StepRun run = new(ArchEcs.Registration.Register);
+        using StepRun run = new(FakeEcs.Register);
         foreach (IComponent[] light in lights)
         {
             run.Get<World>().Create(light);

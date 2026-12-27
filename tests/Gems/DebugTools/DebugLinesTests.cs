@@ -14,7 +14,6 @@ namespace Magic.DebugTools.Tests;
 /// <summary>
 /// The debug lines that the gem has the debug UI show at the end of a frame.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class DebugLinesTests
 {
     [Theory]

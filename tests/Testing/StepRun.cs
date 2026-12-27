@@ -249,7 +249,7 @@ public sealed class StepRun : Disposable
 
     /// <summary>
     /// The world of the run as the render thread gets it, with each entity that the test made. The run needs the
-    /// ArchEcs gem.
+    /// gem of an ECS, such as <see cref="FakeEcs"/>.
     /// </summary>
     public WorldFrame CreateWorldFrame()
     {

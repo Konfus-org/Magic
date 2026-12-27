@@ -23,7 +23,6 @@ namespace Magic.Tests.Graphics;
 /// A gem of the test paints each view, as a renderer does, and keeps the views that it got. The window has 64 by 32
 /// pixels.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class RenderingTests
 {
     [Fact]
@@ -225,7 +224,7 @@ public sealed class RenderingTests
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(
-            ArchEcs.Registration.Register,
+            FakeEcs.Register,
             gem => gem.Provides<IGraphicsApi>(_ => api).Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()),
             painter.Register
         );

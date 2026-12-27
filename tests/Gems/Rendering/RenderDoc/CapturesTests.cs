@@ -11,7 +11,6 @@ namespace Magic.RenderDoc.Tests;
 /// <remarks>
 /// The API here has no RenderDoc behind it, so a command that calls it ends the test process.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class CapturesTests
 {
     private const StringComparison Ordinal = StringComparison.Ordinal;

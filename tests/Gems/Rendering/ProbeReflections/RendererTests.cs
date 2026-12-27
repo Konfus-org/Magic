@@ -21,7 +21,6 @@ namespace Magic.ProbeReflections.Tests;
 /// The camera of each test is at the origin and looks along +Z. The first frame finds the probe, the 6 frames after it
 /// draw the faces of its cube, and the last of them gives its light.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class RendererTests
 {
     private const int FramesToLight = 7;
@@ -256,7 +255,7 @@ public sealed class RendererTests
         Assert.True(Assert.Single(run.Api.Passes).Writes(shown?.Hdr ?? default));
     }
 
-    private static StepRun CreateRun() => new(ArchEcs.Registration.Register);
+    private static StepRun CreateRun() => new(FakeEcs.Register);
 
     private static Renderer Create(StepRun run, ProbeReflectionsSettings? settings = null) =>
         new(settings ?? new ProbeReflectionsSettings(), run.Assets, run.Get<IEcs>());

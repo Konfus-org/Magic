@@ -16,7 +16,6 @@ namespace Magic.PostProcessing.Tests;
 /// The effects of all the volumes of the world, split into camera effects and point effects by what their shaders
 /// implement, each with the highest priority last.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class WorldEffectsTests
 {
     private const ulong Fog = 1;
@@ -126,7 +125,7 @@ public sealed class WorldEffectsTests
     private static StepRun CreateRun() =>
         new(
             [new TestAsset("Fog.fog", Fog, nameof(Material))],
-            ArchEcs.Registration.Register,
+            FakeEcs.Register,
             static gem =>
                 gem.Provides(static _ => new FixedImporter<Material>(
                     ".fog",

@@ -20,7 +20,6 @@ namespace Magic.Tests.Graphics.Output;
 /// <remarks>
 /// Each test opens the yard, and then opens the field in its place in frames of a quarter of a second.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class CoverTests
 {
     private const double FrameSec = 0.25;
@@ -86,7 +85,7 @@ public sealed class CoverTests
     {
         TestRun run = new(
             [.. Scene.Assets, new TestAsset("Field.domain", FieldId, nameof(Domain))],
-            ArchEcs.Registration.Register,
+            FakeEcs.Register,
             Scene.Register,
             gem => gem.Provides<IGraphicsApi>(_ => api).Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()),
             new FakeRenderer().Register,

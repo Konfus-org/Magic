@@ -12,13 +12,12 @@ namespace Magic.Sky.Tests;
 /// <summary>
 /// The state of the sky, as the CLI shows it.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SkyStateTests
 {
     [Fact]
     public void ASunInTheWorldIsTheSunOfTheSky()
     {
-        using StepRun run = new(ArchEcs.Registration.Register);
+        using StepRun run = new(FakeEcs.Register);
         run.Get<World>()
             .Create([
                 CreateLookingDown(),
@@ -38,7 +37,7 @@ public sealed class SkyStateTests
     [Fact]
     public void TheDirectionOfTheSunIsToTheLight()
     {
-        using StepRun run = new(ArchEcs.Registration.Register);
+        using StepRun run = new(FakeEcs.Register);
         run.Get<World>().Create([CreateLookingDown(), new DirectionalLight { Mode = DirectionalLightMode.Sun }]);
 
         SunLight sun = new SkyState(run.Get<IEcs>()).Sun;
@@ -49,7 +48,7 @@ public sealed class SkyStateTests
     [Fact]
     public void AWorldWithNoSunHasASkyWithNoLight()
     {
-        using StepRun run = new(ArchEcs.Registration.Register);
+        using StepRun run = new(FakeEcs.Register);
 
         SunLight sun = new SkyState(run.Get<IEcs>()).Sun;
 
@@ -59,7 +58,7 @@ public sealed class SkyStateTests
     [Fact]
     public void TheBrightnessIsThatOfTheSkyOfTheWorld()
     {
-        using StepRun run = new(ArchEcs.Registration.Register);
+        using StepRun run = new(FakeEcs.Register);
         run.Get<World>().Create([new SkyComponent { Brightness = 0.25f }]);
 
         float brightness = new SkyState(run.Get<IEcs>()).Brightness;

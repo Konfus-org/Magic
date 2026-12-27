@@ -17,7 +17,6 @@ namespace Magic.Sky.Tests;
 /// The sky of the world: the picture behind the surfaces, and its light on them, both from the material of the sky and
 /// from the sun.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class RendererTests
 {
     private const ulong SkyShaderId = 1;
@@ -189,10 +188,10 @@ public sealed class RendererTests
     private static StepRun CreateRun(MaterialParamDictionary values, ulong shader = SkyShaderId) =>
         new(
             [
-                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), "Sky"),
+                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "Sky"),
                 new TestAsset("Blue.sky", MaterialId, nameof(Material)),
             ],
-            ArchEcs.Registration.Register,
+            FakeEcs.Register,
             gem =>
                 gem.Provides(_ => new FixedImporter<Material>(
                     ".sky",
