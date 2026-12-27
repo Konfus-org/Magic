@@ -1,10 +1,13 @@
+using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Scripting;
 using Magic.Testing;
 using Magic.Utils;
@@ -115,13 +118,13 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void ASystemThatThrowsIsTakenOffItsEntity()
+    public void ASystemThatThrowsStaysOnItsEntity()
     {
         using Stage stage = new(new Sweeper { Throws = true });
 
         Entity entity = stage.Attach();
 
-        Assert.False(stage.HasScript(entity));
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
@@ -238,6 +241,20 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void ACopyThatRefusesNewValuesAsItsScriptAssetChangesStopsOneTime()
+    {
+        Counter counter = new();
+        using Stage stage = new(counter);
+        Entity entity = stage.Attach();
+        stage.SetValues(entity, """{ "step": -1 }""");
+        stage.ChangeScript();
+
+        stage.RunFrames(3);
+
+        Assert.Equal(1, counter.Stops);
+    }
+
+    [Fact]
     public void NewValuesInTheSlotReachTheCopyThatRuns()
     {
         Counter counter = new();
@@ -251,7 +268,7 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AScriptThatRefusesNewValuesIsTakenOffItsEntity()
+    public void AScriptThatRefusesNewValuesStaysOnItsEntity()
     {
         using Stage stage = new(new Counter());
         Entity entity = stage.Attach();
@@ -259,7 +276,7 @@ public sealed partial class StreamerTests
 
         stage.RunFrames(1);
 
-        Assert.False(stage.HasScript(entity));
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
@@ -274,17 +291,17 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AScriptThatThrowsInTheUpdateIsTakenOffItsEntity()
+    public void AScriptThatThrowsInTheUpdateStaysOnItsEntity()
     {
         using Stage stage = new(new Counter { ThrowsInUpdate = true });
 
         Entity entity = stage.Attach();
 
-        Assert.False(stage.HasScript(entity));
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
-    public void AScriptThatThrowsAsItStartsIsTakenOffItsEntity()
+    public void AScriptThatThrowsAsItStartsStaysOnItsEntity()
     {
         using Stage stage = new(
             new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") }
@@ -292,7 +309,7 @@ public sealed partial class StreamerTests
 
         Entity entity = stage.Attach();
 
-        Assert.False(stage.HasScript(entity));
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
@@ -318,13 +335,13 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AScriptWhoseConstructorThrowsIsTakenOffItsEntity()
+    public void AScriptWhoseConstructorThrowsStaysOnItsEntity()
     {
         using Stage stage = new(new Queue<Func<IScript>>([CreateBroken]));
 
         Entity entity = stage.Attach();
 
-        Assert.False(stage.HasScript(entity));
+        Assert.True(stage.HasScript(entity));
     }
 
     [Fact]
@@ -461,6 +478,169 @@ public sealed partial class StreamerTests
         Assert.Equal(5, counter.LastUpdateDeltaSec, 6);
     }
 
+    [Fact]
+    public void AScriptThatThrewAsItStartedStartsAgainWhenItsAssetChanges()
+    {
+        Counter repaired = new();
+        using Stage stage = new(
+            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") },
+            repaired
+        );
+        stage.Attach();
+        stage.ChangeScript();
+
+        stage.Run.UpdateUntil(() => repaired.Starts > 0);
+
+        Assert.Equal(1, repaired.Starts);
+    }
+
+    [Fact]
+    public void AScriptThatThrewInTheUpdateRunsAgainWhenItsAssetChanges()
+    {
+        Counter repaired = new();
+        using Stage stage = new(new Counter { ThrowsInUpdate = true }, repaired);
+        stage.Attach();
+        stage.ChangeScript();
+
+        stage.Run.UpdateUntil(() => repaired.Updates > 0);
+
+        Assert.Equal(1, repaired.Starts);
+    }
+
+    [Fact]
+    public void AScriptThatThrewAsItStartedStartsAgainAfterARestart()
+    {
+        Counter broken = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        TestRun last = CreateWorldRun("3", broken);
+        last.StartWorld();
+        last.UpdateUntil(() => broken.Starts > 0);
+        byte[] saved = Save(last);
+        last.Dispose();
+        Counter repaired = new();
+        using TestRun run = CreateWorldRun("3", repaired);
+        run.RestartWorld(Result.Success(saved));
+
+        run.UpdateUntil(() => repaired.Starts > 0);
+
+        Assert.Equal(3, repaired.StepAtStart);
+    }
+
+    [Fact]
+    public void AScriptThatThrewAsItStartedGetsNoHook()
+    {
+        Counter counter = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        using Stage stage = new(counter);
+
+        stage.Attach();
+
+        Assert.Equal((0, 0), (counter.Updates, counter.LateUpdates));
+    }
+
+    [Fact]
+    public void AScriptThatThrewInTheUpdateGetsNoMoreHooks()
+    {
+        Counter counter = new() { ThrowsInUpdate = true };
+        using Stage stage = new(counter);
+        stage.Attach();
+
+        stage.RunFrames(5);
+
+        Assert.Equal((1, 0), (counter.Updates, counter.LateUpdates));
+    }
+
+    [Fact]
+    public void AScriptThatThrewAsItStartedIsLoggedOneTime()
+    {
+        using Stage stage = new(
+            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") }
+        );
+        stage.Attach();
+
+        stage.RunFrames(5);
+
+        Assert.Contains("cannot start", Assert.Single(stage.Run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AScriptThatRefusesNewValuesStops()
+    {
+        Counter counter = new();
+        using Stage stage = new(counter);
+        Entity entity = stage.Attach();
+        stage.SetValues(entity, """{ "step": -1 }""");
+
+        stage.RunFrames(1);
+
+        Assert.Equal(1, counter.Stops);
+    }
+
+    [Fact]
+    public void AScriptThatRefusedItsValuesStartsAgainWithNewOnes()
+    {
+        Counter next = new();
+        using Stage stage = new(new Counter(), next);
+        Entity entity = stage.Attach(stage.CreateValues("""{ "step": -1 }"""));
+        stage.SetValues(entity, """{ "step": 7 }""");
+
+        stage.RunFrames(1);
+
+        Assert.Equal(7, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AScriptThatThrewAsItStartedIsTriedOneTime()
+    {
+        Counter next = new();
+        using Stage stage = new(
+            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") },
+            next
+        );
+        stage.Attach();
+
+        stage.RunFrames(5);
+
+        Assert.Equal(0, next.Starts);
+    }
+
+    // A run that can save, whose first domain places one entity with the script. The prefab file holds the step.
+    private static TestRun CreateWorldRun(string step, params IEnumerable<IScript> copies)
+    {
+        Queue<Func<IScript>> creates = new(copies.Select(static copy => (Func<IScript>)(() => copy)));
+
+        return new TestRun(
+            new TestProject
+            {
+                EntryPoint = new AssetHandle<Domain>(3),
+                LoadingScreen = AssetHandle<Domain>.None,
+                Assets =
+                [
+                    new TestAsset("Counter.script", 1, nameof(Script)),
+                    new TestAsset("Post.prefab", 2, nameof(Prefab), step),
+                    new TestAsset("Yard.domain", 3, nameof(Domain)),
+                ],
+            },
+            ArchEcs.Registration.Register,
+            Registration.Register,
+            gem =>
+                gem.Json(StreamerTestsJson.Default)
+                    .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(creates)))
+                    .Provides(_ => new FixedImporter<Domain>(
+                        ".domain",
+                        new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(2))] }
+                    ))
+                    .Provides(static services => new Posts(services.Get<ScriptValueSets>()))
+                    .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
+        );
+    }
+
+    private static byte[] Save(TestRun run)
+    {
+        Task<Result<byte[]>> saving = run.Get<World>().SaveAsync(CancellationToken.None);
+        run.UpdateUntil(() => saving.IsCompleted);
+
+        return run.Wait(saving).Value ?? throw new InvalidOperationException("The world was not saved.");
+    }
+
     private static IScript CreateBroken() => throw new FormatException("The script cannot be made.");
 
     // A run with the ECS, the streamer and one script asset that makes the copies of the test. It holds what loaded of
@@ -574,6 +754,38 @@ public sealed partial class StreamerTests
             creates.TryDequeue(out Func<IScript>? create)
                 ? Result.Success(create())
                 : Result.Failure("the test gives no more copies.");
+    }
+
+    // Reads a prefab of one entity with the script 1, whose step is the text of the file.
+    private sealed class Posts(ScriptValueSets sets) : IAssetImporter<Prefab>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions { get; } = [".prefab"];
+
+        public Task<Result<Prefab>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            ScriptContainer scripts = default;
+            JsonElement step = JsonElement.Parse(file.Bytes.Span);
+            scripts.Add(new AssetHandle<Script>(1), sets.AddFromFile([KeyValuePair.Create("step", step)]));
+
+            return Task.FromResult(
+                Result.Success(new Prefab { Parts = [new PrefabPart { Components = [new Transform(), scripts] }] })
+            );
+        }
+    }
+
+    // A save as JSON, so that the script values of one run come into the next.
+    private sealed class JsonSaves(JsonDialect json) : ISaveSerializer
+    {
+        public Result<byte[]> Write(SaveData data) =>
+            Result.Success(JsonSerializer.SerializeToUtf8Bytes(data, json.Options));
+
+        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => json.Read<SaveData>(bytes);
     }
 
     private sealed class Sweeper : ISystem

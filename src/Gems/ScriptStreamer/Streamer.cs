@@ -26,8 +26,9 @@ namespace Magic.ScriptStreamer;
 /// copy. A script that does not load, as when no gem reads its language, goes to the log one time and stays on its
 /// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again,
 /// with the state of the copies that stopped. Each hook stops the copies whose entity or handle went. If a copy cannot
-/// be made or started, or a hook throws, the error is logged and the handle is taken off the entity. A behavior far
-/// from the cameras updates less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
+/// be made or started, or a hook throws, the error is logged and the script stays idle on its entity: no copy of it
+/// runs there until its file or the values of its slot change, or the next run. A behavior far from the cameras updates
+/// less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
 internal sealed class Streamer(World world, Assets assets, JsonDialect json, PacingSettings pacing, Log log)
     : Disposable,
@@ -38,6 +39,10 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
 
     // The copies that run, by their entity and script, in the order that they started.
     private readonly OrderedDictionary<(Entity Entity, AssetHandle<Script> Script), Copy> _attached = [];
+
+    // The slots whose script failed on their entity, as they were then. Each is tried again when its slot or the file of
+    // its script changes.
+    private readonly HashSet<(Entity Entity, ScriptSlot Slot)> _idle = [];
 
     // The slots whose copy is to be started or given the values that changed, found in the query and worked on after
     // it, as a start can change the entities.
@@ -101,16 +106,16 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
         _attached.Clear();
     }
 
-    // The values that the slot of script holds in container, or none when no slot holds it.
-    private static ScriptValues GetValues(in ScriptContainer container, AssetHandle<Script> script)
+    // The slot of script in container, or an empty one when no slot holds it.
+    private static ScriptSlot GetSlot(in ScriptContainer container, AssetHandle<Script> script)
     {
         foreach (ScriptSlot slot in container)
         {
             if (slot.Script == script)
-                return slot.Values;
+                return slot;
         }
 
-        return ScriptValues.None;
+        return default;
     }
 
     [SuppressMessage(
@@ -134,6 +139,13 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     // and the values of a slot that changed given to the copy that runs it.
     private void MatchSlots()
     {
+        // The set lets an entry go while a loop reads it.
+        foreach ((Entity entity, ScriptSlot slot) in _idle)
+        {
+            if (!IsNamed(entity, slot.Script) || GetSlot(world.Get<ScriptContainer>(entity), slot.Script) != slot)
+                _idle.Remove((entity, slot));
+        }
+
         _matching.Clear();
         foreach (EcsChunk<ScriptContainer> chunk in world.Query<ScriptContainer>())
         {
@@ -162,16 +174,17 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
             if (started.Ok)
                 _attached.Add((entity, slot.Script), new Copy(started.Value, slot.Values));
             else
-                TakeOff(entity, slot.Script, $"is left off: {started.Error}");
+                KeepIdle(entity, slot.Script, $"stays idle: {started.Error}");
         }
     }
 
-    // Adds to _matching each slot of the entity that has no copy, or whose copy has not taken up its values.
+    // Adds to _matching each slot of the entity that has no copy and is not idle, or whose copy has not taken up its
+    // values.
     private void FindMatching(Entity entity, in ScriptContainer container)
     {
         foreach (ScriptSlot slot in container)
         {
-            if (slot.Script != AssetHandle<Script>.None && !IsTakenUp(entity, slot))
+            if (slot.Script != AssetHandle<Script>.None && !IsTakenUp(entity, slot) && !_idle.Contains((entity, slot)))
                 _matching.Add((entity, slot));
         }
     }
@@ -182,13 +195,13 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
         _attached.TryGetValue((entity, slot.Script), out Copy? copy) && slot.Values == copy.Values;
 
     // Gives copy the values that its slot holds now, so a CLI line or a file that changed them reaches the script while
-    // it runs.
+    // it runs. A copy that refuses them ends, and the result is false.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a setter of the script throws, it is logged and the script ends. The others go on."
     )]
-    private void Tune(Copy copy, ScriptSlot slot, Entity entity)
+    private bool Tune(Copy copy, ScriptSlot slot, Entity entity)
     {
         try
         {
@@ -196,13 +209,16 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
         }
         catch (Exception ex)
         {
-            // The next hook finds the handle gone, ends the copy and takes it off the list.
-            TakeOff(entity, slot.Script, $"threw as it took up new values and ends: {ex}");
+            End(entity, copy.Script);
+            _attached.Remove((entity, slot.Script));
+            KeepIdle(entity, slot.Script, $"threw as it took up new values and stays idle: {ex}");
 
-            return;
+            return false;
         }
 
         copy.Values = slot.Values;
+
+        return true;
     }
 
     // Whether entity is alive and its ScriptContainer holds script.
@@ -217,20 +233,19 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
         container.Keep(script, world.ScriptValueSets.Add(CollectionsMarshal.AsSpan(state)));
 
         // The copy holds what was just read out of it, so the set that the slot now has is no new values.
-        copy.Values = GetValues(in container, script);
+        copy.Values = GetSlot(in container, script).Values;
     }
 
-    // Logs why script failed on entity, and takes its handle off the entity, so it
-    // is not tried again.
-    private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
+    // Logs why script failed on entity, and leaves its slot idle as it is now, so it is not tried again in each frame.
+    private void KeepIdle(Entity entity, AssetHandle<Script> script, string why)
     {
         log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
         if (IsNamed(entity, script))
-            world.Mutate<ScriptContainer>(entity).Remove(script);
+            _idle.Add((entity, GetSlot(world.Get<ScriptContainer>(entity), script)));
     }
 
     // Stops each copy of script and forgets what loaded of it, so the next MatchSlots
-    // starts its copies from the script as it loads now, with the state of the copies that stop.
+    // starts its copies from the script as it loads now, with the state of the copies that stop. An idle one starts too.
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
@@ -244,18 +259,19 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
             if (IsNamed(entity, script))
             {
                 // Values that the copy has not taken up yet are a part of the state that the next copy starts with.
-                ScriptSlot slot = new(script, GetValues(world.Get<ScriptContainer>(entity), script));
-                if (!IsTakenUp(entity, slot))
-                    Tune(copy, slot, entity);
-            }
+                ScriptSlot slot = GetSlot(world.Get<ScriptContainer>(entity), script);
+                if (!IsTakenUp(entity, slot) && !Tune(copy, slot, entity))
+                    continue;
 
-            // A copy that refused those values is off its entity.
-            if (IsNamed(entity, script))
                 KeepState(entity, script, copy);
+            }
 
             End(entity, copy.Script);
             _attached.RemoveAt(i);
         }
+
+        // Last, as a copy that refused its values just now is idle too.
+        _idle.RemoveWhere(idle => idle.Slot.Script == script);
     }
 
     private async Task LoadAsync(AssetHandle<Script> script)
@@ -341,7 +357,7 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
             {
                 End(entity, copy.Script);
                 _attached.RemoveAt(i--);
-                TakeOff(entity, script, $"threw in {hook} and ends: {ex}");
+                KeepIdle(entity, script, $"threw in {hook} and stays idle: {ex}");
             }
         }
     }

@@ -204,7 +204,8 @@ for the files of its extension, and the script that it makes gives each copy.
 - When the file of a script changes, new copies take the place of its copies and keep their values.
 - A behavior far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
   updates each frame.
-- If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that
+- If a script cannot start, or a hook throws, the error goes to the log one time and the script stays idle on its
+  entity. It starts again when its file or its values change, or after a `restart` with repaired code. A script that
   no gem makes copies of goes to the log one time.
 - A save holds the values of each copy.
 
