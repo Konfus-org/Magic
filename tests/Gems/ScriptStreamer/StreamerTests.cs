@@ -1,13 +1,12 @@
-using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Scripting;
 using Magic.Testing;
 using Magic.Utils;
@@ -331,11 +330,11 @@ public sealed partial class StreamerTests
     [Fact]
     public void APrefabFileThatStatesAPartOfAScriptValueReachesTheScriptThatRuns()
     {
-        Walker counter = new();
+        Walker walker = new();
         Walker next = new();
-        using TestRun run = CreateWorldRun("""[{ "id": 1, "offset": { "y": 1 } }]""", counter, next);
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "offset": { "y": 1 } }]""", walker, next);
         run.StartWorld();
-        run.UpdateUntil(() => counter.Starts > 0);
+        run.UpdateUntil(() => walker.Starts > 0);
         run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "offset": { "y": 2 } }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
@@ -346,11 +345,11 @@ public sealed partial class StreamerTests
     [Fact]
     public void APrefabFileWithMoreDigitsThanAScriptValueHoldsReachesTheScriptThatRuns()
     {
-        Walker counter = new();
+        Walker walker = new();
         Walker next = new();
-        using TestRun run = CreateWorldRun("""[{ "id": 1, "angle": 1.0471975512 }]""", counter, next);
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "angle": 1.0471975512 }]""", walker, next);
         run.StartWorld();
-        run.UpdateUntil(() => counter.Starts > 0);
+        run.UpdateUntil(() => walker.Starts > 0);
         run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "angle": 2 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
@@ -454,9 +453,7 @@ public sealed partial class StreamerTests
     [Fact]
     public void AScriptThatThrowsAsItStartsStaysOnItsEntity()
     {
-        using Stage stage = new(
-            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") }
-        );
+        using Stage stage = new(CreateUnstartable());
 
         Entity entity = stage.Attach();
 
@@ -466,7 +463,7 @@ public sealed partial class StreamerTests
     [Fact]
     public void AScriptThatThrowsAsItStartsStops()
     {
-        Counter counter = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        Counter counter = CreateUnstartable();
         using Stage stage = new(counter);
 
         stage.Attach();
@@ -548,7 +545,7 @@ public sealed partial class StreamerTests
     {
         using Stage stage = new(new Counter());
         Entity entity = stage.Attach();
-        stage.DeleteScript();
+        stage.Run.DeleteAsset("Counter.script");
 
         stage.Run.UpdateUntil(() => stage.Run.Logged.Errors.Count > 0);
         stage.RunFrames(3);
@@ -660,10 +657,7 @@ public sealed partial class StreamerTests
     public void AScriptThatThrewAsItStartedStartsAgainWhenItsAssetChanges()
     {
         Counter repaired = new();
-        using Stage stage = new(
-            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") },
-            repaired
-        );
+        using Stage stage = new(CreateUnstartable(), repaired);
         stage.Attach();
         stage.ChangeScript();
 
@@ -688,11 +682,11 @@ public sealed partial class StreamerTests
     [Fact]
     public void AScriptThatThrewAsItStartedStartsAgainAfterARestart()
     {
-        Counter broken = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        Counter broken = CreateUnstartable();
         TestRun last = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", broken);
         last.StartWorld();
         last.UpdateUntil(() => broken.Starts > 0);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         last.Dispose();
         Counter repaired = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", repaired);
@@ -706,7 +700,7 @@ public sealed partial class StreamerTests
     [Fact]
     public void AScriptThatThrewAsItStartedGetsNoHook()
     {
-        Counter counter = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
+        Counter counter = CreateUnstartable();
         using Stage stage = new(counter);
 
         stage.Attach();
@@ -729,9 +723,7 @@ public sealed partial class StreamerTests
     [Fact]
     public void AScriptThatThrewAsItStartedIsLoggedOneTime()
     {
-        using Stage stage = new(
-            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") }
-        );
+        using Stage stage = new(CreateUnstartable());
         stage.Attach();
 
         stage.RunFrames(5);
@@ -769,10 +761,7 @@ public sealed partial class StreamerTests
     public void AScriptThatThrewAsItStartedIsTriedOneTime()
     {
         Counter next = new();
-        using Stage stage = new(
-            new Counter { OnStart = static _ => throw new FormatException("The script cannot start.") },
-            next
-        );
+        using Stage stage = new(CreateUnstartable(), next);
         stage.Attach();
 
         stage.RunFrames(5);
@@ -780,8 +769,7 @@ public sealed partial class StreamerTests
         Assert.Equal(0, next.Starts);
     }
 
-    // A run that can save, whose first domain places one entity. The prefab file holds the scripts
-    // of that entity.
+    // A run that can save, whose first domain places one entity. The prefab file holds the scripts of that entity.
     private static TestRun CreateWorldRun(string scripts, params IEnumerable<IScript> copies)
     {
         Queue<Func<IScript>> creates = new(copies.Select(static copy => (Func<IScript>)(() => copy)));
@@ -807,18 +795,26 @@ public sealed partial class StreamerTests
                         ".domain",
                         new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(2))] }
                     ))
-                    .Provides(static services => new Posts(services.Get<JsonDialect>()))
+                    .Provides(static services => new TextImporter<Prefab>(
+                        ".prefab",
+                        text => ReadPost(services.Get<JsonDialect>(), text)
+                    ))
                     .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
         );
     }
 
-    private static byte[] Save(TestRun run)
+    // Reads a prefab of one entity, whose scripts are the JSON of the file.
+    private static Result<Prefab> ReadPost(JsonDialect json, string text)
     {
-        Task<Result<byte[]>> saving = run.Get<World>().SaveAsync(CancellationToken.None);
-        run.UpdateUntil(() => saving.IsCompleted);
+        Result<ScriptContainer> scripts = json.Read<ScriptContainer>(Encoding.UTF8.GetBytes(text));
 
-        return run.Wait(saving).Value ?? throw new InvalidOperationException("The world was not saved.");
+        return scripts.Ok
+            ? Result.Success(new Prefab { Parts = [new PrefabPart { Components = [scripts.Value] }] })
+            : Result.Failure(scripts.Error);
     }
+
+    private static Counter CreateUnstartable() =>
+        new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
 
     private static IScript CreateBroken() => throw new FormatException("The script cannot be made.");
 
@@ -896,13 +892,6 @@ public sealed partial class StreamerTests
 
         public void ChangeScript() => Run.WriteAsset<Script>("Counter.script", Script.Id, "changed");
 
-        public void DeleteScript()
-        {
-            string file = $"{TestRun.ProjectFolder}/Counter.script";
-            Run.Files.Delete(file);
-            Run.Get<Assets>().Reload([file]);
-        }
-
         // Puts the entity as far from a camera as a behavior is that runs one time in intervalFrames frames.
         public void PlaceFarFromTheCamera(Entity entity, int intervalFrames)
         {
@@ -933,38 +922,6 @@ public sealed partial class StreamerTests
             creates.TryDequeue(out Func<IScript>? create)
                 ? Result.Success(create())
                 : Result.Failure("the test gives no more copies.");
-    }
-
-    // Reads a prefab of one entity, whose scripts are the JSON of the file.
-    private sealed class Posts(JsonDialect json) : IAssetImporter<Prefab>
-    {
-        public int Version => 1;
-
-        public ImmutableArray<string> Extensions { get; } = [".prefab"];
-
-        public Task<Result<Prefab>> ImportAsync(
-            AssetFile file,
-            IProgress<LoadProgress>? progress,
-            CancellationToken cancel
-        )
-        {
-            Result<ScriptContainer> scripts = json.Read<ScriptContainer>(file.Bytes.Span);
-
-            return Task.FromResult<Result<Prefab>>(
-                scripts.Ok
-                    ? Result.Success(new Prefab { Parts = [new PrefabPart { Components = [scripts.Value] }] })
-                    : Result.Failure(scripts.Error)
-            );
-        }
-    }
-
-    // A save as JSON, so that the script values of one run come into the next.
-    private sealed class JsonSaves(JsonDialect json) : ISaveSerializer
-    {
-        public Result<byte[]> Write(SaveData data) =>
-            Result.Success(JsonSerializer.SerializeToUtf8Bytes(data, json.Options));
-
-        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => json.Read<SaveData>(bytes);
     }
 
     private sealed class Sweeper : ISystem

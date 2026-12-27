@@ -2,14 +2,12 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Text;
 using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
-using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -165,7 +163,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateSaveRun();
         AssetHandle<Domain> yard = Open(run);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
 
         Restore(run, saved);
 
@@ -180,7 +178,7 @@ public sealed class WorldTests
         World world = run.Get<World>();
         Entity moved = run.GetEntities()[0];
         world.Mutate<Transform>(moved).Position = new Vector3(5, 0, 0);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         world.Mutate<Transform>(moved).Position = new Vector3(9, 0, 0);
 
         Restore(run, saved);
@@ -194,7 +192,7 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         world.Destroy(run.GetEntities()[0]);
 
         Restore(run, saved);
@@ -209,7 +207,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         world.Destroy(run.GetEntities()[0]);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
 
         Restore(run, saved);
 
@@ -223,7 +221,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         Entity made = world.Create([new Transform()]);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         world.Destroy(made);
 
         Restore(run, saved);
@@ -238,7 +236,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         world.IsPaused = true;
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         world.IsPaused = false;
 
         Restore(run, saved);
@@ -490,7 +488,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateSaveRun();
         Open(run);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         Entity global = run.Get<World>().Create([CreateTags(Tag.Global)]);
 
         Restore(run, saved);
@@ -602,7 +600,7 @@ public sealed class WorldTests
         );
         Open(last);
         last.Get<World>().Mutate<Transform>(last.GetEntities()[0]).Position = new Vector3(0, 70, 0);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateTextRun(
             new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
             yard: "4",
@@ -972,7 +970,7 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         Spawn(last, BushId, height: 20);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7");
         run.RestartWorld(Result.Success(saved));
         using Subscription watch = WatchAssets(run);
@@ -989,7 +987,7 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         Spawn(last, BushId, height: 20);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "8 9");
 
         run.RestartWorld(Result.Success(saved));
@@ -1005,7 +1003,7 @@ public sealed class WorldTests
         ImmutableArray<Entity> bushes = Spawn(last, BushId, height: 20);
         last.Get<World>().Destroy(bushes[0]);
         last.Get<World>().Mutate<Transform>(bushes[1]).Position = new Vector3(0, 70, 0);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7 9 11");
 
         run.RestartWorld(Result.Success(saved));
@@ -1019,7 +1017,7 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         Spawn(last, BushId, height: 20);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7");
         run.RestartWorld(Result.Success(saved));
         Spawn(run, BushId, height: 40);
@@ -1038,7 +1036,7 @@ public sealed class WorldTests
         Open(last);
         Spawn(last, BushId, height: 20);
         Spawn(last, LampId, height: 20);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "no bush");
 
         run.RestartWorld(Result.Success(saved));
@@ -1052,7 +1050,7 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         Spawn(last, BushId, height: 20);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "no bush");
 
         run.RestartWorld(Result.Success(saved));
@@ -1068,7 +1066,7 @@ public sealed class WorldTests
         World world = last.Get<World>();
         Entity copy = world.Create(world.GetComponents(Assert.Single(Spawn(last, BushId, height: 20))));
         world.Mutate<Transform>(copy).Position = new Vector3(0, 70, 0);
-        byte[] saved = Save(last);
+        byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7");
 
         run.RestartWorld(Result.Success(saved));
@@ -1087,7 +1085,7 @@ public sealed class WorldTests
         Open(run, new AssetHandle<Domain>(FieldId));
         world.Create(tree);
 
-        Save(run);
+        run.SaveWorld();
 
         Assert.Single(kept.Last.Changes.Made);
     }
@@ -1140,7 +1138,7 @@ public sealed class WorldTests
         Open(run);
         run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(5, 0, 0);
 
-        Save(run);
+        run.SaveWorld();
 
         Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Set.Keys);
     }
@@ -1153,7 +1151,7 @@ public sealed class WorldTests
         Open(run);
         run.Get<World>().Remove<Transform>(run.GetEntities()[0]);
 
-        Save(run);
+        run.SaveWorld();
 
         Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Removed);
     }
@@ -1165,7 +1163,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         world.Remove<Transform>(run.GetEntities()[0]);
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
 
         Restore(run, saved);
 
@@ -1179,7 +1177,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         world.TimeScale = 0.5f;
-        byte[] saved = Save(run);
+        byte[] saved = run.SaveWorld();
         world.TimeScale = 2;
 
         Restore(run, saved);
@@ -1199,7 +1197,7 @@ public sealed class WorldTests
         );
         Open(run);
 
-        Save(run);
+        run.SaveWorld();
 
         Assert.Equal(new Camera(), Assert.Single(kept.Last.Changes.Made)["Camera"]);
     }
@@ -1295,8 +1293,8 @@ public sealed class WorldTests
         );
 
     // A run whose files are texts. A prefab file holds the height of each part, and a domain file the id of each
-    // prefab, all at the origin: 1 is a tree at 0, 4 is a bush at 7, and 5 is a spawn at 9. 7 is a lamp, with
-    // a camera, at 2. The player is at 30.
+    // prefab, all at the origin: 1 is a tree at 0, 4 is a bush at 7, 5 is a spawn at 9, and 7 is a lamp with a
+    // camera at 2. The player is at 30.
     private static TestRun CreateTextRun(
         TestProject project,
         string yard,
@@ -1320,12 +1318,72 @@ public sealed class WorldTests
             },
             [
                 FakeEcs.Register,
-                static gem => gem.Provides(static _ => new TextPrefabs()).Provides(static _ => new TextDomains()),
+                static gem =>
+                    gem.Provides(static _ => new TextImporter<Prefab>(".prefab", ReadPrefab))
+                        .Provides(static _ => new TextImporter<Domain>(".domain", ReadDomain)),
                 .. gems,
             ]
         );
 
-    // A run that saves as JSON, so that the next run reads only what the save holds.
+    // Reads the height of each part of a prefab. The word spawn before the heights tags the parts, and the word camera
+    // gives them a camera. A text that starts with the word no fails.
+    private static Result<Prefab> ReadPrefab(string text)
+    {
+        if (text.StartsWith("no", StringComparison.Ordinal))
+            return Result.Failure("a word is no height.");
+
+        Tag tag = text.StartsWith("spawn", StringComparison.Ordinal) ? Tag.Spawn : Tag.Static;
+        ImmutableArray<IComponent> cameras = text.StartsWith("camera", StringComparison.Ordinal) ? [new Camera()] : [];
+
+        return Result.Success(
+            new Prefab
+            {
+                Parts =
+                [
+                    .. text.Replace("spawn", string.Empty, StringComparison.Ordinal)
+                        .Replace("camera", string.Empty, StringComparison.Ordinal)
+                        .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(height => new PrefabPart
+                        {
+                            Components =
+                            [
+                                .. cameras,
+                                CreateTags(tag),
+                                new Transform
+                                {
+                                    Position = new Vector3(0, float.Parse(height, CultureInfo.InvariantCulture), 0),
+                                },
+                            ],
+                        }),
+                ],
+            }
+        );
+    }
+
+    // Reads the id of each prefab of a domain. A text that is no id fails.
+    private static Result<Domain> ReadDomain(string text)
+    {
+        string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!words.All(static word => word.All(char.IsDigit)))
+            return Result.Failure("a word is no id.");
+
+        return Result.Success(
+            new Domain
+            {
+                Chunks =
+                [
+                    .. words.Select(static word => new Chunk(
+                        0,
+                        0,
+                        0,
+                        new AssetHandle<Prefab>(ulong.Parse(word, CultureInfo.InvariantCulture))
+                    )),
+                ],
+            }
+        );
+    }
+
+    // A run that saves as JSON.
     private static TestRun CreateJsonRun(string bush)
     {
         TestRun run = CreateTextRun(
@@ -1386,13 +1444,6 @@ public sealed class WorldTests
         Finish(run, run.Get<World>().OpenAsync(yard, null, CancellationToken.None));
 
         return yard;
-    }
-
-    private static byte[] Save(TestRun run)
-    {
-        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
-
-        return saved.Ok ? saved.Value : throw new InvalidOperationException($"The save failed: {saved.Error}");
     }
 
     private static void Restore(TestRun run, byte[] saved) =>
@@ -1462,14 +1513,6 @@ public sealed class WorldTests
         }
 
         public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Success(_saves[bytes[0]]);
-    }
-
-    private sealed class JsonSaves(JsonDialect json) : ISaveSerializer
-    {
-        public Result<byte[]> Write(SaveData data) =>
-            Result.Success(JsonSerializer.SerializeToUtf8Bytes(data, json.Options));
-
-        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => json.Read<SaveData>(bytes);
     }
 
     // Keeps whether the flush had ended each time that a domain arrived.
@@ -1573,95 +1616,5 @@ public sealed class WorldTests
     private sealed class Planter(World world) : IHookIntoWorldSave
     {
         public void OnWorldSaving() => world.Create([new Camera()]);
-    }
-
-    // Reads the height of each part of a prefab. The word spawn before the heights tags the parts, and the word camera
-    // gives them a camera. A text that starts with the word no fails.
-    private sealed class TextPrefabs : IAssetImporter<Prefab>
-    {
-        public int Version => 1;
-
-        public ImmutableArray<string> Extensions { get; } = [".prefab"];
-
-        public Task<Result<Prefab>> ImportAsync(
-            AssetFile file,
-            IProgress<LoadProgress>? progress,
-            CancellationToken cancel
-        )
-        {
-            string text = Encoding.UTF8.GetString(file.Bytes.Span);
-            Tag tag = text.StartsWith("spawn", StringComparison.Ordinal) ? Tag.Spawn : Tag.Static;
-            ImmutableArray<IComponent> cameras = text.StartsWith("camera", StringComparison.Ordinal)
-                ? [new Camera()]
-                : [];
-            if (text.StartsWith("no", StringComparison.Ordinal))
-                return Task.FromResult<Result<Prefab>>(Result.Failure("a word is no height."));
-
-            return Task.FromResult(
-                Result.Success(
-                    new Prefab
-                    {
-                        Parts =
-                        [
-                            .. text.Replace("spawn", string.Empty, StringComparison.Ordinal)
-                                .Replace("camera", string.Empty, StringComparison.Ordinal)
-                                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                .Select(height => new PrefabPart
-                                {
-                                    Components =
-                                    [
-                                        .. cameras,
-                                        CreateTags(tag),
-                                        new Transform
-                                        {
-                                            Position = new Vector3(
-                                                0,
-                                                float.Parse(height, CultureInfo.InvariantCulture),
-                                                0
-                                            ),
-                                        },
-                                    ],
-                                }),
-                        ],
-                    }
-                )
-            );
-        }
-    }
-
-    // Reads the id of each prefab of a domain. A text that is no id fails.
-    private sealed class TextDomains : IAssetImporter<Domain>
-    {
-        public int Version => 1;
-
-        public ImmutableArray<string> Extensions { get; } = [".domain"];
-
-        public Task<Result<Domain>> ImportAsync(
-            AssetFile file,
-            IProgress<LoadProgress>? progress,
-            CancellationToken cancel
-        )
-        {
-            string[] words = Encoding.UTF8.GetString(file.Bytes.Span).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (!words.All(static word => word.All(char.IsDigit)))
-                return Task.FromResult<Result<Domain>>(Result.Failure("a word is no id."));
-
-            return Task.FromResult(
-                Result.Success(
-                    new Domain
-                    {
-                        Chunks =
-                        [
-                            .. words.Select(static word => new Chunk(
-                                0,
-                                0,
-                                0,
-                                new AssetHandle<Prefab>(ulong.Parse(word, CultureInfo.InvariantCulture))
-                            )),
-                        ],
-                    }
-                )
-            );
-        }
     }
 }

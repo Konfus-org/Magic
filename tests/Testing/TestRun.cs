@@ -216,6 +216,18 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
+    /// Saves the world, and runs frames until it is saved.
+    /// </summary>
+    public byte[] SaveWorld()
+    {
+        Task<Result<byte[]>> saving = Get<World>().SaveAsync(CancellationToken.None);
+        UpdateUntil(() => saving.IsCompleted);
+        Result<byte[]> saved = Wait(saving);
+
+        return saved.Ok ? saved.Value : throw new InvalidOperationException($"The save failed: {saved.Error}");
+    }
+
+    /// <summary>
     /// Starts to open the first domain of the project, and runs no frame.
     /// </summary>
     public void BeginWorld() => Get<World>().Start(restorePoint: null, progress: null, CancellationToken.None);
