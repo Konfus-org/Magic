@@ -17,9 +17,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AnImageGivesItsTexelsFromTheTopLeft()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(2, 2, _fourTexels), Images.Plain)
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(Images.CreateTga(2, 2, _fourTexels), Images.Plain);
 
         Assert.Equal(_fourTexels, texture.Value?.Pixels.ToArray());
     }
@@ -27,9 +25,10 @@ public sealed class ImporterTests
     [Fact]
     public async Task ATextureHasTheSizeOfItsImage()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(3, 5, Images.Fill(3, 5, 9, 9, 9, 255)), Images.Plain)
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(
+            Images.CreateTga(3, 5, Images.Fill(3, 5, 9, 9, 9, 255)),
+            Images.Plain
+        );
 
         Assert.Equal((3, 5), (texture.Value?.Width, texture.Value?.Height));
     }
@@ -45,9 +44,7 @@ public sealed class ImporterTests
     {
         TextureImport import = Images.Plain with { Usage = usage, IsCompressed = isCompressed };
 
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(2, 2, _fourTexels), import)
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(Images.CreateTga(2, 2, _fourTexels), import);
 
         Assert.Equal(expected, texture.Value?.Format);
     }
@@ -55,15 +52,13 @@ public sealed class ImporterTests
     [Fact]
     public async Task EachLevelIsHalfTheOneAboveDownToOneTexel()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(
-                Images.CreateTga(8, 3, Images.Fill(8, 3, 9, 9, 9, 255)),
-                Images.Plain with
-                {
-                    HasMipmaps = true,
-                }
-            )
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(
+            Images.CreateTga(8, 3, Images.Fill(8, 3, 9, 9, 9, 255)),
+            Images.Plain with
+            {
+                HasMipmaps = true,
+            }
+        );
 
         Assert.Equal(
             [
@@ -79,16 +74,14 @@ public sealed class ImporterTests
     [Fact]
     public async Task ACompressedLevelHasABlockForEachStartedFourTexels()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(
-                Images.CreateTga(5, 4, Images.Fill(5, 4, 9, 9, 9, 255)),
-                Images.Plain with
-                {
-                    HasMipmaps = true,
-                    IsCompressed = true,
-                }
-            )
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(
+            Images.CreateTga(5, 4, Images.Fill(5, 4, 9, 9, 9, 255)),
+            Images.Plain with
+            {
+                HasMipmaps = true,
+                IsCompressed = true,
+            }
+        );
 
         Assert.Equal(
             [new TextureLevel(5, 4, 0, 32), new TextureLevel(2, 2, 32, 16), new TextureLevel(1, 1, 48, 16)],
@@ -99,15 +92,13 @@ public sealed class ImporterTests
     [Fact]
     public async Task ABlockPastTheEdgeOfAnImageOfOneColorIsAsTheOthers()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(
-                Images.CreateTga(5, 5, Images.Fill(5, 5, 200, 100, 50, 255)),
-                Images.Plain with
-                {
-                    IsCompressed = true,
-                }
-            )
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(
+            Images.CreateTga(5, 5, Images.Fill(5, 5, 200, 100, 50, 255)),
+            Images.Plain with
+            {
+                IsCompressed = true,
+            }
+        );
 
         byte[] blocks = texture.Value?.Pixels.ToArray() ?? [];
         Assert.Equal([.. Enumerable.Repeat(blocks[..16], 4).SelectMany(static block => block)], blocks);
@@ -124,9 +115,14 @@ public sealed class ImporterTests
                 .SelectMany(static index => new byte[] { 9, 9, 9, index % 4 == 1 ? (byte)255 : (byte)0 }),
         ];
 
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(16, 16, texels), Images.Plain with { HasMipmaps = true, AlphaCutoff = 0.75f })
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(
+            Images.CreateTga(16, 16, texels),
+            Images.Plain with
+            {
+                HasMipmaps = true,
+                AlphaCutoff = 0.75f,
+            }
+        );
 
         Assert.Equal(0.5, GetPartOver(texture.Value, level: 1, cutoff: 0.75f));
     }
@@ -134,15 +130,13 @@ public sealed class ImporterTests
     [Fact]
     public async Task AnSvgIsAsWideAsItsSettingsSay()
     {
-        Result<Texture> texture = await Images
-            .ImportSvgAsync(
-                """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20"/></svg>""",
-                Images.Plain with
-                {
-                    Size = 40,
-                }
-            )
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportSvgAsync(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20"/></svg>""",
+            Images.Plain with
+            {
+                Size = 40,
+            }
+        );
 
         Assert.Equal((40, 80), (texture.Value?.Width, texture.Value?.Height));
     }
@@ -150,7 +144,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AFileThatIsNoImageFails()
     {
-        Result<Texture> texture = await Images.ImportAsync([1, 2, 3], Images.Plain, "Wall.png").ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync([1, 2, 3], Images.Plain, "Wall.png");
 
         Assert.StartsWith("it did not decode: ", texture.Error, StringComparison.Ordinal);
     }
@@ -167,9 +161,7 @@ public sealed class ImporterTests
             Wrap = TextureWrap.Mirror,
             AlphaCutoff = 0.25f,
         };
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(2, 2, _fourTexels), import)
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(Images.CreateTga(2, 2, _fourTexels), import);
         Importer importer = new();
         ArrayBufferWriter<byte> bytes = new();
         importer.Write(texture.Value ?? throw new InvalidOperationException(texture.Error), bytes);
@@ -182,9 +174,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AnEntryOfTheCacheThatIsCutShortThrows()
     {
-        Result<Texture> texture = await Images
-            .ImportAsync(Images.CreateTga(2, 2, _fourTexels), Images.Plain)
-            .ConfigureAwait(true);
+        Result<Texture> texture = await Images.ImportAsync(Images.CreateTga(2, 2, _fourTexels), Images.Plain);
         Importer importer = new();
         ArrayBufferWriter<byte> bytes = new();
         importer.Write(texture.Value ?? throw new InvalidOperationException(texture.Error), bytes);

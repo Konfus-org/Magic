@@ -15,13 +15,14 @@ public sealed class ExporterTests
         byte[] texels = [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 64, 1, 2, 3, 255];
         Texture texture = CreateTexture(texels, Images.Plain);
 
-        Result<ReadOnlyMemory<byte>> png = await new Exporter()
-            .ExportAsync(texture, includesDefaults: false, null, CancellationToken.None)
-            .ConfigureAwait(true);
+        Result<ReadOnlyMemory<byte>> png = await new Exporter().ExportAsync(
+            texture,
+            includesDefaults: false,
+            null,
+            CancellationToken.None
+        );
 
-        Result<Texture> read = await Images
-            .ImportAsync(png.Value.ToArray(), Images.Plain, "Wall.png")
-            .ConfigureAwait(true);
+        Result<Texture> read = await Images.ImportAsync(png.Value.ToArray(), Images.Plain, "Wall.png");
         Assert.Equal(texels, read.Value?.Pixels.ToArray());
     }
 
@@ -30,9 +31,12 @@ public sealed class ExporterTests
     {
         Texture texture = CreateTexture(new byte[16], Images.Plain with { IsCompressed = true });
 
-        Result<ReadOnlyMemory<byte>> png = await new Exporter()
-            .ExportAsync(texture, includesDefaults: false, null, CancellationToken.None)
-            .ConfigureAwait(true);
+        Result<ReadOnlyMemory<byte>> png = await new Exporter().ExportAsync(
+            texture,
+            includesDefaults: false,
+            null,
+            CancellationToken.None
+        );
 
         Assert.Contains("block-compressed", png.Error, StringComparison.Ordinal);
     }

@@ -26,7 +26,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task ATriangleKeepsItsPlaceWithZTurnedAround()
     {
-        Result<Model> model = await ImportAsync(Triangle).ConfigureAwait(true);
+        Result<Model> model = await ImportAsync(Triangle);
 
         Assert.Equivalent(
             new Vector3[] { new(0, 0, -1), new(2, 0, -1), new(0, 1, -1) },
@@ -38,7 +38,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task ATriangleTurnsTheWayThatItsNormalPoints()
     {
-        Result<Model> model = await ImportAsync(Triangle).ConfigureAwait(true);
+        Result<Model> model = await ImportAsync(Triangle);
 
         Mesh mesh = GetMesh(model);
         Vertex[] corners = [.. mesh.Indices.ToArray().Select(index => mesh.Vertices.Span[(int)index])];
@@ -52,7 +52,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AFaceOfFourCornersBecomesTwoTriangles()
     {
-        Result<Model> model = await ImportAsync("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n").ConfigureAwait(true);
+        Result<Model> model = await ImportAsync("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
 
         Assert.Equal(6, GetMesh(model).Indices.Length);
     }
@@ -62,7 +62,7 @@ public sealed class ImporterTests
     {
         ModelImport import = new() { Origin = new Vector3(0, 0, -1) };
 
-        Result<Model> model = await ImportAsync(Triangle, import).ConfigureAwait(true);
+        Result<Model> model = await ImportAsync(Triangle, import);
 
         Assert.Equivalent(
             new Vector3[] { new(0, 0, 0), new(2, 0, 0), new(0, 1, 0) },
@@ -74,7 +74,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AMeshWithNoTextureCoordinatesGetsATileOnEachFourMetersFromAbove()
     {
-        Result<Model> model = await ImportAsync("v 0 0 0\nv 8 0 0\nv 0 0 -2\nf 1 2 3\n").ConfigureAwait(true);
+        Result<Model> model = await ImportAsync("v 0 0 0\nv 8 0 0\nv 0 0 -2\nf 1 2 3\n");
 
         Assert.Equivalent(
             new Vector2[] { new(0, 0), new(2, 0), new(0, 0.5f) },
@@ -100,7 +100,7 @@ public sealed class ImporterTests
 
             """;
 
-        Result<Model> model = await ImportAsync(Text).ConfigureAwait(true);
+        Result<Model> model = await ImportAsync(Text);
 
         Assert.Equal(
             [(0, 0f), (1, 5f)],
@@ -119,7 +119,7 @@ public sealed class ImporterTests
             Enumerable.Range(0, MaterialSlots.Capacity + 1).Select(static index => $"usemtl m{index}\nf 1 2 3\n")
         );
 
-        Result<Model> model = await ImportAsync(text.ToString()).ConfigureAwait(true);
+        Result<Model> model = await ImportAsync(text.ToString());
 
         Assert.Contains($"more than {MaterialSlots.Capacity} materials", model.Error, StringComparison.Ordinal);
     }
@@ -127,7 +127,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AFileWithNoTriangleFails()
     {
-        Result<Model> model = await ImportAsync("v 0 0 0\nv 1 0 0\nl 1 2\n").ConfigureAwait(true);
+        Result<Model> model = await ImportAsync("v 0 0 0\nv 1 0 0\nl 1 2\n");
 
         Assert.Contains("no triangles", model.Error, StringComparison.Ordinal);
     }
@@ -135,7 +135,7 @@ public sealed class ImporterTests
     [Fact]
     public async Task AFileThatTheLibraryCannotReadFailsWithItsReason()
     {
-        Result<Model> model = await ImportAsync("{ \"asset\": ", path: "Table.gltf").ConfigureAwait(true);
+        Result<Model> model = await ImportAsync("{ \"asset\": ", path: "Table.gltf");
 
         Assert.Contains("No suitable reader", model.Error, StringComparison.Ordinal);
     }
@@ -152,9 +152,8 @@ public sealed class ImporterTests
         int[] order = [.. Enumerable.Range(0, 256).Select(index => index % files.Length)];
 
         Result<Model>[] models = await Task.WhenAll(
-                order.Select(index => Task.Run(() => ImportAsync(files[index].Text, path: files[index].Path)))
-            )
-            .ConfigureAwait(true);
+            order.Select(index => Task.Run(() => ImportAsync(files[index].Text, path: files[index].Path)))
+        );
 
         Assert.Equal(
             order.Select(index => files[index].Reason),
@@ -170,9 +169,9 @@ public sealed class ImporterTests
     [Fact]
     public async Task AnEmptyFileFailsWithItsOwnReasonAfterAnotherFileFailed()
     {
-        await ImportAsync("{ \"asset\": ", path: "Table.gltf").ConfigureAwait(true);
+        await ImportAsync("{ \"asset\": ", path: "Table.gltf");
 
-        Result<Model> model = await ImportAsync("").ConfigureAwait(true);
+        Result<Model> model = await ImportAsync("");
 
         Assert.Equal("the file is empty.", model.Error);
     }
