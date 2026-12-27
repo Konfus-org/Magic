@@ -62,4 +62,17 @@ public sealed class WaitCommandTests
 
         Assert.Single(cli.Terminal.Results);
     }
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData("-5")]
+    [InlineData("xs")]
+    public void WaitForWhatIsNoTimeFailsWithTheWord(string until)
+    {
+        using CliRun cli = new();
+
+        cli.Enter($"wait {until}");
+
+        Assert.Contains(until, Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
 }

@@ -34,6 +34,11 @@ public sealed record TestProject
     public AssetHandle<Prefab> Player { get; init; }
 
     /// <summary>
+    /// Whether the run has no window.
+    /// </summary>
+    public bool IsHeadless { get; init; }
+
+    /// <summary>
     /// What shows while a domain replaces the world; null for the one of the engine, which a test does not have.
     /// </summary>
     public AssetHandle<Domain>? LoadingScreen { get; init; }

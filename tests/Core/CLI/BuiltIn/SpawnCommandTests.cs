@@ -66,6 +66,27 @@ public sealed class SpawnCommandTests
         Assert.Contains("Rock", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SpawnWithNoPositionPutsThePrefabInFrontOfThePlayer()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        World world = cli.Run.Get<World>();
+        Tags tags = default;
+        tags.Add(Tag.Player);
+        Entity player = world.Create([tags, new Transform { Position = new Vector3(5, 0, 10) }]);
+
+        cli.Enter("spawn Tree");
+
+        Assert.All(
+            cli.Run.GetEntities().Remove(player),
+            spawned =>
+            {
+                Vector3 position = world.Get<Transform>(spawned).Position;
+                Assert.Equal((5f, true), (position.X, position.Z > 10));
+            }
+        );
+    }
+
     private static List<Vector3> GetPositions(World world)
     {
         List<Vector3> positions = [];

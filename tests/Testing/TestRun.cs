@@ -90,6 +90,7 @@ public sealed class TestRun : Disposable
         };
         _app = new App(Time, code => ExitCode = code, log)
         {
+            IsHeadless = project.IsHeadless,
             Project = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen },
         };
         Track(_app);
@@ -195,10 +196,14 @@ public sealed class TestRun : Disposable
     /// </summary>
     public void StartWorld()
     {
-        World world = Get<World>();
-        world.Start(restorePoint: null, progress: null, CancellationToken.None);
-        UpdateUntil(() => world.Started.IsCompleted);
+        BeginWorld();
+        UpdateUntil(() => Get<World>().Started.IsCompleted);
     }
+
+    /// <summary>
+    /// Starts to open the first domain of the project, and runs no frame.
+    /// </summary>
+    public void BeginWorld() => Get<World>().Start(restorePoint: null, progress: null, CancellationToken.None);
 
     /// <summary>
     /// Runs the update hooks of the gems.

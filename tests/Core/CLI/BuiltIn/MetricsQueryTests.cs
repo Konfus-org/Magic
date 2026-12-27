@@ -28,4 +28,53 @@ public sealed class MetricsQueryTests
             static line => line.Contains("Core Update", StringComparison.Ordinal)
         );
     }
+
+    [Fact]
+    public void QueryMetricsWithAnIntervalLogsTheCategoryAfterEachInterval()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("query metrics hook --every 2");
+        cli.Run.Time.Advance(TimeSpan.FromSeconds(2));
+        cli.Run.UpdateUntil(() => HasLogged(cli));
+
+        Assert.Contains(cli.Run.Logged.Messages, static line => line.Contains("over 2 s", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void QueryMetricsWithAnIntervalOfZeroStopsTheLog()
+    {
+        using CliRun cli = new();
+        cli.Enter("query metrics hook --every 2");
+
+        cli.Enter("query metrics hook --every 0");
+        cli.Run.Time.Advance(TimeSpan.FromSeconds(2));
+        cli.Enter("wait 5");
+
+        Assert.False(HasLogged(cli));
+    }
+
+    [Fact]
+    public void QueryMetricsWithANegativeIntervalFailsWithTheOption()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("query metrics --every -1");
+
+        Assert.Contains("--every", Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueryMetricsOfTheLoadsPrintsAtOnceWhatTheLoadsMeasured()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        cli.Enter("open Yard");
+
+        cli.Enter("query metrics load");
+
+        Assert.NotEmpty(cli.LastResult?["metrics"]?.AsArray() ?? []);
+    }
+
+    private static bool HasLogged(CliRun cli) =>
+        cli.Run.Logged.Messages.Any(static line => line.Contains("Metrics, hook", StringComparison.Ordinal));
 }

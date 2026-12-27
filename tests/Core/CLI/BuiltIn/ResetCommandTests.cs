@@ -47,4 +47,14 @@ public sealed class ResetCommandTests
 
         Assert.Equal(3, output.ColorBits);
     }
+
+    [Fact]
+    public void ResetOfASettingThatNoGemHasFailsWithItsKey()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("reset Rendering.Fog");
+
+        Assert.Contains("Rendering.Fog", Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
 }

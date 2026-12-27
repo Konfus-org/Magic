@@ -181,6 +181,32 @@ public sealed class SetCommandTests
         Assert.Equal(70, world.Get<Camera>(player).FieldOfView);
     }
 
+    [Theory]
+    [InlineData("set Rendering.Fog 5")]
+    [InlineData("set Rendering.Output.ColorBits many")]
+    public void SetOfWhatIsNotThereOrNoValueFailsWithItsPath(string line)
+    {
+        using CliRun cli = new();
+
+        cli.Enter(line);
+
+        Assert.Contains(line.Split(' ')[1], Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChangedAssetIsLetGoWhenItsFileChanges()
+    {
+        using CliRun cli = new();
+        LoadCarpet(cli.Run);
+        cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
+
+        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9},"params":{"color":{"r":0.25}}}""");
+        cli.Enter("export Tests/Carpet.mat Out/Carpet.mat");
+
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Out/Carpet.mat").Value);
+        Assert.Equal(0.25f, (float?)file?["params"]?["color"]?["r"]);
+    }
+
     // The material of a file that sets the color of its shader. No file holds the shader.
     private static Material LoadCarpet(TestRun run)
     {

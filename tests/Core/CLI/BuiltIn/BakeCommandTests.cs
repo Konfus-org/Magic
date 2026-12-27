@@ -36,6 +36,30 @@ public sealed class BakeCommandTests
         Assert.Equal(["Tests/Pine.prefab"], importer.Imported);
     }
 
+    [Fact]
+    public void BakeWithAFolderImportsTheAssetsUnderTheFolder()
+    {
+        CountingImporter importer = new();
+        using CliRun cli = new(
+            [.. CreateTrees(), new TestAsset("Forest/Ash.prefab", 3, nameof(Prefab))],
+            gem => gem.Provides(_ => importer)
+        );
+
+        cli.Enter("bake Tests/Forest");
+
+        Assert.Equal(["Tests/Forest/Ash.prefab"], importer.Imported);
+    }
+
+    [Fact]
+    public void BakeOfAPathWithNoAssetFailsWithThePath()
+    {
+        using CliRun cli = new(CreateTrees(), static gem => gem.Provides(static _ => new CountingImporter()));
+
+        cli.Enter("bake Tests/Desert");
+
+        Assert.Contains("Tests/Desert", Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
+
     private static ImmutableArray<TestAsset> CreateTrees() =>
         [new("Oak.prefab", 1, nameof(Prefab)), new("Pine.prefab", 2, nameof(Prefab))];
 

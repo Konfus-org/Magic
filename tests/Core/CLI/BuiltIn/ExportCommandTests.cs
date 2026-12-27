@@ -57,4 +57,15 @@ public sealed class ExportCommandTests
         JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Ramp.curve").Value);
         Assert.Equal(expected, file?.ToJsonString());
     }
+
+    [Fact]
+    public void ExportToAFileOfAnotherExtensionFailsWithTheFile()
+    {
+        using CliRun cli = new();
+        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+
+        cli.Enter("export Tests/Ramp.curve Out/Ramp.blob");
+
+        Assert.Contains("Out/Ramp.blob", Assert.Single(cli.Errors), StringComparison.Ordinal);
+    }
 }

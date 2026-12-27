@@ -39,4 +39,25 @@ public sealed class OpenCommandTests
 
         Assert.Contains("Field.domain", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void OpenOfAProjectFileMakesItTheProjectOfTheNextRun()
+    {
+        using CliRun cli = new();
+        cli.Run.Files.WriteText("Games/Garden.magic", """{ "name": "Garden", "gems": [] }""");
+
+        cli.Enter("open Games/Garden.magic");
+
+        Assert.Equal("Garden", cli.Run.Get<App>().Project?.Name);
+    }
+
+    [Fact]
+    public void OpenOfAProjectThatIsNotThereLeavesTheRun()
+    {
+        using CliRun cli = new();
+
+        cli.Enter("open Games/Garden.magic");
+
+        Assert.False(cli.Run.Get<App>().Lifetime.IsCancellationRequested);
+    }
 }
