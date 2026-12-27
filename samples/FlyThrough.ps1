@@ -5,7 +5,7 @@ of day, and prints the screenshots' paths.
 
 .DESCRIPTION
 One run of samples/Samples.magic through tools/Scripts/Run.ps1, which opens the Cabin domain. The run holds the player
-still, then, for each hour of -Hours, holds the sun at that hour and the moon opposite it, and sends the camera
+still, then, for each hour of -Hour, holds the sun at that hour and the moon opposite it, and sends the camera
 along the way: outside the door, a step nearer, the doorway, the middle of the room at four headings 90 degrees apart,
 the floor under the window, and back out through the door. The steps between the stops show what a move does to
 the picture.
@@ -20,7 +20,7 @@ Needs a build (tools/Scripts/Validate.ps1 -Only Build), a display and a GPU. Run
 .PARAMETER Configuration
 The build configuration whose Magic runs: Debug, Optimize or Release.
 
-.PARAMETER Hours
+.PARAMETER Hour
 The times of day to fly the way at, from 0 to 24, where 12 is noon.
 
 .PARAMETER Settle
@@ -40,13 +40,13 @@ The longest the run may last, in seconds. A run still going then is killed.
 samples/FlyThrough.ps1
 
 .EXAMPLE
-samples/FlyThrough.ps1 -Hours 12
+samples/FlyThrough.ps1 -Hour 12
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Optimize', 'Release')]
     [string] $Configuration = 'Debug',
-    [double[]] $Hours = @(12, 18.5, 1, 6.5),
+    [double[]] $Hour = @(12, 18.5, 1, 6.5),
     [ValidateRange(0, [int]::MaxValue)]
     [int] $Settle = 4,
     [ValidateRange(0, [int]::MaxValue)]
@@ -61,9 +61,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # The way through the cabin, in the order it is flown. Each stop gives the camera a place and a heading, both whole in
-# JSON, because a console value whose first word starts with '-' is read as an option. Each is sent in single quotes,
-# which is what keeps the double quotes of the JSON, so the lines below wrap it. The headings are quaternions about
-# the world's up, a quarter turn apart, each named for the wall it faces.
+# JSON, because a value of a CLI line whose first word starts with '-' is read as an option. Each is sent in single
+# quotes, which is what keeps the double quotes of the JSON, so the lines below wrap it. The headings are quaternions
+# about the world's up, a quarter turn apart, each named for the wall it faces.
 $intoCabin = '{"x":0,"y":-0.5373,"z":0,"w":0.84339}'
 $hearth = '{"x":0,"y":0.21644,"z":0,"w":0.9763}'
 $towardDoor = '{"x":0,"y":0.84339,"z":0,"w":0.5373}'
@@ -100,8 +100,8 @@ $way = @(
 # the camera's own script is kept, because the whole component is written. Day.Hour holds the sun at the hour and the
 # moon opposite it.
 $lines = @('wait loaded', 'wait drawn', 'wait 20s', "set player.scriptcontainer '[{""id"":100411,""degreesPerSec"":0},{""id"":100412,""spin"":{""id"":100411}}]'", 'wait 30')
-foreach ($hour in $Hours) {
-    $text = $hour.ToString([cultureinfo]::InvariantCulture)
+foreach ($time in $Hour) {
+    $text = $time.ToString([cultureinfo]::InvariantCulture)
     $lines += @(
         "set Day.Hour $text",
         "set player.transform.position '$($way[0].Position)'",
@@ -126,16 +126,16 @@ $code = $LASTEXITCODE
 $shots = @($output | Where-Object { $_ -match '\.png$' })
 
 $taken = 0
-foreach ($hour in $Hours) {
+foreach ($time in $Hour) {
     foreach ($stop in $way) {
-        if ($taken -lt $shots.Count) { Write-Host "hour $hour, $($stop.Name): $($shots[$taken])" }
+        if ($taken -lt $shots.Count) { Write-Host "hour $time, $($stop.Name): $($shots[$taken])" }
         $taken++
     }
 }
 $shots | ForEach-Object { Write-Output $_ }
 
-if ($shots.Count -ne $Hours.Count * $way.Count) {
-    Write-Host "FAILED: $($shots.Count) screenshots of the $($Hours.Count * $way.Count) the way asks for."
+if ($shots.Count -ne $Hour.Count * $way.Count) {
+    Write-Host "FAILED: $($shots.Count) screenshots of the $($Hour.Count * $way.Count) the way asks for."
     exit 1
 }
 exit $code

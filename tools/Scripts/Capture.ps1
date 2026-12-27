@@ -4,7 +4,7 @@ Captures one frame of a reference view at an hour with RenderDoc, and prints the
 
 .DESCRIPTION
 Starts Magic through RenderDoc (Screenshot.ps1 -RenderDoc), opens the view's domain when it is not the one that the
-project opens first, stops the player's own turn, puts the camera at the view's entity with the `go-to` console
+project opens first, stops the player's own turn, puts the camera at the view's entity with the `go-to` CLI
 command, holds the day at the hour, waits for the picture to settle and runs `render-doc`. The capture file goes to
 the Captures folder beside Magic. Read it with tools/Scripts/ReadCapture.ps1, or open it in RenderDoc. Needs RenderDoc
 (renderdoc.org), which the user installs, a build, and a project that lists the RenderDoc gem.
@@ -22,7 +22,7 @@ How many frames to capture.
 The path of renderdoccmd.exe. The default install folder of RenderDoc when not given.
 
 .PARAMETER Configuration
-The build configuration whose Magic runs.
+The build configuration whose Magic runs: Debug, Optimize or Release.
 
 .EXAMPLE
 tools/Scripts/Capture.ps1 -View cabin-wall -Hour 12
@@ -62,7 +62,7 @@ $commands = $opens + @(
     "render-doc --frames $Frames",
     'wait 10s'
 )
-$output = & (Join-Path $PSScriptRoot 'Screenshot.ps1') -Configuration $Configuration -Settle 0 -Seconds 600 `
+$output = & (Join-Path $PSScriptRoot 'Screenshot.ps1') -Configuration $Configuration -SettleFrames 0 -Seconds 600 `
     -AllowErrors -Size $settings.picture.width, $settings.picture.height -Project $project -RenderDoc $RenderDoc `
     -Commands $commands 6>&1
 # Screenshot.ps1 ends each run with a screen picture, which a capture does not need.

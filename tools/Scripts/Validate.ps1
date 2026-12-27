@@ -107,7 +107,7 @@ function Invoke-Headless {
             $result = 0
             if (-not $hasEnded) {
                 Stop-Run $run.Process
-                Write-Output "FAILED: $($run.Project) was still going after $Seconds s."
+                Write-Output "FAILED: $($run.Project) was still going after $Seconds s, so it was killed."
                 $result = 1
             } elseif ($run.Process.ExitCode -ne 0) {
                 Write-Output "FAILED: $($run.Project) exited $($run.Process.ExitCode)."

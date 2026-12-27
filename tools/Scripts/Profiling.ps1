@@ -81,8 +81,8 @@ $branch = [string](git -C $root branch --show-current)
 $turn = Join-Path $common 'agent-profiling'
 
 # A path as the turn file and the checks keep it: full, with / between folders, lower case, no / at the end.
-function ConvertTo-Key([string] $path) {
-    return [System.IO.Path]::GetFullPath($path).Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+function ConvertTo-Key([string] $Path) {
+    return [System.IO.Path]::GetFullPath($Path).Replace('\', '/').TrimEnd('/').ToLowerInvariant()
 }
 $own = ConvertTo-Key $root
 
@@ -107,8 +107,8 @@ function Get-Turn {
     return [pscustomobject]@{ Holder = $holder; Branch = $name; Until = $until }
 }
 
-function Format-Time([long] $seconds) {
-    return [DateTimeOffset]::FromUnixTimeSeconds($seconds).LocalDateTime.ToString('HH:mm')
+function Format-Time([long] $Seconds) {
+    return [DateTimeOffset]::FromUnixTimeSeconds($Seconds).LocalDateTime.ToString('HH:mm')
 }
 
 # The runs of Magic, builds and test runs whose program or command line is in another worktree of the repository.
@@ -271,7 +271,7 @@ while ($runs.Count -gt 0 -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt $
 }
 if ($runs.Count -gt 0) {
     Remove-Item -LiteralPath $turn
-    Write-Host 'These runs from other worktrees still run after ten minutes, so the turn was not taken:'
+    Write-Host 'FAILED: these runs from other worktrees still run after ten minutes, so the turn was not taken:'
     $runs | ForEach-Object { Write-Host "  $_" }
     exit 1
 }

@@ -121,7 +121,7 @@ try {
         if (-not $process.WaitForExit($Seconds * 1000)) {
             $process.Kill()
             Close-CrashProcess $started $false
-            throw "qrenderdoc was still going after $Seconds s."
+            throw "qrenderdoc was still going after $Seconds s, so it was killed."
         }
         # RenderDoc.py ends qrenderdoc with the exit code 0, and a crash ends it with another.
         $crashed = $process.ExitCode -ne 0

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-The console lines that one run of the visual tests sends to Magic, from the data of the view, its pose and the tier.
+The CLI lines that one run of the visual tests sends to Magic, from the data of the view, its pose and the tier.
 
 .DESCRIPTION
 Dot-source it from a script in this folder:
@@ -123,7 +123,7 @@ function Get-MovingSceneCommands([object] $Scene, [bool] $HasProps) {
 
 <#
 .SYNOPSIS
-The console lines of one run of Magic, the label of each HDR frame it takes, and the moves it makes.
+The CLI lines of one run of Magic, the label of each HDR frame it takes, and the moves it makes.
 
 .DESCRIPTION
 It gives back a hashtable of Commands, Labels, Pictures and Moves. Labels holds one label for each HDR frame, in the

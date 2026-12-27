@@ -174,7 +174,7 @@ def run_magic(project_path, lines, seconds=600, magic=None):
         printed = started.communicate('\n'.join([*lines, 'exit']) + '\n', timeout=seconds)[0]
     except subprocess.TimeoutExpired:
         kill_tree(started)
-        raise ValueError(f'Magic ran {lines} on {project_path} for more than {seconds} s, so the run was ended.')
+        raise ValueError(f'Magic ran {lines} on {project_path} for more than {seconds} s, so it was killed.')
     if started.returncode != 0:
         raise ValueError(f'Magic did not run {lines} on {project_path}:\n{printed[-4000:]}')
 

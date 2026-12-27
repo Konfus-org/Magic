@@ -123,7 +123,7 @@ function Set-ValidationLayerPath {
 }
 
 # The screenshots that a run of the Magic at $Magic took, in the order of $Lines, which are the lines that the run
-# printed. A run prints what each console command gives back, so a line is a screenshot only when it is the path that
+# printed. A run prints what each CLI command gives back, so a line is a screenshot only when it is the path that
 # the `screenshot` command makes: the Screenshots folder beside Magic, a name of the date and the time, and .png, or
 # .pfm with --hdr. Each other line is left out, such as the JSON of a `query` or a line of the log.
 function Select-ScreenshotPath([string[]] $Lines, [string] $Magic) {
