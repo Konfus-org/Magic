@@ -159,6 +159,7 @@ internal sealed class VulkanShaders : Disposable
     /// </remarks>
     public void Reload(ulong id)
     {
+        List<(ShaderEntry Entry, VulkanShader Shader)> changed = [];
         foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
         {
             if (entry.Module.Id != id && !entry.TypeArguments.Any(argument => argument.Module.Id == id))
@@ -168,6 +169,13 @@ internal sealed class VulkanShaders : Disposable
             if (shader.State == GpuState.Ready)
                 shader.State = GpuState.Reloading;
 
+            changed.Add((entry, shader));
+        }
+
+        // After each of them has its state, as a fast compile can land before this returns, and then builds each
+        // pipeline whose two shaders are ready.
+        foreach ((ShaderEntry entry, VulkanShader shader) in changed)
+        {
             CompileAsync(entry, shader).FireAndForget(_log);
         }
     }

@@ -192,9 +192,9 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         bench.BuildRefused(draw, draw.Pixel);
+        bench.Pipelines.Refuse(bench.Give(draw.Pixel));
 
-        bench.Edit(draw.Pixel, bench.Pipelines.Refuse);
-        bench.Get(draw);
+        bench.Shaders.Reload(PixelModule);
         bench.Run.UpdateUntil(() => bench.Run.Logged.Errors.Count == 2);
 
         Assert.Equal(GpuState.Failed, bench.Shaders.GetState(draw.Pixel));
