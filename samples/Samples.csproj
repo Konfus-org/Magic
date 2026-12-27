@@ -14,6 +14,9 @@
     <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Samples.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Built against, never copied: the code uses the Magic it runs in, which holds the scripts' contract. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
   </ItemGroup>
