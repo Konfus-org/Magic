@@ -21,9 +21,9 @@ public sealed class LogFileTests
         using TestRun run = new();
         using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
 
-        file.Write(CreateLine("first"));
+        file.Write(Lines.CreateLine("first"));
 
-        Assert.Equal($"{CreateLine("first")}\n", Read(run.Files));
+        Assert.Equal($"{Lines.CreateLine("first")}\n", Read(run.Files));
     }
 
     [Fact]
@@ -32,9 +32,9 @@ public sealed class LogFileTests
         using TestRun run = new();
         using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
 
-        file.Write(CreateLine("first\r\nsecond"));
+        file.Write(Lines.CreateLine("first\r\nsecond"));
 
-        Assert.Equal($"{CreateLine("first\nsecond")}\n", Read(run.Files));
+        Assert.Equal($"{Lines.CreateLine("first\nsecond")}\n", Read(run.Files));
     }
 
     [Fact]
@@ -54,12 +54,12 @@ public sealed class LogFileTests
     {
         using TestRun run = new();
         using (LogFile before = LogFile.Open(run.Files, FilePath, run.Get<Log>()))
-            before.Write(CreateLine("first"));
+            before.Write(Lines.CreateLine("first"));
         using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
 
-        file.Write(CreateLine("second"));
+        file.Write(Lines.CreateLine("second"));
 
-        Assert.Equal($"{CreateLine("first")}\n{CreateLine("second")}\n", Read(run.Files));
+        Assert.Equal($"{Lines.CreateLine("first")}\n{Lines.CreateLine("second")}\n", Read(run.Files));
     }
 
     [Fact]
@@ -153,9 +153,6 @@ public sealed class LogFileTests
 
         return run;
     }
-
-    private static Log.Entry CreateLine(string message) =>
-        new(DateTime.UnixEpoch, Log.Level.Info, message, 1, "Test.cs", 1, "Test", false, null);
 
     // Writes the log files of count processes from before this one, the first one the oldest.
     private static void WriteOldFiles(MemoryFileSystem files, int count)

@@ -40,6 +40,12 @@ public static class PassExtensions
     }
 
     /// <summary>
+    /// The commands of the kind <paramref name="kind"/> of the passes, in the order that they run.
+    /// </summary>
+    public static GpuCommand[] GetCommands(this IEnumerable<GpuPass> passes, GpuCommandKind kind) =>
+        [.. passes.SelectMany(static pass => pass.Commands.ToArray()).Where(command => command.Kind == kind)];
+
+    /// <summary>
     /// The names of the compute and draw passes, in the order that they run.
     /// </summary>
     public static string[] GetNames(this IEnumerable<GpuPass> passes) =>

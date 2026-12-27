@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Testing;
-using Magic.Worlds;
 using Xunit;
 using Log = Magic.Debugging.Log;
 using Metrics = Magic.Debugging.Metrics;
@@ -121,20 +120,12 @@ public sealed class RenderStepsTests
         RenderGraph graph = new(state, log);
         using Metrics metrics = new();
         RenderSteps steps = new(state, metrics, new FakeTime());
-        Frame frame = new()
-        {
-            Index = 0,
-            AppSec = 0,
-            AppDeltaSec = 0,
-            SimSec = 0,
-            SimDeltaSec = 0,
-        };
         foreach (object part in parts)
         {
             steps.Register(CreateSteps(part));
         }
 
-        steps.Run(frame, graph, null);
+        steps.Run(TestRun.CreateFrame(), graph, null);
         graph.Finish();
     }
 

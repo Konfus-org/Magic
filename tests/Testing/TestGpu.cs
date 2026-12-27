@@ -2,9 +2,10 @@ using Magic.Debugging;
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
+using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
+using Magic.Media;
 using Magic.Threading;
-using Magic.Worlds;
 
 namespace Magic.Testing;
 
@@ -17,19 +18,18 @@ public static class TestGpu
     /// The frame of the render thread at the time <paramref name="sec"/>, with the index <paramref name="index"/>.
     /// </summary>
     public static RenderFrame CreateFrame(double sec, uint index = 0) =>
-        new(
-            new Frame
-            {
-                Index = index,
-                AppSec = sec,
-                AppDeltaSec = 0,
-                SimSec = sec,
-                SimDeltaSec = 0,
-            },
-            null,
-            null,
-            new RenderState(new Log(new FakeTime()))
-        );
+        new(TestRun.CreateFrame(sec, index), null, null, new RenderState(new Log(new FakeTime())));
+
+    /// <summary>
+    /// The shader <paramref name="name"/> of one module, whose file no run has.
+    /// </summary>
+    public static ShaderEntry CreateEntry(string name = "Fill", ShaderStage stage = ShaderStage.Compute) =>
+        new()
+        {
+            Module = new AssetHandle<Shader>(1),
+            Name = name,
+            Stage = stage,
+        };
 
     /// <summary>
     /// A render graph whose resources <paramref name="api"/> gives.
@@ -42,4 +42,8 @@ public static class TestGpu
 
         return graph;
     }
+
+    // The resources that api gives, for a part that takes no graph.
+    internal static GpuResources CreateResources(IGraphicsApi api, Threads threads, Log log) =>
+        new(api, threads, new RenderGraph(new RenderState(log), log));
 }

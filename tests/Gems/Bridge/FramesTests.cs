@@ -245,13 +245,7 @@ public sealed class FramesTests
             Frames = pipe,
         };
 
-    private static TestRun CreateRun(AppOwner owner)
-    {
-        TestRun run = new();
-        run.SetOwner(owner);
-
-        return run;
-    }
+    private static TestRun CreateRun(AppOwner owner) => new(new TestProject { Owner = owner });
 
     // A graph whose GPU gives the pixels for each readback.
     private static RenderGraph CreateGraph() =>

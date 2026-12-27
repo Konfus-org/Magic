@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Immutable;
 using Magic.Graphics.Shaders;
 using Magic.Media;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -130,16 +131,5 @@ public sealed class ShaderCacheTests
         ShaderStage stage,
         string argument,
         ShaderOptimization optimization
-    ) =>
-        ShaderCache.GetKey(
-            path,
-            new ShaderEntry
-            {
-                Module = new AssetHandle<Shader>(1),
-                Name = name,
-                Stage = stage,
-            },
-            [("Materials.slang", argument)],
-            optimization
-        );
+    ) => ShaderCache.GetKey(path, TestGpu.CreateEntry(name, stage), [("Materials.slang", argument)], optimization);
 }

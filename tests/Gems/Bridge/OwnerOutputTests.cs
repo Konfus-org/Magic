@@ -29,8 +29,8 @@ public sealed class OwnerOutputTests
             )
         )
         {
-            output.Write(CreateLine("first"));
-            output.Write(CreateLine("second"));
+            output.Write(Lines.CreateLine("first"));
+            output.Write(Lines.CreateLine("second"));
         }
 
         Assert.Equal(["first", "second"], ReadMessages(stream));
@@ -43,10 +43,10 @@ public sealed class OwnerOutputTests
         using MemoryStream stream = new();
         using (OwnerOutput output = Create(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
         {
-            output.Write(CreateLine("early"));
+            output.Write(Lines.CreateLine("early"));
             SendAnswer(output);
             output.StartLog();
-            output.Write(CreateLine("late"));
+            output.Write(Lines.CreateLine("late"));
         }
 
         Assert.Equal(["answer", "early", "late"], ReadMessages(stream));
@@ -83,7 +83,7 @@ public sealed class OwnerOutputTests
             run.Get<Log>()
         );
 
-        output.Write(CreateLine("line", level));
+        output.Write(Lines.CreateLine("line", level));
         output.Dispose();
 
         JsonElement message = JsonElement.Parse(stream.ToArray());
@@ -104,10 +104,10 @@ public sealed class OwnerOutputTests
             )
         )
         {
-            output.Write(CreateLine("before"));
+            output.Write(Lines.CreateLine("before"));
             output.EndLog();
             SendAnswer(output);
-            output.Write(CreateLine("after"));
+            output.Write(Lines.CreateLine("after"));
         }
 
         Assert.Equal(["before", "answer"], ReadMessages(stream));
@@ -124,9 +124,9 @@ public sealed class OwnerOutputTests
             TextWriter.Null,
             run.Get<Log>()
         );
-        output.Write(CreateLine("before"));
+        output.Write(Lines.CreateLine("before"));
 
-        output.Write(CreateLine("crash", Log.Level.Critical));
+        output.Write(Lines.CreateLine("crash", Log.Level.Critical));
 
         Assert.Equal(["before", "crash"], ReadMessages(stream));
     }
@@ -145,8 +145,8 @@ public sealed class OwnerOutputTests
             )
         )
         {
-            output.Write(CreateLine("first"));
-            output.Write(CreateLine("second"));
+            output.Write(Lines.CreateLine("first"));
+            output.Write(Lines.CreateLine("second"));
         }
 
         Assert.Single(errors.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
@@ -171,7 +171,7 @@ public sealed class OwnerOutputTests
             Timeout.InfiniteTimeSpan,
             run.Get<Log>()
         );
-        output.Write(CreateLine("last"));
+        output.Write(Lines.CreateLine("last"));
 
         exit();
 
@@ -197,7 +197,7 @@ public sealed class OwnerOutputTests
             TimeSpan.Zero,
             run.Get<Log>()
         );
-        output.Write(CreateLine("last"));
+        output.Write(Lines.CreateLine("last"));
 
         exit();
 
@@ -234,14 +234,11 @@ public sealed class OwnerOutputTests
     private static OwnerOutput Create(AppOwner owner, Stream output, TextWriter errors, Log log) =>
         new(owner, output, errors, static _ => new Subscription(static () => { }), Timeout.InfiniteTimeSpan, log);
 
-    private static Log.Entry CreateLine(string message, Log.Level level = Log.Level.Info) =>
-        new(DateTime.UnixEpoch, level, message, 1, "Test.cs", 1, "Test", false, null);
-
     private static void WriteLines(OwnerOutput output, int count)
     {
         for (int i = 0; i < count; i++)
         {
-            output.Write(CreateLine($"line {i}"));
+            output.Write(Lines.CreateLine($"line {i}"));
         }
     }
 

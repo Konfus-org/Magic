@@ -225,18 +225,12 @@ public sealed class LinkTests
             }
         );
 
-        link.Write(CreateLine("a line"));
+        link.Write(Lines.CreateLine("a line"));
 
         Assert.False(isOpened);
     }
 
-    private static TestRun CreateRun()
-    {
-        TestRun run = new();
-        run.SetOwner(new AppOwner("Editor"));
-
-        return run;
-    }
+    private static TestRun CreateRun() => new(new TestProject { Owner = new AppOwner("Editor") });
 
     private static string CreateOffer(string transports) =>
         """{"id":1,"method":"initialize","params":{"frames":{"pipe":"frames","transports":""" + transports + "}}}";
@@ -249,7 +243,7 @@ public sealed class LinkTests
         {
             foreach (string line in logged)
             {
-                link.Write(CreateLine(line));
+                link.Write(Lines.CreateLine(line));
             }
         }
 
@@ -273,7 +267,4 @@ public sealed class LinkTests
             Timeout.InfiniteTimeSpan,
             run.Get<Log>()
         );
-
-    private static Log.Entry CreateLine(string message) =>
-        new(DateTime.UnixEpoch, Log.Level.Info, message, 1, "Test.cs", 1, "Test", false, null);
 }

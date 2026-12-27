@@ -1,7 +1,4 @@
-using Magic.Graphics;
 using Magic.Graphics.Gpu;
-using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
@@ -50,9 +47,6 @@ public sealed class GpuFailuresTests
     {
         Log log = new(new FakeTime());
 
-        return new(
-            new GpuResources(new FakeGraphicsApi(), new Threads(log), new RenderGraph(new RenderState(log), log)),
-            log
-        );
+        return new(TestGpu.CreateResources(new FakeGraphicsApi(), new Threads(log), log), log);
     }
 }

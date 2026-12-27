@@ -162,7 +162,7 @@ public sealed class SetCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Camera());
 
         cli.Enter("set player.camera.fov 100");
 
@@ -174,7 +174,7 @@ public sealed class SetCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Camera());
 
         cli.Enter("""set player.camera '{"fieldOfView":70}'""");
 
@@ -218,13 +218,5 @@ public sealed class SetCommandTests
 
         return run.Wait(run.Get<Assets>().LoadAsync(carpet, null, CancellationToken.None)).Value
             ?? throw new InvalidOperationException("The carpet did not load.");
-    }
-
-    private static Entity CreatePlayer(World world)
-    {
-        Tags tags = default;
-        tags.Add(Tag.Player);
-
-        return world.Create([new Camera(), tags]);
     }
 }

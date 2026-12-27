@@ -234,7 +234,7 @@ public sealed class RendererTests
 
         RenderSunShadows(run, Create(run));
 
-        GpuPass shadow = GetPass(run, "Write sun shadows");
+        GpuPass shadow = run.GetPass("Write sun shadows");
         WriteSunShadowsConstants constants = run.Api.GetConstants<WriteSunShadowsConstants>(shadow);
         Assert.True(shadow.Reads(constants.ScreenSpaceShadow));
     }
@@ -246,7 +246,7 @@ public sealed class RendererTests
 
         RenderSunShadows(run, Create(run), debugView: Renderer.CascadesView);
 
-        GpuTarget picture = Assert.Single(GetPass(run, "Draw cascades").Targets.Colors);
+        GpuTarget picture = Assert.Single(run.GetPass("Draw cascades").Targets.Colors);
         Assert.Equal("Final", run.Api.GetDescription(picture.Texture).Name);
     }
 
@@ -345,9 +345,6 @@ public sealed class RendererTests
         run.Present();
     }
 
-    private static GpuPass GetPass(StepRun run, string name) =>
-        Assert.Single(run.Api.Passes, pass => pass.Name == name);
-
     private static IEnumerable<GpuPass> GetMapDraws(StepRun run) =>
         run.Api.Passes.Where(static pass => pass.Name == "Draw shadow map");
 
@@ -355,5 +352,5 @@ public sealed class RendererTests
         GetMapDraws(run).Select(pass => run.Api.GetDescription(pass.Targets.Depth?.Texture ?? default).Width);
 
     private static SetupCascadesConstants GetSetup(StepRun run) =>
-        run.Api.GetConstants<SetupCascadesConstants>(GetPass(run, "Set up cascades"));
+        run.Api.GetConstants<SetupCascadesConstants>(run.GetPass("Set up cascades"));
 }

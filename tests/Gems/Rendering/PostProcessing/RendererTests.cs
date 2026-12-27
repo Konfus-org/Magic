@@ -34,7 +34,7 @@ public sealed class RendererTests
 
         Picture? picture = Render(run, renderer, CreateInput(run));
 
-        Assert.True(GetPass(run, "Tonemap").Writes(picture?.Display ?? default));
+        Assert.True(run.GetPass("Tonemap").Writes(picture?.Display ?? default));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class RendererTests
 
         Render(run, renderer, CreateInput(run, effects));
 
-        BloomConstants constants = run.Api.GetConstants<BloomConstants>(GetPass(run, "Downsample bloom first"));
+        BloomConstants constants = run.Api.GetConstants<BloomConstants>(run.GetPass("Downsample bloom first"));
         Assert.Equal(6, constants.ThresholdPrecomputations.X);
     }
 
@@ -244,7 +244,7 @@ public sealed class RendererTests
         Render(run, renderer, CreateInput(run, CreatePixelEffects(run, "Fog", "Rain")));
 
         GpuPass last = run.Api.Passes.Last(static pass => pass.Name == "Apply pixel effect");
-        TonemapConstants constants = run.Api.GetConstants<TonemapConstants>(GetPass(run, "Tonemap"));
+        TonemapConstants constants = run.Api.GetConstants<TonemapConstants>(run.GetPass("Tonemap"));
         Assert.True(last.Writes(constants.Source));
     }
 
@@ -274,7 +274,7 @@ public sealed class RendererTests
 
         Render(run, renderer, input);
 
-        TonemapConstants constants = run.Api.GetConstants<TonemapConstants>(GetPass(run, "Tonemap"));
+        TonemapConstants constants = run.Api.GetConstants<TonemapConstants>(run.GetPass("Tonemap"));
         Assert.Equal(input.Picture.Hdr, constants.Source);
     }
 
@@ -366,9 +366,6 @@ public sealed class RendererTests
         return picture;
     }
 
-    private static GpuPass GetPass(StepRun run, string name) =>
-        Assert.Single(run.Api.Passes, pass => pass.Name == name);
-
     private static GpuBuffer GetExposure(StepRun run) =>
-        run.Api.GetConstants<TonemapConstants>(GetPass(run, "Tonemap")).Exposure;
+        run.Api.GetConstants<TonemapConstants>(run.GetPass("Tonemap")).Exposure;
 }

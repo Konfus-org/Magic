@@ -20,7 +20,7 @@ public sealed class ErrorReportWriterTests
     public void TheNameSaysWhereThePlayerStandsAndTheTimeOfTheClock()
     {
         using ReportRun report = new();
-        CreatePlayer(report, new Vector3(1.5f, -2, 3));
+        Scene.CreatePlayer(report.World, new Transform { Position = new Vector3(1.5f, -2, 3) });
         report.Run.Time.Advance(new TimeSpan(10, 15, 30));
 
         ReportContents contents = report.Capture();
@@ -169,7 +169,7 @@ public sealed class ErrorReportWriterTests
     public void TheDetailsHoldWhereThePlayerStands()
     {
         using ReportRun report = new();
-        CreatePlayer(report, new Vector3(1.5f, -2, 3));
+        Scene.CreatePlayer(report.World, new Transform { Position = new Vector3(1.5f, -2, 3) });
 
         ReportContents contents = report.Capture();
 
@@ -347,13 +347,6 @@ public sealed class ErrorReportWriterTests
         report.Run.Files.WriteText(screenshot.Path, "pixels");
 
         return new ReportContents("Error", "Reports", [screenshot], new JsonObject { ["project"] = "Cabin" });
-    }
-
-    private static void CreatePlayer(ReportRun report, Vector3 position)
-    {
-        Tags tags = default;
-        tags.Add(Tag.Player);
-        report.World.Create([new Transform { Position = position }, tags]);
     }
 
     private static void OpenYard(ReportRun report) =>

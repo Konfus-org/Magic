@@ -63,7 +63,7 @@ public sealed class RenderingTests
 
         Render(run);
 
-        GpuCommand blit = Assert.Single(GetCommands(api, GpuCommandKind.BlitTexture));
+        GpuCommand blit = Assert.Single(api.Passes.GetCommands(GpuCommandKind.BlitTexture));
         Assert.Equal((api.WindowTarget.Id, new Rectangle(32, 0, 32, 32)), (blit.Id2, GetPart(blit)));
     }
 
@@ -80,7 +80,7 @@ public sealed class RenderingTests
 
         Assert.Equal(
             new Rectangle(16, 0, 32, 32),
-            GetPart(Assert.Single(GetCommands(api, GpuCommandKind.BlitTexture)))
+            GetPart(Assert.Single(api.Passes.GetCommands(GpuCommandKind.BlitTexture)))
         );
     }
 
@@ -149,7 +149,7 @@ public sealed class RenderingTests
 
         Assert.Equal([null, 0], painter.Views.TakeLast(2).Select(static view => view.CaptureOf));
         Assert.Equal(new Vector3(0, 9, 0), painter.Views[^1].Matrices.Position);
-        Assert.Single(GetCommands(api, GpuCommandKind.BlitTexture));
+        Assert.Single(api.Passes.GetCommands(GpuCommandKind.BlitTexture));
     }
 
     [Fact]
@@ -251,9 +251,6 @@ public sealed class RenderingTests
     }
 
     private static GpuView GetRow(FakeGraphicsApi api, RenderView view) => api.GetRows<GpuView>(view.Row.Id)[0];
-
-    private static GpuCommand[] GetCommands(FakeGraphicsApi api, GpuCommandKind kind) =>
-        [.. api.Passes.SelectMany(static pass => pass.Commands.ToArray()).Where(command => command.Kind == kind)];
 
     // The part of the target that a blit fills.
     private static Rectangle GetPart(GpuCommand blit) =>

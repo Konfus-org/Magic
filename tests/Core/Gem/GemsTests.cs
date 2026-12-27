@@ -32,7 +32,7 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Ordered",
             gem => gem.Provides(_ => new Lender(made)).Provides(_ => new Keeper(made))
         );
@@ -47,7 +47,7 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Taking",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made)).Provides(_ => new Lender(made))
         );
@@ -62,11 +62,11 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem borrowing = Describe(
+        RegisteredGem borrowing = TestRun.CreateGem(
             "Borrowing",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made))
         );
-        RegisteredGem lending = Describe("Lending", gem => gem.Provides(_ => new Lender(made)));
+        RegisteredGem lending = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
 
         using Gems gems = new([borrowing, lending], CreateServices(app));
 
@@ -79,7 +79,10 @@ public sealed partial class GemsTests
         Lines lines = new();
         Log log = new(new FakeTime());
         using App app = CreateApp(log);
-        using Gems gems = new([Describe("Logging", gem => gem.Provides(_ => lines))], CreateServices(app, log));
+        using Gems gems = new(
+            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
+            CreateServices(app, log)
+        );
 
         log.Info(Marker);
 
@@ -92,7 +95,7 @@ public sealed partial class GemsTests
         Lines lines = new();
         Log log = new(new FakeTime());
         using App app = CreateApp(log);
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
         );
@@ -108,13 +111,13 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Hooked",
             gem => gem.Update(_ => () => calls.Add("first")).Update(_ => () => calls.Add("second"))
         );
         using Gems gems = new([gem], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["first", "second"], calls);
     }
@@ -124,11 +127,11 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem early = Describe("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
-        RegisteredGem late = Describe("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
+        RegisteredGem early = TestRun.CreateGem("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
+        RegisteredGem late = TestRun.CreateGem("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
         using Gems gems = new([early, late], CreateServices(app));
 
-        gems.LateUpdate(CreateFrame());
+        gems.LateUpdate(TestRun.CreateFrame());
 
         Assert.Equal(["Early", "Late"], calls);
     }
@@ -138,10 +141,13 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe("Stepped", gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step")));
+        RegisteredGem gem = TestRun.CreateGem(
+            "Stepped",
+            gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step"))
+        );
         using Gems gems = new([gem], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -151,14 +157,14 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem first = Describe("First", gem => gem.Provides(_ => new Lender([])));
-        RegisteredGem second = Describe(
+        RegisteredGem first = TestRun.CreateGem("First", gem => gem.Provides(_ => new Lender([])));
+        RegisteredGem second = TestRun.CreateGem(
             "Second",
             gem => gem.Provides(_ => new Lender([])).Update(_ => () => calls.Add("Second"))
         );
         using Gems gems = new([first, second], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -168,13 +174,13 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Clashing",
             gem => gem.Provides(_ => new ScriptTypes()).Update(_ => () => calls.Add("Clashing"))
         );
         using Gems gems = new([gem], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -184,7 +190,7 @@ public sealed partial class GemsTests
     {
         List<string> ended = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("first", ended)).Provides(_ => new LastEnder("second", ended))
         );
@@ -200,7 +206,7 @@ public sealed partial class GemsTests
     {
         List<string> ended = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("part", ended)).Provides(_ => new EndingSink(ended))
         );
@@ -215,7 +221,7 @@ public sealed partial class GemsTests
     public void AComponentOfAGemIsFoundByItsNameWhileTheRunLives()
     {
         using App app = CreateApp();
-        RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
 
         using Gems gems = new([gem], services);
@@ -227,7 +233,7 @@ public sealed partial class GemsTests
     public void AComponentOfAGemGoesWhenTheRunEnds()
     {
         using App app = CreateApp();
-        RegisteredGem gem = Describe("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
         Gems gems = new([gem], services);
 
@@ -242,7 +248,7 @@ public sealed partial class GemsTests
         using App app = CreateApp();
         Services services = CreateServices(app);
 
-        using Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
+        using Gems gems = new([TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())], services);
 
         Assert.IsType<Greeter>(services.Get<ScriptTypes>().Find(nameof(Greeter)).Value?.Create());
     }
@@ -252,7 +258,7 @@ public sealed partial class GemsTests
     {
         using App app = CreateApp();
         Services services = CreateServices(app);
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Scripted",
             gem => gem.Provides(_ => new Lender([])).Script(services => new Debtor(services.Get<Lender>()))
         );
@@ -269,7 +275,7 @@ public sealed partial class GemsTests
     {
         using App app = CreateApp();
         Services services = CreateServices(app);
-        Gems gems = new([Describe("Scripted", gem => gem.Script<Greeter>())], services);
+        Gems gems = new([TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())], services);
 
         gems.Dispose();
 
@@ -281,13 +287,13 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException()).Update(_ => () => calls.Add("Broken"))
         );
         using Gems gems = new([gem], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -297,11 +303,14 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem broken = Describe("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
-        RegisteredGem sound = Describe("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
+        RegisteredGem broken = TestRun.CreateGem(
+            "Broken",
+            gem => gem.Provides<Lender>(_ => throw new FormatException())
+        );
+        RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using Gems gems = new([broken, sound], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["Sound"], calls);
     }
@@ -311,8 +320,11 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem broken = Describe("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
-        RegisteredGem needing = Describe(
+        RegisteredGem broken = TestRun.CreateGem(
+            "Broken",
+            gem => gem.Provides<Lender>(_ => throw new FormatException())
+        );
+        RegisteredGem needing = TestRun.CreateGem(
             "Needing",
             gem =>
                 gem.Provides(services => new Borrower(services.Get<Lender>(), []))
@@ -320,7 +332,7 @@ public sealed partial class GemsTests
         );
         using Gems gems = new([broken, needing], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -330,7 +342,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe(
+        RegisteredGem gem = TestRun.CreateGem(
             "Throwing",
             gem =>
                 gem.Update(_ =>
@@ -343,9 +355,9 @@ public sealed partial class GemsTests
                 )
         );
         using Gems gems = new([gem], CreateServices(app));
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Single(calls);
     }
@@ -355,11 +367,14 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem throwing = Describe("Throwing", gem => gem.Update(_ => () => throw new FormatException()));
-        RegisteredGem sound = Describe("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
+        RegisteredGem throwing = TestRun.CreateGem(
+            "Throwing",
+            gem => gem.Update(_ => () => throw new FormatException())
+        );
+        RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using Gems gems = new([throwing, sound], CreateServices(app));
 
-        gems.Update(CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["Sound"], calls);
     }
@@ -369,7 +384,7 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = Describe("Lending", gem => gem.Provides(_ => new Lender(made)));
+        RegisteredGem gem = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
         Gems first = new([gem], CreateServices(app));
         first.Dispose();
 
@@ -412,7 +427,10 @@ public sealed partial class GemsTests
         first.Dispose();
         log.Info(Marker);
 
-        using Gems second = new([Describe("Logging", gem => gem.Provides(_ => lines))], CreateServices(app, log));
+        using Gems second = new(
+            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
+            CreateServices(app, log)
+        );
 
         Assert.Contains(Marker, lines.Messages);
     }
@@ -446,19 +464,6 @@ public sealed partial class GemsTests
     }
 
     // A gem with the name name and what register describes.
-    private static RegisteredGem Describe(string name, Action<GemDescription> register) =>
-        new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], null);
-
-    private static Frame CreateFrame() =>
-        new()
-        {
-            Index = 0,
-            AppSec = 0,
-            AppDeltaSec = 0,
-            SimSec = 0,
-            SimDeltaSec = 0,
-        };
-
     private sealed class Lender
     {
         public Lender(List<string> made) => made.Add(nameof(Lender));

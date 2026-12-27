@@ -71,9 +71,7 @@ public sealed class SpawnCommandTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         World world = cli.Run.Get<World>();
-        Tags tags = default;
-        tags.Add(Tag.Player);
-        Entity player = world.Create([tags, new Transform { Position = new Vector3(5, 0, 10) }]);
+        Entity player = Scene.CreatePlayer(world, new Transform { Position = new Vector3(5, 0, 10) });
 
         cli.Enter("spawn Tree");
 

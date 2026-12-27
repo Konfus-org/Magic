@@ -60,7 +60,7 @@ public sealed class ShaderCompilerTests
         ulong key = ShaderCache.GetKey(Path, entry, [], ShaderOptimization.None);
         ulong version = ShaderCache.GetVersion([new SlangModule("Tests/Paint", Path, Text)]);
         CompiledShader kept = new() { EntryPoint = "main", Spirv = new byte[] { 1, 2, 3, 4 } };
-        run.Wait(WriteAsync(run.Get<AssetCache>(), key, version, kept));
+        run.Wait(run.Get<AssetCache>().WriteAsync(key, version, kept, new ShaderCache(), CancellationToken.None));
 
         Result<CompiledShader> compiled = Compile(run, entry);
 
@@ -90,11 +90,4 @@ public sealed class ShaderCompilerTests
 
     private static Result<CompiledShader> Compile(TestRun run, ShaderEntry entry) =>
         run.Wait(run.Get<IShaderCompiler>().CompileAsync(entry, TestContext.Current.CancellationToken));
-
-    private static async Task<bool> WriteAsync(AssetCache cache, ulong key, ulong version, CompiledShader shader)
-    {
-        await cache.WriteAsync(key, version, shader, new ShaderCache(), CancellationToken.None).ConfigureAwait(false);
-
-        return true;
-    }
 }

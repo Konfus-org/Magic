@@ -150,7 +150,7 @@ public sealed class GpuTexturesTests
 
         return new(
             run.Get<Assets>(),
-            new GpuResources(api, run.Get<Threads>(), new RenderGraph(new RenderState(log), log)),
+            TestGpu.CreateResources(api, run.Get<Threads>(), log),
             new TextureSettings(log),
             log
         );

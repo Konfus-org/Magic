@@ -26,6 +26,12 @@ public sealed class Lines : ILogSink
     /// </summary>
     public IReadOnlyList<string> Warnings => GetMessages(Log.Level.Warn);
 
+    /// <summary>
+    /// Makes the line of the log that says <paramref name="message"/>, for a sink that a test writes to itself.
+    /// </summary>
+    public static Log.Entry CreateLine(string message, Log.Level level = Log.Level.Info) =>
+        new(DateTime.UnixEpoch, level, message, 1, "Test.cs", 1, "Test", false, null);
+
     public void Write(in Log.Entry line) => _entries.Enqueue(line);
 
     private IReadOnlyList<string> GetMessages(Log.Level level) =>

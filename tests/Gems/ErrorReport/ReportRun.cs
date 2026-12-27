@@ -128,8 +128,7 @@ internal sealed class ReportRun : Disposable
     public void Wait(Task work)
     {
         Run.UpdateUntil(() => work.IsCompleted);
-        if (work.Exception is { } failed)
-            throw failed;
+        Run.Wait(work);
     }
 
     /// <summary>

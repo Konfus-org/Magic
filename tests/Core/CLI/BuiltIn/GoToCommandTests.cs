@@ -19,7 +19,7 @@ public sealed class GoToCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Transform());
 
         cli.Enter("go-to 1 2 3");
 
@@ -31,7 +31,7 @@ public sealed class GoToCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        CreatePlayer(world);
+        Scene.CreatePlayer(world, new Transform());
         Entity other = world.Create([new Transform()]);
 
         cli.Enter("go-to 1 2 3");
@@ -55,7 +55,7 @@ public sealed class GoToCommandTests
         // No gem of the run reads a domain, so the yard does not open.
         using CliRun cli = new(Scene.Assets);
         World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Transform());
 
         cli.Enter("go-to Yard 1 2 3");
 
@@ -67,7 +67,7 @@ public sealed class GoToCommandTests
     {
         // No gem of the run reads a domain, so the yard does not open.
         using CliRun cli = new(Scene.Assets);
-        CreatePlayer(cli.Run.Get<World>());
+        Scene.CreatePlayer(cli.Run.Get<World>(), new Transform());
 
         cli.Enter("go-to Yard 1 2 3");
 
@@ -78,7 +78,7 @@ public sealed class GoToCommandTests
     public void GoToWithADomainThatIsNotThereFailsWithItsName()
     {
         using CliRun cli = new();
-        CreatePlayer(cli.Run.Get<World>());
+        Scene.CreatePlayer(cli.Run.Get<World>(), new Transform());
 
         cli.Enter("go-to Nowhere 1 2 3");
 
@@ -89,7 +89,7 @@ public sealed class GoToCommandTests
     public void GoToWithTwoNumbersFailsWithTheFormOfAPosition()
     {
         using CliRun cli = new();
-        CreatePlayer(cli.Run.Get<World>());
+        Scene.CreatePlayer(cli.Run.Get<World>(), new Transform());
 
         cli.Enter("go-to 1 2");
 
@@ -111,7 +111,7 @@ public sealed class GoToCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Transform());
         Entity other = world.Create([new Transform { Position = new Vector3(1, 2, 3) }]);
 
         cli.Enter($"go-to {other.Id}");
@@ -134,7 +134,7 @@ public sealed class GoToCommandTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         World world = cli.Run.Get<World>();
-        CreatePlayer(world);
+        Scene.CreatePlayer(world, new Transform());
         Entity other = Enumerable
             .Range(0, (int)Scene.YardId)
             .Select(_ => world.Create([new Transform()]))
@@ -153,18 +153,10 @@ public sealed class GoToCommandTests
         World world = cli.Run.Get<World>();
         Entity crown = cli.Run.GetEntities()[1];
         world.Mutate<Transform>(crown).Position = new Vector3(1, 2, 3);
-        Entity player = CreatePlayer(world);
+        Entity player = Scene.CreatePlayer(world, new Transform());
 
         cli.Enter("go-to Crown");
 
         Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
-    }
-
-    private static Entity CreatePlayer(World world)
-    {
-        Tags tags = default;
-        tags.Add(Tag.Player);
-
-        return world.Create([new Transform(), tags]);
     }
 }

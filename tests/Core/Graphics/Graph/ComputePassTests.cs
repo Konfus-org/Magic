@@ -2,7 +2,6 @@ using System.Linq;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Media;
 using Magic.Testing;
 using Xunit;
 
@@ -13,12 +12,7 @@ namespace Magic.Tests.Graphics.Graph;
 /// </summary>
 public sealed class ComputePassTests
 {
-    private static readonly ShaderEntry _shader = new()
-    {
-        Module = new AssetHandle<Shader>(1),
-        Name = "Fill",
-        Stage = ShaderStage.Compute,
-    };
+    private static readonly ShaderEntry _shader = TestGpu.CreateEntry();
 
     private static readonly GpuConstants _constants = new(1);
 

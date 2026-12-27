@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Drawing;
+using System.Linq;
 using System.Numerics;
 using Magic.Debugging;
 using Magic.Gem;
@@ -126,16 +127,8 @@ public sealed class StepRun : Disposable
     public RenderFrame BeginFrame(double sec = 0, int view = 0, DebugView? debugView = null)
     {
         _state.BeginFrame();
-        Frame frame = new()
-        {
-            Index = _frameIndex++,
-            AppSec = sec,
-            AppDeltaSec = 0,
-            SimSec = sec,
-            SimDeltaSec = 0,
-        };
 
-        return new RenderFrame(frame, view, debugView, _state);
+        return new RenderFrame(TestRun.CreateFrame(sec, _frameIndex++), view, debugView, _state);
     }
 
     /// <summary>
@@ -152,6 +145,11 @@ public sealed class StepRun : Disposable
 
         return Api.Passes;
     }
+
+    /// <summary>
+    /// The one pass named <paramref name="name"/> of the last frame that was presented.
+    /// </summary>
+    public GpuPass GetPass(string name) => Api.Passes.Single(pass => pass.Name == name);
 
     /// <summary>
     /// Forgets what the frames before drew, as the <c>flush</c> command does.

@@ -212,7 +212,7 @@ public sealed class RendererTests
 
         RenderLight(run, renderer, world, gbuffer);
 
-        GpuTarget target = Assert.Single(GetPass(run, "Light surfaces").Targets.Colors);
+        GpuTarget target = Assert.Single(run.GetPass("Light surfaces").Targets.Colors);
         Assert.Equal((gbuffer.Final, TargetLoad.Clear), (target.Texture, target.Load));
     }
 
@@ -268,7 +268,7 @@ public sealed class RendererTests
 
         RenderLight(run, renderer, world, gbuffer, roughness);
 
-        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(GetPass(run, "Light surfaces"));
+        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(run.GetPass("Light surfaces"));
         Assert.Equal(SurfaceDebugView.Roughness, constants.DebugView);
     }
 
@@ -310,13 +310,13 @@ public sealed class RendererTests
         GpuWorld world = run.CreateWorld();
         RenderLight(run, renderer, world, CreateGBuffer(run, renderer, world));
         GpuUse measured = Assert.Single(
-            GetPass(run, "Measure room light").Uses.ToArray(),
+            run.GetPass("Measure room light").Uses.ToArray(),
             static use => use.Access == GpuAccess.ShaderWrite
         );
 
         RenderLight(run, renderer, world, CreateGBuffer(run, renderer, world));
 
-        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(GetPass(run, "Light surfaces"));
+        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(run.GetPass("Light surfaces"));
         Assert.Equal(measured.Id, constants.RoomLight.Id);
     }
 
@@ -330,7 +330,7 @@ public sealed class RendererTests
 
         RenderLight(run, renderer, world, gbuffer);
 
-        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(GetPass(run, "Light surfaces"));
+        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(run.GetPass("Light surfaces"));
         Assert.True(constants.RoomLight.IsNone);
     }
 
@@ -418,12 +418,9 @@ public sealed class RendererTests
         return picture;
     }
 
-    private static GpuPass GetPass(StepRun run, string name) =>
-        Assert.Single(run.Api.Passes, pass => pass.Name == name);
-
     private static GpuLights GetLights(StepRun run)
     {
-        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(GetPass(run, "Light surfaces"));
+        ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(run.GetPass("Light surfaces"));
 
         return run.Api.GetRows<GpuLights>(constants.Lights.Id)[0];
     }

@@ -4,6 +4,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -157,7 +158,10 @@ public sealed class SectionLoaderTests
         // The tag of the hill makes it a source of sections.
         string file = IFileSystem.Combine(TestRun.ProjectFolder, "Hill.glb");
         run.Files.WriteText(file, string.Empty);
-        run.Files.WriteText(file + ".meta", $$"""{ "id": {{HillId}}, "type": "Model", "tags": ["terrain"] }""");
+        run.Files.WriteText(
+            file + IndexedFile.Sidecar,
+            $$"""{ "id": {{HillId}}, "type": "Model", "tags": ["terrain"] }"""
+        );
         run.Get<Assets>().Reload([file]);
 
         return run;
@@ -175,23 +179,10 @@ public sealed class SectionLoaderTests
         run.Get<World>().Create([.. GetPlaced(chunks), new Renderer { Model = new AssetHandle<Model>(HillId) }]);
 
     private static void Read(TestRun run, params ImmutableArray<ImmutableArray<IComponent>> entities) =>
-        Wait(run, run.Get<SectionLoader>().OnDomainReadAsync(entities, CancellationToken.None));
+        run.Wait(run.Get<SectionLoader>().OnDomainReadAsync(entities, CancellationToken.None));
 
     private static void Arrive(TestRun run) =>
-        Wait(run, run.Get<SectionLoader>().OnDomainArrivedAsync(CancellationToken.None));
-
-    private static void Wait(TestRun run, Task task) =>
-        run.Wait(
-            task.ContinueWith(
-                static ended =>
-                    ended.IsCompletedSuccessfully
-                        ? true
-                        : throw new InvalidOperationException("The hook failed.", ended.Exception),
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default
-            )
-        );
+        run.Wait(run.Get<SectionLoader>().OnDomainArrivedAsync(CancellationToken.None));
 
     private static AssetHandle<Model> GetSection(TestRun run, string name) =>
         run.Get<Assets>().GetGenerated<Model, Model>(new AssetHandle<Model>(HillId), "terrain", name);

@@ -39,6 +39,11 @@ public sealed record TestProject
     public bool IsHeadless { get; init; }
 
     /// <summary>
+    /// The app that started the run, as <c>--owner</c> on the command line names it; null for none.
+    /// </summary>
+    public AppOwner? Owner { get; init; }
+
+    /// <summary>
     /// What shows while a domain replaces the world; null for the one of the engine, which a test does not have.
     /// </summary>
     public AssetHandle<Domain>? LoadingScreen { get; init; }

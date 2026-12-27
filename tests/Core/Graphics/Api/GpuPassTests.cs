@@ -1,6 +1,6 @@
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
-using Magic.Media;
+using Magic.Testing;
 using Xunit;
 
 namespace Magic.Tests.Graphics.Api;
@@ -16,12 +16,7 @@ public sealed class GpuPassTests
     [InlineData(false, true, GpuPassKind.Draw)]
     public void TheShadersOfAPassTellItsKind(bool hasShader, bool hasDrawShaders, GpuPassKind kind)
     {
-        ShaderEntry entry = new()
-        {
-            Module = new AssetHandle<Shader>(1),
-            Name = "Fill",
-            Stage = ShaderStage.Compute,
-        };
+        ShaderEntry entry = TestGpu.CreateEntry();
         GpuPass pass = new()
         {
             Name = "Fill",

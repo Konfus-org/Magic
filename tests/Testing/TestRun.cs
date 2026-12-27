@@ -93,6 +93,7 @@ public sealed class TestRun : Disposable
         _app = new App(Time, code => ExitCode = code, log)
         {
             IsHeadless = project.IsHeadless,
+            Owner = project.Owner,
             Project = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen },
         };
         Track(_app);
@@ -115,7 +116,7 @@ public sealed class TestRun : Disposable
 
         foreach (Action<GemDescription> register in gems)
         {
-            registered.Add(CreateGem($"Gem{registered.Count + 1}", register, resources: null));
+            registered.Add(CreateGem($"Gem{registered.Count + 1}", register));
         }
 
         _gems = new Gems(registered, Services);
@@ -158,15 +159,23 @@ public sealed class TestRun : Disposable
     public Services Services { get; } = new();
 
     /// <summary>
+    /// The frame at the time <paramref name="sec"/>, with the index <paramref name="index"/>, which brings no events.
+    /// </summary>
+    public static Frame CreateFrame(double sec = 0, uint index = 0) =>
+        new()
+        {
+            Index = index,
+            AppSec = sec,
+            AppDeltaSec = 0,
+            SimSec = sec,
+            SimDeltaSec = 0,
+        };
+
+    /// <summary>
     /// The part or the service of the type <typeparamref name="T"/>.
     /// </summary>
     public T Get<T>()
         where T : class => Services.Get<T>();
-
-    /// <summary>
-    /// Makes <paramref name="owner"/> the app that started the run, as <c>--owner</c> on the command line does.
-    /// </summary>
-    public void SetOwner(AppOwner owner) => _app.Owner = owner;
 
     /// <summary>
     /// The next frame, <paramref name="deltaSec"/> after the one before it, with the events that were published
@@ -299,7 +308,24 @@ public sealed class TestRun : Disposable
         return task.GetAwaiter().GetResult();
     }
 
-    private static RegisteredGem CreateGem(string name, Action<GemDescription> register, string? resources) =>
+    /// <summary>
+    /// Runs what is posted to the engine threads until <paramref name="task"/> ends, and throws what it threw.
+    /// </summary>
+    public void Wait(Task task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        Wait(EndAsync());
+
+        async Task<bool> EndAsync()
+        {
+            await task.ConfigureAwait(false);
+
+            return true;
+        }
+    }
+
+    // A gem as the host finds it. Its parts are what register gives, and resources is its folder of assets.
+    internal static RegisteredGem CreateGem(string name, Action<GemDescription> register, string? resources = null) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], resources);
 
     // Hands the frame to the thread that draws, which this thread is too. With no GPU, nothing is drawn.

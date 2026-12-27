@@ -1,13 +1,15 @@
 using System.Collections.Immutable;
+using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Gem;
 using Magic.Media;
+using Magic.Worlds;
 
 namespace Magic.Testing;
 
 /// <summary>
-/// The assets of a small scene for the tests of the commands: a prefab of two parts, and a domain that places it one
-/// time.
+/// A small scene for the tests of the commands: a prefab of two parts, a domain that places it one time, and a
+/// player.
 /// </summary>
 public static class Scene
 {
@@ -20,6 +22,18 @@ public static class Scene
     /// </summary>
     public static ImmutableArray<TestAsset> Assets { get; } =
     [new("Tree.prefab", TreeId, nameof(Prefab)), new("Yard.domain", YardId, nameof(Domain))];
+
+    /// <summary>
+    /// Puts an entity with the tag of the player and with <paramref name="component"/> in the world.
+    /// </summary>
+    public static Entity CreatePlayer(World world, IComponent component)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        Tags tags = default;
+        tags.Add(Tag.Player);
+
+        return world.Create([component, tags]);
+    }
 
     /// <summary>
     /// A gem that gives the tree for each <c>.prefab</c> file and the yard for each <c>.domain</c> file.

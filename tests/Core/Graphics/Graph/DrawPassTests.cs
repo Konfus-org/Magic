@@ -3,7 +3,6 @@ using System.Linq;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Media;
 using Magic.Testing;
 using Xunit;
 
@@ -14,7 +13,10 @@ namespace Magic.Tests.Graphics.Graph;
 /// </summary>
 public sealed class DrawPassTests
 {
-    private static readonly DrawShaders _shaders = new(CreateEntry(ShaderStage.Vertex), CreateEntry(ShaderStage.Pixel));
+    private static readonly DrawShaders _shaders = new(
+        TestGpu.CreateEntry("Paint", ShaderStage.Vertex),
+        TestGpu.CreateEntry("Paint", ShaderStage.Pixel)
+    );
 
     private static readonly GpuRenderTargets _noTargets = new();
 
@@ -46,7 +48,7 @@ public sealed class DrawPassTests
 
         Begin(run).DrawTriangle(new Rectangle(4, 8, 16, 32));
 
-        GpuCommand scissor = Assert.Single(GetCommands(run, GpuCommandKind.SetScissor));
+        GpuCommand scissor = Assert.Single(run.Present().GetCommands(GpuCommandKind.SetScissor));
         Assert.Equal((4u, 8u, 16u, 32u), (scissor.X, scissor.Y, scissor.Z, scissor.W));
     }
 
@@ -59,7 +61,7 @@ public sealed class DrawPassTests
 
         Begin(run).DrawTriangle(new Rectangle(0, 0, width, height));
 
-        Assert.Empty(GetCommands(run, GpuCommandKind.Draw));
+        Assert.Empty(run.Present().GetCommands(GpuCommandKind.Draw));
     }
 
     [Fact]
@@ -70,10 +72,11 @@ public sealed class DrawPassTests
 
         Begin(run).DrawIndexed(indices, [CreateDraw(first: 0, width: 8), CreateDraw(first: 6, width: 8)]);
 
-        Assert.True(Assert.Single(run.Present()).Has(indices, GpuAccess.Index));
+        IReadOnlyList<GpuPass> passes = run.Present();
+        Assert.True(Assert.Single(passes).Has(indices, GpuAccess.Index));
         Assert.Equal(
             [(6u, 0u), (6u, 6u)],
-            GetCommands(run, GpuCommandKind.DrawIndexed).Select(static draw => (draw.X, draw.Z))
+            passes.GetCommands(GpuCommandKind.DrawIndexed).Select(static draw => (draw.X, draw.Z))
         );
     }
 
@@ -85,7 +88,7 @@ public sealed class DrawPassTests
 
         Begin(run).DrawIndexed(indices, [CreateDraw(first: 0, width: 0), CreateDraw(first: 6, width: 8)]);
 
-        Assert.Equal(6u, Assert.Single(GetCommands(run, GpuCommandKind.DrawIndexed)).Z);
+        Assert.Equal(6u, Assert.Single(run.Present().GetCommands(GpuCommandKind.DrawIndexed)).Z);
     }
 
     [Fact]
@@ -127,11 +130,11 @@ public sealed class DrawPassTests
                 [new IndirectRange(0, 64, 1), new IndirectRange(20, 68, 2)]
             );
 
-        run.Present();
-        Assert.Equal(indices.Id, Assert.Single(GetCommands(run, GpuCommandKind.BindIndexBuffer)).Id);
+        IReadOnlyList<GpuPass> passes = run.Present();
+        Assert.Equal(indices.Id, Assert.Single(passes.GetCommands(GpuCommandKind.BindIndexBuffer)).Id);
         Assert.Equal(
             [0ul, 20ul],
-            GetCommands(run, GpuCommandKind.DrawIndexedIndirectCount).Select(static draw => draw.Offset)
+            passes.GetCommands(GpuCommandKind.DrawIndexedIndirectCount).Select(static draw => draw.Offset)
         );
     }
 
@@ -148,24 +151,4 @@ public sealed class DrawPassTests
 
     private static DrawPass Begin(StepRun run, in GpuRenderTargets targets) =>
         run.Graph.Draw("Paint", _shaders, targets, _constants, RenderStage.Output);
-
-    private static ShaderEntry CreateEntry(ShaderStage stage) =>
-        new()
-        {
-            Module = new AssetHandle<Shader>(1),
-            Name = "Paint",
-            Stage = stage,
-        };
-
-    // The commands of the kind in the frame, which this presents.
-    private static GpuCommand[] GetCommands(StepRun run, GpuCommandKind kind)
-    {
-        if (run.Api.Passes.Count == 0)
-            run.Present();
-
-        return
-        [
-            .. run.Api.Passes.SelectMany(static pass => pass.Commands.ToArray()).Where(command => command.Kind == kind),
-        ];
-    }
 }

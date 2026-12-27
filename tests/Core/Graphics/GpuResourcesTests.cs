@@ -1,7 +1,6 @@
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Threading;
 using Magic.Utils;
@@ -223,7 +222,7 @@ public sealed class GpuResourcesTests
     {
         Log log = new(new FakeTime());
 
-        return new(api, new Threads(log), new RenderGraph(new RenderState(log), log));
+        return TestGpu.CreateResources(api, new Threads(log), log);
     }
 
     // The commands of a frame with one pass, which writes the texture.

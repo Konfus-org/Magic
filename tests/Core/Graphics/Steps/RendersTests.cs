@@ -4,7 +4,6 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
-using Magic.Media;
 using Magic.Testing;
 using Xunit;
 
@@ -174,23 +173,15 @@ public sealed class RendersTests
 
     private static void ThrowInPass(in RenderFrame frame, RenderGraph graph)
     {
-        graph.Compute("Open", CreateEntry(), default, RenderStage.Output);
+        graph.Compute("Open", TestGpu.CreateEntry(), default, RenderStage.Output);
         throw new InvalidOperationException("the lamp is broken.");
     }
 
     private static void Fill(in RenderFrame frame, RenderGraph graph)
     {
         GpuBuffer rows = graph.GetBuffer(frame, new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 16));
-        graph.Compute("Fill", CreateEntry(), default, RenderStage.Output).Writes(rows).Dispatch(1);
+        graph.Compute("Fill", TestGpu.CreateEntry(), default, RenderStage.Output).Writes(rows).Dispatch(1);
     }
-
-    private static ShaderEntry CreateEntry() =>
-        new()
-        {
-            Module = new AssetHandle<Shader>(1),
-            Name = "Fill",
-            Stage = ShaderStage.Compute,
-        };
 
     private readonly record struct Lamp(int Id);
 

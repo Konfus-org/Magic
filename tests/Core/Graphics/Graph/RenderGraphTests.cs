@@ -3,7 +3,6 @@ using System.Linq;
 using System.Numerics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Testing;
@@ -77,7 +76,7 @@ public sealed class RenderGraphTests
     public void APassThatDidNotEndIsLeftOutWithAnError()
     {
         using StepRun run = new();
-        run.Graph.Compute("Open", CreateEntry("Open"), default, _early);
+        run.Graph.Compute("Open", TestGpu.CreateEntry("Open"), default, _early);
 
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
 
@@ -104,7 +103,7 @@ public sealed class RenderGraphTests
         run.Api.ShaderStates["Fill"] = GpuState.Failed;
         RenderFrame frame = run.BeginFrame();
 
-        bool isReady = run.Graph.IsReady(frame, CreateEntry("Fill"));
+        bool isReady = run.Graph.IsReady(frame, TestGpu.CreateEntry("Fill"));
 
         Assert.False(isReady);
         Assert.Equal(RenderFailureKind.Shader, Assert.Single(frame.Failures.ToArray()).Kind);
@@ -117,7 +116,7 @@ public sealed class RenderGraphTests
         run.Api.ShaderStates["Fill"] = GpuState.Loading;
         RenderFrame frame = run.BeginFrame();
 
-        bool isReady = run.Graph.IsReady(frame, CreateEntry("Fill"));
+        bool isReady = run.Graph.IsReady(frame, TestGpu.CreateEntry("Fill"));
 
         Assert.False(isReady);
         Assert.True(frame.Failures.IsEmpty);
@@ -133,7 +132,7 @@ public sealed class RenderGraphTests
         run.Api.ShaderStates["First"] = first;
         run.Api.ShaderStates["Second"] = second;
 
-        GpuState made = run.Graph.GetState(CreateEntry("First"), CreateEntry("Second"));
+        GpuState made = run.Graph.GetState(TestGpu.CreateEntry("First"), TestGpu.CreateEntry("Second"));
 
         Assert.Equal(state, made);
     }
@@ -202,7 +201,7 @@ public sealed class RenderGraphTests
         GpuTexture named = run.CreateTexture("Named", new(8, 8));
 
         run.Graph.Link(rows, named);
-        run.Graph.Compute("Read", CreateEntry("Read"), default, _early).Reads(rows).Writes(written).Dispatch(1);
+        run.Graph.Compute("Read", TestGpu.CreateEntry("Read"), default, _early).Reads(rows).Writes(written).Dispatch(1);
 
         Assert.True(Assert.Single(run.Present()).Reads(named));
     }
@@ -629,14 +628,14 @@ public sealed class RenderGraphTests
     }
 
     private static void AddPass(StepRun run, string name, RenderStage stage, GpuBuffer written) =>
-        run.Graph.Compute(name, CreateEntry(name), new GpuConstants(1, 2), stage).Writes(written).Dispatch(1);
+        run.Graph.Compute(name, TestGpu.CreateEntry(name), new GpuConstants(1, 2), stage).Writes(written).Dispatch(1);
 
     private static void AddWrite(StepRun run, string name, RenderStage stage, ImageRef image) =>
-        run.Graph.Compute(name, CreateEntry(name), default, stage).Writes(image).Dispatch(1);
+        run.Graph.Compute(name, TestGpu.CreateEntry(name), default, stage).Writes(image).Dispatch(1);
 
     private static void AddRead(StepRun run, string name, RenderStage stage, ImageRef image) =>
         run
-            .Graph.Compute(name, CreateEntry(name), default, stage)
+            .Graph.Compute(name, TestGpu.CreateEntry(name), default, stage)
             .Reads(image)
             .Writes(run.CreateBuffer(name))
             .Dispatch(1);
@@ -647,14 +646,6 @@ public sealed class RenderGraphTests
 
     private static ImageKey CreateImage(string name) =>
         new(new ResourceHandle<GpuTexture>(name), GpuFormat.R8Unorm, new Vector4(0.5f));
-
-    private static ShaderEntry CreateEntry(string name) =>
-        new()
-        {
-            Module = new AssetHandle<Shader>(1),
-            Name = name,
-            Stage = ShaderStage.Compute,
-        };
 
     private static TextureDescription CreateDescription(string name, int size) =>
         new(new ResourceHandle<GpuTexture>(name), size, size, GpuFormat.R8G8B8A8Unorm);

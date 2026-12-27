@@ -75,7 +75,7 @@ public sealed class RendererTests
 
         Render(run, Create(run), CreateInputs(run));
 
-        Assert.Equal(0u, GetPass(run, "Cull instances early").Constants.Y);
+        Assert.Equal(0u, run.GetPass("Cull instances early").Constants.Y);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class RendererTests
 
         Render(run, renderer, inputs);
 
-        Assert.Equal(GetPyramid(run).Id, GetPass(run, "Cull instances early").Constants.Y);
+        Assert.Equal(GetPyramid(run).Id, run.GetPass("Cull instances early").Constants.Y);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class RendererTests
 
         Render(run, renderer, inputs);
 
-        Assert.Equal(0u, GetPass(run, "Cull instances early").Constants.Y);
+        Assert.Equal(0u, run.GetPass("Cull instances early").Constants.Y);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class RendererTests
 
         Render(run, Create(run), inputs);
 
-        Assert.Equal(3u, GetPass(run, "Cull instances early").LastCommand.X);
+        Assert.Equal(3u, run.GetPass("Cull instances early").LastCommand.X);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class RendererTests
 
         Render(run, Create(run), inputs);
 
-        CullConstants constants = run.Api.GetConstants<CullConstants>(GetPass(run, "Cull light views"));
+        CullConstants constants = run.Api.GetConstants<CullConstants>(run.GetPass("Cull light views"));
         Assert.Equal([1f, 2f, 3f], run.Api.GetRows<float>(constants.LightTexels.Id)[..3]);
     }
 
@@ -158,7 +158,7 @@ public sealed class RendererTests
 
         Render(run, Create(run), inputs);
 
-        Assert.Equal(3u, GetPass(run, "Cull light views").LastCommand.Y);
+        Assert.Equal(3u, run.GetPass("Cull light views").LastCommand.Y);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class RendererTests
 
         Render(run, Create(run), inputs);
 
-        CullConstants constants = run.Api.GetConstants<CullConstants>(GetPass(run, "Cull light views"));
+        CullConstants constants = run.Api.GetConstants<CullConstants>(run.GetPass("Cull light views"));
         Assert.True(constants.ReceiverMasks.IsNone);
     }
 
@@ -218,7 +218,7 @@ public sealed class RendererTests
 
         Render(run, renderer, inputs);
 
-        CullConstants constants = run.Api.GetConstants<CullConstants>(GetPass(run, "Cull instances early"));
+        CullConstants constants = run.Api.GetConstants<CullConstants>(run.GetPass("Cull instances early"));
         Assert.Equal(3, constants.DetailTolerance);
     }
 
@@ -262,9 +262,6 @@ public sealed class RendererTests
         return lists;
     }
 
-    private static GpuPass GetPass(StepRun run, string name) =>
-        Assert.Single(run.Api.Passes, pass => pass.Name == name);
-
     // The pyramid, which the late culling reads in each frame.
-    private static GpuTexture GetPyramid(StepRun run) => new(GetPass(run, "Cull instances late").Constants.Y);
+    private static GpuTexture GetPyramid(StepRun run) => new(run.GetPass("Cull instances late").Constants.Y);
 }
