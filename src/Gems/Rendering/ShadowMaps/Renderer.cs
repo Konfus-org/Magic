@@ -205,7 +205,7 @@ internal sealed class Renderer
         state.DrawnFrame = frame.Index;
 
         // The row of each clustered light: its cube faces or its spot map, or none.
-        Span<GpuShadowLight> rows = graph.Upload<GpuShadowLight>(lightRows, lights.Length);
+        Span<GpuShadowLight> rows = graph.Upload<GpuShadowLight>(frame, lightRows, lights.Length);
         ShadowConstants row = new() { Sampler = sampler, Lights = lightRows };
         GpuBuffer constants = graph.GetConstants(frame, ShadowMapsResources.ShadowConstants, row);
         if (frame.LacksResource)
@@ -272,8 +272,8 @@ internal sealed class Renderer
             frame,
             BufferDescription.CreateGrowing(ShadowMapsResources.ShadowedLights, _shadowed.Count * sizeof(uint))
         );
-        graph.Upload(shadowed, CollectionsMarshal.AsSpan(_shadowed));
-        ImageRef localLightVisibility = graph.Write(SurfaceImages.LocalLightVisibility, view.Size);
+        graph.Upload(frame, shadowed, CollectionsMarshal.AsSpan(_shadowed));
+        ImageRef localLightVisibility = graph.Write(frame, SurfaceImages.LocalLightVisibility, view.Size);
         WriteSurfaceShadowsConstants constants = new()
         {
             View = view.Row,
@@ -434,6 +434,7 @@ internal sealed class Renderer
             InstanceSlots = draws.Slots.Id,
         };
         graph.Upload(
+            frame,
             viewRow,
             [
                 GpuView.CreateStill(

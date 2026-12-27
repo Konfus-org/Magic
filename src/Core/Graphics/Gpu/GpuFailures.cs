@@ -98,6 +98,6 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
 
         Table = table;
         if (!_isSent)
-            _isSent = gpu.Upload(Table, CollectionsMarshal.AsSpan(_rows));
+            _isSent = gpu.Upload(frame, Table, CollectionsMarshal.AsSpan(_rows));
     }
 }

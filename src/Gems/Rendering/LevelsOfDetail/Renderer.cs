@@ -116,12 +116,12 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
         // A failed upload has told the frame already. The rows of this frame's meshes must reach the GPU before the
         // culling reads them.
-        if (!SendRows(graph, rows))
+        if (!SendRows(frame, graph, rows))
             return null;
 
         // A row that is not sent here keeps its old levels on the GPU, which still hold, and is sent next frame.
         AddLevels(meshes, loaded);
-        SendRows(graph, rows);
+        SendRows(frame, graph, rows);
 
         return new MeshLevels(rows);
     }
@@ -269,13 +269,14 @@ internal sealed class Renderer : Disposable, IExtraGeometry
 
     // Sends the rows that changed.
     // Returns: False when the staging ring has no room; the rows that were not sent are sent next frame.
-    private bool SendRows(RenderGraph graph, GpuBuffer rows)
+    private bool SendRows(in RenderFrame frame, RenderGraph graph, GpuBuffer rows)
     {
         while (_changed.Count > 0)
         {
             (int first, int count) = _changed[^1];
             if (
                 !graph.Upload(
+                    frame,
                     rows,
                     CollectionsMarshal.AsSpan(_rows).Slice(first * GpuWorld.MaxLevels, count * GpuWorld.MaxLevels),
                     (ulong)first * GpuWorld.MaxLevels * (ulong)_rowBytes

@@ -159,7 +159,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             }
 
             // A new value that waits for room in the staging ring leaves the old one in use.
-            GpuResource<T> made = upload.Upload(id, source);
+            GpuResource<T> made = upload.Upload(frame, id, source);
             if (made.State == GpuState.Loading)
             {
                 pending++;

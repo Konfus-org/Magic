@@ -187,6 +187,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
         };
         GpuBuffer listConstants = graph.GetConstants(frame, DeferredRenderingResources.TransparencyConstants, row);
         graph.Upload(
+            frame,
             tileList,
             [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
         );
@@ -310,7 +311,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
         // layers. After it draws, only its tiles of the background differ from the picture, and only they are copied
         // again.
         GpuRenderTargets targets = new() { Colors = gbuffer.FinalTargets };
-        ShadingImages images = ShadingImages.Read(graph);
+        ShadingImages images = ShadingImages.Read(frame, graph);
         graph.Copy(gbuffer.Final, background, DeferredStage.Transmissive);
         for (int layer = 1; layer >= 0; layer--)
         {

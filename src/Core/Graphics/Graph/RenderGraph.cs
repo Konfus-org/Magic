@@ -120,8 +120,11 @@ public sealed class RenderGraph
     public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
 
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
+    // It is set after the graph is made, as the two need each other: the asks go from here to the resources, and the
+    // resources record their uploads here. The graph is there in each run, and is made before any gem.
     internal GpuResources? Gpu { get; set; }
 
+    // The failures of the frame, for what Finish finds after the steps have run. What a step does tells its own frame.
     internal RenderState State { get; }
 
     /// <summary>
@@ -393,8 +396,8 @@ public sealed class RenderGraph
     /// False when the frame has no room for the upload, which it tells the frame
     /// (<see cref="RenderFrame.LacksResource"/>). Then nothing is copied, and the caller keeps the rows as not sent.
     /// </returns>
-    public bool Upload<T>(GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
-        where T : unmanaged => Gpu?.Upload(to, rows, offset) ?? false;
+    public bool Upload<T>(in RenderFrame frame, GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
+        where T : unmanaged => Gpu?.Upload(frame, to, rows, offset) ?? false;
 
     /// <summary>
     /// Gets <paramref name="rows"/> rows to write, which are copied into <paramref name="to"/> at
@@ -405,19 +408,19 @@ public sealed class RenderGraph
     /// it gives an empty span and tells the frame (<see cref="RenderFrame.LacksResource"/>), and the caller keeps the
     /// rows as not sent. A buffer that was not made gets nothing: its ask told the frame.
     /// </remarks>
-    public Span<T> Upload<T>(GpuBuffer to, int rows, ulong offset = 0)
-        where T : unmanaged => Gpu is { } gpu ? gpu.Upload<T>(to, rows, offset) : [];
+    public Span<T> Upload<T>(scoped in RenderFrame frame, GpuBuffer to, int rows, ulong offset = 0)
+        where T : unmanaged => Gpu is { } gpu ? gpu.Upload<T>(frame, to, rows, offset) : [];
 
     /// <summary>
     /// Copies <paramref name="pixels"/>, a whole level of the first layer tightly packed, into <paramref name="to"/>'s
     /// <paramref name="level"/>, before the frame's passes.
     /// </summary>
     /// <returns>
-    /// False when the frame has no room for the upload. Then nothing is copied, and the caller keeps the pixels as
-    /// not sent.
+    /// False when the frame has no room for the upload, which it tells the frame
+    /// (<see cref="RenderFrame.LacksResource"/>). Then nothing is copied, and the caller keeps the pixels as not sent.
     /// </returns>
-    public bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) =>
-        Gpu?.Upload(to, pixels, level) ?? false;
+    public bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) =>
+        Gpu?.Upload(frame, to, pixels, level) ?? false;
 
     /// <summary>
     /// Reads <paramref name="bytes"/> bytes of <paramref name="buffer"/> at <paramref name="offset"/>, as the frame
@@ -451,9 +454,9 @@ public sealed class RenderGraph
     /// <exception cref="InvalidOperationException">
     /// Another key with the same name is in use in the view.
     /// </exception>
-    public ImageRef Read(in ImageKey key)
+    public ImageRef Read(in RenderFrame frame, in ImageKey key)
     {
-        if (!TryAddImage(key, out int image))
+        if (!TryAddImage(frame, key, out int image))
             return ImageRef.None;
 
         return new(_table, (uint)(_viewRow + image), 0);
@@ -475,7 +478,7 @@ public sealed class RenderGraph
     /// <exception cref="InvalidOperationException">
     /// Another key with the same name is in use in the view.
     /// </exception>
-    public ImageRef Write(in ImageKey key, Size viewSize) => AddWrite(key, viewSize, true);
+    public ImageRef Write(in RenderFrame frame, in ImageKey key, Size viewSize) => AddWrite(frame, key, viewSize, true);
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass that reads what the writes before it left, at
@@ -495,7 +498,8 @@ public sealed class RenderGraph
     /// <exception cref="InvalidOperationException">
     /// Another key with the same name is in use in the view.
     /// </exception>
-    public ImageRef ReadEarlier(in ImageKey key, Size viewSize) => AddWrite(key, viewSize, false);
+    public ImageRef ReadEarlier(in RenderFrame frame, in ImageKey key, Size viewSize) =>
+        AddWrite(frame, key, viewSize, false);
 
     /// <summary>
     /// Level 0 of <paramref name="from"/> stretched over <paramref name="part"/> of level 0 of <paramref name="to"/>,
@@ -831,9 +835,9 @@ public sealed class RenderGraph
         return false;
     }
 
-    private ImageRef AddWrite(in ImageKey key, Size viewSize, bool isStoring)
+    private ImageRef AddWrite(in RenderFrame frame, in ImageKey key, Size viewSize, bool isStoring)
     {
-        if (!TryAddImage(key, out int index) || Gpu is not { } gpu)
+        if (!TryAddImage(frame, key, out int index) || Gpu is not { } gpu)
             return ImageRef.None;
 
         ref Image image = ref CollectionsMarshal.AsSpan(_images)[index];
@@ -847,7 +851,7 @@ public sealed class RenderGraph
             Result<GpuTexture> texture = gpu.TryGetTransientTexture(description, _view);
             if (!texture.Ok)
             {
-                State.Fail(RenderFailureKind.Resource, "Images were not made", texture.Error);
+                frame.Fail(RenderFailureKind.Resource, "Images were not made", texture.Error);
 
                 return ImageRef.None;
             }
@@ -857,7 +861,7 @@ public sealed class RenderGraph
 
         if (image.Writes >= MaxWrites)
         {
-            State.Fail(
+            frame.Fail(
                 RenderFailureKind.Pass,
                 "An image was not written",
                 $"{key.Handle.Name} has {MaxWrites} writes already."
@@ -878,7 +882,7 @@ public sealed class RenderGraph
 
     // Gives the index of the key's image in this view, which its first use adds. False when the frame has no image
     // table or no room in it.
-    private bool TryAddImage(in ImageKey key, out int index)
+    private bool TryAddImage(in RenderFrame frame, in ImageKey key, out int index)
     {
         index = -1;
         if (_imageIndices.TryGetValue(key.Handle, out int found))
@@ -902,7 +906,7 @@ public sealed class RenderGraph
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {
-                State.Fail(RenderFailureKind.Resource, "Images were not made", table.Error);
+                frame.Fail(RenderFailureKind.Resource, "Images were not made", table.Error);
 
                 return false;
             }
@@ -912,7 +916,7 @@ public sealed class RenderGraph
 
         if (_viewRow + _images.Count >= TableRows)
         {
-            State.Fail(
+            frame.Fail(
                 RenderFailureKind.Resource,
                 "Images were not made",
                 $"the frame uses more than {TableRows} images, which the image table holds."
@@ -975,7 +979,11 @@ public sealed class RenderGraph
         int bytes = _images.Count * rowBytes;
         GpuUpload upload = Gpu is { } gpu ? gpu.Stage(_table, bytes) : default;
         if (upload.Buffer.IsNone)
+        {
+            State.FailUpload(true);
+
             return;
+        }
 
         Span<GpuImage> rows = MemoryMarshal.Cast<byte, GpuImage>(upload.Bytes[..bytes]);
         for (int i = 0; i < rows.Length; i++)

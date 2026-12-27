@@ -300,12 +300,12 @@ internal sealed class Renderer
         graph.Clear(keyCounts);
         graph.Clear(counts);
 
-        Span<GpuFrustum> frustums = graph.Upload<GpuFrustum>(lightFrustums, lightViewCount);
-        Span<float> texels = graph.Upload<float>(lightTexels, lightViewCount);
-        Span<uint> modes = graph.Upload<uint>(lightModes, lightViewCount);
+        Span<GpuFrustum> frustums = graph.Upload<GpuFrustum>(frame, lightFrustums, lightViewCount);
+        Span<float> texels = graph.Upload<float>(frame, lightTexels, lightViewCount);
+        Span<uint> modes = graph.Upload<uint>(frame, lightModes, lightViewCount);
         GpuBuffer constants = graph.GetConstants(frame, DeferredRenderingResources.CullConstants, row);
-        graph.Upload(workItems, [0u]);
-        graph.Upload(lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
+        graph.Upload(frame, workItems, [0u]);
+        graph.Upload(frame, lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
         if (frame.LacksResource)
             return null;
 

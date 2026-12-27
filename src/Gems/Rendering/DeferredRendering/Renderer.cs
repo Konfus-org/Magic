@@ -67,7 +67,7 @@ internal sealed class Renderer
             frame,
             BufferDescription.CreateGrowing(DeferredRenderingResources.Lights, size)
         );
-        graph.Upload(buffer, rows.Span);
+        graph.Upload(frame, buffer, rows.Span);
 
         return frame.LacksResource ? null : new WorldLights(buffer, rows);
     }

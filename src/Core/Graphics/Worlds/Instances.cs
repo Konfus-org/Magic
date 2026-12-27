@@ -5,6 +5,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
+using Magic.Graphics.Steps;
 using Magic.Media;
 
 namespace Magic.Graphics.Worlds;
@@ -193,7 +194,7 @@ internal sealed class Instances(
     /// those of what moved.
     /// </summary>
     /// <returns>False when the staging ring has no room; the rows are sent again next frame.</returns>
-    public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
+    public bool Update(in RenderFrame frame, GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
         // What moved last frame and not since gets its previous transform caught up.
         foreach (Entity entity in _movedBefore)
@@ -232,9 +233,9 @@ internal sealed class Instances(
         {
             _dirty.Clear();
             _isUnsent = !(
-                gpu.Upload(rows, CollectionsMarshal.AsSpan(Rows))
-                && gpu.Upload(batchRows, CollectionsMarshal.AsSpan(BatchRows))
-                && gpu.Upload(draws, CollectionsMarshal.AsSpan(Draws))
+                gpu.Upload(frame, rows, CollectionsMarshal.AsSpan(Rows))
+                && gpu.Upload(frame, batchRows, CollectionsMarshal.AsSpan(BatchRows))
+                && gpu.Upload(frame, draws, CollectionsMarshal.AsSpan(Draws))
             );
 
             return !_isUnsent;
@@ -244,7 +245,7 @@ internal sealed class Instances(
         foreach ((int first, int count) in _dirty)
         {
             ReadOnlySpan<GpuInstance> written = CollectionsMarshal.AsSpan(Rows).Slice(first, count);
-            if (!gpu.Upload(rows, written, (ulong)first * (ulong)rowBytes))
+            if (!gpu.Upload(frame, rows, written, (ulong)first * (ulong)rowBytes))
             {
                 _isAllDirty = true;
                 _dirty.Clear();

@@ -212,7 +212,7 @@ public sealed class GpuMaterials
             // The properties of the material asset are before the row of its struct.
             int start = (int)row.Offset - PropertiesBytes;
             ReadOnlySpan<byte> bytes = CollectionsMarshal.AsSpan(_pool).Slice(start, row.Bytes + PropertiesBytes);
-            if (_gpu.Upload(Rows, bytes, (ulong)start))
+            if (_gpu.Upload(frame, Rows, bytes, (ulong)start))
                 CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = row with { IsSent = true };
         }
 
@@ -603,7 +603,7 @@ public sealed class GpuMaterials
     /// <summary>
     /// Takes the material as it is: what goes on the GPU is the row of each of its instances.
     /// </summary>
-    GpuResource<Material> IGpuUpload<Material, Material>.Upload(ulong id, Material source) =>
+    GpuResource<Material> IGpuUpload<Material, Material>.Upload(in RenderFrame frame, ulong id, Material source) =>
         new(GpuState.Ready, source);
 
     /// <summary>
@@ -657,7 +657,11 @@ public sealed class GpuMaterials
     /// Reads the default row of the shader on the GPU: the first call records the pass that writes it into a buffer
     /// that the CPU reads back, and the call after the read takes the row.
     /// </summary>
-    GpuResource<MaterialShader> IGpuUpload<MaterialShader, MaterialShader>.Upload(ulong id, MaterialShader source)
+    GpuResource<MaterialShader> IGpuUpload<MaterialShader, MaterialShader>.Upload(
+        in RenderFrame frame,
+        ulong id,
+        MaterialShader source
+    )
     {
         // Asked in each frame until the row is read, so that the buffer stays.
         Result<GpuBuffer> row = _gpu.TryGetBuffer(

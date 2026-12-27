@@ -69,7 +69,7 @@ public sealed class GpuLookupTable(Assets assets, string path, ResourceHandle<Gp
                 Depth = asset.Depth,
             }
         );
-        if (frame.LacksResource || (texture.IsStale && !graph.Upload(texture.Resource, asset.Texels.Span)))
+        if (frame.LacksResource || (texture.IsStale && !graph.Upload(frame, texture.Resource, asset.Texels.Span)))
             return null;
 
         return texture.Resource;

@@ -258,7 +258,7 @@ internal sealed class Renderer
         if (!graph.IsReady(frame, _sunShadows))
             return;
 
-        ImageRef directionalVisibility = graph.Write(SurfaceImages.DirectionalVisibility, view.Size);
+        ImageRef directionalVisibility = graph.Write(frame, SurfaceImages.DirectionalVisibility, view.Size);
         GpuTexture screenSpace =
             _settings.ScreenSpace && graph.IsReady(frame, _screenSpaceShadow)
                 ? ScreenSpaceShadows.Write(frame, graph, _screenSpaceShadow, gbuffer, sun.DirectionToLight)

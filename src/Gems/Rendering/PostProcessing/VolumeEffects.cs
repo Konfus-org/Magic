@@ -307,13 +307,13 @@ internal sealed class VolumeEffects
             return;
 
         ImageRef environmentVisibility =
-            sky.Count > 0 ? graph.Write(SurfaceImages.EnvironmentVisibility, view.Size) : ImageRef.None;
+            sky.Count > 0 ? graph.Write(frame, SurfaceImages.EnvironmentVisibility, view.Size) : ImageRef.None;
         ImageRef ambientLight = ImageRef.None;
         ImageRef ambientFloor = ImageRef.None;
         if (ambiance.Count > 0)
         {
-            ambientLight = graph.Write(SurfaceImages.AmbientLight, view.Size);
-            ambientFloor = graph.Write(SurfaceImages.AmbientFloor, view.Size);
+            ambientLight = graph.Write(frame, SurfaceImages.AmbientLight, view.Size);
+            ambientFloor = graph.Write(frame, SurfaceImages.AmbientFloor, view.Size);
             if (ambientLight.IsNone || ambientFloor.IsNone)
                 ambientLight = ambientFloor = ImageRef.None;
         }

@@ -240,7 +240,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// <returns>
     /// <see cref="GpuState.Loading"/> when the pools or the staging ring have no room; it is tried again next frame.
     /// </returns>
-    public GpuResource<GpuModel> Upload(ulong id, LoadedModel source)
+    public GpuResource<GpuModel> Upload(in RenderFrame frame, ulong id, LoadedModel source)
     {
         LoadedModel model = source;
         int[] slots = new int[model.Model.Meshes.Length];
@@ -274,6 +274,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
         // A model that the ring has no room for fails alone: it waits, and the rest of the world is drawn.
         Span<GpuMesh> rows = _gpu.Upload<GpuMesh>(
+            frame,
             Meshes,
             model.Model.Meshes.Length,
             (ulong)firstMesh * (ulong)Unsafe.SizeOf<GpuMesh>(),
@@ -293,12 +294,13 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             int vertexCount = mesh.Vertices.Length + extra.Vertices.Length;
             int indexCount = mesh.Indices.Length + extra.Indices.Length;
             Span<GpuVertex> vertices = _gpu.Upload<GpuVertex>(
+                frame,
                 Vertices,
                 vertexCount,
                 (ulong)vertexOffset * GpuVertex.Bytes,
                 true
             );
-            Span<uint> indices = _gpu.Upload<uint>(Indices, indexCount, (ulong)indexOffset * sizeof(uint), true);
+            Span<uint> indices = _gpu.Upload<uint>(frame, Indices, indexCount, (ulong)indexOffset * sizeof(uint), true);
             if (vertices.Length < vertexCount || indices.Length < indexCount)
             {
                 // Rows already staged in this frame are overwritten when the model is copied again.

@@ -365,8 +365,8 @@ internal sealed class Renderer
         // prepass and the maps. Then the part of the sky that each surface of the view sees, the transparency's layers
         // too, goes into the image that the shading reads. The half-size pass reads what the earlier writes of the
         // image left, to skip the surfaces that they leave none of the sky's light. The full pass multiplies into them.
-        ImageRef earlier = graph.ReadEarlier(SurfaceImages.EnvironmentVisibility, view.Size);
-        ImageRef image = graph.Write(SurfaceImages.EnvironmentVisibility, view.Size);
+        ImageRef earlier = graph.ReadEarlier(frame, SurfaceImages.EnvironmentVisibility, view.Size);
+        ImageRef image = graph.Write(frame, SurfaceImages.EnvironmentVisibility, view.Size);
         if (earlier.IsNone || image.IsNone)
             return;
 

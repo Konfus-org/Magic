@@ -213,7 +213,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
             // One row for each level of the specular map, then the diffuse map's.
             Span<FilteringConstants> filterRows = stackalloc FilteringConstants[Levels + 1];
             FillRows(filterRows, environment, maps, sampler);
-            graph.Upload<FilteringConstants>(rows, filterRows);
+            graph.Upload<FilteringConstants>(frame, rows, filterRows);
         }
 
         if (frame.LacksResource)

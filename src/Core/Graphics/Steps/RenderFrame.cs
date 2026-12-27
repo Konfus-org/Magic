@@ -100,6 +100,9 @@ public readonly record struct RenderFrame
 
     // Tells that a shader that this step runs did not build.
     internal void FailShader() => _state.FailShader();
+
+    // Tells that an upload was dropped. One that is alone does not leave this step without what it uses.
+    internal void FailUpload(bool isAlone) => _state.FailUpload(isAlone);
 }
 
 internal sealed class RenderState(Log log)

@@ -1,3 +1,4 @@
+using Magic.Graphics.Steps;
 using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
@@ -28,7 +29,7 @@ internal interface IGpuUpload<TSource, T>
     /// <see cref="Api.GpuState.Loading"/> tells that there was no room in this frame: the cache calls again in the next
     /// frame with the same source.
     /// </remarks>
-    GpuResource<T> Upload(ulong id, TSource source);
+    GpuResource<T> Upload(in RenderFrame frame, ulong id, TSource source);
 
     /// <summary>
     /// Destroys what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and

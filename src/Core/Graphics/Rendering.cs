@@ -716,7 +716,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         // The row changes only when a table is made again. A buffer that was made again holds no row.
         bool isRowSent = row == _sentRow && _gpu.IsUploaded(constants);
         bool isSent =
-            _instances.Update(_gpu, instances, batches, draws) && (isRowSent || _gpu.Upload(constants, [row]));
+            _instances.Update(frame, _gpu, instances, batches, draws)
+            && (isRowSent || _gpu.Upload(frame, constants, [row]));
         if (!isSent)
             return false;
 

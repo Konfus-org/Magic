@@ -74,7 +74,7 @@ internal sealed class FailureBanner
             return;
 
         int count = Math.Min(failures.Length, MaxLines);
-        Span<uint> words = _gpu.Upload<uint>(lines.Value, count * LineWords);
+        Span<uint> words = _gpu.Upload<uint>(frame, lines.Value, count * LineWords);
 
         // Lines not staged draw no banner in this frame; the next frame writes its own.
         if (words.IsEmpty)

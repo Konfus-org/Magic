@@ -131,8 +131,8 @@ internal sealed class Renderer
         );
 
         // A frame whose rows were not staged draws no UI; the next frame sends its own.
-        graph.Upload(vertices, vertexRows);
-        graph.Upload(indices, indexRows);
+        graph.Upload(frame, vertices, vertexRows);
+        graph.Upload(frame, indices, indexRows);
         if (frame.LacksResource)
             return;
 
@@ -234,6 +234,6 @@ internal sealed class Renderer
 
         _textures[change.Texture] = description;
 
-        return graph.Upload(made, pixels);
+        return graph.Upload(frame, made, pixels);
     }
 }

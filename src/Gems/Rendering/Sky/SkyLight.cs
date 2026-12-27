@@ -84,7 +84,7 @@ internal sealed class SkyLight
 
         bool isStale = kept.IsStale || _filter.IsLightStale(frame, graph);
         if (isStale)
-            graph.Upload(cubeConstants, [sky with { Cube = environment, FaceSize = CubeFaceSize }]);
+            graph.Upload(frame, cubeConstants, [sky with { Cube = environment, FaceSize = CubeFaceSize }]);
 
         if (frame.LacksResource)
             return null;

@@ -218,8 +218,8 @@ internal sealed class Renderer
         GpuBuffer texels = keptTexels.Resource;
         if (keptTable.IsStale || keptTexels.IsStale)
         {
-            graph.Upload(table, CollectionsMarshal.AsSpan(_rows));
-            Span<float> rowTexels = graph.Upload<float>(texels, meshCount);
+            graph.Upload(frame, table, CollectionsMarshal.AsSpan(_rows));
+            Span<float> rowTexels = graph.Upload<float>(frame, texels, meshCount);
             if (frame.LacksResource)
                 return null;
 

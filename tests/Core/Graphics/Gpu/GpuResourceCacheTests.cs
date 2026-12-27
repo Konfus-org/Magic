@@ -1,5 +1,6 @@
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
+using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -203,7 +204,7 @@ public sealed class GpuResourceCacheTests
         public Task<Result<string>> LoadAsync(ulong id, CancellationToken cancel) =>
             Task.FromResult(Fails ? Result.Failure("The file is not an asset.") : Result.Success("source"));
 
-        public GpuResource<int> Upload(ulong id, string source) =>
+        public GpuResource<int> Upload(in RenderFrame frame, ulong id, string source) =>
             IsFull ? new GpuResource<int>(GpuState.Loading, 0) : new GpuResource<int>(GpuState.Ready, ++_uploads);
 
         public void Destroy(ulong id, int value) => Freed.Add(value);

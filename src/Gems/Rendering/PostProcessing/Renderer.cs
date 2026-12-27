@@ -230,7 +230,7 @@ internal sealed class Renderer
             return null;
 
         // The table never changes, so its texels go to the GPU only while the texture is stale.
-        if (keptCompensation.IsStale && !graph.Upload(compensation, AutoExposure.CompensationLut))
+        if (keptCompensation.IsStale && !graph.Upload(frame, compensation, AutoExposure.CompensationLut))
             return null;
 
         // The exposure goes on from the frames before while its buffer holds what the passes wrote. A view without
@@ -238,7 +238,7 @@ internal sealed class Renderer
         // initial state.
         if (keptExposure.IsStale || !hasExposure)
         {
-            graph.Upload(exposure, [AutoExposure.GetInitialState(autoExposure)]);
+            graph.Upload(frame, exposure, [AutoExposure.GetInitialState(autoExposure)]);
             if (frame.LacksResource)
                 return null;
         }
@@ -431,6 +431,7 @@ internal sealed class Renderer
             )
         );
         Span<ApplyPixelEffectConstants> rows = graph.Upload<ApplyPixelEffectConstants>(
+            frame,
             constants,
             _pixelEffectPasses.Count
         );

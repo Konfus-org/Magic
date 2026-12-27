@@ -144,7 +144,7 @@ internal sealed class Renderer
             Output = output,
             LinearClampSampler = graph.GetSampler(frame, Samplers.LinearClamp),
         };
-        ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
+        ImageRef surfaceOcclusion = graph.Write(frame, SurfaceImages.SurfaceOcclusion, view.Size);
         WriteSurfaceOcclusionConstants occlusion = new()
         {
             View = view.Row,

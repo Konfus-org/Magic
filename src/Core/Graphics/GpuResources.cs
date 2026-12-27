@@ -181,7 +181,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         GpuBuffer buffer = GetBuffer(frame, new BufferDescription(handle, Unsafe.SizeOf<T>()));
 
-        return Upload(buffer, new ReadOnlySpan<T>(in constants)) ? buffer : default;
+        return Upload(frame, buffer, new ReadOnlySpan<T>(in constants)) ? buffer : default;
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         long bytes = (long)rows.Length * Unsafe.SizeOf<T>();
         GpuBuffer buffer = GetBuffer(frame, BufferDescription.CreateGrowing(handle, bytes));
 
-        return Upload(buffer, rows) ? buffer : default;
+        return Upload(frame, buffer, rows) ? buffer : default;
     }
 
     /// <summary>
@@ -262,10 +262,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// <returns>
     /// False when the ring has no room. Then nothing is copied, and the caller keeps the rows as not sent.
     /// </returns>
-    public bool Upload<T>(GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
+    public bool Upload<T>(in RenderFrame frame, GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
         where T : unmanaged
     {
-        Span<T> into = Upload<T>(to, rows.Length, offset);
+        Span<T> into = Upload<T>(frame, to, rows.Length, offset);
         if (into.Length < rows.Length)
             return false;
 
@@ -283,20 +283,21 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// span and tells the frame (<see cref="RenderFrame.LacksResource"/>), and the caller keeps the rows as not sent.
     /// A buffer that was not made gets nothing: its ask told the frame.
     /// </remarks>
-    public Span<T> Upload<T>(GpuBuffer to, int rows, ulong offset = 0)
-        where T : unmanaged => Upload<T>(to, rows, offset, false);
+    public Span<T> Upload<T>(scoped in RenderFrame frame, GpuBuffer to, int rows, ulong offset = 0)
+        where T : unmanaged => Upload<T>(frame, to, rows, offset, false);
 
     /// <summary>
     /// Copies <paramref name="pixels"/>, a whole level of the first layer tightly packed, into <paramref name="to"/>'s
     /// <paramref name="level"/>.
     /// </summary>
     /// <remarks>
-    /// It stages as <see cref="Upload{T}(GpuBuffer, ReadOnlySpan{T}, ulong)"/> does.
+    /// It stages as <see cref="Upload{T}(in RenderFrame, GpuBuffer, ReadOnlySpan{T}, ulong)"/> does.
     /// </remarks>
     /// <returns>
     /// False when the ring has no room. Then nothing is copied, and the caller keeps the pixels as not sent.
     /// </returns>
-    public bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) => Upload(to, pixels, level, false);
+    public bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) =>
+        Upload(frame, to, pixels, level, false);
 
     /// <summary>
     /// Whether an upload went into <paramref name="buffer"/> since it was made.
@@ -481,22 +482,27 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     internal bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
 
-    // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy.
-    internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes, false);
+    // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy, or tells the
+    // failure when there is no room.
+    internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes);
 
     // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does
     // not stop the step that runs. The world's textures and meshes keep what was not sent and send it in a later frame,
     // so the rest of the world is drawn without them.
-    internal Span<T> Upload<T>(GpuBuffer to, int rows, ulong offset, bool isAlone)
+    internal Span<T> Upload<T>(scoped in RenderFrame frame, GpuBuffer to, int rows, ulong offset, bool isAlone)
         where T : unmanaged
     {
         if (rows == 0 || to.IsNone)
             return [];
 
         int bytes = rows * Unsafe.SizeOf<T>();
-        GpuUpload upload = Stage(_bufferUploads, to.Id, bytes, isAlone);
+        GpuUpload upload = Stage(_bufferUploads, to.Id, bytes);
         if (upload.Buffer.IsNone)
+        {
+            frame.FailUpload(isAlone);
+
             return [];
+        }
 
         graph.Copy(upload, to, offset, bytes);
         KeepUpload(_bufferFills, to.Id);
@@ -504,11 +510,15 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return MemoryMarshal.Cast<byte, T>(upload.Bytes[..bytes]);
     }
 
-    internal bool Upload(GpuTexture to, ReadOnlySpan<byte> pixels, int level, bool isAlone)
+    internal bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level, bool isAlone)
     {
-        GpuUpload upload = Stage(_textureUploads, to.Id, pixels.Length, isAlone);
+        GpuUpload upload = Stage(_textureUploads, to.Id, pixels.Length);
         if (upload.Buffer.IsNone)
+        {
+            frame.FailUpload(isAlone);
+
             return false;
+        }
 
         pixels.CopyTo(upload.Bytes);
         graph.Copy(upload, to, level);
@@ -984,15 +994,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Gets room in the frame's staging ring, and adds the bytes to what the resource got. A resource without a name
     // here, such as a transient texture, is not counted by name.
-    private GpuUpload Stage(Dictionary<uint, Uploads> uploads, uint id, int bytes, bool isAlone)
+    private GpuUpload Stage(Dictionary<uint, Uploads> uploads, uint id, int bytes)
     {
         GpuUpload upload = api.BeginUpload(bytes);
         if (upload.Buffer.IsNone)
-        {
-            graph.State.FailUpload(isAlone);
-
             return upload;
-        }
 
         _staged = (_staged.Count + 1, _staged.Bytes + bytes);
         ref Uploads into = ref CollectionsMarshal.GetValueRefOrNullRef(uploads, id);

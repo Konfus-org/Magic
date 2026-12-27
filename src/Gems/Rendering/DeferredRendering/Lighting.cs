@@ -98,8 +98,8 @@ internal sealed class Lighting(Assets assets)
             return null;
 
         // The clusters write their rows in place, so this upload has its own check.
-        Span<UInt4> offsetRows = graph.Upload<UInt4>(offsets, clusterCount * 2);
-        Span<uint> indexRows = graph.Upload<uint>(indices, indexCount);
+        Span<UInt4> offsetRows = graph.Upload<UInt4>(frame, offsets, clusterCount * 2);
+        Span<uint> indexRows = graph.Upload<uint>(frame, indices, indexCount);
         if (offsetRows.IsEmpty || indexRows.IsEmpty)
             return null;
 
@@ -127,7 +127,7 @@ internal sealed class Lighting(Assets assets)
 
         GpuBuffer lights = graph.GetConstants(frame, DeferredRenderingResources.GpuLights, lightsRow);
 
-        ShadingImages images = ShadingImages.Read(graph);
+        ShadingImages images = ShadingImages.Read(frame, graph);
         constants = constants with
         {
             Lights = lights,
