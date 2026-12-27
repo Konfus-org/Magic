@@ -188,6 +188,9 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
 
         foreach (LevelRange level in levels)
         {
+            if (level.Mesh < 0)
+                return Result.Failure("a level is for no mesh.");
+
             if (
                 level.FirstIndex < 0
                 || level.IndexCount < 0

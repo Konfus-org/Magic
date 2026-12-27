@@ -173,6 +173,18 @@ public sealed class LevelsGeneratorTests
         Assert.Equal("a level's indices are past the end of the indices.", read.Error);
     }
 
+    [Fact]
+    public void ALevelOfAMeshUnderZeroFails()
+    {
+        byte[] bytes = Write(CreateLevels());
+        int start = bytes.AsSpan().IndexOf(MemoryMarshal.AsBytes([new LevelRange(0, 0, 3, 0.5f)]));
+        MemoryMarshal.Write(bytes.AsSpan(start), new LevelRange(-1, 0, 3, 0.5f));
+
+        Result<ModelLevels> read = Read(bytes);
+
+        Assert.Equal("a level is for no mesh.", read.Error);
+    }
+
     private static ModelLevels CreateLevels() =>
         new([new LevelRange(0, 0, 3, 0.5f)], [0, 1, 2], [new ExtraVertex(1, new Vector3(1, 2, 3))], [1]);
 

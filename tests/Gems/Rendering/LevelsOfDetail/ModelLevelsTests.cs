@@ -66,10 +66,12 @@ public sealed class ModelLevelsTests
         Assert.Equal("they are for 2 meshes, not its 1.", geometry.Error);
     }
 
-    [Fact]
-    public void ACopyOfAVertexThatTheMeshDoesNotHaveFails()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-1)]
+    public void ACopyOfAVertexThatTheMeshDoesNotHaveFails(int source)
     {
-        ModelLevels levels = new([], [], [new ExtraVertex(3, Vector3.Zero)], [0, 1]);
+        ModelLevels levels = new([], [], [new ExtraVertex(source, Vector3.Zero)], [0, 1]);
 
         Result<ImmutableArray<ExtraGeometry>> geometry = levels.CreateExtraGeometry(CreateModel());
 
@@ -80,6 +82,16 @@ public sealed class ModelLevelsTests
     public void LevelsThatReachPastTheirIndicesFail()
     {
         ModelLevels levels = new([new(0, 0, 9, 1)], new uint[6], [], [0, 0]);
+
+        Result<ImmutableArray<ExtraGeometry>> geometry = levels.CreateExtraGeometry(CreateModel());
+
+        Assert.Equal("their levels reach past their indices.", geometry.Error);
+    }
+
+    [Fact]
+    public void LevelsWhoseIndicesAreNotInOrderFail()
+    {
+        ModelLevels levels = new([new(0, 3, 3, 0.5f), new(0, 0, 0, 1)], new uint[6], [], [0, 0]);
 
         Result<ImmutableArray<ExtraGeometry>> geometry = levels.CreateExtraGeometry(CreateModel());
 

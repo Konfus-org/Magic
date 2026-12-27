@@ -76,14 +76,14 @@ internal sealed record ModelLevels : IAsset<ModelLevels>
             for (int i = 0; i < copies.Length; i++)
             {
                 ExtraVertex extra = Vertices[first + i];
-                if ((uint)extra.Source >= (uint)own.Length)
+                if (extra.Source < 0 || extra.Source >= own.Length)
                     return Result.Failure("they copy vertices that the meshes do not have.");
 
                 copies[i] = own[extra.Source] with { Position = extra.Position };
             }
 
             (int firstIndex, int indexCount, int levels) = GetMeshLevels(mesh);
-            if (firstIndex + indexCount > Indices.Length)
+            if (indexCount < 0 || firstIndex + indexCount > Indices.Length)
                 return Result.Failure("their levels reach past their indices.");
 
             meshes.Add(new ExtraGeometry(copies, Indices.AsMemory(firstIndex, indexCount), levels));
