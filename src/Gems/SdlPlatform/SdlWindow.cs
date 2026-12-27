@@ -1,24 +1,16 @@
-using System.Threading.Channels;
 using Magic.Debugging;
 using Magic.SdlBindings;
-using Magic.Threading;
 using Magic.Utils;
 using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
 
 /// <summary>
-/// SDL for the gem's run, with its window and the data that the platform and game threads hand each other.
+/// SDL for the gem's run, with its window.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <see cref="Platform"/> pumps SDL's events and gives the window and clipboard what was set on them.
-/// <see cref="Window"/>, <see cref="Clipboard"/> and <see cref="Input"/> read and set the rest. Headless, it starts
-/// only SDL's gamepads and opens no window.
-/// </para>
-/// <para>
-/// SDL's windows and events belong to the process's first thread, the platform thread, which makes the gem.
-/// </para>
+/// <see cref="Platform"/> pumps SDL's events. Headless, it starts only SDL's gamepads and opens no window. SDL's windows
+/// and events belong to the process's first thread, the platform thread, which makes the gem.
 /// </remarks>
 internal sealed unsafe class SdlWindow : Disposable
 {
@@ -32,59 +24,18 @@ internal sealed unsafe class SdlWindow : Disposable
     /// </summary>
     public readonly void* MetalView;
 
-    /// <summary>
-    /// SDL's events, pumped on the platform thread and applied on the game thread, each with the text SDL holds only
-    /// until the platform thread's next pump: the name of the keyboard or mouse it adds, or what was typed.
-    /// </summary>
-    public readonly Channel<(SDL_Event Event, string Text)> Events = Channel.CreateUnbounded<(SDL_Event, string)>(
-        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
-    );
+    private readonly WindowHandoff _handoff;
 
-    /// <summary>
-    /// What the game thread set on the window and clipboard, each written whole and taken by the platform thread's next
-    /// pump; null once taken.
-    /// </summary>
-    public string? TitleToShow;
-
-    public string? ClipboardToSet;
-
-    /// <summary>
-    /// What the window's clipboard holds, as its last event said; headless, only what was set on it.
-    /// </summary>
-    public string Clipboard = string.Empty;
-
-    /// <summary>
-    /// Window pixels to SDL's points, written whole by each pump for the game thread's mouse motion.
-    /// </summary>
-    public float PixelDensity = 1;
-
-    /// <summary>
-    /// The window's size in pixels and its display's scale, read by the platform thread as the window opens and on each
-    /// pump, and written whole for any thread; 0 and 1 when headless.
-    /// </summary>
-    public int Width;
-
-    public int Height;
-
-    public float DisplayScale = 1;
-
-    /// <summary>
-    /// Whether the window has the keyboard's focus, as its last focus event said; always true when headless.
-    /// </summary>
-    /// <remarks>
-    /// Use it only on the game thread.
-    /// </remarks>
-    public bool IsFocused = true;
-
-    public SdlWindow(WindowSettings settings, string title, bool isHeadless, Log log)
+    public SdlWindow(WindowHandoff handoff, WindowSettings settings, string title, Log log)
     {
-        uint systems = isHeadless ? SDL_INIT_GAMEPAD : SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
+        _handoff = handoff;
+        uint systems = handoff.HasWindow ? SDL_INIT_VIDEO | SDL_INIT_GAMEPAD : SDL_INIT_GAMEPAD;
         if (!SDL_Init(systems))
             throw new InvalidOperationException($"SDL did not start: {Sdl.Error}");
 
         // Tracked in creation order, so on disposal the Metal view goes first, then the window, then SDL.
         Track(SDL_Quit);
-        if (isHeadless)
+        if (!handoff.HasWindow)
             return;
 
         ulong mode = settings.Mode switch
@@ -140,14 +91,14 @@ internal sealed unsafe class SdlWindow : Disposable
         }
 
         ReadSize();
-        IsFocused = (SDL_GetWindowFlags(Pointer) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        handoff.IsFocused = (SDL_GetWindowFlags(Pointer) & SDL_WINDOW_INPUT_FOCUS) != 0;
 
         // Typed characters come as text events only while text input is on: always, as a desktop has no on-screen
         // keyboard for it to bring up.
         if (!SDL_StartTextInput(Pointer))
             log.Warn($"Typed text is not read: {Sdl.Error}");
 
-        Clipboard = ReadClipboard();
+        handoff.Clipboard = ReadClipboard();
     }
 
     /// <summary>
@@ -179,19 +130,7 @@ internal sealed unsafe class SdlWindow : Disposable
     }
 
     /// <summary>
-    /// Throws if the caller is not on the game thread, because SDL's window and clipboard belong to it.
-    /// </summary>
-    /// <remarks>
-    /// On some systems, a call from a worker works, and on others it crashes.
-    /// </remarks>
-    public static void ThrowIfNotOnGame(Threads threads)
-    {
-        if (!threads.IsCurrent(EngineThread.Game))
-            throw new InvalidOperationException("The window and clipboard are the game thread's.");
-    }
-
-    /// <summary>
-    /// Reads the window's size in pixels and its display's scale, and writes them whole for any thread to read.
+    /// Reads the window's size in pixels and its display's scale, and writes them whole to the hand-off for any thread.
     /// </summary>
     /// <remarks>
     /// Call it only on the platform thread.
@@ -201,9 +140,9 @@ internal sealed unsafe class SdlWindow : Disposable
         int width = 0;
         int height = 0;
         SDL_GetWindowSizeInPixels(Pointer, &width, &height);
-        Volatile.Write(ref Width, width);
-        Volatile.Write(ref Height, height);
-        Volatile.Write(ref DisplayScale, SDL_GetWindowDisplayScale(Pointer));
+        Volatile.Write(ref _handoff.Width, width);
+        Volatile.Write(ref _handoff.Height, height);
+        Volatile.Write(ref _handoff.DisplayScale, SDL_GetWindowDisplayScale(Pointer));
     }
 
     // Sets the named number in properties.

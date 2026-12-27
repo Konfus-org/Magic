@@ -24,13 +24,16 @@ internal sealed class Platform : Disposable, IPlatform
 
     private readonly SdlWindow _sdl;
 
+    private readonly WindowHandoff _handoff;
+
     private readonly Meter _meter;
 
     private readonly Log _log;
 
-    internal Platform(SdlWindow sdl, IFileSystem files, Metrics metrics, Log log)
+    internal Platform(SdlWindow sdl, WindowHandoff handoff, IFileSystem files, Metrics metrics, Log log)
     {
         _sdl = sdl;
+        _handoff = handoff;
         _log = log;
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. The OS is asked only when the
@@ -56,7 +59,7 @@ internal sealed class Platform : Disposable, IPlatform
     {
         if (_sdl.Pointer != null)
         {
-            if (Interlocked.Exchange(ref _sdl.TitleToShow, null) is { } title)
+            if (Interlocked.Exchange(ref _handoff.TitleToShow, null) is { } title)
             {
                 fixed (byte* text = CString.ToBytes(title))
                 {
@@ -64,7 +67,7 @@ internal sealed class Platform : Disposable, IPlatform
                 }
             }
 
-            if (Interlocked.Exchange(ref _sdl.ClipboardToSet, null) is { } clipboard)
+            if (Interlocked.Exchange(ref _handoff.ClipboardToSet, null) is { } clipboard)
             {
                 fixed (byte* text = CString.ToBytes(clipboard))
                 {
@@ -72,7 +75,7 @@ internal sealed class Platform : Disposable, IPlatform
                 }
             }
 
-            Volatile.Write(ref _sdl.PixelDensity, SDL_GetWindowPixelDensity(_sdl.Pointer));
+            Volatile.Write(ref _handoff.PixelDensity, SDL_GetWindowPixelDensity(_sdl.Pointer));
             _sdl.ReadSize();
         }
 
@@ -91,9 +94,9 @@ internal sealed class Platform : Disposable, IPlatform
             else if (type == SDL_EVENT_TEXT_INPUT)
                 text = CString.Read(sdlEvent.text.text);
             else if (type == SDL_EVENT_CLIPBOARD_UPDATE)
-                Volatile.Write(ref _sdl.Clipboard, SdlWindow.ReadClipboard());
+                Volatile.Write(ref _handoff.Clipboard, SdlWindow.ReadClipboard());
 
-            _sdl.Events.Writer.TryWrite((sdlEvent, text));
+            _handoff.Events.Writer.TryWrite((sdlEvent, text));
         } while (SDL_PollEvent(&sdlEvent));
     }
 

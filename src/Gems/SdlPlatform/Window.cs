@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using Magic.Debugging;
 using Magic.Media;
 using Magic.Platform;
@@ -25,7 +24,10 @@ namespace Magic.SdlPlatform;
 /// </remarks>
 internal sealed class Window : IWindow
 {
-    private readonly SdlWindow _sdl;
+    // Null when headless.
+    private readonly SdlWindow? _sdl;
+
+    private readonly WindowHandoff _handoff;
 
     private readonly WindowSettings _settings;
 
@@ -34,6 +36,10 @@ internal sealed class Window : IWindow
     private readonly Threads _threads;
 
     private readonly Assets _assets;
+
+    private readonly TimeProvider _time;
+
+    private readonly Action<TimeSpan> _wait;
 
     private readonly Log _log;
 
@@ -46,20 +52,39 @@ internal sealed class Window : IWindow
     // When the last frame the frame cap held back was let go, 0 before the first.
     private long _pacedTimestamp;
 
-    internal unsafe Window(SdlWindow sdl, WindowSettings settings, App app, Threads threads, Assets assets, Log log)
+    /// <summary>
+    /// Shows <paramref name="sdl"/>, which is null when headless.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="wait"/> holds the game thread back for a time, for the frame cap.
+    /// </remarks>
+    internal Window(
+        SdlWindow? sdl,
+        WindowHandoff handoff,
+        WindowSettings settings,
+        App app,
+        Threads threads,
+        Assets assets,
+        TimeProvider time,
+        Action<TimeSpan> wait,
+        Log log
+    )
     {
         _sdl = sdl;
+        _handoff = handoff;
         _settings = settings;
         _app = app;
         _title = app.Name;
         _threads = threads;
         _assets = assets;
+        _time = time;
+        _wait = wait;
         _log = log;
         _shown = new Placement(settings.Mode, settings.Display, settings.IsResizable);
-        if (sdl.Pointer == null)
+        if (sdl is null)
             return;
 
-        Handle = ReadHandle();
+        Handle = ReadHandle(sdl);
         Icon = assets.GetDefault<Icon>();
     }
 
@@ -68,9 +93,9 @@ internal sealed class Window : IWindow
         get => _title;
         set
         {
-            SdlWindow.ThrowIfNotOnGame(_threads);
+            WindowHandoff.ThrowIfNotOnGame(_threads);
             _title = value;
-            Volatile.Write(ref _sdl.TitleToShow, value);
+            Volatile.Write(ref _handoff.TitleToShow, value);
         }
     }
 
@@ -81,32 +106,32 @@ internal sealed class Window : IWindow
     /// Set it only on the game thread. It reaches the window after it and its image load, unless another icon was set
     /// meanwhile.
     /// </remarks>
-    public unsafe AssetHandle<Icon> Icon
+    public AssetHandle<Icon> Icon
     {
         get;
         set
         {
-            SdlWindow.ThrowIfNotOnGame(_threads);
+            WindowHandoff.ThrowIfNotOnGame(_threads);
             field = value;
-            if (_sdl.Pointer != null)
-                ShowIconAsync(value).FireAndForget(_log);
+            if (_sdl is { } sdl)
+                ShowIconAsync(sdl, value).FireAndForget(_log);
         }
     }
 
     /// <summary>
     /// 0 when headless.
     /// </summary>
-    public int Width => Volatile.Read(ref _sdl.Width);
+    public int Width => Volatile.Read(ref _handoff.Width);
 
     /// <summary>
     /// 0 when headless.
     /// </summary>
-    public int Height => Volatile.Read(ref _sdl.Height);
+    public int Height => Volatile.Read(ref _handoff.Height);
 
     /// <summary>
     /// 1 when headless.
     /// </summary>
-    public float DisplayScale => Volatile.Read(ref _sdl.DisplayScale);
+    public float DisplayScale => Volatile.Read(ref _handoff.DisplayScale);
 
     public WindowHandle Handle { get; }
 
@@ -119,21 +144,21 @@ internal sealed class Window : IWindow
     internal void Update()
     {
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
-        if (settings != _shown && _app.Window is not null)
-            ShowWindowAsync(_shown, settings).FireAndForget(_log);
+        if (settings != _shown && _sdl is { } sdl)
+            ShowWindowAsync(sdl, _shown, settings).FireAndForget(_log);
 
         _shown = settings;
 
         // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start
         // no faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
-        int framesPerSecond = _sdl.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
+        int framesPerSecond = _handoff.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
         if (framesPerSecond <= 0)
             return;
 
-        long now = Stopwatch.GetTimestamp();
-        long due = _pacedTimestamp + (Stopwatch.Frequency / framesPerSecond);
+        long now = _time.GetTimestamp();
+        long due = _pacedTimestamp + (_time.TimestampFrequency / framesPerSecond);
         if (due > now)
-            SDL_DelayPrecise((ulong)Stopwatch.GetElapsedTime(now, due).Ticks * 100);
+            _wait(_time.GetElapsedTime(now, due));
 
         _pacedTimestamp = Math.Max(due, now);
     }
@@ -147,9 +172,57 @@ internal sealed class Window : IWindow
         }
     }
 
+    // Maximized and windowed leave fullscreen first, because a fullscreen window neither maximizes nor restores.
+    // Windowed returns the window to its last size.
+    private static unsafe void SetMode(SdlWindow sdl, WindowMode mode)
+    {
+        SDL_SetWindowFullscreen(sdl.Pointer, mode == WindowMode.Fullscreen);
+        if (mode == WindowMode.Maximized)
+            SDL_MaximizeWindow(sdl.Pointer);
+        else if (mode == WindowMode.Windowed)
+            SDL_RestoreWindow(sdl.Pointer);
+    }
+
+    // Reads what the OS knows the window by, from SDL's properties.
+    private static unsafe WindowHandle ReadHandle(SdlWindow sdl)
+    {
+        if (OperatingSystem.IsMacOS())
+            return new WindowHandle(WindowSystem.Cocoa, 0, (nint)SDL_Metal_GetLayer(sdl.MetalView));
+
+        uint properties = SDL_GetWindowProperties(sdl.Pointer);
+        if (OperatingSystem.IsWindows())
+        {
+            return new WindowHandle(
+                WindowSystem.Windows,
+                GetPointer(properties, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER),
+                GetPointer(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER)
+            );
+        }
+
+        // Linux runs on either, whichever SDL found.
+        nint wayland = GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER);
+        if (wayland != 0)
+        {
+            return new WindowHandle(
+                WindowSystem.Wayland,
+                wayland,
+                GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)
+            );
+        }
+
+        fixed (byte* window = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
+        {
+            return new WindowHandle(
+                WindowSystem.X11,
+                GetPointer(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER),
+                (nint)SDL_GetNumberProperty(properties, window, 0)
+            );
+        }
+    }
+
     // It does nothing if the run ended or another icon was set meanwhile. If the icon does not load or is compressed,
     // it logs a warning, and the window keeps its icon.
-    private async Task ShowIconAsync(AssetHandle<Icon> icon)
+    private async Task ShowIconAsync(SdlWindow sdl, AssetHandle<Icon> icon)
     {
         if (icon == AssetHandle<Icon>.None)
             return;
@@ -189,7 +262,7 @@ internal sealed class Window : IWindow
                 pixels.Pointer,
                 top.Width * 4
             );
-            if (surface == null || !SDL_SetWindowIcon(_sdl.Pointer, surface))
+            if (surface == null || !SDL_SetWindowIcon(sdl.Pointer, surface))
                 _log.Warn($"The window's icon was not shown: {Sdl.Error}");
 
             SDL_DestroySurface(surface);
@@ -198,7 +271,7 @@ internal sealed class Window : IWindow
 
     // Gives the window the display, mode and resizability settings change from
     // old, on the platform thread, unless the run ended meanwhile.
-    private async Task ShowWindowAsync(Placement old, Placement settings)
+    private async Task ShowWindowAsync(SdlWindow sdl, Placement old, Placement settings)
     {
         CancellationToken lifetime = _app.Lifetime;
         await _threads.Enter(EngineThread.Platform);
@@ -212,65 +285,17 @@ internal sealed class Window : IWindow
         {
             if (isMoving)
             {
-                SetMode(WindowMode.Windowed);
-                SDL_SyncWindow(_sdl.Pointer);
+                SetMode(sdl, WindowMode.Windowed);
+                SDL_SyncWindow(sdl.Pointer);
                 int centered = (int)(SDL_WINDOWPOS_CENTERED_MASK | SdlWindow.FindDisplay(settings.Display, _log));
-                SDL_SetWindowPosition(_sdl.Pointer, centered, centered);
+                SDL_SetWindowPosition(sdl.Pointer, centered, centered);
             }
 
             if (isMoving || settings.Mode != old.Mode)
-                SetMode(settings.Mode);
+                SetMode(sdl, settings.Mode);
 
             if (settings.IsResizable != old.IsResizable)
-                SDL_SetWindowResizable(_sdl.Pointer, settings.IsResizable);
-        }
-    }
-
-    // Maximized and windowed leave fullscreen first, because a fullscreen window neither maximizes nor restores.
-    // Windowed returns the window to its last size.
-    private unsafe void SetMode(WindowMode mode)
-    {
-        SDL_SetWindowFullscreen(_sdl.Pointer, mode == WindowMode.Fullscreen);
-        if (mode == WindowMode.Maximized)
-            SDL_MaximizeWindow(_sdl.Pointer);
-        else if (mode == WindowMode.Windowed)
-            SDL_RestoreWindow(_sdl.Pointer);
-    }
-
-    // Reads what the OS knows the window by, from SDL's properties.
-    private unsafe WindowHandle ReadHandle()
-    {
-        if (OperatingSystem.IsMacOS())
-            return new WindowHandle(WindowSystem.Cocoa, 0, (nint)SDL_Metal_GetLayer(_sdl.MetalView));
-
-        uint properties = SDL_GetWindowProperties(_sdl.Pointer);
-        if (OperatingSystem.IsWindows())
-        {
-            return new WindowHandle(
-                WindowSystem.Windows,
-                GetPointer(properties, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER),
-                GetPointer(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER)
-            );
-        }
-
-        // Linux runs on either, whichever SDL found.
-        nint wayland = GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER);
-        if (wayland != 0)
-        {
-            return new WindowHandle(
-                WindowSystem.Wayland,
-                wayland,
-                GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)
-            );
-        }
-
-        fixed (byte* window = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
-        {
-            return new WindowHandle(
-                WindowSystem.X11,
-                GetPointer(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER),
-                (nint)SDL_GetNumberProperty(properties, window, 0)
-            );
+                SDL_SetWindowResizable(sdl.Pointer, settings.IsResizable);
         }
     }
 
