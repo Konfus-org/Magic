@@ -1,3 +1,4 @@
+using System.Linq;
 using Magic.Ecs;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
@@ -83,7 +84,7 @@ public sealed unsafe class RendererTests
         using UIRun run = new();
         run.Publish(index: 1);
         run.Render();
-        GpuTexture first = Assert.Single(run.Api.Textures);
+        GpuTexture first = run.Api.Textures.Single();
 
         // Letters this big need a larger atlas, which ImGui makes in place of the first.
         run.Settings.UIScale = 8;
