@@ -74,7 +74,7 @@ internal static class ScreenSpaceShadows
             uint offsetY = unchecked((uint)dispatch.WaveOffsetY);
             graph
                 .Compute(
-                    "Screen-space shadow",
+                    "Write screen-space shadow",
                     shader,
                     new GpuConstants(buffer.Id, offsetX, offsetY),
                     DeferredStage.Lighting

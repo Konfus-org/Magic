@@ -208,7 +208,7 @@ internal sealed class Renderer
             return null;
 
         graph
-            .Compute("Probe face", _copy, new GpuConstants(constants.Id), DeferredStage.Resolve)
+            .Compute("Copy probe face", _copy, new GpuConstants(constants.Id), DeferredStage.Resolve)
             .Reads(constants, picture)
             .Writes(environment, 0)
             .DispatchOver(cube.FaceSize, cube.FaceSize);
@@ -380,7 +380,7 @@ internal sealed class Renderer
 
         graph
             .Compute(
-                "Probe faces",
+                "Show probe faces",
                 _show,
                 new GpuConstants(environment.Id, shown.Id, BitConverter.SingleToUInt32Bits(view.Exposure)),
                 DeferredStage.Resolve

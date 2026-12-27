@@ -94,7 +94,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
         {
             graph
                 .Draw(
-                    "Clear",
+                    "Clear G-buffer",
                     _clear,
                     gbuffer.GetTargets(TargetLoad.Clear),
                     new GpuConstants(0),
@@ -131,7 +131,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
             Stage = ShaderStage.Pixel,
             TypeArguments = [batch.Material],
         };
-        string phase = batch.Phase == BatchPhase.Masked ? " masked" : string.Empty;
+        string name = batch.Phase == BatchPhase.Masked ? "Draw masked prepass" : "Draw prepass";
         string material = $" {batch.Material.Type}{(batch.IsDoubleSided ? " two-sided" : string.Empty)}";
         shaders = (
             new DrawShaders(meshVertex, pixel)
@@ -139,7 +139,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
                 Depth = DepthMode.TestAndWrite,
                 Cull = batch.IsDoubleSided ? CullMode.None : CullMode.Back,
             },
-            "Prepass" + phase + material
+            name + material
         );
         _shaders[key] = shaders;
 

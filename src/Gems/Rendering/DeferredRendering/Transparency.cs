@@ -229,7 +229,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
                 continue;
 
             graph
-                .Draw("Append transparency", shaders, depthOnly, appendHeader, DeferredStage.Lighting)
+                .Draw("Draw transparency", shaders, depthOnly, appendHeader, DeferredStage.Lighting)
                 .Reads(gbuffer.Constants, view.Row, world.Failures, draws.Slots)
                 .Reads(world.Constants)
                 .Reads(listConstants)
@@ -250,7 +250,7 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             GpuConstants header = new(listConstants.Id);
             graph
                 .Draw(
-                    "Show layer count",
+                    "Draw layer count",
                     _layerCount,
                     new GpuRenderTargets { Colors = gbuffer.FinalTargets },
                     header,

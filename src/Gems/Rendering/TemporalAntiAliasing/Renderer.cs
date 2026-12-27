@@ -134,7 +134,7 @@ internal sealed class Renderer
             return null;
 
         graph
-            .Compute("TAA", _resolve, new GpuConstants(buffer.Id), DeferredStage.Resolve)
+            .Compute("Resolve TAA", _resolve, new GpuConstants(buffer.Id), DeferredStage.Resolve)
             .Reads(buffer, input.Picture.Hdr, read, gbuffer.Motion, gbuffer.Depth)
             .Writes(output, write)
             .DispatchOver(size.Width, size.Height);

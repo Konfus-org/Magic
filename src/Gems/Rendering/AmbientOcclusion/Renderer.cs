@@ -170,19 +170,19 @@ internal sealed class Renderer
 
         GpuConstants header = new(passConstants.Id);
         graph
-            .Compute("CACAO prepare depths", _prepareDepths, header, DeferredStage.Lighting)
+            .Compute("Prepare CACAO depths", _prepareDepths, header, DeferredStage.Lighting)
             .Reads(passConstants, gbuffer.Depth)
             .Writes(depths)
             .DispatchOver(layer.Width, layer.Height);
         graph
-            .Compute("CACAO generate", _generate, header, DeferredStage.Lighting)
+            .Compute("Generate CACAO occlusion", _generate, header, DeferredStage.Lighting)
             .Reads(passConstants, view.Row, gbuffer.Normal, depths)
             .Writes(ping)
             .DispatchOver(layer.Width, layer.Height, LayerCount);
 
         // A group of the blur reads 64 by 48 pixels. Its outer pixels miss what is past them, so it writes fewer.
         graph
-            .Compute("CACAO blur", _blur, header, DeferredStage.Lighting)
+            .Compute("Blur CACAO occlusion", _blur, header, DeferredStage.Lighting)
             .Reads(passConstants, ping)
             .Writes(pong)
             .Dispatch(
@@ -191,7 +191,7 @@ internal sealed class Renderer
                 LayerCount
             );
         graph
-            .Compute("CACAO apply", _apply, header, DeferredStage.Lighting)
+            .Compute("Apply CACAO occlusion", _apply, header, DeferredStage.Lighting)
             .Reads(passConstants, pong)
             .Writes(output)
             .DispatchOver(half.Width, half.Height);
@@ -199,7 +199,7 @@ internal sealed class Renderer
         // The visibility at each surface, into the image that the shading reads.
         graph
             .Compute(
-                "Occlusion of the surfaces",
+                "Write surface occlusion",
                 _surfaces,
                 new GpuConstants(occlusionConstants.Id),
                 DeferredStage.Lighting

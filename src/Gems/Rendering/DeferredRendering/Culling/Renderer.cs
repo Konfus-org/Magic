@@ -386,7 +386,15 @@ internal sealed class Renderer
         }
 
         // Bevy's early_downsample_depth, from the early prepass, then the late culling against it.
-        BuildDepthPyramid(graph, "Depth pyramid early", view, sampler, pyramid, pyramidLevels, CullStage.DepthPyramid);
+        BuildDepthPyramid(
+            graph,
+            "Downsample depth early",
+            view,
+            sampler,
+            pyramid,
+            pyramidLevels,
+            CullStage.DepthPyramid
+        );
         graph
             .Compute("Cull instances late", _cullLate, new GpuConstants(constants.Id, pyramid.Id), CullStage.Late)
             .Reads(reads)
@@ -394,7 +402,12 @@ internal sealed class Renderer
             .Writes(keyCounts, kept)
             .DispatchIndirect(lateDispatch, 0);
         graph
-            .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, DrawLists.LateList), CullStage.Late)
+            .Compute(
+                "Build indirect parameters",
+                _buildIndirect,
+                new GpuConstants(constants.Id, DrawLists.LateList),
+                CullStage.Late
+            )
             .Reads(reads)
             .Reads(keyCounts)
             .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
@@ -409,7 +422,7 @@ internal sealed class Renderer
         // Bevy's late_downsample_depth, from the whole prepass, for the next frame's early culling.
         BuildDepthPyramid(
             graph,
-            "Depth pyramid late",
+            "Downsample depth late",
             view,
             sampler,
             pyramid,
@@ -437,7 +450,12 @@ internal sealed class Renderer
         void BuildDraws(ReadOnlySpan<Resource> read, GpuBuffer views, int first, int count, RenderStage stage)
         {
             graph
-                .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, (uint)first), stage)
+                .Compute(
+                    "Build indirect parameters",
+                    _buildIndirect,
+                    new GpuConstants(constants.Id, (uint)first),
+                    stage
+                )
                 .Reads(read)
                 .Reads(keyCounts, views)
                 .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)

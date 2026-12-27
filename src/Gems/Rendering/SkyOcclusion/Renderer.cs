@@ -376,7 +376,7 @@ internal sealed class Renderer
 
         graph
             .Compute(
-                "Screen sky visibility",
+                "Write screen visibility",
                 _screenVisibility,
                 new GpuConstants(screenConstants.Id, earlier.Table.Id, earlier.Slot, earlier.Write),
                 _visibilityStage
@@ -389,7 +389,7 @@ internal sealed class Renderer
 
         graph
             .Compute(
-                "Sky visibility of the surfaces",
+                "Write sky visibility",
                 _skyVisibility,
                 new GpuConstants(screenConstants.Id, image.Table.Id, image.Slot, image.Write),
                 _visibilityStage
@@ -474,7 +474,7 @@ internal sealed class Renderer
     ) =>
         graph
             .Compute(
-                "Sky occlusion horizons",
+                "Bake horizons",
                 _bakeHorizons,
                 new GpuConstants(occlusionConstants.Id, (uint)first),
                 DeferredStage.Lighting
@@ -496,12 +496,12 @@ internal sealed class Renderer
     )
     {
         graph
-            .Compute("Sky occlusion blur across", _blurX, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
+            .Compute("Blur heights across", _blurX, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
             .Reads(blurConstants, depth)
             .Writes(across, raw)
             .DispatchOver(size, size);
         graph
-            .Compute("Sky occlusion blur down", _blurY, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
+            .Compute("Blur heights down", _blurY, new GpuConstants(blurConstants.Id), DeferredStage.Lighting)
             .Reads(blurConstants, across)
             .Writes(heights)
             .DispatchOver(size, size);
@@ -536,7 +536,7 @@ internal sealed class Renderer
             isCleared = true;
             graph
                 .Draw(
-                    batch.Phase == BatchPhase.Masked ? "Sky occlusion depth masked" : "Sky occlusion depth",
+                    batch.Phase == BatchPhase.Masked ? "Draw masked heights" : "Draw heights",
                     GetShaders(batch),
                     new GpuRenderTargets
                     {
@@ -555,7 +555,7 @@ internal sealed class Renderer
         {
             graph
                 .Draw(
-                    "Sky occlusion depth clear",
+                    "Clear heights",
                     GetShaders(default),
                     new GpuRenderTargets
                     {

@@ -277,7 +277,7 @@ internal sealed class Renderer
             return;
 
         graph
-            .Compute("Sun shadows of the surfaces", _sunShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
+            .Compute("Write sun shadows", _sunShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
             .Reads(buffer, view.Row, gbuffer.Depth, gbuffer.Normal, drawn.Constants)
             .Reads(gbuffer.Layers)
             .Reads(screenSpace)
@@ -291,7 +291,7 @@ internal sealed class Renderer
         // debug view.
         graph
             .Draw(
-                "Show cascades",
+                "Draw cascades",
                 _showCascades,
                 new GpuRenderTargets { Colors = gbuffer.FinalTargets },
                 new GpuConstants(buffer.Id),
@@ -465,13 +465,13 @@ internal sealed class Renderer
         int steppedWidth = (view.Size.Width + DepthPixelStep - 1) / DepthPixelStep;
         int steppedHeight = (view.Size.Height + DepthPixelStep - 1) / DepthPixelStep;
         graph
-            .Compute("Fit cascades", _setupCascades, new GpuConstants(setup.Id), CullStage.LightViewSetup)
+            .Compute("Set up cascades", _setupCascades, new GpuConstants(setup.Id), CullStage.LightViewSetup)
             .Reads(setup)
             .Writes(written)
             .Writes(partitions)
             .Dispatch(1);
         graph
-            .Compute("Cascade partition bounds", _partitionBounds, new GpuConstants(setup.Id), CullStage.LightViewSetup)
+            .Compute("Compute partition bounds", _partitionBounds, new GpuConstants(setup.Id), CullStage.LightViewSetup)
             .Reads(setup, fitted, view.Row, view.Depth)
             .Writes(partitions)
             .DispatchOver(steppedWidth, steppedHeight);
@@ -538,7 +538,7 @@ internal sealed class Renderer
             int slot = index - FirstKeptSunView;
             graph
                 .Draw(
-                    "Shadow map clear",
+                    "Clear kept map",
                     _clearKeptMap,
                     new GpuRenderTargets
                     {

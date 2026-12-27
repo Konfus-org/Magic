@@ -127,7 +127,7 @@ public sealed class CasterDepth(Assets assets)
             isCleared = true;
             graph
                 .Draw(
-                    batch.Phase == BatchPhase.Masked ? "Shadow map masked" : "Shadow map",
+                    batch.Phase == BatchPhase.Masked ? "Draw masked shadow map" : "Draw shadow map",
                     GetShaders(batch, isDepthClamped),
                     new GpuRenderTargets
                     {
@@ -158,7 +158,7 @@ public sealed class CasterDepth(Assets assets)
             };
             graph
                 .Draw(
-                    "Shadow map proxies",
+                    "Draw shadow map proxies",
                     shaders,
                     new GpuRenderTargets
                     {
@@ -183,7 +183,7 @@ public sealed class CasterDepth(Assets assets)
         {
             graph
                 .Draw(
-                    "Shadow map empty",
+                    "Clear shadow map",
                     GetShaders(default, isDepthClamped),
                     new GpuRenderTargets
                     {

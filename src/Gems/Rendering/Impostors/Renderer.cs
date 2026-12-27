@@ -264,7 +264,7 @@ internal sealed class Renderer
 
             graph
                 .Draw(
-                    "Prepass impostors",
+                    "Draw impostor prepass",
                     shaders,
                     gbuffer.GetTargets(TargetLoad.Keep),
                     header,
@@ -352,7 +352,7 @@ internal sealed class Renderer
             int blocks = (AtlasTexels >> level) / 4;
             graph
                 .Compute(
-                    "Impostor compression",
+                    "Encode impostor blocks",
                     encoder,
                     new GpuConstants(
                         source.Id,
@@ -538,7 +538,7 @@ internal sealed class Renderer
 
         graph
             .Draw(
-                "Impostor bake",
+                "Bake impostor",
                 new DrawShaders(_bakeVertex, pixel) { Depth = DepthMode.TestAndWrite, Cull = CullMode.None },
                 new GpuRenderTargets
                 {
@@ -562,7 +562,7 @@ internal sealed class Renderer
         {
             graph
                 .Compute(
-                    "Impostor mips",
+                    "Downsample impostor atlases",
                     _mip,
                     new GpuConstants(sourceAlbedo.Id, sourceNormalDepth.Id, sourceOrm.Id, (uint)level),
                     CullStage.Inputs

@@ -252,12 +252,12 @@ internal sealed class Renderer
         {
             GpuConstants exposureHeader = new(exposureConstants.Id);
             graph
-                .Compute("Auto exposure histogram", _histogram, exposureHeader, _stage)
+                .Compute("Compute exposure histogram", _histogram, exposureHeader, _stage)
                 .Reads(exposureConstants, source)
                 .Writes(histogram)
                 .DispatchOver(sourceSize.Width, sourceSize.Height);
             graph
-                .Compute("Auto exposure average", _average, exposureHeader, _stage)
+                .Compute("Compute exposure average", _average, exposureHeader, _stage)
                 .Reads(exposureConstants, compensation)
                 .Writes(histogram, exposure)
                 .Dispatch(1);
@@ -267,7 +267,7 @@ internal sealed class Renderer
         if (hasBloom)
         {
             graph
-                .Compute("Bloom downsample first", _downsampleFirst, new GpuConstants(bloomConstants.Id), _stage)
+                .Compute("Downsample bloom first", _downsampleFirst, new GpuConstants(bloomConstants.Id), _stage)
                 .Reads(bloomConstants, source, exposure)
                 .Writes(bloom, 0)
                 .DispatchOver(bloomSize.Width, bloomSize.Height);
@@ -276,7 +276,7 @@ internal sealed class Renderer
                 Size levelSize = GetLevelSize(bloomSize, level);
                 GpuConstants header = new(bloomConstants.Id, (uint)level);
                 graph
-                    .Compute("Bloom downsample", _downsample, header, _stage)
+                    .Compute("Downsample bloom", _downsample, header, _stage)
                     .Reads(bloomConstants)
                     .Reads(bloom, level - 1)
                     .Writes(bloom, level)
@@ -293,7 +293,7 @@ internal sealed class Renderer
                     BitConverter.SingleToUInt32Bits(constant)
                 );
                 graph
-                    .Compute("Bloom upsample", _upsample, header, _stage)
+                    .Compute("Upsample bloom", _upsample, header, _stage)
                     .Reads(bloomConstants)
                     .Reads(bloom, mip)
                     .Writes(bloom, mip - 1)
@@ -451,7 +451,7 @@ internal sealed class Renderer
                 Weight = effect.Weight,
             };
             graph
-                .Compute("Pixel effect", entry, new GpuConstants(constants.Id, (uint)i), _stage)
+                .Compute("Apply pixel effect", entry, new GpuConstants(constants.Id, (uint)i), _stage)
                 .Reads(constants, picture)
                 .Reads(camera.CameraEffects.Params)
                 .Writes(written)

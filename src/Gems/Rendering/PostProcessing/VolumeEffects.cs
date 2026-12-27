@@ -336,7 +336,7 @@ internal sealed class VolumeEffects
             return;
 
         graph
-            .Compute("Volumes of the surfaces", _surfaceVolumes, new GpuConstants(buffer.Id), DeferredStage.Lighting)
+            .Compute("Write surface volumes", _surfaceVolumes, new GpuConstants(buffer.Id), DeferredStage.Lighting)
             .Reads(buffer, view.Row, input.GBuffer.Depth, effects.Rows)
             .Reads(input.GBuffer.Layers)
             .Writes(environmentVisibility)

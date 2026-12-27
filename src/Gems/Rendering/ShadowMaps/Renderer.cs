@@ -297,7 +297,7 @@ internal sealed class Renderer
             return;
 
         graph
-            .Compute("Shadows of the surfaces", _surfaceShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
+            .Compute("Write surface shadows", _surfaceShadows, new GpuConstants(buffer.Id), DeferredStage.Lighting)
             .Reads(buffer, shadowed, view.Row, gbuffer.Depth, gbuffer.Normal, input.Lights.Rows)
             .Reads(maps.Constants)
             .Reads(gbuffer.Layers)

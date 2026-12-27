@@ -314,7 +314,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     private void Downsample(RenderGraph graph, GpuTexture environment, RenderStage stage)
     {
         GpuConstants downsampling = new(environment.Id, (uint)(Levels - 1), (uint)faceSize);
-        ComputePass first = graph.Compute("Downsample environment, first pass", _downsampleFirst, downsampling, stage);
+        ComputePass first = graph.Compute("Downsample environment first", _downsampleFirst, downsampling, stage);
         for (int level = 0; level < Math.Min(Levels, 7); level++)
         {
             first = first.Writes(environment, level);
@@ -325,12 +325,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
         if (Levels <= 7)
             return;
 
-        ComputePass second = graph.Compute(
-            "Downsample environment, second pass",
-            _downsampleSecond,
-            downsampling,
-            stage
-        );
+        ComputePass second = graph.Compute("Downsample environment second", _downsampleSecond, downsampling, stage);
         for (int level = 6; level < Levels; level++)
         {
             second = second.Writes(environment, level);
