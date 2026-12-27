@@ -11,7 +11,7 @@ public sealed class GemEntryAttributeTests
     [Theory]
     [InlineData("", null)]
     [InlineData("Garden/Resources", "Garden/Resources")]
-    public void AGemWithNoFolderOfAssetsHasNoResources(string folder, string? resources)
+    public void TheResourcesOfAGemAreItsFolderOfAssetsOrNone(string folder, string? resources)
     {
         GardenEntry entry = new(folder);
 

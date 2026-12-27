@@ -204,7 +204,7 @@ public sealed class GpuMaterialsTests
     }
 
     [Fact]
-    public void ATextureInAFieldOfNumbersIsLoggedAndLeftOut()
+    public void ATextureInAFieldOfNumbersIsLogged()
     {
         using StepRun run = CreateStepRun();
         MaterialParam texture = new() { Texture = new AssetHandle<Texture>(5) };
