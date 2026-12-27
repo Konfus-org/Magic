@@ -19,7 +19,7 @@
 //   cost a pixel stage, also where it cut out.
 // - The camera of an orthographic view, such as a view of a directional light, has no position: the direction to it
 //   is the view's backward direction.
-// - The normal of the shown view is decoded in the quad's basis (get_frame_basis), in the mesh's space: the basis that
+// - The normal of the shown view is decoded in the quad's basis (GetFrameBasis), in the mesh's space: the basis that
 //   the bake wrote it in, turned with the quad. The source blends the three encoded normals and decodes them as Godot's
 //   NORMALMAP in the quad's TANGENT = cross(NORMAL, vec3(0,0,-1)) and BINORMAL = cross(TANGENT, NORMAL), which is not
 //   the basis that the bake wrote them in (THIRD-PARTY-NOTICES.md).
@@ -98,11 +98,11 @@ float3 to_local_direction(GpuInstance instance, float3 world)
     return mul(instance.local_from_world_transpose, world);
 }
 
-// The half extents of the mesh's box in a view from direction ray, along the view's x and y (get_frame_basis). The
+// The half extents of the mesh's box in a view from direction ray, along the view's x and y (GetFrameBasis). The
 // pivot is the box's centre, so the box covers the same distance on each side of it.
 float2 get_box_half_extents(float3 ray, GpuMesh mesh)
 {
-    FrameBasis basis = get_frame_basis(ray);
+    FrameBasis basis = GetFrameBasis(ray);
     return float2(dot(abs(basis.x), mesh.aabb_half_extents), dot(abs(basis.y), mesh.aabb_half_extents));
 }
 
@@ -189,7 +189,7 @@ public ImpostorVaryings DrawImpostorVertex(
     out.local_position = local;
     out.uv = uv;
     out.grid = grid;
-    out.quad_x = get_frame_basis(pivot_to_camera_ray).x;
+    out.quad_x = GetFrameBasis(pivot_to_camera_ray).x;
     out.quad_z = pivot_to_camera_ray;
     out.instance_index = instance_index;
     out.fade = GetInstanceFade(constants.draw, instance_id);
@@ -246,7 +246,7 @@ float3 decode_view_normal(float2 encoded, float coverage, float3 ray)
     float3 decoded = float3(encoded * 2.0 - coverage, 0.0);
     decoded.z = -sqrt(max(coverage * coverage - dot(decoded.xy, decoded.xy), 0.0));
     float3 godot_view_normal = decoded * float3(-1.0, 1.0, -1.0);
-    FrameBasis basis = get_frame_basis(ray);
+    FrameBasis basis = GetFrameBasis(ray);
     return godot_view_normal.x * basis.x - godot_view_normal.y * basis.y + godot_view_normal.z * ray;
 }
 
@@ -314,7 +314,7 @@ ImpostorSurface get_impostor_surface(ImpostorVaryings in, WorldConstants world, 
     shown.surface.N = world_normal;
     shown.surface.occlusion = orm.r;
     shown.surface.material.diffuse_transmission =
-        world.materials.Load<GpuMaterialProperties>(instance.material - MATERIAL_PROPERTIES_BYTES).diffuse_transmission;
+        world.materials.Load<GpuMaterialProperties>(instance.material - MaterialPropertiesBytes).diffuse_transmission;
     return shown;
 }
 

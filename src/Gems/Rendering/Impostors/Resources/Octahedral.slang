@@ -7,9 +7,9 @@
 // - The grid is always over the whole sphere: the source with its isFullSphere uniform on. A grid over the upper half
 //   (VecToHemiSphereOct) drops the sign of y, so a camera below the pivot gets the view from as far above it: from
 //   under a tree, the impostor shows the lit tops of the branches where the mesh shows their shaded undersides.
-// - The view's basis is one function, get_frame_basis (Core/Math.slang), that the bake and the draw both call:
+// - The view's basis is one function, GetFrameBasis (Core/Math.slang), that the bake and the draw both call:
 //   SpriteProjection's x and y. The bake's camera of addons/octahedral_impostors/scripts/impostor_baker.gd looks at
-//   the pivot with Godot's look_at, so its basis is Godot's; here the bake projects with get_frame_basis, so that a
+//   the pivot with Godot's look_at, so its basis is Godot's; here the bake projects with GetFrameBasis, so that a
 //   texel of a view and the point of the quad that shows it agree by construction.
 // - Magic's clip space has y up, as Godot's has, and a texture's rows go down: a view's v is 0 at its top, as
 //   SpriteProjection's y points down.
@@ -58,7 +58,7 @@ public float3 frame_xy_to_ray(float2 frame, float2 frame_count_minus_one)
 // Godot's SpriteProjection: the point of the quad of a view at uv in [0, 1]^2, from the pivot, for a quad of size.
 public float3 sprite_projection(float3 pivot_to_camera_ray_local, float2 size, float2 uv01)
 {
-    FrameBasis basis = get_frame_basis(normalize(pivot_to_camera_ray_local));
+    FrameBasis basis = GetFrameBasis(normalize(pivot_to_camera_ray_local));
 
     float2 uv = (uv01 - 0.5) * 2.0; //-1 to 1
 

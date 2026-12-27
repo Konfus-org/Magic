@@ -8,7 +8,7 @@
 module "Magic/World/World";
 import Magic.Core.Heap;
 
-// A vertex as the shaders use it, decoded from a GpuVertex (decode_vertex).
+// A vertex as the shaders use it, decoded from a GpuVertex (DecodeVertex).
 public struct Vertex
 {
     public float3 position;
@@ -48,12 +48,12 @@ public struct GpuMesh
     public uint position_steps;
 }
 
-static const uint ZERO_OCTAHEDRAL = 0x80008000u;
+static const uint ZeroOctahedral = 0x80008000u;
 
 // The vector of an octahedral pair of 16-bit snorm values: meshoptimizer's decodeFilterOct (vertexfilter.cpp, v1.3).
-float3 decode_octahedral(uint packed)
+float3 DecodeOctahedral(uint packed)
 {
-    if (packed == ZERO_OCTAHEDRAL)
+    if (packed == ZeroOctahedral)
         return float3(0.0);
 
     float2 e = float2(int(packed << 16u) >> 16, int(packed) >> 16) / 32767.0;
@@ -65,7 +65,7 @@ float3 decode_octahedral(uint packed)
 }
 
 // The vertex as the shaders use it, from its packed form and the bounds of its mesh.
-public Vertex decode_vertex(GpuVertex packed, GpuMesh mesh)
+public Vertex DecodeVertex(GpuVertex packed, GpuMesh mesh)
 {
     Vertex vertex;
     float3 count = float3(
@@ -77,10 +77,10 @@ public Vertex decode_vertex(GpuVertex packed, GpuMesh mesh)
     uint3 exponents = uint3(mesh.position_steps, mesh.position_steps >> 8u, mesh.position_steps >> 16u) & 0xFFu;
     float3 steps = asfloat((exponents - 1u) << 23u);
     vertex.position = mesh.aabb_center + count * steps;
-    vertex.normal = decode_octahedral(packed.normal);
+    vertex.normal = DecodeOctahedral(packed.normal);
     float sign = (packed.position_z_flags & 0x80000000u) != 0u ? -1.0 : 1.0;
-    vertex.tangent = float4(decode_octahedral(packed.tangent), sign);
-    if (packed.tangent == ZERO_OCTAHEDRAL)
+    vertex.tangent = float4(DecodeOctahedral(packed.tangent), sign);
+    if (packed.tangent == ZeroOctahedral)
         vertex.tangent = float4(0.0);
     vertex.uv = packed.uv;
     vertex.occlusion = float((packed.position_z_flags >> 16u) & 0x7FFFu) / 32767.0;
@@ -88,7 +88,7 @@ public Vertex decode_vertex(GpuVertex packed, GpuMesh mesh)
 }
 
 // The packed vertex with a new occlusion.
-public GpuVertex create_vertex_with_occlusion(GpuVertex packed, float occlusion)
+public GpuVertex CreateVertexWithOcclusion(GpuVertex packed, float occlusion)
 {
     GpuVertex result = packed;
     uint bits = uint(saturate(occlusion) * 32767.0 + 0.5);

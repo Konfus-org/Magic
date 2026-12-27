@@ -841,15 +841,15 @@ public void ScatterInstances(uint3 global_invocation_id : SV_DispatchThreadID)
     uint first_key = list * get_key_count(constants);
     if (kept.x != NOT_KEPT)
     {
-        uint place = kept.y & INSTANCE_INDEX_MASK;
+        uint place = kept.y & InstanceIndexMask;
         uint slot = first_slot + constants.key_bases[first_key + kept.x] + place;
-        constants.slots[slot] = instance_index | (kept.y & ~INSTANCE_INDEX_MASK);
+        constants.slots[slot] = instance_index | (kept.y & ~InstanceIndexMask);
     }
 
     if (kept.z != NOT_KEPT)
     {
-        uint place = kept.w & INSTANCE_INDEX_MASK;
+        uint place = kept.w & InstanceIndexMask;
         uint slot = first_slot + constants.key_bases[first_key + kept.z] + place;
-        constants.slots[slot] = instance_index | (kept.w & ~INSTANCE_INDEX_MASK);
+        constants.slots[slot] = instance_index | (kept.w & ~InstanceIndexMask);
     }
 }

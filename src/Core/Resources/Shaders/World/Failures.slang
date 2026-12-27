@@ -5,8 +5,8 @@
 // emissive light that the exposure does not scale, and the anchor does not move the pixel's motion.
 //
 // A row of the failure table, 64 bytes. Its C# twin, GpuFailures.cs, writes it:
-//   bytes 0 to 3    the header: bits 0 to 7 the kind (FailureKind), bits 8 to 15 spare, bits 16 to 23 the length of
-//                   the text in characters, 0 to 56
+//   bytes 0 to 3    the header: bits 0 to 7 the kind (AssetFailureKind), bits 8 to 15 spare, bits 16 to 23 the
+//                   length of the text in characters, 0 to 56
 //   bytes 4 to 59   the text: 56 one-byte character codes, 4 in each uint, the first in the lowest byte
 //   bytes 60 to 63  spare
 // Row 0 is never read: a failure index of 0 means no failure.
@@ -18,11 +18,11 @@ import Magic.View.View;
 import Magic.World.World;
 import Magic.Surface.MaterialSurface;
 
-static const uint GpuFailureBytes = 64u;
+static const uint FailureRowBytes = 64u;
 
 // What failed, C#'s twin, the low byte of a row's header. A part of a material, a param or a texture, is drawn in
 // stripes over the real surface. Each other kind is drawn solid.
-enum FailureKind : uint
+enum AssetFailureKind : uint
 {
     Model = 0,
     Material = 1,
@@ -37,11 +37,10 @@ static const float3 Magenta = float3(0.658, 0.087, 0.209);
 static const float3 Purple = float3(0.212, 0.184, 0.723);
 static const float3 Amber = float3(0.863, 0.347, 0.020);
 
-// The colour of each kind, in FailureKind's order.
+// The colour of each kind, in AssetFailureKind's order.
 static const float3 KindColors[5] = { Teal, Magenta, Purple, Magenta, Amber };
 
-// How often a failure's colour flashes, in pulses a second, and how bright its colour and its text glow.
-static const float PulsesPerSecond = 1.5;
+// How bright a failure's colour and its text glow.
 static const float FailureColorGlow = 2.0;
 static const float FailureTextGlow = 3.0;
 
@@ -50,18 +49,15 @@ static const float FailureTextGlow = 3.0;
 static const float StripePeriod = 32.0;
 static const float StripeEdgeEnd = 0.625;
 
-// The pixels a dot of the font covers, and a character's cell and a text row's height, in dots, and the characters of
-// space after each copy of the text.
-static const float FailureDotPixels = 2.0;
-static const uint FailureCellWidth = 6u;
-static const uint FailureRowHeight = 10u;
+// The height of a line of the text, in dots, and the characters of space after each copy of the text.
+static const uint LineHeight = 10u;
 static const uint FailureCopyGap = 3u;
 
 struct FailureRow
 {
     BufferRef table;
     uint offset;
-    FailureKind kind;
+    AssetFailureKind kind;
     uint length;
 }
 
@@ -72,24 +68,24 @@ struct FailureRow
 bool IsTextPixel(FailureRow failure, float2 offset, uint columns)
 {
     uint period = failure.length + FailureCopyGap;
-    int2 dot = int2(floor(offset / FailureDotPixels));
-    int x = dot.x + int(columns * FailureCellWidth / 2u);
+    int2 dot = int2(floor(offset / float(DotPixels)));
+    int x = dot.x + int(columns * CellWidth / 2u);
     if (columns == period)
-        x += int(period * FailureCellWidth * 4096u);
-    else if (x < 0 || x >= int(columns * FailureCellWidth))
+        x += int(period * CellWidth * 4096u);
+    else if (x < 0 || x >= int(columns * CellWidth))
         return false;
 
     // The anchor is 3 dots down the first row, at the middle of its characters' height.
-    uint y = uint(dot.y + int(FailureRowHeight * period * 64u) + 3);
-    uint column = (uint(x) / FailureCellWidth) % columns;
-    uint index = ((y / FailureRowHeight) * columns + column) % period;
+    uint y = uint(dot.y + int(LineHeight * period * 64u) + 3);
+    uint column = (uint(x) / CellWidth) % columns;
+    uint index = ((y / LineHeight) * columns + column) % period;
     if (index >= failure.length)
         return false;
 
     // The dot of the character's cell, counted from the cell's top left. A code outside the font has none.
     uint word = failure.table.Load<uint>(failure.offset + 4u + (index >> 2u) * 4u);
     uint code = (word >> ((index & 3u) * 8u)) & 0xFFu;
-    uint2 cell_dot = uint2(uint(x) % FailureCellWidth, y % FailureRowHeight);
+    uint2 cell_dot = uint2(uint(x) % CellWidth, y % LineHeight);
     return IsFontDot(code, cell_dot);
 }
 
@@ -105,9 +101,9 @@ public void ApplyFailure(
 
     FailureRow failure;
     failure.table.id = world.failures;
-    failure.offset = instance.failure * GpuFailureBytes;
+    failure.offset = instance.failure * FailureRowBytes;
     uint header = failure.table.Load<uint>(failure.offset);
-    failure.kind = (FailureKind)(header & 0xFFu);
+    failure.kind = (AssetFailureKind)(header & 0xFFu);
     failure.length = (header >> 16u) & 0xFFu;
 
     // The text is anchored at the instance's origin on the screen, in pixels, in a block as many characters wide as
@@ -129,12 +125,12 @@ public void ApplyFailure(
         float distance = max(length(center - view.world_position), near);
         float pixels_per_radian = view.clip_from_view[1][1] * view.viewport.w * 0.5;
         float across = 2.0 * mesh.bounding_radius * scale * pixels_per_radian / distance;
-        columns = clamp(uint(across / (float(FailureCellWidth) * FailureDotPixels)), 1u, period);
+        columns = clamp(uint(across / float(CellWidth * DotPixels)), 1u, period);
     }
 
     float2 offset = pixel - anchor;
     float stripe = 0.0;
-    if (failure.kind == FailureKind.Param || failure.kind == FailureKind.Texture)
+    if (failure.kind == AssetFailureKind.Param || failure.kind == AssetFailureKind.Texture)
         stripe = frac((offset.x + offset.y) / StripePeriod);
 
     if (stripe < StripeEdgeEnd)

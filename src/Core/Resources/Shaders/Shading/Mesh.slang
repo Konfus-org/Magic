@@ -47,7 +47,7 @@ public struct MeshVaryings
 }
 
 // The bits of a slot that hold the index of an instance. The bits above them hold its fade.
-public static const uint INSTANCE_INDEX_MASK = 0x00FFFFFFu;
+public static const uint InstanceIndexMask = 0x00FFFFFFu;
 
 // The fade of one of an instance's two draws while it crosses a switch, in the high 8 bits of its slot: Bevy's dither
 // level (get_visibility_range_dither_level), from -16 to 16. The finer draw fades out, with a level of 0 to 16; the
@@ -86,13 +86,13 @@ public WorldConstants LoadWorld(DrawConstants constants) { return LoadConstants<
 // The index of the instance that a draw's instance id draws: the instance in that slot of the culling's lists.
 public uint GetInstanceIndex(DrawConstants constants, uint instance_id)
 {
-    return constants.instance_slots[instance_id] & INSTANCE_INDEX_MASK;
+    return constants.instance_slots[instance_id] & InstanceIndexMask;
 }
 
 // The fade of the instance that a draw's instance id draws (IsFadedOut).
 public uint GetInstanceFade(DrawConstants constants, uint instance_id)
 {
-    return constants.instance_slots[instance_id] & ~INSTANCE_INDEX_MASK;
+    return constants.instance_slots[instance_id] & ~InstanceIndexMask;
 }
 
 // The vertex is SV_VulkanVertexID, Vulkan's VertexIndex: the index plus the draw's vertex offset, which is the mesh's
@@ -112,7 +112,7 @@ public MeshVaryings GetMeshVaryings(uint vertex_index, uint instance_id)
     GpuView view = LoadView(constants);
     WorldConstants world = LoadWorld(constants);
     GpuInstance instance = world.instances[instance_index];
-    Vertex vertex = decode_vertex(world.vertices[vertex_index], world.meshes[instance.mesh]);
+    Vertex vertex = DecodeVertex(world.vertices[vertex_index], world.meshes[instance.mesh]);
 
     MeshVaryings out;
     float4x3 world_from_local = instance.world_from_local;

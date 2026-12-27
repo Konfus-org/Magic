@@ -49,7 +49,7 @@ decodes the normal in the basis that the bake wrote it in:
 - For a view from +X, with up +Y, the camera's right is -Z and its up is +Y. The quad's `TANGENT` is +Y and its
   `BINORMAL` is -Z. So the baked right goes to +Y, and the decoded normal is turned 90 degrees from the baked one. From
   a view along Z, `TANGENT` is zero.
-- The port writes the normal with the same encoding in each view's own basis (`get_frame_basis`), and decodes the
+- The port writes the normal with the same encoding in each view's own basis (`GetFrameBasis`), and decodes the
   picked view's normal in its own basis, in the mesh's space.
 
 A test of the two decodes, at the `cabin-trees` pose with `FrameTexels` 256 and the renderer's normal view, on the

@@ -50,14 +50,14 @@ public struct BakeOcclusionConstants
 
 // BNAO's default ShadowBias is 0.01 for its 2048 texel shadow map; here the point moves out by this many texels of a
 // view. One texel is the size of a needle at the view's scale, so the point leaves its own card and no more.
-static const float SHADOW_BIAS_TEXELS = 1.5;
+static const float ShadowBiasTexels = 1.5;
 
 // BNAO's default aoBias: the visibility over the whole sphere is divided by it. A point that sees all of its half
 // sphere sees half the sphere, so it then has 1.
-static const float AO_BIAS = 0.5;
+static const float AoBias = 0.5;
 
 // BNAO.cs's PointsOnSphere: direction k of n, spread evenly over the sphere along a golden spiral.
-public float3 points_on_sphere(uint k, uint n)
+public float3 GetPointOnSphere(uint k, uint n)
 {
     float inc = 3.14159265 * (3.0 - sqrt(5.0));
     float off = 2.0 / float(n);
@@ -78,9 +78,9 @@ public struct OcclusionVaryings
 
 // The point, from the centre of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
 // xy, and its depth in z, more for a point nearer the camera.
-float3 get_view_point(float3 point, float3 dir, float radius)
+float3 GetViewPoint(float3 point, float3 dir, float radius)
 {
-    FrameBasis basis = get_frame_basis(dir);
+    FrameBasis basis = GetFrameBasis(dir);
     float2 place = float2(dot(point, basis.x), dot(point, basis.y)) / radius * 0.5 + 0.5;
     return float3(place, 0.5 + dot(point, dir) / (2.0 * radius));
 }
@@ -95,12 +95,12 @@ public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertex
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = decode_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
+    Vertex vertex = DecodeVertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     uint direction = GetPassHeader().y;
-    float3 dir = points_on_sphere(direction, constants.sides * constants.sides);
+    float3 dir = GetPointOnSphere(direction, constants.sides * constants.sides);
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
-    float3 view_point = get_view_point(vertex.position - mesh.aabb_center, dir, radius);
+    float3 view_point = GetViewPoint(vertex.position - mesh.aabb_center, dir, radius);
     float2 tile = float2(float(direction % constants.sides), float(direction / constants.sides));
     float2 atlas_uv = (tile + view_point.xy) / float(constants.sides);
 
@@ -159,10 +159,10 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
 
     uint index = uint(mesh.vertex_offset) + id.x;
     GpuVertex packed = world.vertices[index];
-    Vertex vertex = decode_vertex(packed, mesh);
+    Vertex vertex = DecodeVertex(packed, mesh);
     TextureRef depth = { constants.depth };
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
-    float bias = SHADOW_BIAS_TEXELS * 2.0 * radius / float(constants.view_texels);
+    float bias = ShadowBiasTexels * 2.0 * radius / float(constants.view_texels);
     float3 from_center = vertex.position - mesh.aabb_center;
     // A vertex with no normal takes the way up, as EvaluateMaterialSurface does.
     float3 normal = NormalizeSafe(vertex.normal, float3(0.0, 1.0, 0.0));
@@ -173,12 +173,12 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
     float visible = 0.0;
     for (uint direction = 0u; direction < count; direction++)
     {
-        float3 dir = points_on_sphere(direction, count);
+        float3 dir = GetPointOnSphere(direction, count);
         // BNAO's _ClampToHemisphere: a direction behind the normal sees nothing.
         if (dot(normal, dir) <= 0.0)
             continue;
 
-        float3 view_point = get_view_point(offset, dir, radius);
+        float3 view_point = GetViewPoint(offset, dir, radius);
         uint2 tile = uint2(direction % constants.sides, direction / constants.sides);
         uint2 texel = tile * constants.view_texels
             + uint2(clamp(view_point.xy * float(constants.view_texels), 0.0, float(constants.view_texels) - 1.0));
@@ -187,5 +187,5 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
             visible += 1.0;
     }
 
-    world.vertices[index] = create_vertex_with_occlusion(packed, 1.0 - saturate(visible / float(count) / AO_BIAS));
+    world.vertices[index] = CreateVertexWithOcclusion(packed, 1.0 - saturate(visible / float(count) / AoBias));
 }

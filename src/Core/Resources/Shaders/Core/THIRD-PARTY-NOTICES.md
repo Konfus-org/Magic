@@ -43,7 +43,7 @@ SOFTWARE.
 
 ## Godot-Octahedral-Impostors
 
-`get_frame_basis` of `Core/Math.slang` ports the basis of `SpriteProjection` of
+`GetFrameBasis` of `Core/Math.slang` ports the basis of `SpriteProjection` of
 `addons/octahedral_impostors/materials/shaders/ImpostorShader.shader` of Godot-Octahedral-Impostors
 (https://github.com/wojtekpil/Godot-Octahedral-Impostors), commit 2275417fb7de9353de321f0256713fdb5e9bb96d, the
 last commit that changes the file. It is under the MIT licence:

@@ -1,13 +1,13 @@
 // Numbers that many modules need: the constants of a circle, guarded normalisation, the luminance and the curves of a
 // colour, the view z of a depth, an orthonormal basis, the basis of an orthographic view, the rotation of a quaternion,
 // and the texel of a downsample thread. GetOrthonormalBasis, quat_rotate and GetDownsampleTexel are ports of Bevy
-// v0.20.1, used under MIT, and get_frame_basis is a port of Godot-Octahedral-Impostors, commit 2275417f, MIT
+// v0.20.1, used under MIT, and GetFrameBasis is a port of Godot-Octahedral-Impostors, commit 2275417f, MIT
 // (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the sources:
 // - GetOrthonormalBasis gives the basis as the rows of its matrix, where Bevy's has it as columns.
 // - GetDownsampleTexel adds the offset of each 8 by 8 quarter, which the callers of Bevy's function add.
-// - get_frame_basis is the part of SpriteProjection that makes the basis, with a case for a view from straight above.
+// - GetFrameBasis is the part of SpriteProjection that makes the basis, with a case for a view from straight above.
 module "Magic/Core/Math";
 
 public static const float Pi = 3.14159265358979f;
@@ -84,7 +84,7 @@ public struct FrameBasis
 // of SpriteProjection of Godot-Octahedral-Impostors (addons/octahedral_impostors/materials/shaders/
 // ImpostorShader.shader, MIT), with a case for a view from straight above as the source's for one from straight below.
 // The occlusion bake (Shading/Occlusion.slang) and an octahedral impostor draw their views in it.
-public FrameBasis get_frame_basis(float3 z)
+public FrameBasis GetFrameBasis(float3 z)
 {
     FrameBasis basis;
     basis.x = normalize(cross(float3(0.0, 1.0, 0.0), z));

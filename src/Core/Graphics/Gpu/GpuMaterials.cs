@@ -117,7 +117,7 @@ public sealed class GpuMaterials
     internal int PendingCount { get; private set; }
 
     // The bytes of the GpuMaterialProperties before each row. The twin of
-    // MATERIAL_PROPERTIES_BYTES in Surface/MaterialSurface.slang, which takes the size of the Slang twin.
+    // MaterialPropertiesBytes in Surface/MaterialSurface.slang, which takes the size of the Slang twin.
     private static int PropertiesBytes => Unsafe.SizeOf<GpuMaterialProperties>();
 
     // The ids under which the failures' rows are kept: no material asset has them.

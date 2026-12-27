@@ -33,7 +33,7 @@ internal enum AssetFailureKind : byte
 /// </remarks>
 internal sealed class GpuFailures(GpuResources gpu, Log log)
 {
-    // The bytes of a row, GpuFailureBytes in the shader.
+    // The bytes of a row, FailureRowBytes in the shader.
     private const int RowBytes = 64;
 
     // The characters of a row's text.

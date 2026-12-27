@@ -16,7 +16,7 @@
 //   transmission from its material, which gives one value for the whole mesh, so an impostor lets the light through
 //   its leaves as its mesh does.
 // - normal_baker.material writes Godot's NORMAL, in the view's space, as NORMAL * vec3(-1.0, 1.0, -1.0) * 0.5 + 0.5.
-//   Godot's view space has y up and z towards the camera; the view's basis here (get_frame_basis) has y down. So the
+//   Godot's view space has y up and z towards the camera; the view's basis here (GetFrameBasis) has y down. So the
 //   normal is written in the view's own basis with the same encoding, and the draw decodes it in the same basis (see
 //   THIRD-PARTY-NOTICES.md for why the source's decode is not kept).
 // - The depth post process writes 1 - depth for an orthographic camera at the bounds' diagonal from the pivot, whose
@@ -74,14 +74,14 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = decode_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
+    Vertex vertex = DecodeVertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     // impostor_baker.gd's state_camera_placement: the view of the grid point, at the bounds' diagonal from the pivot.
     uint frame = GetPassHeader().y;
     float frames = float(constants.frames);
     float2 grid = float2(float(frame % constants.frames), float(frame / constants.frames));
     float3 z = frame_xy_to_ray(grid, float2(frames - 1.0));
-    FrameBasis basis = get_frame_basis(z);
+    FrameBasis basis = GetFrameBasis(z);
 
     // The camera's size is the bounds' diagonal, so a view's half side is the radius of the bounds' sphere.
     float radius = length(mesh.aabb_half_extents);
