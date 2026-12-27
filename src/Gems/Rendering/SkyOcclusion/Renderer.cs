@@ -269,7 +269,13 @@ internal sealed class Renderer
                 frame,
                 new TextureDescription(SkyOcclusionResources.HeightsAcross, size, size, GpuFormat.R32Sfloat)
             );
-            GpuTexture solidDepth = graph.GetTexture(frame, depthMap with { Handle = SkyOcclusionResources.SolidDepth });
+            GpuTexture solidDepth = graph.GetTexture(
+                frame,
+                depthMap with
+                {
+                    Handle = SkyOcclusionResources.SolidDepth,
+                }
+            );
             GpuBuffer viewRow = graph.GetConstants(
                 frame,
                 SkyOcclusionResources.View,

@@ -214,7 +214,11 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             DrawShaders shaders = GetShaders(batch);
             GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
             if (state == GpuState.Failed)
-                frame.Fail(RenderFailureKind.Shader, Renderer.MaterialNotDrawn, "its transparency shader did not build.");
+                frame.Fail(
+                    RenderFailureKind.Shader,
+                    Renderer.MaterialNotDrawn,
+                    "its transparency shader did not build."
+                );
 
             if (!state.IsUsable)
                 continue;
