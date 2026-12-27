@@ -206,6 +206,16 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
+    /// Starts the world from what the last run saved in <paramref name="restorePoint"/>, as the host does after a
+    /// restart, and runs frames until it is open.
+    /// </summary>
+    public void RestartWorld(Result<byte[]> restorePoint)
+    {
+        Get<World>().Start(Task.FromResult(restorePoint), progress: null, CancellationToken.None);
+        UpdateUntil(() => Get<World>().Started.IsCompleted);
+    }
+
+    /// <summary>
     /// Starts to open the first domain of the project, and runs no frame.
     /// </summary>
     public void BeginWorld() => Get<World>().Start(restorePoint: null, progress: null, CancellationToken.None);

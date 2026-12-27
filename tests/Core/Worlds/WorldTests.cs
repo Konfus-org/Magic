@@ -37,6 +37,8 @@ public sealed class WorldTests
 
     private const ulong PlayerId = 6;
 
+    private const ulong LampId = 7;
+
     private const ulong ScriptId = 9;
 
     [Fact]
@@ -588,6 +590,61 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void AStartFromARestorePointGivesTheWorldOfTheLastRun()
+    {
+        Kept kept = new();
+        using TestRun last = CreateTextRun(
+            new TestProject(),
+            yard: "4",
+            field: string.Empty,
+            gem => gem.Provides<ISaveSerializer>(_ => kept)
+        );
+        Open(last);
+        last.Get<World>().Mutate<Transform>(last.GetEntities()[0]).Position = new Vector3(0, 70, 0);
+        byte[] saved = Save(last);
+        using TestRun run = CreateTextRun(
+            new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
+            yard: "4",
+            field: string.Empty,
+            gem => gem.Provides<ISaveSerializer>(_ => kept)
+        );
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Equal([70], GetHeights(run));
+    }
+
+    [Fact]
+    public void ARestorePointThatDoesNotReadOpensTheEntryPoint()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
+            yard: string.Empty,
+            field: "4",
+            static gem => gem.Provides<ISaveSerializer>(static _ => new SlowSerializer())
+        );
+
+        run.RestartWorld(Result.Success<byte[]>([]));
+
+        Assert.Equal([new AssetHandle<Domain>(FieldId)], run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void ARestorePointThatDoesNotReadIsLoggedWithTheReason()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
+            yard: string.Empty,
+            field: "4",
+            static gem => gem.Provides<ISaveSerializer>(static _ => new SlowSerializer())
+        );
+
+        run.RestartWorld(Result.Success<byte[]>([]));
+
+        Assert.Contains(run.Logged.Errors, static line => line.Contains("reads no save", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AChangeOfThePrefabFileChangesItsEntitiesInTheOpenWorld()
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
@@ -598,6 +655,49 @@ public sealed class WorldTests
         run.UpdateUntil(() => HasReopened(run));
 
         Assert.Equal([8], GetHeights(run));
+    }
+
+    [Fact]
+    public void AComponentThatIsAddedToThePrefabFileReachesItsEntitiesInTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "camera 7");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.True(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+    }
+
+    [Fact]
+    public void AComponentThatIsRemovedFromThePrefabFileLeavesItsEntitiesInTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject(),
+            yard: LampId.ToString(CultureInfo.InvariantCulture),
+            field: string.Empty
+        );
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Lamp.prefab", "2");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.False(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+    }
+
+    [Fact]
+    public void APrefabThatIsRemovedFromTheDomainFileLeavesTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4 1", field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Yard.domain", "4");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([7], GetHeights(run));
     }
 
     [Fact]
@@ -794,7 +894,8 @@ public sealed class WorldTests
         );
 
     // A run whose files are texts. A prefab file holds the height of each part, and a domain file the id of each
-    // prefab, all at the origin: 1 is a tree at 0, 4 is a bush at 7, and 5 is a spawn at 9. The player is at 30.
+    // prefab, all at the origin: 1 is a tree at 0, 4 is a bush at 7, and 5 is a spawn at 9. 7 is a lamp, with
+    // a camera, at 2. The player is at 30.
     private static TestRun CreateTextRun(
         TestProject project,
         string yard,
@@ -812,6 +913,7 @@ public sealed class WorldTests
                     new TestAsset("Field.domain", FieldId, nameof(Domain), field),
                     new TestAsset("Bush.prefab", BushId, nameof(Prefab), "7"),
                     new TestAsset("Spawn.prefab", SpawnId, nameof(Prefab), "spawn 9"),
+                    new TestAsset("Lamp.prefab", LampId, nameof(Prefab), "camera 2"),
                     new TestAsset("Player.prefab", PlayerId, nameof(Prefab), "30"),
                 ],
             },
@@ -1034,7 +1136,8 @@ public sealed class WorldTests
         public void OnWorldSaving() => world.Create([new Camera()]);
     }
 
-    // Reads the height of each part of a prefab. The word spawn before a height tags its part.
+    // Reads the height of each part of a prefab. The word spawn before the heights tags the parts, and the word camera
+    // gives them a camera.
     private sealed class TextPrefabs : IAssetImporter<Prefab>
     {
         public int Version => 1;
@@ -1049,6 +1152,9 @@ public sealed class WorldTests
         {
             string text = Encoding.UTF8.GetString(file.Bytes.Span);
             Tag tag = text.StartsWith("spawn", StringComparison.Ordinal) ? Tag.Spawn : Tag.Static;
+            ImmutableArray<IComponent> cameras = text.StartsWith("camera", StringComparison.Ordinal)
+                ? [new Camera()]
+                : [];
 
             return Task.FromResult(
                 Result.Success(
@@ -1057,11 +1163,13 @@ public sealed class WorldTests
                         Parts =
                         [
                             .. text.Replace("spawn", string.Empty, StringComparison.Ordinal)
+                                .Replace("camera", string.Empty, StringComparison.Ordinal)
                                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                                 .Select(height => new PrefabPart
                                 {
                                     Components =
                                     [
+                                        .. cameras,
                                         CreateTags(tag),
                                         new Transform
                                         {
