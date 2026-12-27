@@ -83,6 +83,68 @@ public sealed class LaunchOptionsTests
         Assert.False(read.Ok);
     }
 
+    [Theory]
+    [InlineData("--verbosity")]
+    [InlineData("-v")]
+    public void VerbositySetsTheLowestLevelOfTheLog(string option)
+    {
+        using TestRun run = new();
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, option, "warn");
+
+        Assert.Equal(Log.Level.Warn, run.Get<Log>().MinLevel);
+    }
+
+    [Fact]
+    public void FailOnErrorMakesAnErrorEndTheProcess()
+    {
+        using TestRun run = new();
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--fail-on-error");
+
+        Assert.True(run.Get<Log>().IsErrorFatal);
+    }
+
+    [Fact]
+    public void ConfigureKeepsEachValueForTheGemThatHasTheSetting()
+    {
+        using TestRun run = new();
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5");
+
+        // No gem has them here, so the settings say which ones they kept.
+        run.Get<Settings>().ReportUnknownKeys();
+        Assert.Collection(
+            run.Logged.Errors,
+            static line => Assert.Contains("Garden.Soil", line, StringComparison.Ordinal),
+            static line => Assert.Contains("Garden.Trees", line, StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ConfigureOfATextWithNoValueIsAnErrorWithTheText()
+    {
+        using TestRun run = new();
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--configure", "Garden.Soil");
+
+        Assert.Contains("Garden.Soil", Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectThatDoesNotReadIsAnErrorWithItsPath()
+    {
+        using TestRun run = new();
+
+        Read(run, "open", ProjectPath);
+
+        Assert.Contains(ProjectPath, Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
     private static Result Read(TestRun run, params string[] commandLine) =>
         LaunchOptions.Read(
             commandLine,
