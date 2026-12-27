@@ -1,6 +1,8 @@
 using Magic.Graphics;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
+using Magic.Graphics.Shaders;
+using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
 using Magic.Utils;
@@ -19,6 +21,20 @@ namespace Magic.Tests.Graphics;
 public sealed class GpuResourcesTests
 {
     private const int ManyFrames = 10;
+
+    // The files of the shaders that draw the table: its pixel shader, its vertex shader and the shader of its material.
+    private const ulong ModuleId = 7;
+
+    private const ulong VertexModuleId = 8;
+
+    private const ulong MaterialModuleId = 9;
+
+    private static readonly TextureDescription _table = new(
+        new ResourceHandle<GpuTexture>("Table"),
+        8,
+        8,
+        GpuFormat.R8Unorm
+    );
 
     [Fact]
     public void TwoAsksUnderOneNameGiveOneBuffer()
@@ -216,6 +232,136 @@ public sealed class GpuResourcesTests
 
         Assert.Equal([7ul], api.Reloaded);
     }
+
+    [Fact]
+    public void AKeptTextureStaysWhileAShaderIsBuiltAgain()
+    {
+        FakeGraphicsApi api = new();
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        api.ShaderStates["Draw"] = GpuState.Reloading;
+        resources.Reload(ModuleId);
+
+        resources.Present(default);
+
+        Assert.False(IsTableStale(resources));
+    }
+
+    [Fact]
+    public void AKeptTextureIsStaleOnceAShaderIsBuiltAgain()
+    {
+        FakeGraphicsApi api = new();
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        api.ShaderStates["Draw"] = GpuState.Reloading;
+        resources.Reload(ModuleId);
+        api.ShaderStates["Draw"] = GpuState.Ready;
+
+        resources.Present(default);
+
+        Assert.True(IsTableStale(resources));
+    }
+
+    [Fact]
+    public void AKeptTextureIsStaleOnceTheShaderOfAMaterialIsBuiltAgain()
+    {
+        FakeGraphicsApi api = new();
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        api.ShaderStates["Draw"] = GpuState.Reloading;
+        resources.Reload(MaterialModuleId);
+        api.ShaderStates["Draw"] = GpuState.Ready;
+
+        resources.Present(default);
+
+        Assert.True(IsTableStale(resources));
+    }
+
+    [Fact]
+    public void AKeptTextureIsStaleOnceAShaderThatFailedIsRepaired()
+    {
+        FakeGraphicsApi api = new();
+        api.ShaderStates["Draw"] = GpuState.Failed;
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        resources.Reload(ModuleId);
+        api.ShaderStates["Draw"] = GpuState.Ready;
+
+        resources.Present(default);
+
+        Assert.True(IsTableStale(resources));
+    }
+
+    // A vertex shader is ready before the pipeline that draws with it, whose pixel shader is of another module.
+    [Fact]
+    public void AKeptTextureWaitsForEachShaderThatIsBuiltAgain()
+    {
+        FakeGraphicsApi api = new();
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        api.ShaderStates["Transform"] = GpuState.Reloading;
+        api.ShaderStates["Draw"] = GpuState.Reloading;
+        resources.Reload(VertexModuleId);
+        api.ShaderStates["Transform"] = GpuState.Ready;
+
+        resources.Present(default);
+
+        Assert.False(IsTableStale(resources));
+    }
+
+    [Fact]
+    public void AKeptTextureThatWasWrittenAfterTheRebuildStays()
+    {
+        FakeGraphicsApi api = new();
+        GpuResources resources = Create(api);
+        WriteTable(resources);
+        api.ShaderStates["Draw"] = GpuState.Reloading;
+        resources.Reload(ModuleId);
+        api.ShaderStates["Draw"] = GpuState.Ready;
+        resources.Present(default);
+        WriteTable(resources);
+
+        resources.Present(default);
+
+        Assert.False(IsTableStale(resources));
+    }
+
+    [Fact]
+    public void AChangeOfAnAssetThatIsNoShaderKeepsAKeptTexture()
+    {
+        GpuResources resources = Create(new FakeGraphicsApi());
+        WriteTable(resources);
+        resources.Reload(99);
+
+        resources.Present(default);
+
+        Assert.False(IsTableStale(resources));
+    }
+
+    // Writes the kept table in a frame whose step asks for its vertex shader and its pixel shader, which has a material.
+    private static void WriteTable(GpuResources resources)
+    {
+        AssetHandle<Shader> material = new(MaterialModuleId);
+        resources.GetState(
+            new ShaderEntry
+            {
+                Module = new AssetHandle<Shader>(VertexModuleId),
+                Name = "Transform",
+                Stage = ShaderStage.Vertex,
+            },
+            new ShaderEntry
+            {
+                Module = new AssetHandle<Shader>(ModuleId),
+                Name = "Draw",
+                Stage = ShaderStage.Pixel,
+                TypeArguments = [new ShaderTypeArgument(material, "Paint")],
+            }
+        );
+        resources.Present(Write(resources.TryGetKept(_table, null, madeFrom: 1).Value.Resource));
+    }
+
+    private static bool IsTableStale(GpuResources resources) =>
+        resources.TryGetKept(_table, null, madeFrom: 1).Value.IsStale;
 
     // The resources of a run whose one thread is each engine thread, as in the tests of a gem.
     private static GpuResources Create(FakeGraphicsApi api)

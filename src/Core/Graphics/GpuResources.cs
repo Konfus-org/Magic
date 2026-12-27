@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -85,6 +86,15 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Whether the last frame that was presented waited for a shader or a pipeline that is built for the first time,
     // for the other threads.
     private bool _isBuildingShaders;
+
+    // Each shader that a step asked for.
+    private readonly HashSet<ShaderEntry> _askedShaders = [];
+
+    // The shaders whose file changed, and that are not built again yet. One that failed waits here for its repair.
+    private readonly List<ShaderEntry> _rebuilding = [];
+
+    // Whether a shader is built again since the last flush for it.
+    private bool _isRebuilt;
 
     // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
     private bool _isFlushAsked;
@@ -215,6 +225,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         GpuState all = GpuState.Ready;
         foreach (ShaderEntry shader in shaders)
         {
+            _askedShaders.Add(shader);
             GpuState state = api.GetState(shader);
             if (state == GpuState.Failed)
                 all = GpuState.Failed;
@@ -342,9 +353,21 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed.
     /// </summary>
     /// <remarks>
-    /// What is on the GPU stays in use until the new one is ready.
+    /// What is on the GPU stays in use until the new one is ready. Then what the passes drew before is forgotten, as
+    /// <see cref="Flush()"/> does, because the old shader drew it.
     /// </remarks>
-    internal void Reload(ulong id) => api.Reload(id);
+    internal void Reload(ulong id)
+    {
+        api.Reload(id);
+        foreach (ShaderEntry shader in _askedShaders)
+        {
+            if (shader.Module.Id != id && !shader.TypeArguments.Any(argument => argument.Module.Id == id))
+                continue;
+
+            if (api.GetState(shader) is GpuState.Reloading or GpuState.Failed && !_rebuilding.Contains(shader))
+                _rebuilding.Add(shader);
+        }
+    }
 
     /// <summary>
     /// Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
@@ -624,7 +647,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _stagedBefore = _staged;
         _staged = default;
         Frame++;
-        if (Interlocked.Exchange(ref _isFlushAsked, false))
+        if (Interlocked.Exchange(ref _isFlushAsked, false) || TakeRebuilt())
             Flush();
 
         if (graph.State.HasPausedStep)
@@ -771,6 +794,22 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         }
 
         return IsStale(fill);
+    }
+
+    // Whether each shader whose file changed is built again since the last flush for it. It waits for all shaders that
+    // are built again, as one file can have many, and a vertex shader is ready before the pipelines that draw with it.
+    private bool TakeRebuilt()
+    {
+        if (_rebuilding.Count == 0 && !_isRebuilt)
+            return false;
+
+        _isRebuilt |= _rebuilding.RemoveAll(shader => api.GetState(shader) == GpuState.Ready) > 0;
+        if (!_isRebuilt || _askedShaders.Any(shader => api.GetState(shader) == GpuState.Reloading))
+            return false;
+
+        _isRebuilt = false;
+
+        return true;
     }
 
     // Whether the provider left a pass out for a shader or a pipeline that is still built. The provider starts the
