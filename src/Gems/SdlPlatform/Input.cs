@@ -396,7 +396,6 @@ internal sealed class Input : IInput
     // unplugged before the input listed what is plugged in.
     private void RemoveDevice(DeviceKind kind, uint id)
     {
-        // A device that went before the input read the list of devices is not in it, but its event still comes.
         int index = FindIndex(kind, id);
         if (index < 0)
             return;

@@ -99,7 +99,7 @@ internal sealed class SourceVersions : Disposable
     )]
     protected override void OnDispose()
     {
-        // It ends when no callback of the timer runs.
+        // The wait ends when no callback of the timer runs, so the timer starts no save after this.
         _save.DisposeAsync().AsTask().Wait();
 
         if (_entries.IsValueCreated)

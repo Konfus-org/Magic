@@ -169,8 +169,8 @@ internal static class Run
         Log log
     )
     {
-        // The thread's real time, from its first frame: time begins with the first frame of the run, not with what was
-        // loaded before it.
+        // When the first frame of the thread started. The thread's real time counts from it, so time begins with the
+        // first frame of the run, not with what was loaded before it.
         long? firstFrameStart = null;
         Frame? last = null;
 
@@ -254,7 +254,7 @@ internal static class Run
         TimeProvider time
     )
     {
-        // The thread's own real time, from the first frame it draws.
+        // When the first frame that the thread draws started. The thread's own real time counts from it.
         long? firstFrameStart = null;
         Frame? last = null;
         while (threads.IsRunning(EngineThread.Render))
