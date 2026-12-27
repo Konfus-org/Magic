@@ -23,12 +23,17 @@ internal static class LaunchOptions
     /// <summary>
     /// Applies <paramref name="commandLine"/> to the process, or returns why it does not apply.
     /// </summary>
+    /// <remarks>
+    /// <c>new</c> starts its program with <paramref name="runProcess"/>, as
+    /// <see cref="NewCommand.CreateCommand"/> describes.
+    /// </remarks>
     public static Result Read(
         string[] commandLine,
         App app,
         Settings settings,
         IFileSystem files,
         JsonDialect json,
+        Func<string, IReadOnlyList<string>, Result<int>> runProcess,
         Log log
     )
     {
@@ -40,7 +45,7 @@ internal static class LaunchOptions
             "Magic's command line.\nOpens a project of the Magic game engine, or makes a new project or gem."
         )
         {
-            Subcommands = { open, NewCommand.CreateCommand(log) },
+            Subcommands = { open, NewCommand.CreateCommand(runProcess, log) },
             Options =
             {
                 Create<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),

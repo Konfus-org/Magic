@@ -2,6 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Magic.Debugging;
@@ -36,12 +38,12 @@ namespace Magic.Development;
 )]
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
-    private readonly string _path;
-
     private readonly IFileSystem _files;
 
     // The host's, so a library loads one time for all gems of all runs.
     private readonly NativeLibraries _natives;
+
+    private readonly NativePlatform _platform;
 
     private readonly AssemblyDependencyResolver _resolver;
 
@@ -54,14 +56,16 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         string path,
         IFileSystem files,
         NativeLibraries natives,
+        NativePlatform platform,
         IReadOnlyDictionary<string, CodeLoadContext> code,
         Log log
     )
         : base(Path.GetFileNameWithoutExtension(path), isCollectible: true)
     {
-        _path = path;
+        CodePath = path;
         _files = files;
         _natives = natives;
+        _platform = platform;
         _code = code;
         _log = log;
         _resolver = new AssemblyDependencyResolver(path);
@@ -69,6 +73,9 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         // It takes only the log, so the handler keeps no reference to the code.
         Unloading += context => LogUnloaded(context, log);
     }
+
+    // The path of its own assembly.
+    internal string CodePath { get; }
 
     // Loads its own assembly on the first call.
     internal Result<Assembly> LoadCode()
@@ -79,7 +86,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
                 return Result.Success(loaded);
         }
 
-        return LoadFromBytes(_path);
+        return LoadFromBytes(CodePath);
     }
 
     protected override Assembly? Load(AssemblyName assemblyName)
@@ -128,7 +135,24 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
         return asked.Name is not null
             && _files.FileExists(carried)
-            && AssemblyName.GetAssemblyName(carried).Version >= (asked.Version ?? new Version());
+            && ReadVersion(carried) is { } version
+            && version >= (asked.Version ?? new Version());
+    }
+
+    // The version of the assembly at path, or null when the file cannot be read or holds no assembly.
+    private Version? ReadVersion(string path)
+    {
+        Result<byte[]> image = _files.ReadBytes(path);
+        if (!image.Ok)
+        {
+            _log.Error($"The version of {path} was not read: {image.Error}");
+
+            return null;
+        }
+
+        using PEReader reader = new(ImmutableCollectionsMarshal.AsImmutableArray(image.Value));
+
+        return reader.HasMetadata ? reader.GetMetadataReader().GetAssemblyDefinition().Version : null;
     }
 
     // LoadFromAssemblyPath locks the file on Windows while the gem runs, so a build could not write the new code.
@@ -160,9 +184,9 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     private string? FindCarried(string name)
     {
         string folder = IFileSystem.Combine(
-            IFileSystem.GetParent(_path),
+            IFileSystem.GetParent(CodePath),
             "runtimes",
-            RuntimeInformation.RuntimeIdentifier,
+            _platform.RuntimeIdentifier,
             "native"
         );
         if (!_files.DirectoryExists(folder))
@@ -172,18 +196,17 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (!found.Ok)
             return null;
 
-        string extension =
-            OperatingSystem.IsWindows() ? ".dll"
-            : OperatingSystem.IsMacOS() ? ".dylib"
-            : ".so";
-
         return FindFirst(name) ?? FindFirst("lib" + name);
 
         string? FindFirst(string stem) =>
             found
                 .Value.Where(file =>
                     string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(Path.GetExtension(file), extension, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        Path.GetExtension(file),
+                        _platform.LibraryExtension,
+                        StringComparison.OrdinalIgnoreCase
+                    )
                 )
                 .Min(StringComparer.Ordinal);
     }

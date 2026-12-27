@@ -39,8 +39,9 @@ internal static class Run
     public static void Play(
         App app,
         Settings settings,
-        FileSystem files,
+        IFileSystem files,
         NativeLibraries natives,
+        NativePlatform platform,
         ITerminal terminal,
         Assert assert,
         ref Task<Result<byte[]>>? restorePoint,
@@ -59,7 +60,7 @@ internal static class Run
         Services services = new();
         services.Add(app);
         services.Add(settings);
-        services.Add<IFileSystem>(files);
+        services.Add(files);
         services.Add(terminal);
         services.Add(TimeProvider.System);
         services.Add(log);
@@ -72,6 +73,7 @@ internal static class Run
         (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = GemRegistry.Load(
             files,
             natives,
+            platform,
             project.Gems,
             project.FindCodePath(files),
             log

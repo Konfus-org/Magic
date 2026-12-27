@@ -91,6 +91,7 @@ public sealed class LaunchOptionsTests
             run.Get<Settings>(),
             run.Files,
             run.Get<JsonDialect>(),
+            (_, _) => Result.Success(0),
             run.Get<Log>()
         );
 }

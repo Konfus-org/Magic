@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using Magic.Debugging;
@@ -20,11 +19,12 @@ namespace Magic.Development;
 /// </remarks>
 internal static class GemRegistry
 {
-    // The project's code is a gem too, and each gem comes after the listed gems that its code references. The caller
-    // unloads each code after the gems end, and a build of the code changes nothing until the next run.
+    // The project's code is a gem too. The caller unloads each code after the gems end, and a build of the code changes
+    // nothing until the next run.
     public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
         IFileSystem files,
         NativeLibraries natives,
+        NativePlatform platform,
         ImmutableArray<string> listed,
         string? projectCode,
         Log log
@@ -36,132 +36,35 @@ internal static class GemRegistry
         if (listed.Any())
             log.Info($"Loading {string.Join(", ", listed)}.");
 
-        List<(string Name, string Wanted, string Path)> named = [];
-        HashSet<string> names = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (string listing in listed)
-        {
-            // A listing is the gem's name, then optionally @ and the version it must have.
-            int at = listing.IndexOf('@', StringComparison.Ordinal);
-            string name = at < 0 ? listing : listing[..at];
-            if (!names.Add(name))
-            {
-                log.Error($"Gem {name} is listed twice; it is started once.");
-
-                continue;
-            }
-
-            string path = GetPath(name);
-            if (!files.FileExists(path))
-            {
-                log.Error($"Gem {name} was not found: there is no {path}.");
-
-                continue;
-            }
-
-            code[name] = new CodeLoadContext(path, files, natives, code, log);
-            named.Add((name, at < 0 ? string.Empty : listing[(at + 1)..], path));
-        }
-
-        // The project's code comes after the listed gems, so a listed gem that it uses is made before it.
-        if (projectCode is not null)
-        {
-            string name = System.IO.Path.GetFileNameWithoutExtension(projectCode);
-            if (names.Add(name))
-            {
-                code[name] = new CodeLoadContext(projectCode, files, natives, code, log);
-                named.Add((name, string.Empty, projectCode));
-            }
-            else
-                log.Error($"The project's code is named {name}, as a gem that the project lists; it is not loaded.");
-        }
-
-        // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
-        // the gems that need it. Load adds its code before it reads the gem that needs it.
-        List<RegisteredGem> registered = [];
-        for (int i = 0; i < named.Count; i++)
-        {
-            (string name, string wanted, string path) = named[i];
-            Result<RegisteredGem> loaded = Load(code, files, natives, name, path, path == projectCode, log);
-            if (!loaded.Ok)
-            {
-                log.Error(loaded.Error);
-
-                continue;
-            }
-
-            RegisteredGem gem = loaded.Value;
-            foreach (string need in gem.References)
-            {
-                if (!names.Add(need))
-                    continue;
-
-                log.Info($"Loading {need}, which {gem.Name} needs.");
-                named.Add((need, string.Empty, GetPath(need)));
-            }
-
-            if (wanted.Length > 0 && !IsVersion(gem.Version, wanted))
-            {
-                log.Error($"Gem {name} is {gem.Version.ToString(3)}, but the project asks for {wanted}.");
-
-                continue;
-            }
-
-            registered.Add(gem);
-        }
-
-        // Each gem goes after the gems that its code references, and a gem in a cycle, or one that needs it, is left
-        // out. The gems whose parts a gem takes need no order here, because they are made before it when it is made.
-        Dictionary<string, RegisteredGem> byName = registered.ToDictionary(
-            gem => gem.Name,
-            StringComparer.OrdinalIgnoreCase
+        List<RegisteredGem> gems = GemOrder.Resolve(
+            listed,
+            projectCode is null ? null : System.IO.Path.GetFileNameWithoutExtension(projectCode),
+            Add,
+            name => Load(code, files, need => Add(need, false).Ok, name, code[name].CodePath == projectCode),
+            log
         );
-        List<RegisteredGem> sorted = [];
-        HashSet<RegisteredGem> placed = [];
-        HashSet<RegisteredGem> refused = [];
-        HashSet<RegisteredGem> visiting = [];
-        foreach (RegisteredGem gem in registered)
+
+        return (gems, code);
+
+        // Adds the code of the gem beside Magic, or of the project, so that the code that needs it finds it.
+        Result Add(string name, bool isProject)
         {
-            Place(gem);
-        }
+            string path =
+                isProject && projectCode is not null
+                    ? projectCode
+                    : IFileSystem.Combine(Folders.Gems, name, name + ".dll");
+            if (!files.FileExists(path))
+                return Result.Failure($"there is no {path}.");
 
-        return (sorted, code);
+            code[name] = new CodeLoadContext(path, files, natives, platform, code, log);
 
-        bool Place(RegisteredGem gem)
-        {
-            if (placed.Contains(gem))
-                return true;
-
-            // A gem visited again before it is placed is in a cycle; the gem that needs it says so.
-            if (refused.Contains(gem) || !visiting.Add(gem))
-                return false;
-
-            foreach (string name in gem.References)
-            {
-                RegisteredGem? need = byName.GetValueOrDefault(name);
-                if (need == gem || (need is not null && Place(need)))
-                    continue;
-
-                string why =
-                    need is not null && visiting.Contains(need) ? "which needs it: a cycle" : "which was not started";
-                log.Error($"Gem {gem.Name} was not started: it needs {name}, {why}.");
-                visiting.Remove(gem);
-                refused.Add(gem);
-
-                return false;
-            }
-
-            visiting.Remove(gem);
-            placed.Add(gem);
-            sorted.Add(gem);
-
-            return true;
+            return Result.Success();
         }
     }
 
-    private static string GetPath(string name) => IFileSystem.Combine(Folders.Gems, name, name + ".dll");
-
-    // The project's code is a gem whose assets are the project's folder, which the run already reads first, so it has
-    // no folder of its own assets.
+    // Loads the code of name, and adds each gem that it needs with addNeed, which gives false when there is none beside
+    // Magic. The project's code is a gem whose assets are the project's folder, which the run already reads first, so it
+    // has no folder of its own assets.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -175,14 +78,13 @@ internal static class GemRegistry
     private static Result<RegisteredGem> Load(
         Dictionary<string, CodeLoadContext> code,
         IFileSystem files,
-        NativeLibraries natives,
+        Func<string, bool> addNeed,
         string name,
-        string path,
-        bool isProject,
-        Log log
+        bool isProject
     )
     {
         string what = isProject ? "The project's code" : $"Gem {name}";
+        string path = code[name].CodePath;
         Result<Assembly> loaded = code[name].LoadCode();
         if (!loaded.Ok)
             return Result.Failure($"{what} was not loaded from {path}: {loaded.Error}");
@@ -198,7 +100,7 @@ internal static class GemRegistry
                 continue;
 
             bool isCarried = files.FileExists(IFileSystem.Combine(folder, referenced + ".dll"));
-            if (code.ContainsKey(referenced) || (!isCarried && Need(referenced)))
+            if (code.ContainsKey(referenced) || (!isCarried && addNeed(referenced)))
                 references.Add(referenced);
         }
 
@@ -209,7 +111,7 @@ internal static class GemRegistry
 
         foreach (string need in entry?.Needs ?? [])
         {
-            if (!code.ContainsKey(need) && !Need(need))
+            if (!code.ContainsKey(need) && !addNeed(need))
                 return Result.Failure($"{what} was not started: it needs {need}, which is not beside Magic.");
 
             if (!references.Contains(need))
@@ -236,36 +138,5 @@ internal static class GemRegistry
         return Result.Success(
             new RegisteredGem(name, author, description, version, given, references, hasResources ? resources : null)
         );
-
-        // Adds the code of the gem beside Magic named need, so the gem that needs it finds it; false when there is
-        // none.
-        bool Need(string need)
-        {
-            string needed = GetPath(need);
-            if (!files.FileExists(needed))
-                return false;
-
-            code[need] = new CodeLoadContext(needed, files, natives, code, log);
-
-            return true;
-        }
-    }
-
-    // The version must match each part that the wanted text gives, as 1, 1.2 or 1.2.3.
-    private static bool IsVersion(Version version, string wanted)
-    {
-        ReadOnlySpan<int> parts = [version.Major, version.Minor, version.Build, version.Revision];
-        string[] asked = wanted.Split('.');
-        if (asked.Length > parts.Length)
-            return false;
-
-        for (int i = 0; i < asked.Length; i++)
-        {
-            bool isNumber = int.TryParse(asked[i], NumberStyles.None, CultureInfo.InvariantCulture, out int part);
-            if (!isNumber || part != parts[i])
-                return false;
-        }
-
-        return true;
     }
 }

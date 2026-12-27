@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Magic.CLI;
 using Magic.Debugging;
 using Magic.Development;
@@ -25,11 +28,17 @@ internal static class Program
         log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
         NativeLibraries natives = new();
+        NativePlatform platform = new(
+            RuntimeInformation.RuntimeIdentifier,
+            OperatingSystem.IsWindows() ? ".dll"
+                : OperatingSystem.IsMacOS() ? ".dylib"
+                : ".so"
+        );
 
         // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
         Settings settings = new(app, files, json, log);
-        Result read = LaunchOptions.Read(commandLine, app, settings, files, json, log);
+        Result read = LaunchOptions.Read(commandLine, app, settings, files, json, RunProcess, log);
         if (!read.Ok)
         {
             log.Critical($"The command line was not run: {read.Error}");
@@ -45,7 +54,7 @@ internal static class Program
             if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, natives, terminal, assert, ref restorePoint, log);
+            Run.Play(app, settings, files, natives, platform, terminal, assert, ref restorePoint, log);
         }
     }
 
@@ -64,5 +73,21 @@ internal static class Program
             return log.ErrorCount == 0 ? 0 : 1;
 
         return app.IsExiting ? 0 : null;
+    }
+
+    // Runs program until it ends, and gives its exit code, or why it did not start.
+    private static Result<int> RunProcess(string program, IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            using Process process = Process.Start(program, arguments);
+            process.WaitForExit();
+
+            return Result.Success(process.ExitCode);
+        }
+        catch (Win32Exception ex)
+        {
+            return Result.Failure(ex.Message);
+        }
     }
 }

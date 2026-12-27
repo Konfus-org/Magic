@@ -1,7 +1,6 @@
 using System.CommandLine;
-using System.ComponentModel;
-using System.Diagnostics;
 using Magic.Debugging;
+using Magic.Utils;
 using ParsedCommand = System.CommandLine.Command;
 
 namespace Magic.CLI;
@@ -16,7 +15,11 @@ namespace Magic.CLI;
 /// </remarks>
 internal static class NewCommand
 {
-    public static ParsedCommand CreateCommand(Log log)
+    /// <summary>
+    /// <c>new</c>, which runs <c>dotnet new</c> with <paramref name="runProcess"/>: it runs a program with its arguments
+    /// until the program ends, and gives its exit code, or why it did not start.
+    /// </summary>
+    public static ParsedCommand CreateCommand(Func<string, IReadOnlyList<string>, Result<int>> runProcess, Log log)
     {
         Argument<string> template = new("template") { Description = "Which template: X in dotnet new magic-X" };
         Argument<string> name = new("name") { Description = "What to call it" };
@@ -29,28 +32,29 @@ internal static class NewCommand
                 parsed.GetRequiredValue(template),
                 parsed.GetRequiredValue(name),
                 parsed.UnmatchedTokens,
+                runProcess,
                 log
             )
         );
 
         return make;
 
-        static void CreateFromTemplate(string template, string name, IReadOnlyList<string> options, Log log)
+        static void CreateFromTemplate(
+            string template,
+            string name,
+            IReadOnlyList<string> options,
+            Func<string, IReadOnlyList<string>, Result<int>> runProcess,
+            Log log
+        )
         {
             string fullTemplate = $"magic-{template}";
-            try
-            {
-                using Process process = Process.Start("dotnet", ["new", fullTemplate, "--name", name, .. options]);
 
-                // Holds the terminal until dotnet new ends: at launch nothing else runs yet.
-                process.WaitForExit();
-                if (process.ExitCode != 0)
-                    log.Error($"{name} was not made from {fullTemplate}: dotnet exited with code {process.ExitCode}.");
-            }
-            catch (Win32Exception ex)
-            {
-                log.Error($"{name} was not made from {fullTemplate}: dotnet did not start: {ex.Message}");
-            }
+            // Holds the terminal until dotnet new ends: at launch nothing else runs yet.
+            Result<int> exitCode = runProcess("dotnet", ["new", fullTemplate, "--name", name, .. options]);
+            if (!exitCode.Ok)
+                log.Error($"{name} was not made from {fullTemplate}: dotnet did not start: {exitCode.Error}");
+            else if (exitCode.Value != 0)
+                log.Error($"{name} was not made from {fullTemplate}: dotnet exited with code {exitCode.Value}.");
         }
     }
 }
