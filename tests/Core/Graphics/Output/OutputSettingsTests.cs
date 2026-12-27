@@ -8,7 +8,7 @@ namespace Magic.Tests.Graphics.Output;
 
 /// <summary>
 /// The output settings keep each value in its range, and keep the palette as the screen shows it, with the mean
-/// distance between its colours.
+/// distance between its colors.
 /// </summary>
 public sealed class OutputSettingsTests
 {

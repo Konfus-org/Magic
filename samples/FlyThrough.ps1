@@ -71,7 +71,7 @@ $fourthWall = '{"x":0,"y":0.9763,"z":0,"w":-0.21644}'
 # The heading toward the door, pitched 30 degrees down, so the floor under the window fills the picture.
 $underWindow = '{"x":0.13907,"y":0.81465,"z":-0.21829,"w":0.51899}'
 
-# The stops stand on the way in through the door, 7.3, 5.17, 3.05 and 1.52 m out from the room centre along the
+# The stops stand on the way in through the door, 7.3, 5.17, 3.05 and 1.52 m out from the room center along the
 # cabin's local -Z. The two outside hold the eye 1.65 m over the ground there; from the doorway in, 1.65 m over the
 # floor, which lies 0.5 m over the cabin's base of 1149.4 m.
 $outside = '{"x":-3067.484,"y":1151.02,"z":-220.285}'

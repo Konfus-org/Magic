@@ -20,7 +20,7 @@ public interface IGraphicsApi
     /// </summary>
     /// <remarks>
     /// It is a new texture each frame, and <see cref="GpuTexture.None"/> when headless or while the window is
-    /// minimised.
+    /// minimized.
     /// </remarks>
     GpuTexture WindowTarget { get; }
 

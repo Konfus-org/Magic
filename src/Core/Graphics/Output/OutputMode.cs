@@ -26,7 +26,7 @@ public enum OutputMode : uint
     Motion,
 
     /// <summary>
-    /// A value that is not a colour, such as a normal: stored as it is in the sRGB target.
+    /// A value that is not a color, such as a normal: stored as it is in the sRGB target.
     /// </summary>
     RawValue,
 }

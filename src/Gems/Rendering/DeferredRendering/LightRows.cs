@@ -160,7 +160,7 @@ internal static class LightRows
         // entity after a half turn around its Y.
         Quaternion rotation = transform.Rotation * _halfTurnAroundY;
 
-        // Magic: the shadow comes from the centre of the rectangle, as a point light's, so the row holds a point
+        // Magic: the shadow comes from the center of the rectangle, as a point light's, so the row holds a point
         // light's biases and near z. Its soft edge is that of a disc with the area of the rectangle.
         float discRadius = MathF.Sqrt(area / MathF.PI);
 

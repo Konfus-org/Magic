@@ -9,7 +9,7 @@ namespace Magic.Sky;
 /// The light that lights the world, as a tool reads it.
 /// </summary>
 /// <param name="DirectionToLight">The direction towards it.</param>
-/// <param name="Illuminance">Its colour times its lux.</param>
+/// <param name="Illuminance">Its color times its lux.</param>
 /// <param name="Mode">What it is to the sky.</param>
 internal readonly record struct SunLight(Vector3 DirectionToLight, Vector3 Illuminance, DirectionalLightMode Mode);
 

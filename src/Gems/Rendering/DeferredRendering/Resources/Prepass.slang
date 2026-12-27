@@ -5,7 +5,7 @@
 // Changes from the source: the material evaluates the normal-mapped normal and the alpha for any material shader, and
 // the normal, the motion and Bevy's deferred gbuffer are always written. The gbuffer is
 // deferred_gbuffer_from_pbr_input's of crates/bevy_pbr/src/deferred/functions.wesl, unpacked into targets of floats:
-// its first word (the base colour in sRGB and the perceptual roughness), its second (the emissive light, with the
+// its first word (the base color in sRGB and the perceptual roughness), its second (the emissive light, with the
 // exposure applied) and its third (the reflectance, the metallic and the occlusion, and the diffuse transmission,
 // which Bevy's does not hold), with no clearcoat. Its normal is the normal prepass's, and its one flag, porous, is
 // that target's alpha. A failure flashes over the surface here, as the deferred lighting has no instance. Bevy's

@@ -52,7 +52,7 @@ internal sealed class Renderer
     internal const int CascadeCount = 4;
 
     /// <summary>
-    /// The debug view of the sun's cascades, which the surfaces step draws over the base colour that the shading draws
+    /// The debug view of the sun's cascades, which the surfaces step draws over the base color that the shading draws
     /// for it.
     /// </summary>
     internal static readonly DebugView CascadesView = new SurfaceDebugView(
@@ -287,7 +287,7 @@ internal sealed class Renderer
         if (frame.DebugView != CascadesView)
             return;
 
-        // The colour of the sun's cascade at each opaque surface, over the base colour that the shading draws for the
+        // The color of the sun's cascade at each opaque surface, over the base color that the shading draws for the
         // debug view.
         graph
             .Draw(

@@ -1,12 +1,12 @@
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// How much less often a behaviour far from each camera updates.
+/// How much less often a behavior far from each camera updates.
 /// </summary>
 public sealed class PacingSettings
 {
     /// <summary>
-    /// The distance from the nearest camera within which a behaviour updates each frame.
+    /// The distance from the nearest camera within which a behavior updates each frame.
     /// </summary>
     /// <remarks>
     /// At n times this distance, it updates each n frames.
@@ -18,7 +18,7 @@ public sealed class PacingSettings
     } = 64;
 
     /// <summary>
-    /// The most frames between two updates of a behaviour, however far it is.
+    /// The most frames between two updates of a behavior, however far it is.
     /// </summary>
     public int MaxIntervalFrames
     {

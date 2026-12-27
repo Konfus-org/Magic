@@ -75,7 +75,7 @@ def unproject(view, pose, x, y, depth, width, height):
 
 
 def patch(picture, x, y, width, height):
-    """The mean colour of the PATCH by PATCH pixels at a place in the picture, from 0 to 1 across and down."""
+    """The mean color of the PATCH by PATCH pixels at a place in the picture, from 0 to 1 across and down."""
     half = PATCH // 2
     cx = min(max(int(x * (width - 1)), half), width - half - 1)
     cy = min(max(int(y * (height - 1)), half), height - half - 1)

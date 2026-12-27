@@ -26,7 +26,7 @@ public sealed class Command(string name, string description)
     /// A command whose work can take longer than a frame.
     /// </summary>
     /// <remarks>
-    /// Pass the token to what the work waits for: it is cancelled when the run ends.
+    /// Pass the token to what the work waits for: it is canceled when the run ends.
     /// </remarks>
     public Command(string name, string description, Func<Arguments, CancellationToken, Task<Result<JsonObject?>>> run)
         : this(name, description) => Run = run;

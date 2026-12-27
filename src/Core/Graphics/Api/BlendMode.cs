@@ -1,7 +1,7 @@
 namespace Magic.Graphics.Api;
 
 /// <summary>
-/// How a draw's colour lands on what the target holds.
+/// How a draw's color lands on what the target holds.
 /// </summary>
 public enum BlendMode : byte
 {
@@ -11,7 +11,7 @@ public enum BlendMode : byte
     Opaque,
 
     /// <summary>
-    /// Blends over it by the colour's alpha, the colour premultiplied.
+    /// Blends over it by the color's alpha, the color premultiplied.
     /// </summary>
     Alpha,
 }

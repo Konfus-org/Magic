@@ -6,10 +6,10 @@
 // Changes from the source:
 // - The baker draws each view with Godot's renderer and copies the pictures into the atlases; here each view is one
 //   draw straight into its tile, scissored to it, and the material shader gives the surface through EvaluateMaterial.
-// - The base colour is the material's base colour. The baker's environment lights the scene with a white ambient light
-//   alone, which gives the same colour.
-// - The albedo atlas holds its colours at gamma 2.2 (EncodeGamma), as the G-buffer keeps the albedo
-//   (DeferredRendering/GBuffer.slang): an 8-bit channel then has about 4 times the steps for a dark colour. The source
+// - The base color is the material's base color. The baker's environment lights the scene with a white ambient light
+//   alone, which gives the same color.
+// - The albedo atlas holds its colors at gamma 2.2 (EncodeGamma), as the G-buffer keeps the albedo
+//   (DeferredRendering/GBuffer.slang): an 8-bit channel then has about 4 times the steps for a dark color. The source
 //   stores the albedo linear.
 // - The ORM atlas holds the material's occlusion and roughness in two channels; the baker's pack_orm holds the
 //   roughness and the metallic and no occlusion. An impostor is not metallic, and its draw takes the diffuse
@@ -139,7 +139,7 @@ public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, boo
     float3 godot_view_normal = float3(view_normal.x, -view_normal.y, view_normal.z);
 
     BakeTargets out;
-    // The albedo is stored at gamma 2.2, as the G-buffer keeps it, so that the 8 bits go to the dark colours.
+    // The albedo is stored at gamma 2.2, as the G-buffer keeps it, so that the 8 bits go to the dark colors.
     out.albedo = float4(EncodeGamma(surface.material.base_color.rgb), 1.0);
     out.normal_depth = float4(godot_view_normal * float3(-1.0, 1.0, -1.0) * 0.5 + 0.5, saturate(in.depth));
     out.orm = float2(surface.occlusion, surface.material.perceptual_roughness);

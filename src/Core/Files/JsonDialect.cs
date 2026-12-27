@@ -11,7 +11,7 @@ using Magic.Utils;
 namespace Magic.Files;
 
 /// <summary>
-/// The one JSON dialect for each file that the engine reads, which fails loudly on a misspelt or broken file.
+/// The one JSON dialect for each file that the engine reads, which fails loudly on a misspelled or broken file.
 /// </summary>
 /// <remarks>
 /// <para>

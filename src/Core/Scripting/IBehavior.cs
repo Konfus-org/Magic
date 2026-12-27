@@ -7,8 +7,8 @@ namespace Magic.Scripting;
 /// A script that does work for its entity each frame, in the hooks of the frame.
 /// </summary>
 /// <remarks>
-/// The hooks run on the game thread, in the order that the behaviours started. Implement only the hooks that the
-/// behaviour needs. If a hook throws, the error is logged and the behaviour ends. Each hook gets the entity that has
+/// The hooks run on the game thread, in the order that the behaviors started. Implement only the hooks that the
+/// behavior needs. If a hook throws, the error is logged and the behavior ends. Each hook gets the entity that has
 /// the script and the world of the entity, so a copy does not keep them.
 /// </remarks>
 public interface IBehavior : IScript

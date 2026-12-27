@@ -20,7 +20,7 @@ namespace Magic.Ecs.Components;
 /// <para>
 /// It is plain data in the slot, so a change shows from the next frame and is saved with the world when the component
 /// differs from that of its prefab. It holds up to <see cref="Capacity"/> params, each with a name of up to
-/// <see cref="MaterialOverride.NameBytes"/> ASCII characters. A param is a scalar, vector, colour or texture; only the
+/// <see cref="MaterialOverride.NameBytes"/> ASCII characters. A param is a scalar, vector, color or texture; only the
 /// material can hold a render texture or a curve. In a file, it is an object of params by name,
 /// <c>{ "color": { "r": 1, "a": 1 } }</c>.
 /// </para>

@@ -546,7 +546,7 @@ internal sealed class VulkanTransients(
 
     // Places the frame's image of transient at its offset in the block, unless it is there already,
     // and moves it to no access. False when the texture has no memory this frame.
-    // The old image is freed at once: only this frame used it, and its fence has signalled.
+    // The old image is freed at once: only this frame used it, and its fence has signaled.
     private bool TryBind(Transient transient, int frameInFlight)
     {
         ulong offset = transient.Offset;

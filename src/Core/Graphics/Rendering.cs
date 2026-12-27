@@ -100,7 +100,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     // What each view keeps from its last frame, by its index.
     private readonly List<ViewHistory> _histories = [];
 
-    // The shaders that fill the window with one colour: black behind the views, and the cover of a load.
+    // The shaders that fill the window with one color: black behind the views, and the cover of a load.
     private readonly DrawShaders _cover;
 
     // The shaders that encode the picture of a view into its output.
@@ -133,7 +133,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private GpuTexture _window;
 
-    // The light that lights the world in this frame, as Core's world step picked it, for the colour of the cover.
+    // The light that lights the world in this frame, as Core's world step picked it, for the color of the cover.
     private Sun? _sun;
 
     internal Rendering(

@@ -11,7 +11,7 @@
 // - Magic has no cube textures and no texture arrays. The input is the environment's six faces side by side in a 2D
 //   texture with its mip chain, in the order and with the UVs of dir_to_cube_uv. sample_environment reads it as Bevy's
 //   texture_2d_array with a linear sampler that clamps: in each of the two levels round the wanted level, it clamps
-//   the UV to the centres of the face's edge texels and samples bilinearly, then it blends the two levels.
+//   the UV to the centers of the face's edge texels and samples bilinearly, then it blends the two levels.
 // - An output is six faces side by side, each with a border of one texel all round (EnvironmentLight.slang). Each
 //   texel, the border's too, filters the light around its own direction, so the border holds the light just past the
 //   face's edge and the shading samples across the edges with no seam.
@@ -56,7 +56,7 @@ FilteringConstants LoadFilteringConstants()
     return rows[header.y];
 }
 
-// The face of the input at `level`, sampled bilinearly with the UV clamped to the centres of its edge texels.
+// The face of the input at `level`, sampled bilinearly with the UV clamped to the centers of its edge texels.
 float4 sample_face(FilteringConstants constants, CubeUV cube_uv, uint level)
 {
     float size = float(constants.input_face_size >> level);

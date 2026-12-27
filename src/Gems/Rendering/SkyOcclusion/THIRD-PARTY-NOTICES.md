@@ -3,8 +3,8 @@
 The shader `Resources/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
 a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
 `crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
-pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
-choice. This gem uses it under the MIT licence:
+pipeline's depth clamp. Bevy is under the MIT license or the Apache License 2.0, at your
+choice. This gem uses it under the MIT license:
 
 ```
 MIT License
@@ -29,7 +29,7 @@ SOFTWARE.
 ```
 
 The part of the sky that a solid point sees (`GetSkyHorizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
-sources. Each is used under the MIT licence, whose text is above.
+sources. Each is used under the MIT license, whose text is above.
 
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
   Copyright (c) 2020-2026 makepath, MIT: `_svf_cpu` of `xrspatial/sky_view_factor.py`, the march over the heights along

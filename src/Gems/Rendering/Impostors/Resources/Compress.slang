@@ -4,13 +4,13 @@
 // texture (Impostors/Renderer.cs).
 //
 // Source: a port of the compute shaders of Betsy, Matias N. Goldberg, https://github.com/darksylinc/betsy, commit
-// cc723dcae9a6783ae572f64d12a90d60ef8d631a, MIT (THIRD-PARTY-NOTICES.md): bin/Data/bc1.glsl for the colour block and
+// cc723dcae9a6783ae572f64d12a90d60ef8d631a, MIT (THIRD-PARTY-NOTICES.md): bin/Data/bc1.glsl for the color block and
 // bin/Data/bc4.glsl for the block of one channel, whose own source is Rich Geldreich's and Fabian Giesen's work that
-// they name. BC3 is a BC4 block of the alpha and a BC1 block of the colour, and BC5 is two BC4 blocks.
+// they name. BC3 is a BC4 block of the alpha and a BC1 block of the color, and BC5 is two BC4 blocks.
 //
 // Changes from the source: a thread encodes a whole block (the source's BC4 gives 4 threads to a block, which merge
 // their minima, maxima and masks in shared memory); the BC1 dither and the STB_DXT rounding bias are left out; the
-// number of refinements of a colour block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte
+// number of refinements of a color block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte
 // offset that the pass header gives, not to an image; and the source texels come from a storage image of the atlas.
 module "Impostors/Compress";
 import Magic.Core.Heap;
@@ -149,7 +149,7 @@ uint2 encode_channel(float4 texels[16], uint channel)
     return encode_bc4(values);
 }
 
-// bc1.glsl, from here to the last function: stb_dxt's colour block encoder.
+// bc1.glsl, from here to the last function: stb_dxt's color block encoder.
 float3 rgb565_to_888(float rgb565)
 {
     float3 value;
@@ -255,7 +255,7 @@ void optimize_colors_block(uint block[16], out float out_min_endpoint, out float
     out_max_endpoint = rgb888_to_565(max_endpoint);
 }
 
-// The index of each texel, 2 bits each, from the nearest of the 4 colours along their axis.
+// The index of each texel, 2 bits each, from the nearest of the 4 colors along their axis.
 uint match_colors_block(uint block[16], float3 colors[4])
 {
     uint mask = 0u;
@@ -341,7 +341,7 @@ bool refine_block(uint block[16], uint mask, inout float min_endpoint, inout flo
     return old_min != new_min || old_max != new_max;
 }
 
-// A block of 16 colours as 8 bytes.
+// A block of 16 colors as 8 bytes.
 uint2 encode_bc1(uint block[16])
 {
     bool is_one_color = true;
@@ -369,7 +369,7 @@ uint2 encode_bc1(uint block[16])
         if (min_endpoint != max_endpoint)
         {
             float3 colors[4];
-            // The endpoints are inverted: the maximum is the first colour.
+            // The endpoints are inverted: the maximum is the first color.
             eval_colors(colors, max_endpoint, min_endpoint);
             mask = match_colors_block(block, colors);
         }
@@ -415,7 +415,7 @@ void store_block(CompressHeader header, uint2 block_id, uint2 blocks_across, uin
     header.blocks.Store<uint>(at + 4u, words.y);
 }
 
-// BC3: 16 bytes a block, the alpha as a BC4 block and then the colour as a BC1 block.
+// BC3: 16 bytes a block, the alpha as a BC4 block and then the color as a BC1 block.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void EncodeBc3(uint3 id : SV_DispatchThreadID)

@@ -558,7 +558,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImGui_Render();
     }
 
-    // A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
+    // A linear color as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
     // byte down.
     private static uint PackColor(Color color)
     {
@@ -640,7 +640,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();
         Vector2 size = GetDisplaySize();
 
-        // Plates are black at their opacity, as ImGui packs a colour, and as big as the UI's scale makes them.
+        // Plates are black at their opacity, as ImGui packs a color, and as big as the UI's scale makes them.
         uint plate = (uint)(PlateOpacity * 255) << 24;
         float scale = ImGui_GetStyle()->FontScaleMain;
         Vector2 padding = _platePadding * scale;

@@ -11,7 +11,7 @@ namespace Magic.PostProcessing;
 /// <remarks>
 /// The effects are in the order that the volumes first name them. It holds for the steps of its view in its frame. The
 /// gem that runs the pixel effects gives each pass <see cref="Params"/> and the effect's
-/// <see cref="CameraEffect.ParamsOffset"/>, and mixes the effect's colour with the picture's by
+/// <see cref="CameraEffect.ParamsOffset"/>, and mixes the effect's color with the picture's by
 /// <see cref="CameraEffect.Weight"/>. The gem that owns a camera effect reads its params with <see cref="TryGet{T}"/>.
 /// </remarks>
 public readonly record struct ViewCameraEffects

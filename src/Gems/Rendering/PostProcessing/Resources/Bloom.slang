@@ -20,7 +20,7 @@
 //   sample_input_3x3_tent.
 // - Only the uniform-scale path (UNIFORM_SCALE) is ported, as Magic has no anamorphic bloom. So the uniforms have no
 //   viewport, scale or aspect: the bloom covers the whole picture, and scale is 1.
-// - soft_threshold always runs. With a threshold of 0, it returns the colour as it is, so the USE_THRESHOLD variant
+// - soft_threshold always runs. With a threshold of 0, it returns the color as it is, so the USE_THRESHOLD variant
 //   is not needed.
 // - The threshold is of the light after the auto exposure. Bevy's camera exposure scales the picture before its
 //   bloom, so Bevy's threshold is of that light; Magic's auto exposure is applied in the tonemap, after the bloom. So

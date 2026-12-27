@@ -31,7 +31,7 @@ namespace Magic.Ecs.Components;
 public record struct Ambiance : IComponent
 {
     /// <summary>
-    /// The colour of the light and of the floor.
+    /// The color of the light and of the floor.
     /// </summary>
     public Color Color = new(1, 1, 1);
 

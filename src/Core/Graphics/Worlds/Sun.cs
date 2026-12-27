@@ -7,7 +7,7 @@ namespace Magic.Graphics.Worlds;
 /// The directional light that lights the world.
 /// </summary>
 /// <param name="DirectionToLight">The unit direction from the world towards the light.</param>
-/// <param name="Illuminance">Its colour times its lux, as it reaches the world.</param>
+/// <param name="Illuminance">Its color times its lux, as it reaches the world.</param>
 /// <param name="AngularSize">Radians across its disc.</param>
 /// <param name="Mode">Whether it is the sun, the moon or a light alone.</param>
 public readonly record struct Sun(
@@ -64,7 +64,7 @@ public readonly record struct Sun(
     }
 
     /// <summary>
-    /// The luminance of a linear colour, by the weights of Rec. 709: ITU-R Recommendation BT.709-6 (2015), part 2.
+    /// The luminance of a linear color, by the weights of Rec. 709: ITU-R Recommendation BT.709-6 (2015), part 2.
     /// </summary>
     public static float GetLuminance(Vector3 color) => Vector3.Dot(color, new Vector3(0.2126f, 0.7152f, 0.0722f));
 

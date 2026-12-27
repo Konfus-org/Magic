@@ -20,7 +20,7 @@ public interface IPointEffect : IDefaultInitializable
 // The twin of GpuVolume in GpuVolume.cs: where a volume is.
 public struct GpuVolume
 {
-    // The rows of the matrix from the world to the volume's own space, in metres, with its centre at 0: its rotation
+    // The rows of the matrix from the world to the volume's own space, in metres, with its center at 0: its rotation
     // and its position, with no scale.
     public float4 local_from_world[3];
     // xyz: half the size of the volume's box in metres. w: the blend distance in metres.

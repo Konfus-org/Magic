@@ -198,7 +198,7 @@ for the files of its extension, and the script that it makes gives each copy.
 
 - It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
   entity goes, and when the run ends.
-- A behaviour far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
+- A behavior far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
   updates each frame.
 - If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that
   no gem makes copies of goes to the log one time.
@@ -285,7 +285,7 @@ SDL references the SDL bindings project.
 Reads PNG, JPEG, TGA, BMP, SVG and ICO files into textures, and writes a PNG. Provides `IAssetImporter<Texture>` and
 `IAssetExporter<Texture>`.
 
-- The usage in the `.meta` file sets sRGB for colour, or linear for a normal map or a mask.
+- The usage in the `.meta` file sets sRGB for color, or linear for a normal map or a mask.
 - A `.meta` file with `isCompressed` off keeps plain pixels, for an image that the CPU reads. The image of a window
   icon must have it off.
 

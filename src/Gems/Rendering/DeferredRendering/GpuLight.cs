@@ -14,7 +14,7 @@ namespace Magic.DeferredRendering;
 public record struct GpuLight
 {
     /// <summary>
-    /// The metres from a point or spot light, or from the centre of a rect light, at which a view of its casters
+    /// The metres from a point or spot light, or from the center of a rect light, at which a view of its casters
     /// starts, which the light rows hold for the shading's depth test.
     /// </summary>
     /// <remarks>
@@ -31,15 +31,15 @@ public record struct GpuLight
     public Vector4 LightCustomData;
 
     /// <summary>
-    /// The colour times the intensity, and 1 over the square of the metres that the light reaches.
+    /// The color times the intensity, and 1 over the square of the metres that the light reaches.
     /// </summary>
     /// <remarks>
-    /// A rect light holds its colour times its luminance in nits, and its height in metres.
+    /// A rect light holds its color times its luminance in nits, and its height in metres.
     /// </remarks>
     public Vector4 ColorInverseSquareRange;
 
     /// <summary>
-    /// The position in the world, and the metres from the bulb's centre to its surface.
+    /// The position in the world, and the metres from the bulb's center to its surface.
     /// </summary>
     /// <remarks>
     /// A rect light holds its width in metres in place of the bulb.
@@ -55,7 +55,7 @@ public record struct GpuLight
     public float SpotLightTanAngle;
 
     /// <summary>
-    /// The size of the light that softens its shadow: the metres from the centre of a point or spot light's bulb to its
+    /// The size of the light that softens its shadow: the metres from the center of a point or spot light's bulb to its
     /// surface, and the radius in metres of a disc with the area of a rect light.
     /// </summary>
     public float SoftShadowSize;

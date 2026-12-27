@@ -88,7 +88,7 @@ internal record struct ShadingConstants
     public GpuTexture Normal;
 
     /// <summary>
-    /// The base colour of the view's prepass, with the roughness in the alpha.
+    /// The base color of the view's prepass, with the roughness in the alpha.
     /// </summary>
     public GpuTexture Albedo;
 

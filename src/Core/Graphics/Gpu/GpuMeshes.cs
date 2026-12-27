@@ -197,7 +197,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         ImmutableArray<ExtraGeometry> extra = await LoadExtraGeometryAsync(model, loaded.Value, cancel)
             .ConfigureAwait(false);
 
-        // The bounds of each mesh, as Bevy's Aabb: its centre and its half extents. They hold the extra vertices too,
+        // The bounds of each mesh, as Bevy's Aabb: its center and its half extents. They hold the extra vertices too,
         // as what the gem draws with them is the mesh.
         ImmutableArray<(Vector3, Vector3)> bounds =
         [

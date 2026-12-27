@@ -1,5 +1,5 @@
-// The standard material: metal-roughness PBR, as glTF defines it. A base colour, a roughness, a metalness and an
-// emissive colour, each a factor that a map multiplies where the material names one. A normal map bends the surface
+// The standard material: metal-roughness PBR, as glTF defines it. A base color, a roughness, a metalness and an
+// emissive color, each a factor that a map multiplies where the material names one. A normal map bends the surface
 // it shades with.
 module "DeferredRendering/Material/Standard";
 
@@ -13,7 +13,7 @@ public struct Standard : IMaterial
     public float roughness;
     public float metalness;
     public float3 emissive;
-    // The colour map and the sampler it is read with. An id of 0 means none.
+    // The color map and the sampler it is read with. An id of 0 means none.
     public TextureRef colorMap;
     public SamplerRef colorMapSampler;
     // The tangent-space normal map and the sampler it is read with. An id of 0 means none. Its green channel points
@@ -25,7 +25,7 @@ public struct Standard : IMaterial
     // and each multiplies the factor beside it.
     public TextureRef ormMap;
     public SamplerRef ormMapSampler;
-    // The emissive map and the sampler it is read with. An id of 0 means none. It tints the emissive colour.
+    // The emissive map and the sampler it is read with. An id of 0 means none. It tints the emissive color.
     public TextureRef emissiveMap;
     public SamplerRef emissiveMapSampler;
 

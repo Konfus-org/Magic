@@ -1,6 +1,6 @@
 # Third-party notices
 
-The shaders `Resources/SetupCascades.slang` and `Resources/Cascades.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/shadows.wesl` and `crates/bevy_render/src/color_operations.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The shaders `Resources/SetupCascades.slang` and `Resources/Cascades.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/cascade.rs`, `crates/bevy_camera/src/primitives.rs`, `crates/bevy_camera/src/projection.rs`, `crates/bevy_pbr/src/render/shadows.wesl` and `crates/bevy_render/src/color_operations.wesl`. Bevy is under the MIT license or the Apache License 2.0, at your choice. This gem uses it under the MIT license:
 
 ```
 MIT License
@@ -29,7 +29,7 @@ SOFTWARE.
 The fit of the cascades on the GPU to the light-space bounds of their samples in
 `Resources/SetupCascades.slang` is a port of `Shadows/SetupShadows.hlsl` of MJP's
 Shadows sample (https://github.com/TheRealMJP/Shadows), commit a83ce99377c7b46f2faecfbd7769726004f4db81, which implements the cascade fit of Sample Distribution Shadow
-Maps (Lauritzen, Salvi and Lefohn, I3D 2011). The sample is under the MIT licence:
+Maps (Lauritzen, Salvi and Lefohn, I3D 2011). The sample is under the MIT license:
 
 ```
 The MIT License (MIT)

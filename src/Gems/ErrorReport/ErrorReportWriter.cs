@@ -60,7 +60,7 @@ internal sealed class ErrorReportWriter(
     /// Start it on the game thread, which the state is read on, before anything more shows. The first screenshot is the
     /// next frame as it shows. With <see cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each
     /// other view for its screenshot, and the view that showed before comes back at the end. A screenshot that is not
-    /// written in time is left out, with a warning. A capture that fails or is cancelled deletes the work folder. Give
+    /// written in time is left out, with a warning. A capture that fails or is canceled deletes the work folder. Give
     /// what it took to <see cref="WriteAsync"/>, which deletes the work folder after it.
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
@@ -174,7 +174,7 @@ internal sealed class ErrorReportWriter(
             // The view that showed comes back, or the finished picture when its gem is gone.
             debugViews.Shown = debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
 
-            // A capture that failed or was cancelled leaves nothing behind.
+            // A capture that failed or was canceled leaves nothing behind.
             if (!isCaptured)
                 DeleteWorkFolder(contents);
         }
@@ -188,7 +188,7 @@ internal sealed class ErrorReportWriter(
     /// <see cref="ErrorReportSettings.IsFolderOpened"/> says so and a platform gem is there.
     /// </summary>
     /// <remarks>
-    /// The work folder goes also when the write fails or is cancelled, and the zip is whole or not there.
+    /// The work folder goes also when the write fails or is canceled, and the zip is whole or not there.
     /// </remarks>
     public async Task WriteAsync(ReportContents contents, string note, CancellationToken cancel)
     {

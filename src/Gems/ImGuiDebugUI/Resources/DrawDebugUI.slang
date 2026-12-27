@@ -4,14 +4,14 @@
 //
 // Changes from the source: the vertices come from a heap buffer (Magic has no vertex input), the scale and translate
 // of the backend's push constants come from the inverse size of the window, with +Y up as the GPU provider's viewport
-// has it, and the vertex colour is decoded from sRGB with DecodeSrgb of Core/Math.slang, because the window's image is
+// has it, and the vertex color is decoded from sRGB with DecodeSrgb of Core/Math.slang, because the window's image is
 // sRGB.
 module "ImGuiDebugUI/DrawDebugUI";
 import Magic.Core.Heap;
 import Magic.Core.Math;
 import Magic.Core.Pass;
 
-// ImGui's ImDrawVert: position in pixels from the top left, texture coordinates, and colour as RGBA8. The twin of
+// ImGui's ImDrawVert: position in pixels from the top left, texture coordinates, and color as RGBA8. The twin of
 // ImDrawVert_t, which the binding of ImGui declares.
 struct ImDrawVert
 {
@@ -64,6 +64,6 @@ float4 DrawDebugUIPixel(DrawDebugUIVaryings input) : SV_Target0
     DrawDebugUIConstants constants = LoadConstants<DrawDebugUIConstants>();
     TextureRef texture = { header.z };
     float4 color = input.color * texture.SampleLevel(constants.sampler, input.uv, 0.0);
-    // BlendMode.Alpha takes the colour premultiplied.
+    // BlendMode.Alpha takes the color premultiplied.
     return float4(color.rgb * color.a, color.a);
 }

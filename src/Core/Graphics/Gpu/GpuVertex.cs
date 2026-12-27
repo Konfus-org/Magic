@@ -13,7 +13,7 @@ namespace Magic.Graphics.Gpu;
 /// </para>
 /// <para>
 /// The position is 3 values of 16 bits on the grid of the mesh (<see cref="PositionGrid"/>): each is the count of steps
-/// from the centre of its <c>GpuMesh</c> row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
+/// from the center of its <c>GpuMesh</c> row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
 /// 16 bits each: <c>meshopt_encodeFilterOct</c> of meshoptimizer with 16 bits. The high half of <see
 /// cref="PositionZFlags"/> is the sign of the tangent in bit 15, and the occlusion in the other 15 bits, unorm.
 /// </para>

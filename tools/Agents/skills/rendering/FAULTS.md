@@ -7,10 +7,10 @@ the manual check, and where to look first. That place is not a proof. Prove the 
 | Fault | Looks like | Reject rule |
 | --- | --- | --- |
 | Light leak | Pale light on a seam, a corner, a wall's foot or a window's reveal, where no light can reach | **Automatic fail.** One leak row over its limit fails. Light through a wall, a roof or a seam that the eye sees fails, also when each row passes |
-| Too dark or too bright | A room that is flat, grey, dim or glowing. A night that reads like dusk, or a blown-out day | A row outside its limit fails. A row of the brightness alone fails nothing |
-| The wrong light for the hour | Daylight at night, a morning that looks like noon, a sun at the wrong height | A sun height, colour or lux that does not fit the hour fails. Light more than 2 times off a real value fails: about 100,000 lux for the noon sun, 0.1 to 0.3 lux for a full moon |
+| Too dark or too bright | A room that is flat, gray, dim or glowing. A night that reads like dusk, or a blown-out day | A row outside its limit fails. A row of the brightness alone fails nothing |
+| The wrong light for the hour | Daylight at night, a morning that looks like noon, a sun at the wrong height | A sun height, color or lux that does not fit the hour fails. Light more than 2 times off a real value fails: about 100,000 lux for the noon sun, 0.1 to 0.3 lux for a full moon |
 | Light or shadows that do not fit a room | No sun patch from a window, no darkening under furniture, even light with no fall-off from the openings | A sun patch that the reference has and the picture does not, a patch of another shape or place, or a contact with no darkening, fails |
-| Wrong colour | A room too orange, a night too blue | A row over its limit fails |
+| Wrong color | A room too orange, a night too blue | A row over its limit fails |
 | Black shadows and black corners | Shadows with no detail, near pure black | An open shadow at noon under 10 % of the sunlit light fails. Do not hide it with a constant fill |
 | Light that changes with the camera | A surface that gets brighter as the camera turns, or light that drops when its source leaves the screen | A row over its limit fails. Only the exposure can adapt |
 | Soft or lit contact | A gap of light or a pale outline where an object meets the floor | A lit gap or an outline at a contact fails. A number from a crop never proves that it is gone |

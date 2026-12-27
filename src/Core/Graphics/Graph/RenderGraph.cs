@@ -524,7 +524,7 @@ public sealed class RenderGraph
     /// unchanged.
     /// </summary>
     /// <remarks>
-    /// The two textures have the same size, and formats with texels of the same size. No colour is converted, so a
+    /// The two textures have the same size, and formats with texels of the same size. No color is converted, so a
     /// picture encoded for the screen goes into an sRGB texture as it is.
     /// </remarks>
     public void Copy(GpuTexture from, GpuTexture to, RenderStage stage)

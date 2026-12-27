@@ -17,7 +17,7 @@ a0577b5c6a7b208719dd761c5c6a7a539e472a97:
   `crates/bevy_core_pipeline/src/fullscreen_vertex_shader.wesl`.
 - `Graphics/Rendering.cs` of Core ports the view matrices and the exposure of Bevy.
 
-Bevy is under the MIT licence or the Apache License 2.0, at your choice. Magic uses it under the MIT licence:
+Bevy is under the MIT license or the Apache License 2.0, at your choice. Magic uses it under the MIT license:
 
 ```
 MIT License
@@ -46,7 +46,7 @@ SOFTWARE.
 `GetFrameBasis` of `Core/Math.slang` ports the basis of `SpriteProjection` of
 `addons/octahedral_impostors/materials/shaders/ImpostorShader.shader` of Godot-Octahedral-Impostors
 (https://github.com/wojtekpil/Godot-Octahedral-Impostors), commit 2275417fb7de9353de321f0256713fdb5e9bb96d, the
-last commit that changes the file. It is under the MIT licence:
+last commit that changes the file. It is under the MIT license:
 
 ```
 MIT License
@@ -79,7 +79,7 @@ The vertex that the vertex pool holds (`GpuVertex.cs` in Core's `Graphics/Gpu`, 
 9e1f07b159d3cb777f1c67ed31fc11fd117986f4): `meshopt_encodeFilterOct` in `src/vertexfilter.cpp` with 16 bits for the
 normal and the tangent, `decodeFilterOct` in the same file for the decode, and `meshopt_quantizeSnorm` in
 `src/quantization.cpp` for the occlusion. The position is not from meshoptimizer: it is on a grid of Magic's own
-(`PositionGrid.cs`). meshoptimizer is under this licence:
+(`PositionGrid.cs`). meshoptimizer is under this license:
 
 ```
 MIT License

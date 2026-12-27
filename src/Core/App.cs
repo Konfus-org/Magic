@@ -121,7 +121,7 @@ public sealed class App : Disposable
     }
 
     /// <summary>
-    /// A token that is cancelled when the run ends.
+    /// A token that is canceled when the run ends.
     /// </summary>
     /// <remarks>
     /// The run ends on <see cref="Exit"/>, a restart, a new project, a new mode, or an error under
@@ -200,7 +200,7 @@ public sealed class App : Disposable
         ContinueExit();
     }
 
-    // Gives the next run a new Lifetime. It is already cancelled if the process exits.
+    // Gives the next run a new Lifetime. It is already canceled if the process exits.
     internal void Start()
     {
         lock (_lifetimeLock)

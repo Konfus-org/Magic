@@ -29,7 +29,7 @@ namespace Magic.LevelsOfDetail;
 /// <para>
 /// A mesh of many small parts, such as the needles of a tree, gets few levels from the chain, so more levels come from
 /// the stochastic pruning of the same paper where the chain stopped: each level keeps half the small parts of the level
-/// before, in a fixed random order, and grows each part that it keeps about its centre, so that the parts cover the
+/// before, in a fixed random order, and grows each part that it keeps about its center, so that the parts cover the
 /// area of the small parts.
 /// The changes from the paper are in the gem's THIRD-PARTY-NOTICES.md, "Stochastic pruning".
 /// A grown part needs new vertices, which go after the mesh's own as its extra vertices (Core's

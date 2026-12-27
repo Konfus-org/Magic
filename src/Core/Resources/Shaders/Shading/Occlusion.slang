@@ -12,7 +12,7 @@
 //   as the material's surface reads it (EvaluateMaterialSurface in Surface/MaterialSurface.slang).
 // - The views draw the mesh with the material of its first instance, so the holes of a masked material, such as the
 //   gaps between needles, let the sky through. BNAO's alpha test does the same with the mesh's own shader.
-// - BNAO's camera has the box's largest half extent as its half size and its distance from the centre. Here it is the
+// - BNAO's camera has the box's largest half extent as its half size and its distance from the center. Here it is the
 //   radius of the box's sphere, so that no corner of the box leaves a view.
 // - BNAO moves the point along its normal by a fixed bias of 0.01. Here the bias is in texels of a view, so that it
 //   holds for a mesh of any size.
@@ -76,7 +76,7 @@ public struct OcclusionVaryings
     public float2 uv : TEXCOORD0;
 }
 
-// The point, from the centre of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
+// The point, from the center of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
 // xy, and its depth in z, more for a point nearer the camera.
 float3 GetViewPoint(float3 point, float3 dir, float radius)
 {
@@ -85,8 +85,8 @@ float3 GetViewPoint(float3 point, float3 dir, float radius)
     return float3(place, 0.5 + dot(point, dir) / (2.0 * radius));
 }
 
-// The vertex of the mesh in the view of the direction in the pass header's y: BNAO's camera at the centre plus the
-// direction times the radius, looking back at the centre. The vertex id is the index alone: the draw adds the mesh's
+// The vertex of the mesh in the view of the direction in the pass header's y: BNAO's camera at the center plus the
+// direction times the radius, looking back at the center. The vertex id is the index alone: the draw adds the mesh's
 // vertex offset here.
 [shader("vertex")]
 public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertexID)

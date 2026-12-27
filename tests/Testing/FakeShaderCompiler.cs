@@ -5,10 +5,10 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A shader compiler that reflects each material shader as a struct with one field: a colour named <c>Tint</c>.
+/// A shader compiler that reflects each material shader as a struct with one field: a color named <c>Tint</c>.
 /// </summary>
 /// <remarks>
-/// The failures draw with a colour too, so the struct has room for it. It compiles no shader.
+/// The failures draw with a color too, so the struct has room for it. It compiles no shader.
 /// </remarks>
 public sealed class FakeShaderCompiler : IShaderCompiler
 {

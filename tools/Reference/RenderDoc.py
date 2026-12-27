@@ -103,7 +103,7 @@ def pixel(controller, out, request):
     described = next((t for t in controller.GetTextures() if t.resourceId == texture), None)
     # A texture of whole numbers, such as the visibility buffer's ids, prints them as numbers, not as floats.
     whole = described is not None and described.format.compType in (rd.CompType.UInt, rd.CompType.SInt)
-    # A depth texture holds no colour: its value is the depth.
+    # A depth texture holds no color: its value is the depth.
     deep = described is not None and described.format.compType == rd.CompType.Depth
     for mod in history:
         name = names.get(mod.eventId, '')

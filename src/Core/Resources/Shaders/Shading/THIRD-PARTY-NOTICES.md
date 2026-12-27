@@ -10,7 +10,7 @@
   `crates/bevy_pbr/src/render/pbr_functions.wesl`. Magic's culling picks the two levels and their shares, and the
   dither level is in the high bits of the instance's slot.
 
-Bevy is under the MIT licence or the Apache License 2.0, at your choice. Magic uses it under the MIT licence:
+Bevy is under the MIT license or the Apache License 2.0, at your choice. Magic uses it under the MIT license:
 
 ```
 MIT License
@@ -44,7 +44,7 @@ SOFTWARE.
   visibility (`MODE_AO`).
 - `Assets/BNAO/Shaders/BNAO_PostProcess.shader`: the division by the AO bias.
 
-`Occlusion.slang` lists the changes from the source. It is under the MIT licence:
+`Occlusion.slang` lists the changes from the source. It is under the MIT license:
 
 ```
 MIT License

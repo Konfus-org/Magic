@@ -82,7 +82,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// <param name="vertex">The compiled vertex entry of <paramref name="shaders"/>.</param>
     /// <param name="pixel">The compiled pixel entry of <paramref name="shaders"/>.</param>
     /// <param name="shaders">How the pipeline tests depth, blends, culls and clamps depth, and its name.</param>
-    /// <param name="colorFormats">The colour targets it draws into, in order; none for a depth-only draw.</param>
+    /// <param name="colorFormats">The color targets it draws into, in order; none for a depth-only draw.</param>
     /// <param name="depthFormat">The depth target it draws into; <see cref="GpuFormat.Unknown"/> for none.</param>
     public Result<VulkanPipeline> Create(
         CompiledShader vertex,

@@ -30,7 +30,7 @@ internal static class AutoExposure
     public const int HistogramBinCount = 64;
 
     // The compensation curve: x is the average log luminance, y the compensation in stops. It adds -2.5 stops at each
-    // light: the mean light becomes 0.18, the middle grey that a camera's light meter is set to and that AgX keeps
+    // light: the mean light becomes 0.18, the middle gray that a camera's light meter is set to and that AgX keeps
     // in the middle of the display.
     private static readonly CompensationCurve _compensation = CreateCompensationCurve([new(-8, -2.5f), new(8, -2.5f)]);
 

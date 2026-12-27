@@ -4,7 +4,7 @@ using Magic.Graphics.Api;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The lists of colour targets that the passes of one view draw into, kept from frame to frame, so that a frame makes
+/// The lists of color targets that the passes of one view draw into, kept from frame to frame, so that a frame makes
 /// no new list (Code Standards, Performance).
 /// </summary>
 /// <remarks>

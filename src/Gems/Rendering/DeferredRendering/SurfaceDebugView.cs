@@ -13,7 +13,7 @@ namespace Magic.DeferredRendering;
 /// <param name="Summary">What it shows, in one sentence.</param>
 /// <param name="ShaderView">Its number in the <c>DebugView</c> of <c>DeferredRendering/GBuffer.slang</c>.</param>
 /// <param name="Mode">
-/// How the output shows it as it is: <see cref="OutputMode.Display"/> for a colour, <see cref="OutputMode.RawValue"/>
+/// How the output shows it as it is: <see cref="OutputMode.Display"/> for a color, <see cref="OutputMode.RawValue"/>
 /// for a value, which a tool reads back with no curve. Null for light, which goes through the post effects as the
 /// picture does.
 /// </param>

@@ -57,7 +57,7 @@ static const float CASTER_RADIUS_THRESHOLD = 0.01;
 // (KeepSunMaps), and its fit is wider than the cascade's and snapped to its texels (CreateKeptFit).
 static const uint KEPT_MAP_TURN = 2u;
 
-// The fit of one cascade of the sun, in the light's space: the centre and the side of its square, and the depth of its
+// The fit of one cascade of the sun, in the light's space: the center and the side of its square, and the depth of its
 // near and far planes along the light. Its size is the twin of SunViewFitBytes in Renderer.cs.
 struct SunViewFit
 {
@@ -158,7 +158,7 @@ ViewRows CreateViewRows(SetupCascadesConstants setup, float texture_size, float2
     float3 center = float3(center_xy, near_z);
     float4x4 cascade_from_world = light_from_world;
     cascade_from_world[3] = float4(-center, 1.0);
-    // The left-handed orthographic projection at the centre, with reversed depth: 1 at the near plane, 0 at the far.
+    // The left-handed orthographic projection at the center, with reversed depth: 1 at the near plane, 0 at the far.
     float depth_scale = 1.0 / (far_z - near_z);
     float4x4 clip_from_cascade = float4x4(
         float4(2.0 / diameter, 0.0, 0.0, 0.0),
@@ -167,7 +167,7 @@ ViewRows CreateViewRows(SetupCascadesConstants setup, float texture_size, float2
         float4(0.0, 0.0, 1.0, 1.0));
     float4x4 clip_from_world = mul(cascade_from_world, clip_from_cascade);
 
-    // The inverses of an orthographic cascade: the rotation back with the centre as its translation, and the
+    // The inverses of an orthographic cascade: the rotation back with the center as its translation, and the
     // projection undone.
     float4x4 world_from_cascade = world_from_light;
     world_from_cascade[3] = float4(mul(float4(center, 0.0), world_from_light).xyz, 1.0);
@@ -231,7 +231,7 @@ void StoreView(uint view_row, GpuView view)
 }
 
 // Writes the cascade at index from its light-space box, low to high, and the side of its square projection: its row,
-// its map's view row and its fit (KeepSunMaps). As Bevy's calculate_cascade, the near plane's centre is at whole
+// its map's view row and its fit (KeepSunMaps). As Bevy's calculate_cascade, the near plane's center is at whole
 // texels.
 void WriteCascade(
     SetupCascadesConstants setup, uint index, float far, float4x4 world_from_light, float4x4 light_from_world,
@@ -428,7 +428,7 @@ bool CanReuseFit(SetupCascadesConstants setup, SunViewFit kept, SunViewFit wante
 }
 
 // The fit of a kept map with kept_size texels along an edge, around the fit wanted: kept_map_growth times wider, as
-// far again along the light, and its centre at whole texels of the kept map.
+// far again along the light, and its center at whole texels of the kept map.
 SunViewFit CreateKeptFit(SetupCascadesConstants setup, SunViewFit wanted, float kept_size)
 {
     SunViewFit kept = wanted;
@@ -503,7 +503,7 @@ public void KeepSunMaps(uint3 id : SV_DispatchThreadID)
     setup.clears.Store<uint>(16u + 4u * slot, is_drawn ? 1u : 0u);
 }
 
-// The pixel stage of the draw that clears a kept map. It writes no colour, and the depth of its triangle, 0, is the
+// The pixel stage of the draw that clears a kept map. It writes no color, and the depth of its triangle, 0, is the
 // far plane.
 [shader("pixel")]
 public void ClearKeptMapPixel()

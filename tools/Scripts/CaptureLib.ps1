@@ -53,7 +53,7 @@ function Get-Places([hashtable] $Pose, [double] $AngleDegrees, [switch] $AtItsPo
 }
 
 # Whether the rows of a view are the leak at each of its points alone: every point states the light it may hold at
-# most, as the sealed room's do. Such a view has no ratio, colour or three-angle row, so the run takes no frame at the
+# most, as the sealed room's do. Such a view has no ratio, color or three-angle row, so the run takes no frame at the
 # camera angles beside it.
 function Test-LeakView([object] $ViewJson) {
     return @($ViewJson.points | Where-Object { Test-Field $_ 'maxNits' }).Count -eq @($ViewJson.points).Count

@@ -197,7 +197,7 @@ things:
 
 ## Performance
 
-- Outside the frame loop, write the simple version first. Optimise only after you measure.
+- Outside the frame loop, write the simple version first. Optimize only after you measure.
 - Measure in an `Optimize` build. The one exception is `tools/Scripts/FrameBudget.ps1`, which also holds a budget for
   a `Debug` build.
 - Nothing that runs every frame uses LINQ, closures or string formatting. Use plain loops and delegates made once.

@@ -41,5 +41,5 @@ SOFTWARE.
 Bevy made `AgX-default_contrast.ktx2` from `obs/obs-script/AgX-default_contrast.lut.png` of AgXc by Liam Collod
 (https://github.com/MrLixm/AgXc, commit 898198e0490b0551ed81412a0c22e0b72fffb7cd), a form of Troy Sobotka's AgX
 (https://github.com/sobotka/AgX). Bevy's `luts/info.txt` tells how. Bevy ships the file in its crate, under its
-licence above. AgXc and sobotka/AgX have no licence file at that commit, so the licence of the LUT's data upstream is
+license above. AgXc and sobotka/AgX have no license file at that commit, so the license of the LUT's data upstream is
 not stated.

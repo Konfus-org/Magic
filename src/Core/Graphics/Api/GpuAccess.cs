@@ -24,7 +24,7 @@ public enum GpuAccess : byte
     ShaderWrite,
 
     /// <summary>
-    /// Drawn into as a colour target.
+    /// Drawn into as a color target.
     /// </summary>
     ColorTarget,
 

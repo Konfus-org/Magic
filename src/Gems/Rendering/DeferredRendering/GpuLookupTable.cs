@@ -10,7 +10,7 @@ namespace Magic.DeferredRendering;
 /// A <see cref="LookupTable"/> on the GPU: a 3D texture with one slice for each slice of the table.
 /// </summary>
 /// <remarks>
-/// A table of layers is 3D too, as Magic's textures have no array kind. A shader reads a layer at the centre of its
+/// A table of layers is 3D too, as Magic's textures have no array kind. A shader reads a layer at the center of its
 /// slice, where the filter gives the texels of that layer alone. The table loads from the first frame on. The texels
 /// go to the GPU one time, and again only when the texture is stale, such as after it was made again. Render thread.
 /// </remarks>

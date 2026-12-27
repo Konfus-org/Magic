@@ -1,6 +1,6 @@
 # Third-party notices
 
-The C# port in `LightViews.cs` and the shader `Resources/Shadows.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/spot_light.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT licence or the Apache License 2.0, at your choice. This gem uses it under the MIT licence:
+The C# port in `LightViews.cs` and the shader `Resources/Shadows.slang` are ports of parts of Bevy (https://github.com/bevyengine/bevy), v0.20.1, commit a0577b5c6a7b208719dd761c5c6a7a539e472a97: `crates/bevy_light/src/spot_light.rs`, `crates/bevy_pbr/src/render/light.rs`, `crates/bevy_pbr/src/render/shadows.wesl`, `crates/bevy_pbr/src/render/shadow_sampling.wesl`, `crates/bevy_pbr/src/render/pbr_lighting.wesl`, `crates/bevy_pbr/src/render/utils.wesl` and `crates/bevy_render/src/maths.wesl`. Bevy is under the MIT license or the Apache License 2.0, at your choice. This gem uses it under the MIT license:
 
 ```
 MIT License
@@ -35,7 +35,7 @@ moved against the light's range.
 ## The shadow of a rect light (Magic's own)
 
 Bevy's rect light casts no shadow, so no source is ported for the shadow of a rect light. The renderer casts it from
-the centre of the rectangle, with the cube maps and the soft shadow of a point light above. The size of that soft
+the center of the rectangle, with the cube maps and the soft shadow of a point light above. The size of that soft
 shadow is the radius of a disc with the area of the rectangle.
 
 ## MJP's Shadows
@@ -43,7 +43,7 @@ shadow is the radius of a disc with the area of the rectangle.
 The depth that each sample of a point light's soft shadow compares with, `get_receiver_plane_depth` in
 `ShadowMaps/Shadows.slang`, is an adaptation of `ComputeReceiverPlaneDepthBias` in `Shadows/Mesh.hlsl` of MJP's
 Shadows sample (https://github.com/TheRealMJP/Shadows), commit a83ce99377c7b46f2faecfbd7769726004f4db81, to the directions of a cube. The sample is under the MIT
-licence:
+license:
 
 ```
 The MIT License (MIT)

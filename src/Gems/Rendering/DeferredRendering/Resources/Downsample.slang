@@ -4,7 +4,7 @@
 // A port of crates/bevy_core_pipeline/src/mip_generation/downsample.wesl, Bevy v0.20.1, MIT or Apache-2.0, used under
 // MIT, with SpdReduceLoadSourceImage4 of ffx_spd.h, FidelityFX SPD as FSR 2.2 ships it (FidelityFX-FSR2 commit
 // 1680d1ed, src/ffx-fsr2-api/shaders/ffx_spd.h), MIT (THIRD-PARTY-NOTICES.md). It is the variant that generate.rs of
-// Bevy specialises for an environment map: ARRAY_TEXTURE, Rgba16Float, and the two passes of SPLIT_BIND_GROUP_FIRST
+// Bevy specializes for an environment map: ARRAY_TEXTURE, Rgba16Float, and the two passes of SPLIT_BIND_GROUP_FIRST
 // and SPLIT_BIND_GROUP_SECOND.
 //
 // Changes from the source:
@@ -15,7 +15,7 @@
 // - Each level is a storage view from the heap, where Bevy binds one view for each level. The source level 0 and
 //   level 6 are loaded through their storage views, as in Bevy's COMBINE_BIND_GROUP variant.
 // - spd_reduce_load_source_image averages the four texels of level 0, as ffx_spd.h's SpdReduceLoadSourceImage4 does.
-//   Bevy samples the source with a linear sampler at the centre of the first of the four texels, which reads that texel
+//   Bevy samples the source with a linear sampler at the center of the first of the four texels, which reads that texel
 //   alone.
 // - Only the path without SUBGROUP_SUPPORT is ported: it does not depend on the size of a wave.
 // - remap_for_wave_reduction, with the offsets that its callers add, is GetDownsampleTexel of Core/Math.

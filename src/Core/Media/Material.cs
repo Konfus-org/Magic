@@ -41,12 +41,12 @@ public enum AlphaMode : byte
     Mask,
 
     /// <summary>
-    /// The colour mixes with what is behind it by its alpha.
+    /// The color mixes with what is behind it by its alpha.
     /// </summary>
     Blend,
 
     /// <summary>
-    /// The colour is already multiplied by its alpha.
+    /// The color is already multiplied by its alpha.
     /// </summary>
     /// <remarks>
     /// It adds to what is behind it, which the alpha dims.
@@ -54,12 +54,12 @@ public enum AlphaMode : byte
     Premultiplied,
 
     /// <summary>
-    /// The colour, multiplied by its alpha, adds to what is behind it.
+    /// The color, multiplied by its alpha, adds to what is behind it.
     /// </summary>
     Add,
 
     /// <summary>
-    /// The colour multiplies what is behind it, mixed by its alpha, as a stained glass does.
+    /// The color multiplies what is behind it, mixed by its alpha, as a stained glass does.
     /// </summary>
     Multiply,
 }
@@ -111,7 +111,7 @@ public sealed record MaterialTransmission
     public float? AttenuationDistance { get; init; }
 
     /// <summary>
-    /// The colour of the light that goes through, after <see cref="AttenuationDistance"/>.
+    /// The color of the light that goes through, after <see cref="AttenuationDistance"/>.
     /// </summary>
     public Color AttenuationColor { get; init; } = new(1, 1, 1);
 }
@@ -179,12 +179,12 @@ public sealed class Material : IAsset<Material>
 /// One material parameter of any shader type; the declaration in the shader says which part is read.
 /// </summary>
 /// <remarks>
-/// A scalar reads <see cref="X"/> (a bool is non-zero), a vector <see cref="X"/> to <see cref="W"/>, a colour
+/// A scalar reads <see cref="X"/> (a bool is non-zero), a vector <see cref="X"/> to <see cref="W"/>, a color
 /// <see cref="R"/> to <see cref="A"/>, a texture <see cref="Texture"/> or <see cref="RenderTexture"/>, and a curve
 /// <see cref="Curve"/>. In a file: <c>{ "x": 0.8 }</c>, <c>{ "r": 1, "g": 0.5, "b": 0, "a": 1 }</c>,
 /// <c>{ "texture": { "id": 1234 } }</c>, <c>{ "curve": { "id": 3364 } }</c>. A part left out is 0 or none. It is
 /// a value that never changes: to change a param, set another in its place, and the dictionary counts the change. It
-/// converts from a number, a vector, a colour or a texture's handle, so
+/// converts from a number, a vector, a color or a texture's handle, so
 /// <c>material.Params["tint"] = new Color(1, 0, 0)</c> sets one.
 /// </remarks>
 [SuppressMessage(

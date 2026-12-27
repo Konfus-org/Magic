@@ -80,7 +80,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                     domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
 
                 // Only the game thread uses _sections, so each step after a load goes on there. A read that was
-                // cancelled can still run here while the next one runs.
+                // canceled can still run here while the next one runs.
                 await _threads.Enter(EngineThread.Game);
                 if (!loaded.Ok)
                     continue;

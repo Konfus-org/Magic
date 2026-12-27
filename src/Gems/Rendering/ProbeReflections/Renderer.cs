@@ -264,7 +264,7 @@ internal sealed class Renderer
                 continue;
 
             // The cube that the graph holds while a probe draws it again is part old and part new: the filter keeps
-            // the light of the last whole cube, and the shading keeps its centre, so the two agree.
+            // the light of the last whole cube, and the shading keeps its center, so the two agree.
             bool isFiltered = cube.IsNew;
             GpuTexture environment = cube.Filter.GetEnvironment(frame, graph).Resource;
             EnvironmentLight? light = cube.Filter.Render(
@@ -327,7 +327,7 @@ internal sealed class Renderer
     // stood at noon, so the direction alone does not tell a new light.
     private static bool IsOld(ProbeCube cube, Sun? sun, (int Count, uint Version) instances)
     {
-        // The places are copies of the same value, so a probe that did not move has its capture centre exactly.
+        // The places are copies of the same value, so a probe that did not move has its capture center exactly.
         if (!cube.HasCube || cube.Position != cube.CaptureCenter)
             return true;
 
@@ -493,7 +493,7 @@ internal sealed class Renderer
 
         public EnvironmentFilter Filter { get; } = filter;
 
-        // The centre of the cube whose light the shading reads.
+        // The center of the cube whose light the shading reads.
         public Vector3 ShadedCenter { get; set; }
 
         // Where the probe is.

@@ -1,7 +1,7 @@
 namespace Magic.Media;
 
 /// <summary>
-/// A linear colour with straight alpha, written in a file as <c>{ "r": 1, "g": 0.5, "b": 0, "a": 1 }</c>.
+/// A linear color with straight alpha, written in a file as <c>{ "r": 1, "g": 0.5, "b": 0, "a": 1 }</c>.
 /// </summary>
 /// <remarks>
 /// A channel can be more than 1, for light that is brighter than white.

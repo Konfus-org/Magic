@@ -12,7 +12,7 @@
 // - A compute pass, one thread per pixel of the display picture, in place of a full-screen draw. It reads the source
 //   at the pixel's UV with a linear sampler, so a source smaller than the display picture is stretched over it.
 // - The last upsample of the bloom (Bevy's bloom node, "Final upsample pass") is done here, before the tonemap: it
-//   reads level 0 of the bloom texture with sample_input_3x3_tent and blends it into the source colour with Bevy's
+//   reads level 0 of the bloom texture with sample_input_3x3_tent and blends it into the source color with Bevy's
 //   blend constant and destination factor. Bevy blends it into the main texture in a pass of its own.
 // - The deband dither (DEBAND_DITHER, on by default in Bevy) always runs. The output is linear, as Bevy's, and
 //   Core's output encodes it into an 8-bit sRGB target.

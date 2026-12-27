@@ -107,7 +107,7 @@ internal sealed unsafe class VulkanFrames : Disposable
     /// </summary>
     /// <remarks>
     /// It gives false when the GPU refused them: then the window's image is not drawn, and <paramref name="rendered"/>
-    /// is not signalled. A refused frame still waits for the window's image and signals its fence through a batch with
+    /// is not signaled. A refused frame still waits for the window's image and signals its fence through a batch with
     /// no commands, so that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses
     /// that batch too, the frame holds no submission.
     /// </remarks>

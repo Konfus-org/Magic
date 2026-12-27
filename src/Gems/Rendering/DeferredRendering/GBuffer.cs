@@ -40,7 +40,7 @@ public readonly record struct GBuffer
     public required GpuTexture Normal { get; init; }
 
     /// <summary>
-    /// The prepass's first word of the G-buffer: the base colour in sRGB, and in alpha the perceptual roughness.
+    /// The prepass's first word of the G-buffer: the base color in sRGB, and in alpha the perceptual roughness.
     /// </summary>
     public required GpuTexture Albedo { get; init; }
 
@@ -87,7 +87,7 @@ public readonly record struct GBuffer
     public GpuBuffer Layers { get; init; }
 
     /// <summary>
-    /// The colour targets of a pass that draws over <see cref="Final"/> and keeps what it holds.
+    /// The color targets of a pass that draws over <see cref="Final"/> and keeps what it holds.
     /// </summary>
     public required ImmutableArray<GpuTarget> FinalTargets { get; init; }
 
@@ -98,17 +98,17 @@ public readonly record struct GBuffer
     internal GpuBuffer LayerTiles { get; init; }
 
     /// <summary>
-    /// The colour targets of a pass that clears <see cref="Final"/> and draws into it.
+    /// The color targets of a pass that clears <see cref="Final"/> and draws into it.
     /// </summary>
     internal ImmutableArray<GpuTarget> ClearedFinalTargets { get; init; }
 
     /// <summary>
-    /// The colour targets of <see cref="GetTargets"/> that keep what they hold.
+    /// The color targets of <see cref="GetTargets"/> that keep what they hold.
     /// </summary>
     internal ImmutableArray<GpuTarget> KeptSurfaceTargets { get; init; }
 
     /// <summary>
-    /// The colour targets of <see cref="GetTargets"/> that are cleared.
+    /// The color targets of <see cref="GetTargets"/> that are cleared.
     /// </summary>
     internal ImmutableArray<GpuTarget> ClearedSurfaceTargets { get; init; }
 

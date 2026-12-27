@@ -7,7 +7,7 @@
 // - The light rows and the table of the rect lights are passed in, as Magic reads them from the heap, where Bevy reads
 //   its view bindings.
 // - The table of the rect lights is a 3D texture of two slices, where Bevy's is a 2D array of two layers
-//   (DeferredRendering/Lights.slang). rect_light reads a layer at the centre of its slice.
+//   (DeferredRendering/Lights.slang). rect_light reads a layer at the center of its slice.
 // - Bevy's matrices are column-major and multiply a column vector. The same constructor here gives the transpose,
 //   which multiplies a row vector, so each product of ltc_integrate_quad has its operands in the other order.
 // - ltc_integrate_quad takes a tangent of its own where the view vector is along the normal, and rect_light keeps the
@@ -498,7 +498,7 @@ public float3 rect_light(
     const float LUT_BIAS = 0.5 / 64.0;
     // Magic: NdotV can be a little more than 1 from the rounding of its two unit vectors.
     float2 uv = float2(perceptual_roughness, sqrt(max(1.0 - NdotV, 0.0))) * LUT_SCALE + LUT_BIAS;
-    // Magic: the layers 0 and 1 of Bevy's array are the two slices of a 3D texture, whose centres are at 0.25 and
+    // Magic: the layers 0 and 1 of Bevy's array are the two slices of a 3D texture, whose centers are at 0.25 and
     // 0.75.
     float4 t1 = area_light_luts.SampleLevel(area_light_luts_sampler, float3(uv, 0.25), 0.0);
     float4 t2 = area_light_luts.SampleLevel(area_light_luts_sampler, float3(uv, 0.75), 0.0);

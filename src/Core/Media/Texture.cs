@@ -16,7 +16,7 @@ public enum TextureFormat : byte
     Rgba8Unorm,
 
     /// <summary>
-    /// Colour, read as linear from sRGB.
+    /// Color, read as linear from sRGB.
     /// </summary>
     Rgba8Srgb,
 
@@ -25,12 +25,12 @@ public enum TextureFormat : byte
 }
 
 /// <summary>
-/// What a <see cref="Texture"/>'s pixels are, which picks its colour space.
+/// What a <see cref="Texture"/>'s pixels are, which picks its color space.
 /// </summary>
 public enum TextureUsage : byte
 {
     /// <summary>
-    /// Colour, in sRGB.
+    /// Color, in sRGB.
     /// </summary>
     Color,
 
@@ -117,7 +117,7 @@ public sealed class Texture : IAsset<Texture>
 public sealed record TextureImport
 {
     /// <summary>
-    /// What its pixels are, which picks <see cref="Texture.Format"/>'s colour space.
+    /// What its pixels are, which picks <see cref="Texture.Format"/>'s color space.
     /// </summary>
     public TextureUsage Usage { get; init; } = TextureUsage.Color;
 
@@ -154,7 +154,7 @@ public sealed record TextureImport
     public TextureWrap Wrap { get; init; } = TextureWrap.Repeat;
 
     /// <summary>
-    /// For the colour map of a masked material: the material's alpha cutoff.
+    /// For the color map of a masked material: the material's alpha cutoff.
     /// </summary>
     /// <remarks>
     /// Each mip level then keeps the part of the texture at or over the cutoff that the full size has, so that the

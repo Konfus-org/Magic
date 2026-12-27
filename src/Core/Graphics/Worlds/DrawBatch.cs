@@ -6,7 +6,7 @@ namespace Magic.Graphics.Worlds;
 /// <summary>
 /// One batch of a <see cref="GpuWorld"/>: its material shader and pipeline, and its part of the draws.
 /// </summary>
-/// <param name="Material">The material shader's struct, which the batch's entries are specialised with.</param>
+/// <param name="Material">The material shader's struct, which the batch's entries are specialized with.</param>
 /// <param name="Phase">Where in the frame it draws.</param>
 /// <param name="AlphaMode">How its material's alpha mixes it with what is behind it, which picks its blend.</param>
 /// <param name="IsDoubleSided">Whether its back faces draw too.</param>

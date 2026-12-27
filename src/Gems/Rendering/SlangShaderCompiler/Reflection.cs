@@ -91,7 +91,7 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
     /// it declares none.
     /// </summary>
     /// <remarks>
-    /// The constant is a <c>static const</c> whose initialiser is a literal.
+    /// The constant is a <c>static const</c> whose initializer is a literal.
     /// </remarks>
     public static unsafe Reflection ReadConstant(nint layout, nint type, string name)
     {

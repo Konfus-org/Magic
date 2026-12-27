@@ -105,7 +105,7 @@ public interface IDebugUI
     /// </summary>
     /// <remarks>
     /// With <paramref name="isFocused"/>, it takes the keyboard when its window appears. Each field keeps the keyboard
-    /// after Enter. <paramref name="hint"/> shows grey in the empty field, to say what a field with a hidden label
+    /// after Enter. <paramref name="hint"/> shows gray in the empty field, to say what a field with a hidden label
     /// takes.
     /// </remarks>
     /// <returns>True when Enter was pressed in it.</returns>

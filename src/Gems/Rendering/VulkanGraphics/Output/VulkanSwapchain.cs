@@ -82,7 +82,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     /// <summary>
-    /// Signalled when the current image is drawn, which presenting waits for.
+    /// Signaled when the current image is drawn, which presenting waits for.
     /// </summary>
     public VkSemaphore Rendered => _acquired < 0 ? VkSemaphore.Null : _rendered[_acquired];
 
@@ -126,7 +126,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     /// <summary>
-    /// Shows the acquired image once <see cref="Rendered"/> is signalled.
+    /// Shows the acquired image once <see cref="Rendered"/> is signaled.
     /// </summary>
     public void Present()
     {

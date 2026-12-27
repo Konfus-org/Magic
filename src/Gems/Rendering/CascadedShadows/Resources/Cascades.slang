@@ -73,11 +73,11 @@ float3 hsv_to_rgb(float3 hsv)
     return hsv.z - hsv.z * hsv.y * max(float3(0.0), min(k, min(4.0 - k, float3(1.0))));
 }
 
-// The part of the colour that the cascade view gives to the hue of the cascade.
+// The part of the color that the cascade view gives to the hue of the cascade.
 public static const float CASCADE_OVERLAY_ALPHA = 0.95;
 
 // Bevy's cascade_debug_visualization of crates/bevy_pbr/src/render/shadows.wesl: a hue for each cascade over the
-// colour, the CascadedShadows.Cascades debug view.
+// color, the CascadedShadows.Cascades debug view.
 public float3 cascade_debug_visualization(float3 output_color, CascadesRef cascades, float view_z)
 {
     float overlay_alpha = CASCADE_OVERLAY_ALPHA;

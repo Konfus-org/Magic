@@ -32,7 +32,7 @@
 // - Each sample of a point light's PCSS compares with the depth of the receiver's plane along its own direction
 //   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
 //   MJP's Shadows sample does it for cascades.
-// - A rect light casts a shadow, which Bevy's does not: fetch_point_shadow takes it as a point light at the centre of
+// - A rect light casts a shadow, which Bevy's does not: fetch_point_shadow takes it as a point light at the center of
 //   its rectangle. Its soft_shadow_size is the radius of a disc with the area of the rectangle, and its cube face
 //   projection comes from get_cube_face_projection of DeferredRendering/Lights.slang, as its row holds its rotation in
 //   light_custom_data. The soft shadow of a large rectangle lets a little light under a wall that stands on a floor:

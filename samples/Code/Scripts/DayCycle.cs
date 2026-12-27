@@ -14,7 +14,7 @@ namespace Magic.Samples.Code.Scripts;
 /// </summary>
 /// <remarks>
 /// The rotation of the prefab faces west, where the sun sets, and the sun rises opposite it. At noon the sun stands
-/// toward the south, the left of that facing, as high as <see cref="Latitude"/> lets it. Its colour and its
+/// toward the south, the left of that facing, as high as <see cref="Latitude"/> lets it. Its color and its
 /// intensity stay as they are, and the sky follows its direction. A prefab sets the hour it starts at and how fast the
 /// day goes beside the handle of the script. While <see cref="Day.Hour"/> is set, the sun stays at that hour and the
 /// moon 12 hours from it.

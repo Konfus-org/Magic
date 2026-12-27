@@ -27,7 +27,7 @@ namespace Magic.ScriptStreamer;
 /// copy. A script that does not load, as when no gem reads its language, goes to the log one time and stays on its
 /// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again.
 /// Each hook stops the copies whose entity or handle went. If a copy cannot be made or started, or a hook throws, the
-/// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
+/// error is logged and the handle is taken off the entity. A behavior far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
 internal sealed class Streamer(
@@ -292,12 +292,12 @@ internal sealed class Streamer(
         }
     }
 
-    // A copy whose entity or handle went ends, also when a behaviour before it in the same hook did that. Update and
-    // LateUpdate get the time since the last update of the behaviour, so it moves as far as it would at each frame.
+    // A copy whose entity or handle went ends, also when a behavior before it in the same hook did that. Update and
+    // LateUpdate get the time since the last update of the behavior, so it moves as far as it would at each frame.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Whatever a behaviour throws, it is logged and the behaviour ends. The others go on."
+        Justification = "Whatever a behavior throws, it is logged and the behavior ends. The others go on."
     )]
     private void Run(Hook hook, in Frame frame)
     {
@@ -332,7 +332,7 @@ internal sealed class Streamer(
     // Calls hook on behavior, when it is due in this frame.
     private void RunBehavior(Hook hook, Entity entity, Copy copy, IBehavior behavior, in Frame frame)
     {
-        // Update works out how often the behaviour is due, and LateUpdate keeps to what Update found. A global entity,
+        // Update works out how often the behavior is due, and LateUpdate keeps to what Update found. A global entity,
         // or one with no place, is due each frame.
         if (hook == Hook.Update)
         {

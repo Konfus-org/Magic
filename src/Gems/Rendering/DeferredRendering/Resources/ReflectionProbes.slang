@@ -4,7 +4,7 @@
 // function names its part of the source and gives the reason of its changes.
 //
 // Changes from the source:
-// - A probe has its centre, its rotation and its half sizes in metres, where Bevy has a matrix that scales a cube of
+// - A probe has its center, its rotation and its half sizes in metres, where Bevy has a matrix that scales a cube of
 //   1 by 1 by 1 to the probe.
 // - A cube is drawn along the world's axes, not the probe's, so compute_cubemap_sample_dir turns the direction back
 //   into the world. Bevy's view_rotation and its negated z are left out.
@@ -49,7 +49,7 @@ static const float FLOAT_MAX = 3.4028234e+38;
 //
 // Changes from the source:
 // - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe. Here the probe has its
-//   centre, its rotation and its half size in metres, and they take the point into that cube.
+//   center, its rotation and its half size in metres, and they take the point into that cube.
 public float get_probe_weight(GpuReflectionProbe probe, float3 world_position)
 {
     float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
@@ -71,12 +71,12 @@ public float get_probe_weight(GpuReflectionProbe probe, float3 world_position)
 //
 // Changes from the source:
 // - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe, with the bounds as a part of
-//   it. Here the space is in metres: the probe's centre and rotation take the place of light_from_world, and
+//   it. Here the space is in metres: the probe's center and rotation take the place of light_from_world, and
 //   reflected_half_size is the bounds.
 // - Magic draws the cube along the world's axes, not the probe's, so the direction turns back into the world. Bevy's
 //   view_rotation and its negated z are left out, as in EnvironmentLight.slang.
 //
-// The direction is not a unit vector: its length is the metres from the probe's centre to the point on the box.
+// The direction is not a unit vector: its length is the metres from the probe's center to the point on the box.
 float3 compute_cubemap_sample_dir(float3 world_ray_origin, float3 world_ray_direction, GpuReflectionProbe probe)
 {
     // Compute the direction of the ray bouncing off the surface, in light probe space.
@@ -110,7 +110,7 @@ float3 compute_cubemap_sample_dir(float3 world_ray_origin, float3 world_ray_dire
 // The map is read in the direction of compute_cubemap_sample_dir, moved towards R by the roughness: Listing F.2 of
 // Lagarde and de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0" (SIGGRAPH 2014 course notes, Appendix
 // F, "Local light probe evaluation"), the line `localR = lerp(localR, MainR, linearRoughness)`. Section 4.9.3 gives
-// the reason: the cube is filtered from the probe's centre, so the corrected direction makes sharp steps on a rough
+// the reason: the cube is filtered from the probe's center, so the corrected direction makes sharp steps on a rough
 // surface. As in the listing, the corrected direction has its length in metres in the lerp, and R is a unit vector.
 // The distance based roughness of the same listing is not taken.
 public float3 get_probe_specular(uint id, LightingInput input, float3 irradiance_N, float3 behind)

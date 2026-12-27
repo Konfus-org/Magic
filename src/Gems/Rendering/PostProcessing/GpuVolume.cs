@@ -11,7 +11,7 @@ namespace Magic.PostProcessing;
 internal record struct GpuVolume
 {
     /// <summary>
-    /// The rows of the matrix from the world to the volume's own space, in metres, with its centre at 0.
+    /// The rows of the matrix from the world to the volume's own space, in metres, with its center at 0.
     /// </summary>
     public Vector4 LocalFromWorldRow0;
     public Vector4 LocalFromWorldRow1;

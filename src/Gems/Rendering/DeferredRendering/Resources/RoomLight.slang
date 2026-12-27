@@ -1,6 +1,6 @@
 // The room light: the mean light of the lit picture of a view, in nits, of its top half and of its bottom half. The
 // room light fill of the next frame reflects it where the sky is hidden (PbrFunctions.slang), so a smooth surface
-// shows the colour and the brightness of what the view shows: the top half above the horizon, the bottom half below.
+// shows the color and the brightness of what the view shows: the top half above the horizon, the bottom half below.
 module "DeferredRendering/RoomLight";
 import Magic.Core.Heap;
 import Magic.Core.Pass;

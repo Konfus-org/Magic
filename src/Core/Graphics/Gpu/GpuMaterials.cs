@@ -123,7 +123,7 @@ public sealed class GpuMaterials
     // The ids under which the failures' rows are kept: no material asset has them.
     private static ReadOnlySpan<ulong> FailureMaterialIds => [ulong.MaxValue - 2, ulong.MaxValue - 1, ulong.MaxValue];
 
-    // The colours of the solid failures, as the debugging doc names them.
+    // The colors of the solid failures, as the debugging doc names them.
     private static ReadOnlySpan<float> FailureColors => [0, 0.5f, 0.5f, 1, 0, 1, 0.5f, 0, 1];
 
     /// <summary>
@@ -311,7 +311,7 @@ public sealed class GpuMaterials
                 _ => BatchPhase.Opaque,
             };
 
-    // Packs a param into the words of its field: one that sets a colour from its RGBA, and one that sets no colour from
+    // Packs a param into the words of its field: one that sets a color from its RGBA, and one that sets no color from
     // its XYZW.
     private static void PackNumbers(MaterialParam param, bool isColor, Span<uint> into)
     {

@@ -20,7 +20,7 @@ public struct Vertex
 }
 
 // The twin of GpuVertex in GpuVertex.cs: a vertex as the vertex pool holds it, 24 bytes. The position is 3 16-bit
-// counts of steps from the centre of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
+// counts of steps from the center of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
 // octahedral, 2 16-bit snorm values each, as meshoptimizer's meshopt_encodeFilterOct with 16 bits; the high half of
 // position_z_flags is the sign of the tangent in bit 15 and the occlusion in the other 15 bits, unorm. A normal or a
 // tangent of 0x80008000 is the zero vector.
@@ -40,7 +40,7 @@ public struct GpuMesh
     public uint index_count;
     public int vertex_offset;
     public uint vertex_count;
-    // Bevy's Aabb: the centre and the half extents, in the mesh's own space.
+    // Bevy's Aabb: the center and the half extents, in the mesh's own space.
     public float3 aabb_center;
     public float bounding_radius;
     public float3 aabb_half_extents;

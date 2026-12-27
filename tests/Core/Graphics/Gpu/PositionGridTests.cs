@@ -8,7 +8,7 @@ namespace Magic.Tests.Graphics.Gpu;
 /// The grid that the positions of a mesh snap to.
 /// </summary>
 /// <remarks>
-/// The grid holds the box of the mesh, and its centre is on the grid. Each position in the box has a count of steps
+/// The grid holds the box of the mesh, and its center is on the grid. Each position in the box has a count of steps
 /// that fits in 16 bits.
 /// </remarks>
 public sealed class PositionGridTests

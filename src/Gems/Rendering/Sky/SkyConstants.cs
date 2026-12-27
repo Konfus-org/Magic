@@ -35,7 +35,7 @@ internal record struct SkyConstants
     public float Light0Size;
 
     /// <summary>
-    /// The light's colour with a luminance of 1.
+    /// The light's color with a luminance of 1.
     /// </summary>
     public Vector3 Light0Color;
 
@@ -49,7 +49,7 @@ internal record struct SkyConstants
     public float Exposure;
 
     /// <summary>
-    /// Nits for a colour of 1.
+    /// Nits for a color of 1.
     /// </summary>
     public float LuminanceMultiplier;
 

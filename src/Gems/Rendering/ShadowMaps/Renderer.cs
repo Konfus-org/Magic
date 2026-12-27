@@ -91,7 +91,7 @@ internal sealed class Renderer
 
         // Bevy's point_light_shadow_maps_count and spot_light_shadow_maps_count: the first lights of each kind that
         // cast shadows have a map. A point light has the six cube faces, in Bevy's order, and a spot light one view.
-        // Magic: a rect light casts its shadow from its centre, so it is a point light here, and counts as one.
+        // Magic: a rect light casts its shadow from its center, so it is a point light here, and counts as one.
         int points = 0;
         int spots = 0;
         foreach (ref readonly GpuLight light in input.Lights.List.Span)

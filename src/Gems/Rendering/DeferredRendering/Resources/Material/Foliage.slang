@@ -1,5 +1,5 @@
 // Foliage: leaves and needles. A leaf is not a metal and gives no light of its own, so the material has no metalness
-// and no emissive colour: a base colour and a roughness, each a factor that a map multiplies where the material names
+// and no emissive color: a base color and a roughness, each a factor that a map multiplies where the material names
 // one, and a normal map. It declares itself porous: light goes through the gaps between its leaves, so a gem that
 // finds what covers a point does not take the whole tree as a solid.
 module "DeferredRendering/Material/Foliage";
@@ -14,7 +14,7 @@ public struct Foliage : IMaterial
 
     public float4 color;
     public float roughness;
-    // The colour map and the sampler it is read with. An id of 0 means none.
+    // The color map and the sampler it is read with. An id of 0 means none.
     public TextureRef colorMap;
     public SamplerRef colorMapSampler;
     // The tangent-space normal map and the sampler it is read with, as the standard material has it. An id of 0 means

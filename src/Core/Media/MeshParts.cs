@@ -10,9 +10,9 @@ namespace Magic.Media;
 /// </summary>
 /// <param name="TriangleParts">The part of each triangle, from 0 to the count of parts - 1.</param>
 /// <param name="Areas">The area of each part.</param>
-/// <param name="Centers">The centre of each part: the centroid of its triangles, weighted by their areas. A part with
-/// no area has its first corner as its centre.</param>
-/// <param name="Radii">The distance from each part's centre to its farthest corner.</param>
+/// <param name="Centers">The center of each part: the centroid of its triangles, weighted by their areas. A part with
+/// no area has its first corner as its center.</param>
+/// <param name="Radii">The distance from each part's center to its farthest corner.</param>
 /// <param name="Radius">Half the diagonal of the box around the triangles.</param>
 public sealed record MeshParts(
     ImmutableArray<int> TriangleParts,
@@ -92,7 +92,7 @@ public sealed record MeshParts(
             if (isPlaced[part])
                 continue;
 
-            // A part with no area has its first corner as its centre, so that it does not grow toward the origin.
+            // A part with no area has its first corner as its center, so that it does not grow toward the origin.
             isPlaced[part] = true;
             centers[part] =
                 areas[part] > 0 ? centers[part] / (float)areas[part] : vertices[(int)indices[triangle * 3]].Position;

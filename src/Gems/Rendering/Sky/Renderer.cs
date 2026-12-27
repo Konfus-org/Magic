@@ -26,11 +26,11 @@ namespace Magic.Sky;
 /// </para>
 /// <para>
 /// The params of the world's sky material set Godot's fields, by the names of Godot's properties in camel case. A
-/// param that the material leaves out takes Godot's default. Colours are linear, as Magic's colours are; Godot's
+/// param that the material leaves out takes Godot's default. Colors are linear, as Magic's colors are; Godot's
 /// defaults are sRGB, and the defaults here are their linear values.
 /// </para>
 /// <para>
-/// The sky is in nits. A colour of 1 is Godot's background intensity in physical light units, 30 000 nits, times the
+/// The sky is in nits. A color of 1 is Godot's background intensity in physical light units, 30 000 nits, times the
 /// Sky component's brightness. At night the sky darkens with the light that lights the world: the sky is multiplied by
 /// the luminance of the world's directional light over that of the full sun, 120 000 lux. Godot's sky has no day and
 /// night of its own. With no directional light, the sky is black.
@@ -141,7 +141,7 @@ internal sealed class Renderer
             .DrawTriangle(new Rectangle(Point.Empty, view.Size));
     }
 
-    // The colour param name of material, or fallback.
+    // The color param name of material, or fallback.
     private static Vector3 GetColor(Material material, string name, Vector3 fallback) =>
         material.Params.TryGetValue(name, out MaterialParam? param) ? new Vector3(param.R, param.G, param.B) : fallback;
 

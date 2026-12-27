@@ -22,7 +22,7 @@ internal record struct EncodeOutputConstants
 }
 
 /// <summary>
-/// The colours of a palette, each encoded for the screen, in red, green and blue.
+/// The colors of a palette, each encoded for the screen, in red, green and blue.
 /// </summary>
 [InlineArray(Capacity)]
 internal struct PaletteColors

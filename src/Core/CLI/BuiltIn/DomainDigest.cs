@@ -20,7 +20,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A row holds the entity's name, its kind, the centre and the radius of a sphere around what it draws, and a digest of
+/// A row holds the entity's name, its kind, the center and the radius of a sphere around what it draws, and a digest of
 /// what a render of it reads: each component as the prefab part holds it at its place, but its tags, and the bytes of
 /// each asset file that a handle of those components names, with each file that asset depends on and each
 /// <c>.meta</c>. A domain of many entities prints in seconds, where a script that hashed the full print would take

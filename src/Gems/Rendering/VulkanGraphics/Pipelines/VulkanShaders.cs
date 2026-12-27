@@ -40,7 +40,7 @@ internal sealed class VulkanShaders : Disposable
 
     private readonly Dictionary<ShaderEntry, VulkanShader> _shaders = [];
 
-    // By shaders and target formats, one byte for each colour target. None for a pipeline that did not build.
+    // By shaders and target formats, one byte for each color target. None for a pipeline that did not build.
     private readonly Dictionary<(DrawShaders Shaders, ulong Colors, GpuFormat Depth), Asked> _drawPipelines = [];
 
     // Ends the running compiles when the provider goes, so nothing is built for a device that is gone.
@@ -203,7 +203,7 @@ internal sealed class VulkanShaders : Disposable
         Result<VulkanPipeline> created;
         try
         {
-            // The task takes no token: a task that is cancelled before it starts would never count itself as ended.
+            // The task takes no token: a task that is canceled before it starts would never count itself as ended.
             created = await Task.Run(() =>
                 {
                     try

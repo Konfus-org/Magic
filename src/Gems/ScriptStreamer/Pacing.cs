@@ -5,13 +5,13 @@ using Magic.Scripting;
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// Tells how often a behaviour runs its <see cref="IBehavior.Update"/> and <see cref="IBehavior.LateUpdate"/>, by its
+/// Tells how often a behavior runs its <see cref="IBehavior.Update"/> and <see cref="IBehavior.LateUpdate"/>, by its
 /// distance from the nearest camera: the farther, the less often.
 /// </summary>
 internal static class Pacing
 {
     /// <summary>
-    /// Gets the frames between two updates of a behaviour at <paramref name="position"/>: 1 within
+    /// Gets the frames between two updates of a behavior at <paramref name="position"/>: 1 within
     /// <see cref="PacingSettings.FullRateMetres"/> of the nearest of <paramref name="cameras"/>, n at n times that
     /// distance, up to <see cref="PacingSettings.MaxIntervalFrames"/>.
     /// </summary>
@@ -34,10 +34,10 @@ internal static class Pacing
     }
 
     /// <summary>
-    /// Whether the behaviour of <paramref name="entity"/> updates in frame <paramref name="frameIndex"/>.
+    /// Whether the behavior of <paramref name="entity"/> updates in frame <paramref name="frameIndex"/>.
     /// </summary>
     /// <remarks>
-    /// The entities take turns by their ids, so that the far behaviours do not all update in the same frame.
+    /// The entities take turns by their ids, so that the far behaviors do not all update in the same frame.
     /// </remarks>
     public static bool IsDue(Entity entity, uint frameIndex, int intervalFrames) =>
         (frameIndex + (uint)entity.Id) % (uint)intervalFrames == 0;

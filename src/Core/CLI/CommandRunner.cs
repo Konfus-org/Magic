@@ -44,7 +44,7 @@ internal sealed class CommandRunner(App app, Commands commands, World world, ITe
     }
 
     // No engine thread pumps after the end of the run, so a command that waits for one never ends, also when it is
-    // cancelled.
+    // canceled.
     protected override void OnDispose()
     {
         if (!_running.IsCompleted)

@@ -1,4 +1,4 @@
-// A solid failure: the colour of what failed, in place of the surface. A renderer draws a mesh whose model, material
+// A solid failure: the color of what failed, in place of the surface. A renderer draws a mesh whose model, material
 // or material shader failed with it, and flashes it.
 module "Magic/Material/Failure";
 

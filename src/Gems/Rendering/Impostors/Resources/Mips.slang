@@ -40,7 +40,7 @@ public void DownsampleImpostorAtlases(uint3 id : SV_DispatchThreadID)
         surface += orm_above.Load(texel);
     }
 
-    // The albedo is at gamma 2.2: its colours average as light, weighted by the coverage that they are multiplied by.
+    // The albedo is at gamma 2.2: its colors average as light, weighted by the coverage that they are multiplied by.
     float coverage = color.a * 0.25;
     float3 light = float3(0.0);
     for (uint i = 0u; i < 4u; i++)

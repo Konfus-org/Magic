@@ -25,7 +25,7 @@ MODEL_FORMAT = '.fbx'
 MATERIAL_FORMAT = '.mat'
 
 # The format that a new texture is written in: Blender writes it, Magic's texture importer reads it, and it keeps each
-# channel of an ORM map and the alpha of a colour map as it stands.
+# channel of an ORM map and the alpha of a color map as it stands.
 TEXTURE_FORMAT = '.png'
 
 
@@ -221,7 +221,7 @@ def material_data(export, material):
 def save_image(image, path, space):
     """Writes one image of Blender to a file of its own, with Blender's own image save: an image that a person
     generated or packed too. The image then reads that file, so the material that uses it names the texture which the
-    file becomes, and it takes the colour space that the kind of its map needs (read_space)."""
+    file becomes, and it takes the color space that the kind of its map needs (read_space)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     image.filepath_raw = path
     image.file_format = TEXTURE_FORMAT[1:].upper()

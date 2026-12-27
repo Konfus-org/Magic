@@ -37,7 +37,7 @@ public struct WriteSurfaceShadowsConstants
 
 // Whether a rect light can light a surface with the normal N at world_position: false only where its light is 0. The
 // rectangle lights its front alone, as the backface test of rect_light finds it. It is inside the sphere through its
-// corners, so a part of it can be above the surface's horizon while its centre is not more than that radius below.
+// corners, so a part of it can be above the surface's horizon while its center is not more than that radius below.
 bool CanRectLight(GpuLight row, float3 world_position, float3 N)
 {
     RectLight light = unpack_clustered_rect_light(row);
@@ -50,7 +50,7 @@ bool CanRectLight(GpuLight row, float3 world_position, float3 N)
 
 // Whether a point, spot or rect light can light a surface with the normal N at world_position: false only where its
 // light is 0, so that the shading reads no shadow that the pass did not fetch. A point or spot light is a sphere, so a
-// part of it is above the surface's horizon while its centre is not more than its radius below.
+// part of it is above the surface's horizon while its center is not more than its radius below.
 bool CanLight(GpuLight light, bool is_spot, float3 world_position, float3 N)
 {
     if ((light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) != 0u)
@@ -93,7 +93,7 @@ void StoreShadows(
             continue;
 
         uint taken = channel++;
-        // The rects come after the spots. A rect light takes the shadow of a point light at its centre.
+        // The rects come after the spots. A rect light takes the shadow of a point light at its center.
         bool is_spot = i >= constants.shadowed_points && (light.flags & POINT_LIGHT_FLAGS_RECT_LIGHT_BIT) == 0u;
         if (!CanLight(light, is_spot, world_position, N))
             continue;

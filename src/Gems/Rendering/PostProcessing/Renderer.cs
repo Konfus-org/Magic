@@ -64,7 +64,7 @@ internal sealed class Renderer
     private readonly List<(ShaderEntry Entry, CameraEffect Effect)> _pixelEffectPasses = [];
 
     // The 3D look-up table of the tonemap, as Bevy's TonemappingLuts hold it. The tonemap reads it at the
-    // log-encoded colour and gets the colour for the display, linear.
+    // log-encoded color and gets the color for the display, linear.
     private readonly GpuLookupTable _lut;
 
     internal Renderer(Assets assets, GpuMaterials materials)

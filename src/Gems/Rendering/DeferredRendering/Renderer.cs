@@ -217,7 +217,7 @@ internal sealed class Renderer
             TimeSec = (float)frame.AppSec,
         };
 
-    // The colour targets of a pass that draws surfaces into the G-buffer: the targets of PrepassTargets of
+    // The color targets of a pass that draws surfaces into the G-buffer: the targets of PrepassTargets of
     // DeferredRendering/GBuffer.slang, in its order.
     private static ReadOnlySpan<GpuTarget> GetSurfaceTargets(
         Span<GpuTarget> targets,

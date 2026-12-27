@@ -123,7 +123,7 @@ internal sealed class FileSystem : IFileSystem
         }
         finally
         {
-            // Left behind only when the write failed or was cancelled.
+            // Left behind only when the write failed or was canceled.
             if (File.Exists(temporary))
                 File.Delete(temporary);
         }

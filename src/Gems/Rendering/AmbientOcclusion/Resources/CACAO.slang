@@ -19,7 +19,7 @@
 //   the border of the screen.
 // - Apply runs at half the view's size, where the source's downsampled mode has its bilateral upscale. The pass of the
 //   surfaces (AmbientOcclusion/SurfaceOcclusion.slang) brings the result to each pixel, for the transparency's layers too.
-// - Apply adds 0.5 to the pixel: the centre, as ASSAO's pixel shader gets it in SV_POSITION, which the offsets of the
+// - Apply adds 0.5 to the pixel: the center, as ASSAO's pixel shader gets it in SV_POSITION, which the offsets of the
 //   samples count on. The source's compute pass leaves it out, which moves each sample by a quarter of a texel.
 // - Apply writes the visibility as it is, where the source raises it to the power 2.2: the shading reads it as linear.
 // - Apply returns for a thread outside the output, as GenerateQ2 does. Its groups of 8 can reach past half the view's
@@ -333,7 +333,7 @@ public void GenerateQ2(uint3 tid : SV_DispatchThreadID)
     // get this pixel's viewspace depth
     float pixZ = LoadViewspaceDepth(constants, coord, layer);
 
-    // get left right top bottom neighbouring pixels for edge detection
+    // get left right top bottom neighboring pixels for edge detection
     float pixLZ = LoadViewspaceDepth(constants, coord + int2(-1, 0), layer);
     float pixRZ = LoadViewspaceDepth(constants, coord + int2(1, 0), layer);
     float pixTZ = LoadViewspaceDepth(constants, coord + int2(0, -1), layer);
@@ -365,12 +365,12 @@ public void GenerateQ2(uint3 tid : SV_DispatchThreadID)
     // Move center pixel slightly towards camera to avoid imprecision artifacts
     pixCenterPos *= constants.depthPrecisionOffsetMod;
 
-    // edge mask for between this and left/right/top/bottom neighbour pixels (1 is no edge, 0 is edge)
+    // edge mask for between this and left/right/top/bottom neighbor pixels (1 is no edge, 0 is edge)
     float4 edgesLRTB = CalculateEdges(pixZ, pixLZ, pixRZ, pixTZ, pixBZ);
 
     // adds a more high definition sharp effect, which gets blurred out (reuses left/right/top/bottom samples that we
     // used for edge detection)
-    // approximate neighbouring pixels positions (actually just deltas or "positions - pixCenterPos" )
+    // approximate neighboring pixels positions (actually just deltas or "positions - pixCenterPos" )
     float3 viewspaceDirZNormalized = float3(pixCenterPos.xy / pixCenterPos.z, 1.0);
     float3 pixDeltaX = float3(pixelDirRBViewspaceSizeAtCenterZ.x, 0.0, 0.0);
     float3 pixDeltaY = float3(0.0, pixelDirRBViewspaceSizeAtCenterZ.y, 0.0);
@@ -411,7 +411,7 @@ public void GenerateQ2(uint3 tid : SV_DispatchThreadID)
         // snap to pixel center (more correct obscurance math, avoids artifacts)
         float2 uvOffset = round(sampleOffset) * inverseLayerSize;
 
-        // calculate MIP based on the sample distance from the centre, similar to as described
+        // calculate MIP based on the sample distance from the center, similar to as described
         // in http://graphics.cs.williams.edu/papers/SAOHPG12/.
         float mipLevel = newSample.w + mipOffset;
 
@@ -614,8 +614,8 @@ public void Apply(uint2 coord : SV_DispatchThreadID)
     uint mx = coord.x % 2;
     uint my = coord.y % 2;
     uint ic = mx + my * 2; // center index
-    uint ih = (1 - mx) + my * 2; // neighbouring, horizontal
-    uint iv = mx + (1 - my) * 2; // neighbouring, vertical
+    uint ih = (1 - mx) + my * 2; // neighboring, horizontal
+    uint iv = mx + (1 - my) * 2; // neighboring, vertical
     uint id = (1 - mx) + (1 - my) * 2; // diagonal
 
     float2 centerVal = constants.ssaoBufferPong.Load(coord / 2 + GetLayerOffset(constants, ic), 0).xy;

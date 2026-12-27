@@ -1,7 +1,7 @@
 // The draw of the impostor quads that the culling kept: a port of vertex(), blendedColor() and fragment() of
 // addons/octahedral_impostors/materials/shaders/ImpostorShader.shader of Godot-Octahedral-Impostors (wojtekpil and K.
 // S. Ernest (iFire) Lee, commit 6e3bb2c6, MIT, THIRD-PARTY-NOTICES.md), with its uniforms' defaults: alpha_clamp 0.5,
-// scale the radius of the bounds' sphere and positionOffset the bounds' centre.
+// scale the radius of the bounds' sphere and positionOffset the bounds' center.
 //
 // Changes from the source:
 // - Each impostor shows one view of the grid (GetShownView), in place of the blend of the three views nearest the
@@ -11,7 +11,7 @@
 //   for a shift of a few texels.
 // - fragment() cuts out where pow(alpha, alpha_clamp) is under alpha_clamp: a coverage under 0.25. Here the cut is at
 //   a coverage of alpha_clamp, as a masked material's alpha cutoff of 0.5 cuts its filtered alpha. The atlases hold
-//   values weighted by coverage, so a texel that a branch covers a quarter of shows the branch at full colour: kept
+//   values weighted by coverage, so a texel that a branch covers a quarter of shows the branch at full color: kept
 //   at 0.25, the thin branches of a crown grow into brown spots.
 // - One quad of six vertices for each instance, from the culling's slots, in place of a QuadMesh node for each.
 // - The quad covers only the mesh's box as its view sees it, and the texels that the levels spread past the box, not
@@ -51,7 +51,7 @@ import DeferredRendering.GBuffer;
 // impostor.
 public struct GpuImpostor
 {
-    // The colour of each view, with its coverage in a.
+    // The color of each view, with its coverage in a.
     public TextureRef albedo;
     // The normal of each view in its own frame, in x and y: its z is the rest of the length (DecodeViewNormal).
     public TextureRef normal;
@@ -99,7 +99,7 @@ float3 ToLocalDirection(GpuInstance instance, float3 world)
 }
 
 // The half extents of the mesh's box in a view from direction ray, along the view's x and y (GetFrameBasis). The
-// pivot is the box's centre, so the box covers the same distance on each side of it.
+// pivot is the box's center, so the box covers the same distance on each side of it.
 float2 GetBoxHalfExtents(float3 ray, GpuMesh mesh)
 {
     FrameBasis basis = GetFrameBasis(ray);
@@ -160,8 +160,8 @@ public ImpostorVaryings DrawImpostorVertex(
     float radius = length(mesh.aabb_half_extents);
     float2 size = float2(2.0 * radius);
 
-    // The part of the view that the mesh's box covers, from the centre of the view, and the texels that the levels
-    // spread past it. The bake covers a texel of level 0 when its centre is in the mesh, so in the box. Each level
+    // The part of the view that the mesh's box covers, from the center of the view, and the texels that the levels
+    // spread past it. The bake covers a texel of level 0 when its center is in the mesh, so in the box. Each level
     // averages the level above it, and the filter mixes the texels within one texel of a point. So a coverage that the
     // draw keeps (ALPHA_CLAMP) reaches at most half a texel of the level that a pixel reads past the box. GetLevel
     // reads at most GetMaxLevel, so the quad grows by half a texel of that level on each side, and not past the view.

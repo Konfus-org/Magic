@@ -100,8 +100,8 @@ public void WriteSunShadows(uint3 id : SV_DispatchThreadID)
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }
 
-// The CascadedShadows.Cascades debug view, over the base colour that the shading draws for it: Bevy's
-// cascade_debug_visualization, as the premultiplied colour of the cascade at each opaque surface. The header's x is
+// The CascadedShadows.Cascades debug view, over the base color that the shading draws for it: Bevy's
+// cascade_debug_visualization, as the premultiplied color of the cascade at each opaque surface. The header's x is
 // the constants.
 [shader("pixel")]
 public float4 DrawCascadesPixel(float4 position : SV_Position) : SV_Target0

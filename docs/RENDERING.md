@@ -46,9 +46,9 @@ The summary of each gem's `Renderer` tells what it draws. The sources of each ge
 `THIRD-PARTY-NOTICES.md`.
 
 - **Lights.** A light gives no light past its range. The intensity of a rect light is in candela, so its luminance
-  is its intensity over its area. It gives light from its +Z side, and its shadow is cast from its centre.
+  is its intensity over its area. It gives light from its +Z side, and its shadow is cast from its center.
 - **Ambient floor.** No open shadow is pitch black: the indirect diffuse light of a surface is at least its diffuse
-  colour times the floor. The ambient occlusion darkens the floor, so corners show in a room that no sky lights.
+  color times the floor. The ambient occlusion darkens the floor, so corners show in a room that no sky lights.
 - **Ambiance.** The ambient light and the floor are data of the domain. The `Ambiance` with no `Volume` is the
   world's. Its `Share` makes the floor follow the light of the brightest directional light, so the night stays dark.
   Where an `Ambiance` with a `Volume` holds, its values replace the world's by the weight of the volume.
@@ -74,7 +74,7 @@ reflective surfaces that need it. A probe gives no diffuse light.
 - A reflection shows the probe's cube on the faces of a box: its `ReflectedSize`, or its `Size` when that is zero.
   Give it the size of the room, so that a smooth surface shows the walls in their place.
 - On a rough surface, the reflection moves off that box by the roughness. The cube is filtered from the probe's
-  centre, so the place on the box makes sharp steps on a rough surface.
+  center, so the place on the box makes sharp steps on a rough surface.
 
 ## Materials
 
@@ -121,7 +121,7 @@ Core bakes the occlusion of each vertex of a porous mesh, so a leaf deep in a cr
 - The window shows a picture of another size as large as fits with its shape, in the middle. A screenshot has the
   size of the window.
 - The settings of `Rendering.Textures` and `Rendering.Output` change the look of the picture, from hard pixels with
-  few colours to a smooth picture with each colour. They are a prototype. With a palette, the colour bits do nothing.
+  few colors to a smooth picture with each color. They are a prototype. With a palette, the color bits do nothing.
   A debug view shows its values with no style.
 
 ## Failures

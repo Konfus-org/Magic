@@ -5,7 +5,7 @@ using Xunit;
 namespace Magic.ScriptStreamer.Tests;
 
 /// <summary>
-/// How often a behaviour runs: each frame near a camera, and less often with the distance from the nearest one.
+/// How often a behavior runs: each frame near a camera, and less often with the distance from the nearest one.
 /// </summary>
 public sealed class PacingTests
 {

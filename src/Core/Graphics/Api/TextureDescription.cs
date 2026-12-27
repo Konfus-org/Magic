@@ -34,7 +34,7 @@ public enum TextureUsages : byte
     Storage = 1 << 1,
 
     /// <summary>
-    /// Drawn into by a draw pass as a colour target.
+    /// Drawn into by a draw pass as a color target.
     /// </summary>
     ColorTarget = 1 << 2,
 

@@ -3,7 +3,7 @@
 The gem calls meshoptimizer (https://github.com/zeux/meshoptimizer, tag `v1.3`). The build gets it from source and
 builds it as a shared library (`LevelsOfDetail.csproj`). The chain of levels in `LevelsGenerator.cs` follows the
 sections "Basic simplification" and "Advanced simplification" of meshoptimizer's `README.md`. meshoptimizer is under
-this licence:
+this license:
 
 ```
 MIT License
@@ -42,7 +42,7 @@ Magic copies no code. Changes from the paper:
 
 - Each pruned level keeps half the small parts of the level before, in a fixed random order, where the paper prunes a
   fraction from the screen size of the aggregate. The culling picks a pruned level as any other level.
-- A kept part grows about its centre so that the kept parts cover the area of all the small parts, as the paper's area
-  scale, but its colour is not changed: the paper also shifts the colour to keep the contrast.
+- A kept part grows about its center so that the kept parts cover the area of all the small parts, as the paper's area
+  scale, but its color is not changed: the paper also shifts the color to keep the contrast.
 - The chain of levels stops before a level that keeps less than `MinAreaRatio` (0.9) of the mesh's area, and makes at
   most `MaxPrunedSteps` (4) pruned levels. Both values are Magic's own.

@@ -37,7 +37,7 @@ public record struct SpotLight : IComponent
     public float Range;
 
     /// <summary>
-    /// Metres from the bulb's centre to its surface, which widens its highlights as a real bulb's are.
+    /// Metres from the bulb's center to its surface, which widens its highlights as a real bulb's are.
     /// </summary>
     public float Radius = 0.05f;
 

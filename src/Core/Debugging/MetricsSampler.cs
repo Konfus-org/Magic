@@ -75,7 +75,7 @@ internal sealed class MetricsSampler : Disposable
         _stop = new CancellationTokenSource();
         LogAsync(_metrics, _time, category, TimeSpan.FromSeconds(everySec), _log, _stop.Token).FireAndForget(_log);
 
-        // Each tick logs what came since the last one, until the log is cancelled.
+        // Each tick logs what came since the last one, until the log is canceled.
         static async Task LogAsync(
             Metrics metrics,
             TimeProvider time,

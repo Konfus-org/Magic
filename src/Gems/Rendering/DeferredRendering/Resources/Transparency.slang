@@ -4,7 +4,7 @@
 // share. A resolve then keeps the two nearest rows of each pixel as its layers.
 //
 // Changes from the source:
-// - A list holds surface rows, not colours, so that the light pass lights each layer.
+// - A list holds surface rows, not colors, so that the light pass lights each layer.
 // - The rows are in one pool with a list for each pixel, not a fixed count of layers for each pixel.
 // - The resolve runs only on the tiles of 8 x 8 pixels that a fragment touched, from a list that the fragments append.
 // - The resolve keeps the nearest layers, and does not blend them.
@@ -60,7 +60,7 @@ float4 DecodeUnorm4(uint packed)
     return float4(packed & 255u, (packed >> 8u) & 255u, (packed >> 16u) & 255u, packed >> 24u) / 255.0;
 }
 
-// A colour in the shared-exponent RGB9E5 form of Vulkan's E5B9G9R9_UFLOAT_PACK32, with 32-bit bit math.
+// A color in the shared-exponent RGB9E5 form of Vulkan's E5B9G9R9_UFLOAT_PACK32, with 32-bit bit math.
 uint EncodeRgb9e5(float3 rgb)
 {
     float3 color = clamp(rgb, 0.0, 65408.0);
@@ -358,7 +358,7 @@ public float4 DrawLayerPixel(float4 position : SV_Position) : SV_Target0
     float4 color =
         ShadePoint(constants, view, lights, frag_coord, world_position, layer.surface, GetPassHeader().z + 1u);
 
-    // The blend that the sorted pass's pipeline gave each alpha mode, on ShadePoint's premultiplied colour: none for an
+    // The blend that the sorted pass's pipeline gave each alpha mode, on ShadePoint's premultiplied color: none for an
     // opaque one, the multiply, or the premultiplied blend.
     float3 behind = constants.features.transmission.background.Load(int2(pixel), 0).rgb;
     uint alpha_mode = layer.surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;

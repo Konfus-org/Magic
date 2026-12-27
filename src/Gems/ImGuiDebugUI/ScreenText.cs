@@ -106,7 +106,7 @@ internal sealed class ScreenText : ILogSink
         }
     }
 
-    // A logged line as it shows: a warning or an error between !!!s in its colour, and information with how
+    // A logged line as it shows: a warning or an error between !!!s in its color, and information with how
     // often it came.
     private static TextLine ToTextLine(string message, Log.Level level, int count)
     {
@@ -135,11 +135,11 @@ internal sealed class ScreenText : ILogSink
 }
 
 /// <summary>
-/// A line of text on screen, in its colour.
+/// A line of text on screen, in its color.
 /// </summary>
 internal readonly record struct TextLine(string Text, Color Color);
 
 /// <summary>
-/// A few words at a place in the world, in their colour, with what shows while the mouse rests on them.
+/// A few words at a place in the world, in their color, with what shows while the mouse rests on them.
 /// </summary>
 internal readonly record struct WorldText(Vector3 Position, string Text, Color Color, string? Tooltip);

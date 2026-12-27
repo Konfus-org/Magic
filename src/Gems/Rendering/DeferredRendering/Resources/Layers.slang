@@ -115,7 +115,7 @@ public LayerPoint LoadLayerPoint(uint list_id, uint2 pixel, uint layer)
     if (head == 0u)
         return point;
 
-    // The first words of the row: the depth, the base colour, the normal in the low 24 bits, then the roughness, the
+    // The first words of the row: the depth, the base color, the normal in the low 24 bits, then the roughness, the
     // metallic and the reflectance with the flags in the top byte.
     uint4 first = list.rows.Load<uint4>((head - 1u) * ROW_BYTES);
     point.is_found = true;

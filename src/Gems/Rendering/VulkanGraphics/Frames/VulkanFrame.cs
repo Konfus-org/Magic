@@ -59,7 +59,7 @@ internal sealed unsafe class VulkanFrame : Disposable
     public VkFence Fence { get; }
 
     /// <summary>
-    /// Signalled when the window's image is the frame's to draw into.
+    /// Signaled when the window's image is the frame's to draw into.
     /// </summary>
     public VkSemaphore Acquired { get; }
 

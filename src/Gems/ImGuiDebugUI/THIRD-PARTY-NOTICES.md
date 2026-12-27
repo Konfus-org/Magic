@@ -9,7 +9,7 @@ The ImGuiDebugUI gem compiles the code below into its native library, and contai
   with the headers that they include.
 - File of the port: `backends/imgui_impl_vulkan.cpp`: the shaders `glsl_shader.vert` and `glsl_shader.frag`.
 - Ported into: `Resources/DrawDebugUI.slang`.
-- Licence: MIT.
+- License: MIT.
 
 ```text
 The MIT License (MIT)
@@ -41,7 +41,7 @@ SOFTWARE.
   that dear_bindings 0.24 generated from the headers of Dear ImGui at the tag above.
 - Compiled into the gem: `dcimgui.cpp` and `dcimgui_internal.cpp`. The C# API of the gem is generated from
   `dcimgui.h` and `dcimgui_internal.h`.
-- Licence: MIT. The `LICENSE.txt` of the release is the licence of Dear ImGui above, with the same copyright line.
+- License: MIT. The `LICENSE.txt` of the release is the license of Dear ImGui above, with the same copyright line.
 
 ## Parts inside the sources of Dear ImGui
 
@@ -51,7 +51,7 @@ The sources of Dear ImGui hold these parts of other authors, and the gem compile
 
 - Source: https://github.com/nothings/stb, as Dear ImGui holds them: `imstb_truetype.h` (stb_truetype v1.26),
   `imstb_rectpack.h` (stb_rect_pack v1.01) and `imstb_textedit.h` (stb_textedit v1.14).
-- Licence: MIT or public domain. Each of the three files ends with this text.
+- License: MIT or public domain. Each of the three files ends with this text.
 
 ```text
 This software is available under 2 licenses -- choose whichever you prefer.
@@ -96,11 +96,11 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ### ProggyClean
 
 - Source: https://github.com/bluescan/proggyfonts. `imgui_draw.cpp` holds the font `ProggyClean.ttf` as data.
-- Licence: MIT, as `imgui_draw.cpp` states: "MIT License / Copyright (c) 2004, 2005 Tristan Grimmer".
+- License: MIT, as `imgui_draw.cpp` states: "MIT License / Copyright (c) 2004, 2005 Tristan Grimmer".
 
 ### ProggyForever
 
 - Source: https://github.com/ocornut/proggyforever. `imgui_draw.cpp` holds the font
   `ProggyForever-Regular-minimal.ttf` as data.
-- Licence: MIT, as `imgui_draw.cpp` states: "MIT license / Copyright (c) 2026 Disco Hello, Copyright (c) 2019,2023
+- License: MIT, as `imgui_draw.cpp` states: "MIT license / Copyright (c) 2026 Disco Hello, Copyright (c) 2019,2023
   Tristan Grimmer".

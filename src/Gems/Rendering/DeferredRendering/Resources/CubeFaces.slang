@@ -31,7 +31,7 @@ public float3 sample_cube_dir(float2 uv, uint face)
     return normalize(dir);
 }
 
-// The direction of the centre of texel `texel` of the block of face `face` of a bordered map: the inverse of
+// The direction of the center of texel `texel` of the block of face `face` of a bordered map: the inverse of
 // get_bordered_cube_uv of DeferredRendering/EnvironmentLight.slang. The border texels, at 0 and face_size + 1, look
 // just past the face's edges.
 public float3 get_bordered_cube_dir(uint2 texel, uint face, uint face_size)

@@ -13,7 +13,7 @@
 // - Magic's sky has no rotation, so Bevy's skybox transform is left out, and its world directions are those of the sky
 //   as they are: Bevy's negated z is for its cube textures.
 // - Bevy's brightness is the sky's luminance_multiplier, in the sky's light; the view's exposure multiplies it here.
-// - The exposed light is clamped to HALF_MAX, as the colour target is a half float and the disc of the sun is brighter.
+// - The exposed light is clamped to HALF_MAX, as the color target is a half float and the disc of the sun is brighter.
 // - The view and the sky's constants come from the heap: the pass header holds the sky's constants in x, the view's
 //   row in y, and in z 1 where the view draws the disc.
 module "Sky/Skybox";

@@ -3,9 +3,9 @@
 ## Failures
 
 When an asset or a part of the rendering fails, the frame is still drawn, and only the part that failed is missing.
-The failure shows in the picture as a flashing colour with text, and the log gets one error for it.
+The failure shows in the picture as a flashing color with text, and the log gets one error for it.
 
-| Kind | Colour | Pattern | Where it shows |
+| Kind | Color | Pattern | Where it shows |
 | --- | --- | --- | --- |
 | Model | Teal | Solid | A cube of one metre in the place of the model |
 | Material | Magenta | Solid | The mesh of the entity |
@@ -81,7 +81,7 @@ An agent captures and reads a capture with `Capture.ps1` and `ReadCapture.ps1`. 
 | Fault | Read with `ReadCapture.ps1` |
 | --- | --- |
 | An object that does not show | The pixel history of a target of the prepass at the object. No draw is a culling or a missing instance. A rejected draw names the test that failed |
-| A wrong colour or light | The textures, then the pass that writes the term: its event and its targets |
+| A wrong color or light | The textures, then the pass that writes the term: its event and its targets |
 | A shadow that does not fit | The passes of the shadow, and what each one writes |
 | One pixel that is wrong | The pixel history of the picture and of the depth, then the passes after the event that last wrote it |
 
@@ -157,7 +157,7 @@ Each run keeps its own folder, and its report page holds the table and the pictu
   sees the sky, Magic's indirect term thus holds more than the reference's.
 - The side-by-side picture gives both pictures one exposure, so you compare their contrast. Look at each part of
   both: a fault can be anywhere in the view, not only at its points.
-- In the ratio map, grey is the median ratio, red is brighter than the reference against the rest of the picture,
+- In the ratio map, gray is the median ratio, red is brighter than the reference against the rest of the picture,
   and blue is darker. A thin line along an edge comes from the anti-aliasing. It is not a fault.
 - In the FLIP map, the brighter a pixel is, the more a person sees the difference there.
 - A row with no limit fails nothing. A limit marked as a proposal was set by the tools, and only the user makes it
@@ -178,7 +178,7 @@ Each run keeps its own folder, and its report page holds the table and the pictu
 
 These cannot be the same in the two pictures, so a difference there can come from the tool:
 
-- The disc of the sun and of the moon, and the colour and the brightness of the sky.
+- The disc of the sun and of the moon, and the color and the brightness of the sky.
 - The light of the sun through the air.
 - A point light near its bulb, and the reach and the shadow of a rect light.
 - The soft edge of a shadow: Magic draws shadow maps, and Cycles traces each shadow.

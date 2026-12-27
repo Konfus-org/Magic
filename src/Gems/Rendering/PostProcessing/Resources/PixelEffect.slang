@@ -1,5 +1,5 @@
 // The pass that runs one pixel effect (Effect/IPixelEffect.slang) over the picture of a view: it reads the picture
-// before the effect, and writes the effect's colour mixed with it by the weight of the effect at the camera.
+// before the effect, and writes the effect's color mixed with it by the weight of the effect at the camera.
 module "PostProcessing/PixelEffect";
 import Magic.Core.Heap;
 import Magic.Core.Pass;

@@ -41,14 +41,14 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
 - Index an array that a struct holds by value only with a constant: unroll the loop, or pick the item with a helper
   that does (`GetCascadeMap` in `CascadedShadows/Cascades.slang`). An index that is known only as the shader runs
   makes the compiler keep the whole array in memory for each pixel. A table in a buffer (`ArrayRef`) takes any index.
-- Guard values where they go wrong: clamp roughness where the BRDF takes it, keep n·v above 0, normalise with the
+- Guard values where they go wrong: clamp roughness where the BRDF takes it, keep n·v above 0, normalize with the
   helper that allows zero, and use `SampleGrad` or `SampleLevel` inside a branch.
 - A compute pass has no implicit derivatives. Code it may run takes them as inputs, as `SurfaceInputs` does.
 - Few variants: a generic for what changes the pipeline, a `[branch]` on a draw-wide value for the rest.
 - The material contract lives once, in Core's part of the shader library (`src/Core/Resources/Shaders/Material/`).
   The shading models and the materials are in the gem of the renderer
   (`src/Gems/Rendering/DeferredRendering/Resources/`), with its own tables and techniques.
-- The first comment of a ported file names the source, its version and its licence, and lists each change from the
+- The first comment of a ported file names the source, its version and its license, and lists each change from the
   source under "Changes from the source". The `THIRD-PARTY-NOTICES.md` of the gem, or the one beside the file in
   Core's part of the library, lists the source. Which sources a port can have, and what it keeps of its source, is
   rule 6 of the [rendering skill](../tools/Agents/skills/rendering/SKILL.md).

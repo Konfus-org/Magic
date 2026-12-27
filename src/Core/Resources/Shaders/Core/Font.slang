@@ -36,7 +36,7 @@ static const uint2 Font[95] = {
 };
 
 // How a failure's text is drawn: the pixels that a dot covers, the width of a character's cell in dots, and how often
-// the colour behind the text flashes, in pulses a second.
+// the color behind the text flashes, in pulses a second.
 public static const uint DotPixels = 2u;
 public static const uint CellWidth = 6u;
 public static const float PulsesPerSecond = 1.5;

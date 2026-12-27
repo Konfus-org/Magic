@@ -8,9 +8,9 @@
 //   hold.
 // - The alpha of the normal target holds the flags: porous, and a stand-in that is not solid in the depths.
 // - The emissive target holds what the debug view shows of the emissive light: the light with the exposure, the
-//   emissive colour alone, or none.
+//   emissive color alone, or none.
 // - A failure of the instance's model, material or texture flashes over its surface (ApplyFailure).
-// - Bevy's Rec. 709 coefficients and its gamma of 2.2 for the base colour are GetLuminance, EncodeGamma and DecodeGamma
+// - Bevy's Rec. 709 coefficients and its gamma of 2.2 for the base color are GetLuminance, EncodeGamma and DecodeGamma
 //   of Core/Math.slang.
 module "DeferredRendering/GBuffer";
 import Magic.Core.Heap;
@@ -53,7 +53,7 @@ public struct PrepassTargets
     public float4 normal : SV_Target0;
     // Bevy's motion vector prepass: the motion of the fragment since the last frame, in UV units.
     public float2 motion : SV_Target1;
-    // Bevy's deferred gbuffer's first word: the base colour in sRGB and the perceptual roughness.
+    // Bevy's deferred gbuffer's first word: the base color in sRGB and the perceptual roughness.
     public float4 albedo : SV_Target2;
     // Bevy's deferred gbuffer's third word: the reflectance, the metallic and the occlusion, and the diffuse
     // transmission, which Bevy's deferred gbuffer does not hold.
@@ -129,7 +129,7 @@ public PrepassTargets CreatePrepassTargets(
     out.metalness = float4(reflectance, material.metallic, surface.occlusion, material.diffuse_transmission);
 
     // The emissive light, as the view shows it: the light of apply_pbr_lighting in the final picture, the emissive
-    // colour alone in the Emissive debug view, and none in the other debug views. The light is scaled by the
+    // color alone in the Emissive debug view, and none in the other debug views. The light is scaled by the
     // exposure, since Bevy's emissive is in nits.
     DebugView debug_view = (DebugView)constants.debug_view;
     float3 emissive = float3(0.0);

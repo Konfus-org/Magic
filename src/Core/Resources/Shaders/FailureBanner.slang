@@ -33,7 +33,7 @@ static const uint2 TextStart = uint2(4u, 2u);
 
 static const float TwoPi = 6.28318530717959;
 
-// The colour of the bar, linear, from the failure mockup's sRGB red #E24B4A.
+// The color of the bar, linear, from the failure mockup's sRGB red #E24B4A.
 static const float3 Red = float3(0.761, 0.070, 0.068);
 
 uint LoadWord(uint offset)

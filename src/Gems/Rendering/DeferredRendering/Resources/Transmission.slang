@@ -8,7 +8,7 @@
 // Changes from the source: the view, the background and the prepass depth are passed in; the background is always
 // HDR, as Magic tonemaps after the frame; and the blur always takes Bevy's fallback of 8 taps. The noise and the taps
 // of the spiral are GetInterleavedGradientNoise and SpiralOffsets of Core/Noise.slang. The limit of a bright tap is
-// normalised with NormalizeSafe, as a rejected tap is zero.
+// normalized with NormalizeSafe, as a rejected tap is zero.
 module "DeferredRendering/Transmission";
 import Magic.Core.Noise;
 import Magic.Core.Math;

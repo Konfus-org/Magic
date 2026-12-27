@@ -7,7 +7,7 @@ using Magic.Worlds;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The cover of one colour that hides the window while a load replaces the world, so that nothing half ready shows.
+/// The cover of one color that hides the window while a load replaces the world, so that nothing half ready shows.
 /// </summary>
 /// <remarks>
 /// It fades in when the world hides and fades out when the world shows. A run with no window shows nothing, so its

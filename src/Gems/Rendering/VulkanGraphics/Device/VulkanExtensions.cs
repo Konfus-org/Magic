@@ -160,7 +160,7 @@ internal static class VulkanExtensions
     extension(BlendMode blend)
     {
         /// <summary>
-        /// The blend state a mode means, colours premultiplied.
+        /// The blend state a mode means, colors premultiplied.
         /// </summary>
         public VkPipelineColorBlendAttachmentState ToBlendState() =>
             blend switch

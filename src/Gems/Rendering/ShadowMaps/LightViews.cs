@@ -27,7 +27,7 @@ namespace Magic.ShadowMaps;
 internal static class LightViews
 {
     /// <summary>
-    /// Creates the view of one face of the cube of a point light, or of a rect light from its centre.
+    /// Creates the view of one face of the cube of a point light, or of a rect light from its center.
     /// </summary>
     /// <remarks>
     /// It ignores the rotation of the light, so the faces align with the axes, and its scale, so that it does not scale

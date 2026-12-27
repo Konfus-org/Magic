@@ -376,7 +376,7 @@ public sealed partial class StreamerTests
         public void Run(in Frame frame, World world) => Runs++;
     }
 
-    // A behaviour that counts its calls, with one value that a file can set.
+    // A behavior that counts its calls, with one value that a file can set.
     private sealed class Counter : IBehavior
     {
         public int Step { get; set; }

@@ -1,7 +1,7 @@
 // What the shading draws over a surface whose asset failed, from the instance's row of the failure table: the
-// flashing colour of the failure's kind, solid where the whole thing failed or in stripes over the real surface where a
+// flashing color of the failure's kind, solid where the whole thing failed or in stripes over the real surface where a
 // part of it failed, and the failure's text in the 5 by 7 font of Core/Font.slang. The text is anchored to the
-// instance's origin on the screen, so it is upright and the same size on any mesh. The colour and the text are
+// instance's origin on the screen, so it is upright and the same size on any mesh. The color and the text are
 // emissive light that the exposure does not scale, and the anchor does not move the pixel's motion.
 //
 // A row of the failure table, 64 bytes. Its C# twin, GpuFailures.cs, writes it:
@@ -31,16 +31,16 @@ enum AssetFailureKind : uint
     Texture = 4,
 }
 
-// The colours of the kinds, linear, from the failure mockup's sRGB colours.
+// The colors of the kinds, linear, from the failure mockup's sRGB colors.
 static const float3 Teal = float3(0.012, 0.342, 0.178);
 static const float3 Magenta = float3(0.658, 0.087, 0.209);
 static const float3 Purple = float3(0.212, 0.184, 0.723);
 static const float3 Amber = float3(0.863, 0.347, 0.020);
 
-// The colour of each kind, in AssetFailureKind's order.
+// The color of each kind, in AssetFailureKind's order.
 static const float3 KindColors[5] = { Teal, Magenta, Purple, Magenta, Amber };
 
-// How bright a failure's colour and its text glow.
+// How bright a failure's color and its text glow.
 static const float FailureColorGlow = 2.0;
 static const float FailureTextGlow = 3.0;
 
@@ -62,7 +62,7 @@ struct FailureRow
 }
 
 // Whether a pixel, at an offset in pixels from the anchor, lies on a dot of the failure's text. The text flows in a
-// block a number of characters wide, centred on the anchor, its rows repeating down and up, with a gap after each
+// block a number of characters wide, centerd on the anchor, its rows repeating down and up, with a gap after each
 // copy. A block as wide as a whole copy repeats across too. The dot moves by whole periods to be positive first,
 // because signed division and remainder of a negative number draw the rows above the anchor wrong on this target.
 bool IsTextPixel(FailureRow failure, float2 offset, uint columns)
@@ -89,9 +89,9 @@ bool IsTextPixel(FailureRow failure, float2 offset, uint columns)
     return IsFontDot(code, cell_dot);
 }
 
-// Draws the instance's failure, if it has one, over a pixel's surface: its kind's colour, pulsing, over all of it or
+// Draws the instance's failure, if it has one, over a pixel's surface: its kind's color, pulsing, over all of it or
 // in diagonal stripes, each with a black edge after it, then its text, white with a black shadow a pixel down and
-// right. The colour and the text are emissive light that the exposure does not scale.
+// right. The color and the text are emissive light that the exposure does not scale.
 public void ApplyFailure(
     GpuView view, WorldConstants world, GpuInstance instance, float2 pixel, float time_sec,
     inout MaterialSurface surface)

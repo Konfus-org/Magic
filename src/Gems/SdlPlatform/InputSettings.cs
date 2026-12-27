@@ -16,13 +16,13 @@ public sealed class InputSettings
     public float MouseSmoothingSec { get; set; }
 
     /// <summary>
-    /// How far a gamepad's stick moves from its centre before it counts, as a part of its full deflection.
+    /// How far a gamepad's stick moves from its center before it counts, as a part of its full deflection.
     /// </summary>
     public float StickDeadZone { get; set; } = 0.15f;
 
     /// <summary>
     /// The power a stick's deflection past its dead zone is raised to: 1 is linear, and more gives finer control near
-    /// the centre and the same speed at full deflection.
+    /// the center and the same speed at full deflection.
     /// </summary>
     public float StickCurve { get; set; } = 1;
 }

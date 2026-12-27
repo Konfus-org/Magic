@@ -7,7 +7,7 @@
 Where the port differs from the source: a level one texel wide or high counts its texels, as the source's other
 branch does, because it has no 2 x 2 texels to blend.
 
-It is under the MIT licence:
+It is under the MIT license:
 
 ```
 NVIDIA Texture Tools is licensed under the MIT license.
