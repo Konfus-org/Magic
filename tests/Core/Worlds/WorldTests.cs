@@ -21,7 +21,6 @@ namespace Magic.Tests.Worlds;
 /// the script state that a save kept and that no entity holds. It waits for a load that runs, and it leaves the state
 /// that a save still writes.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class WorldTests
 {
     private const float ChunkSize = 16;
@@ -132,7 +131,7 @@ public sealed class WorldTests
 
         Dictionary<Owner, PlacedPart> placed = world.GetPlaced();
 
-        Assert.All(owners, owner => Assert.True(placed.ContainsKey(owner)));
+        Assert.Equal(new HashSet<Owner>(owners), [.. placed.Keys]);
     }
 
     [Fact]
@@ -320,7 +319,7 @@ public sealed class WorldTests
         new(
             [.. Scene.Assets, new TestAsset("Field.domain", FieldId, nameof(Domain))],
             [
-                ArchEcs.Registration.Register,
+                FakeEcs.Register,
                 gem =>
                     gem.Provides(_ => new FixedImporter<Prefab>(".prefab", tree))
                         .Provides(_ => new FixedImporter<Domain>(".domain", yard)),
@@ -330,7 +329,7 @@ public sealed class WorldTests
 
     // A run with the ECS, whose project holds the files of the scene.
     private static TestRun CreateSceneRun(params ReadOnlySpan<Action<GemDescription>> gems) =>
-        new(Scene.Assets, [ArchEcs.Registration.Register, Scene.Register, .. gems]);
+        new(Scene.Assets, [FakeEcs.Register, Scene.Register, .. gems]);
 
     // A run that can save, with the tree in one chunk of the yard.
     private static TestRun CreateSaveRun() =>

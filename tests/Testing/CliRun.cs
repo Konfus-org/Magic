@@ -8,7 +8,7 @@ using Magic.Utils;
 namespace Magic.Testing;
 
 /// <summary>
-/// A run with the ECS whose test types lines into the CLI.
+/// A run with a world in memory (<see cref="FakeEcs"/>) whose test types lines into the CLI.
 /// </summary>
 /// <remarks>
 /// A test enters a line and reads what the command did.
@@ -28,14 +28,25 @@ public sealed class CliRun : Disposable
     /// register.
     /// </summary>
     public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+        : this(new TestProject { Assets = assets }, gems) { }
+
+    /// <summary>
+    /// Starts the run with <paramref name="project"/> open and the gems that <paramref name="gems"/> register.
+    /// </summary>
+    public CliRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
     {
-        Run = new TestRun(assets, [ArchEcs.Registration.Register, .. gems, gem => gem.Command(_ => CreateDone())]);
+        Run = new TestRun(project, [FakeEcs.Register, .. gems, gem => gem.Command(_ => CreateDone())]);
         Track(Run);
     }
 
     public TestRun Run { get; }
 
     public FakeTerminal Terminal => Run.Terminal;
+
+    /// <summary>
+    /// The errors that the run logged, as a line that fails logs one.
+    /// </summary>
+    public IReadOnlyList<string> Errors => Run.Logged.Errors;
 
     /// <summary>
     /// The last result that a command wrote, as JSON.

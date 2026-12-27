@@ -56,22 +56,35 @@ public sealed class TestRun : Disposable
     /// starts. So they are no change, as a file of <see cref="WriteAsset{T}(string, ulong, string)"/> is.
     /// </remarks>
     public TestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+        : this(new TestProject { Assets = assets }, gems) { }
+
+    /// <summary>
+    /// Starts a run that opens <paramref name="project"/>, with the gems that <paramref name="gems"/> register, in that
+    /// order.
+    /// </summary>
+    public TestRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
     {
+        ArgumentNullException.ThrowIfNull(project);
+        Files = project.Files;
         Files.CreateDirectory(ProjectFolder);
-        foreach (TestAsset asset in assets)
+        foreach (TestAsset asset in project.Assets)
         {
             Write(asset.Name, asset.Id, asset.Type, string.Empty);
         }
 
         Log log = new(Time);
+        Track(log.Register(Logged));
+        Project opened = new()
+        {
+            Name = ProjectFolder,
+            Gems = [],
+            EntryPoint = project.EntryPoint,
+            Player = project.Player,
+            Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
+        };
         _app = new App(Time, code => ExitCode = code, log)
         {
-            Project = new Project
-            {
-                Name = ProjectFolder,
-                Gems = [],
-                Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
-            },
+            Project = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen },
         };
         Track(_app);
 
@@ -109,7 +122,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The disk of the run.
     /// </summary>
-    public MemoryFileSystem Files { get; } = new();
+    public MemoryFileSystem Files { get; }
 
     /// <summary>
     /// Where the run has its folders on its disk.
@@ -120,6 +133,11 @@ public sealed class TestRun : Disposable
     /// The code that the process was to end with at once, which a test does not do; null before.
     /// </summary>
     public int? ExitCode { get; private set; }
+
+    /// <summary>
+    /// The lines that the run logged.
+    /// </summary>
+    public Lines Logged { get; } = new();
 
     /// <summary>
     /// The clock of the run, which the test moves on.
@@ -164,6 +182,16 @@ public sealed class TestRun : Disposable
             SimDeltaSec = deltaSec,
             Events = Get<EventCoordinator>().Take(),
         };
+    }
+
+    /// <summary>
+    /// Opens the first domain of the project, as the host does when a run starts, and runs frames until it is open.
+    /// </summary>
+    public void StartWorld()
+    {
+        World world = Get<World>();
+        world.Start(restorePoint: null, progress: null, CancellationToken.None);
+        UpdateUntil(() => world.Started.IsCompleted);
     }
 
     /// <summary>

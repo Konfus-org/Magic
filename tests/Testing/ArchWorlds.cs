@@ -1,8 +1,8 @@
 namespace Magic.Testing;
 
 /// <summary>
-/// The test collection of the classes whose tests make a world with the ArchEcs gem, such as each
-/// <see cref="CliRun"/>.
+/// The test collection of the classes whose tests make a world with the ArchEcs gem, and not with
+/// <see cref="FakeEcs"/>.
 /// </summary>
 /// <remarks>
 /// Arch keeps its worlds and its component types in static tables, and only one thread at a time can change them. So
