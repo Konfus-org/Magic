@@ -1,7 +1,10 @@
 using System.Text;
+using Magic.CLI;
 using Magic.Files;
 using Magic.Gem;
+using Magic.Graphics.Api;
 using Magic.Graphics.Output;
+using Magic.Graphics.Shaders;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Testing;
@@ -52,9 +55,7 @@ public sealed class GemDescriptionTests
     [Fact]
     public void ADebugViewOfAGemCanBeShownByItsKey()
     {
-        using TestRun run = new(static gem =>
-            gem.DebugView(static _ => new DebugView("Garden", "Soil", "How wet the soil is"))
-        );
+        using TestRun run = new(RegisterSoil);
         DebugViews views = run.Get<DebugViews>();
 
         views.Shown = "Garden.Soil";
@@ -139,6 +140,135 @@ public sealed class GemDescriptionTests
 
         Assert.Equal(["started", "stopped", "started"], steps);
     }
+
+    [Fact]
+    public void ACommandOfAGemGoesWhenTheRunEnds()
+    {
+        List<string> calls = [];
+        TestRun run = new(gem => gem.Command(_ => CreateWater(calls)));
+        Commands commands = run.Get<Commands>();
+        run.Dispose();
+
+        Enter(run, commands, "water");
+
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public void ACommandOfAGemRunsOneTimeInTheNextRun()
+    {
+        List<string> calls = [];
+        MemoryFileSystem files = new();
+        using (new TestRun(new TestProject { Files = files }, Register)) { }
+        using TestRun second = new(new TestProject { Files = files }, Register);
+
+        Enter(second, second.Get<Commands>(), "water");
+
+        Assert.Equal(["water"], calls);
+
+        void Register(GemDescription gem) => gem.Command(_ => CreateWater(calls));
+    }
+
+    [Fact]
+    public void ADebugViewOfAGemGoesWhenTheRunEnds()
+    {
+        TestRun run = new(RegisterSoil);
+        DebugViews views = run.Get<DebugViews>();
+
+        run.Dispose();
+
+        Assert.DoesNotContain(views.All, static view => view.Key == "Garden.Soil");
+    }
+
+    [Fact]
+    public void ADebugViewOfAGemIsThereOneTimeInTheNextRun()
+    {
+        MemoryFileSystem files = new();
+        using (new TestRun(new TestProject { Files = files }, RegisterSoil)) { }
+
+        using TestRun second = new(new TestProject { Files = files }, RegisterSoil);
+
+        Assert.Single(second.Get<DebugViews>().All, static view => view.Key == "Garden.Soil");
+    }
+
+    [Fact]
+    public void ARenderStepOfAGemGoesWhenTheRunEnds()
+    {
+        FakeRenderer painter = new();
+        TestRun run = CreateDrawingRun(new MemoryFileSystem(), painter);
+        Frame frame = run.CreateNextFrame();
+        run.LateUpdate(frame);
+        run.Dispose();
+
+        run.Render(frame);
+
+        Assert.Empty(painter.Views);
+    }
+
+    [Fact]
+    public void ARenderStepOfAGemRunsOneTimeInAFrameOfTheNextRun()
+    {
+        FakeRenderer painter = new();
+        MemoryFileSystem files = new();
+        using (CreateDrawingRun(files, painter)) { }
+        using TestRun second = CreateDrawingRun(files, painter);
+        Frame frame = second.CreateNextFrame();
+        second.LateUpdate(frame);
+
+        second.Render(frame);
+
+        Assert.Single(painter.Views);
+    }
+
+    [Fact]
+    public void AnAssetOfAGemThatIsNotInTheNextRunFailsWithItsType()
+    {
+        MemoryFileSystem files = new();
+        using (
+            TestRun first = new(
+                new TestProject { Files = files },
+                static gem => gem.Asset<Seed>().Provides(static _ => new FixedImporter<Seed>(".seed", new Seed("oak")))
+            )
+        )
+        {
+            first.WriteAsset<Seed>("Oak.seed", 7, string.Empty);
+        }
+
+        using TestRun second = new(new TestProject { Files = files });
+
+        Result<object> loaded = second.Wait(second.Get<Assets>().LoadAsync(7, null, CancellationToken.None));
+
+        Assert.Contains("Tests/Oak.seed is a Seed", loaded.Error, StringComparison.Ordinal);
+    }
+
+    // A run with a GPU in memory whose gem paints each view.
+    private static TestRun CreateDrawingRun(MemoryFileSystem files, FakeRenderer painter) =>
+        new(
+            new TestProject { Files = files },
+            FakeEcs.Register,
+            static gem =>
+                gem.Provides<IGraphicsApi>(static _ => new FakeGraphicsApi { Window = new(64, 32) })
+                    .Provides<IShaderCompiler>(static _ => new FakeShaderCompiler()),
+            painter.Register
+        );
+
+    private static void RegisterSoil(GemDescription gem) =>
+        gem.DebugView(static _ => new DebugView("Garden", "Soil", "How wet the soil is"));
+
+    private static Command CreateWater(List<string> calls) =>
+        new(
+            "water",
+            "Waters the garden",
+            _ =>
+            {
+                calls.Add("water");
+
+                return Command.Done;
+            }
+        );
+
+    private static void Enter(TestRun run, Commands commands, string line) =>
+        run.Wait(commands.RunAsync(line, CancellationToken.None));
 
     // A gem whose part reads a file of the project, and does not start without it.
     private static void RegisterPlot(GemDescription gem) =>

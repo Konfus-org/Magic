@@ -393,6 +393,25 @@ public sealed partial class GemsTests
         Assert.Equal(["Lender", "Lender"], made);
     }
 
+    [Fact]
+    public void ASettingOfAGemThatIsNotInTheNextRunIsNotFound()
+    {
+        using App app = CreateApp();
+        Services services = CreateServices(app);
+        Settings settings = services.Get<Settings>();
+        RegisteredGem gem = TestRun.CreateGem(
+            "Lighting",
+            gem => gem.Settings(GemsTestsJson.Default.Lantern, "Lantern")
+        );
+        Gems first = new([gem], services);
+        first.Dispose();
+
+        // The host gives each run the same store.
+        using Gems second = new([], CreateServices(app, settings: settings));
+
+        Assert.False(settings.Find("Lantern.Oil").Ok);
+    }
+
     [Theory]
     [InlineData(typeof(GemsTestsMark), true)]
     [InlineData(typeof(Lender), false)]
@@ -439,7 +458,7 @@ public sealed partial class GemsTests
 
     // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
     // settings, the file system and its folders, the clock and the terminal.
-    private static Services CreateServices(App app, Log? log = null)
+    private static Services CreateServices(App app, Log? log = null, Settings? settings = null)
     {
         log ??= new Log(new FakeTime());
         MemoryFileSystem files = new();
@@ -454,7 +473,7 @@ public sealed partial class GemsTests
         Services services = new();
         services.Add(log);
         services.Add(app);
-        services.Add(new Settings(app, files, folders, JsonDialect.CreateCore(), canRestart: true, log));
+        services.Add(settings ?? new Settings(app, files, folders, JsonDialect.CreateCore(), canRestart: true, log));
         services.Add<IFileSystem>(files);
         services.Add(folders);
         services.Add<TimeProvider>(new FakeTime());
@@ -509,6 +528,12 @@ public sealed partial class GemsTests
         public Lender Lender => lender;
     }
 
+    private sealed class Lantern
+    {
+        public int Oil { get; set; }
+    }
+
+    [JsonSerializable(typeof(Lantern))]
     [JsonSerializable(typeof(GemsTestsMark))]
     [JsonSerializable(typeof(GemsTestsFlag))]
     private sealed partial class GemsTestsJson : JsonSerializerContext;
