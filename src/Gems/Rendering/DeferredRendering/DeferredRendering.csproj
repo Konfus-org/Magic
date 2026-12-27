@@ -11,6 +11,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="DeferredRendering.Tests" />
     <InternalsVisibleTo Include="PostProcessing.Tests" />
+    <InternalsVisibleTo Include="Testing" />
   </ItemGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its interfaces. -->

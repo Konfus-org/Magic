@@ -18,18 +18,31 @@ public static class SurfaceInputs
     {
         ArgumentNullException.ThrowIfNull(run);
         GpuTexture final = run.CreateTexture("Final", view.Size);
+        GpuTexture normal = run.CreateTexture("Normal", view.Size);
+        GpuTexture albedo = run.CreateTexture("Albedo", view.Size);
+        GpuTexture metalness = run.CreateTexture("Metalness", view.Size);
+        GpuTexture emissive = run.CreateTexture("Emissive", view.Size);
+        GpuTexture motion = run.CreateTexture("Motion", view.Size);
 
         return new GBuffer
         {
             View = view,
             Final = final,
             FinalTargets = [new GpuTarget { Texture = final }],
-            Normal = run.CreateTexture("Normal", view.Size),
-            Albedo = run.CreateTexture("Albedo", view.Size),
-            Metalness = run.CreateTexture("Metalness", view.Size),
-            Emissive = run.CreateTexture("Emissive", view.Size),
-            Motion = run.CreateTexture("Motion", view.Size),
+            Normal = normal,
+            Albedo = albedo,
+            Metalness = metalness,
+            Emissive = emissive,
+            Motion = motion,
             Constants = run.CreateBuffer("G-buffer"),
+            KeptSurfaceTargets =
+            [
+                new GpuTarget { Texture = normal },
+                new GpuTarget { Texture = albedo },
+                new GpuTarget { Texture = metalness },
+                new GpuTarget { Texture = emissive },
+                new GpuTarget { Texture = motion },
+            ],
         };
     }
 

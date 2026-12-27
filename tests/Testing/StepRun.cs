@@ -105,6 +105,16 @@ public sealed class StepRun : Disposable
         );
 
     /// <summary>
+    /// The world with the vertices of each mesh of <paramref name="isPending"/> that is true still without their
+    /// occlusion.
+    /// </summary>
+    public static GpuWorld SetPendingOcclusion(in GpuWorld world, params bool[] isPending) =>
+        world with
+        {
+            PendingOcclusion = isPending,
+        };
+
+    /// <summary>
     /// The part or the service of the type <typeparamref name="T"/>.
     /// </summary>
     public T Get<T>()
