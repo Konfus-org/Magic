@@ -13,14 +13,14 @@ namespace Magic.Graphics.Gpu;
 /// <remarks>
 /// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
 /// load makes its own texture, so one that loads again with another size leaves the texture in use as it is until
-/// the new one is ready. A texture that nothing asked for in <see cref="Resources.AssetUnusedSec"/> seconds unloads,
+/// the new one is ready. A texture that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads,
 /// which destroys it. Render thread.
 /// </remarks>
 internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 {
     private readonly Assets _assets;
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly TextureSettings _settings;
 
@@ -31,7 +31,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     // The texture of each asset whose levels wait for room in the upload ring.
     private readonly Dictionary<ulong, GpuTexture> _waiting = [];
 
-    public GpuTextures(Assets assets, Resources gpu, TextureSettings settings, Log log)
+    public GpuTextures(Assets assets, GpuResources gpu, TextureSettings settings, Log log)
     {
         _assets = assets;
         _gpu = gpu;
@@ -209,7 +209,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     private readonly record struct HeldRenderTexture(TextureDescription Description, GpuTexture Texture);
 
     // The upload of a render texture: a texture that a camera draws into and materials sample.
-    private sealed class RenderTextureUpload(Assets assets, Resources gpu)
+    private sealed class RenderTextureUpload(Assets assets, GpuResources gpu)
         : IGpuUpload<RenderTexture, HeldRenderTexture>
     {
         public async Task<Result<RenderTexture>> LoadAsync(ulong id, CancellationToken cancel)

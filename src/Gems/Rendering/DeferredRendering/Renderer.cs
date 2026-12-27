@@ -92,17 +92,17 @@ internal sealed class Renderer
             frame,
             target with
             {
-                Id = DeferredRenderingResources.Motion,
+                Handle = DeferredRenderingResources.Motion,
                 Format = GpuFormat.R16G16Sfloat,
             }
         );
-        GpuTexture albedo = graph.GetTexture(frame, color with { Id = DeferredRenderingResources.Albedo });
-        GpuTexture metallic = graph.GetTexture(frame, color with { Id = DeferredRenderingResources.Metallic });
+        GpuTexture albedo = graph.GetTexture(frame, color with { Handle = DeferredRenderingResources.Albedo });
+        GpuTexture metallic = graph.GetTexture(frame, color with { Handle = DeferredRenderingResources.Metallic });
         GpuTexture emission = graph.GetTexture(
             frame,
             target with
             {
-                Id = DeferredRenderingResources.Emission,
+                Handle = DeferredRenderingResources.Emission,
                 Format = GpuFormat.R16G16B16A16Sfloat,
             }
         );
@@ -110,7 +110,7 @@ internal sealed class Renderer
             frame,
             target with
             {
-                Id = DeferredRenderingResources.Final,
+                Handle = DeferredRenderingResources.Final,
                 Format = GpuFormat.R16G16B16A16Sfloat,
                 Usage = target.Usage | TextureUsages.Storage | TextureUsages.CopySource,
             }

@@ -39,7 +39,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly GpuMeshes _meshes;
 
@@ -143,7 +143,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         World world,
         FrameHandoff frames,
         Cover cover,
-        Resources gpu,
+        GpuResources gpu,
         GpuMeshes meshes,
         GpuTextures textures,
         GpuMaterials materials,
@@ -194,7 +194,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _gpu.Flush();
 
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
-        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - Resources.AssetUnusedSec;
+        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
         _lastSec = frame.AppSec;
         // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
         while (_changed.Reader.TryRead(out ulong changed))
@@ -313,7 +313,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuTexture depth = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                Resources.Textures.Depth,
+                CoreResources.Depth,
                 size.Width,
                 size.Height,
                 GpuFormat.D32Sfloat,
@@ -375,7 +375,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer view = _gpu.GetConstants(frame, Resources.Constants.View, row);
+        GpuBuffer view = _gpu.GetConstants(frame, CoreResources.GpuView, row);
         if (frame.LacksResource)
             return null;
 
@@ -425,7 +425,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             into = _gpu.GetTransientTexture(
                 frame,
                 new TextureDescription(
-                    Resources.Textures.Output,
+                    CoreResources.Output,
                     view.OutputSize.Width,
                     view.OutputSize.Height,
                     GpuFormat.R8G8B8A8Srgb,
@@ -456,7 +456,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             }
         }
 
-        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.EncodeOutputConstants, row);
+        GpuBuffer constants = _gpu.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
         if (frame.LacksResource)
             return;
 
@@ -511,7 +511,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
             GpuBuffer cover = _gpu.GetConstants(
                 frame,
-                Resources.Constants.Cover,
+                CoreResources.DrawCoverConstants,
                 new DrawCoverConstants { Color = new Vector4(color * _coverOpacity, _coverOpacity) }
             );
             TextureDescription window = _gpu.GetDescription(_window);
@@ -655,9 +655,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // A buffer of rows, which holds at least one row.
-    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, List<T> rows)
+    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, List<T> rows)
         where T : struct =>
-        _gpu.GetBuffer(frame, BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
+        _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(handle, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
+        );
 
     private void CheckSettled()
     {
@@ -690,12 +693,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRows(frame, Resources.Buffers.Instances, _instances.Rows);
-        GpuBuffer batches = GetRows(frame, Resources.Buffers.Batches, _instances.BatchRows);
-        GpuBuffer draws = GetRows(frame, Resources.Buffers.Draws, _instances.Draws);
+        GpuBuffer instances = GetRows(frame, CoreResources.Instances, _instances.Rows);
+        GpuBuffer batches = GetRows(frame, CoreResources.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRows(frame, CoreResources.Draws, _instances.Draws);
         GpuBuffer constants = _gpu.GetBuffer(
             frame,
-            new BufferDescription(Resources.Constants.World, Unsafe.SizeOf<WorldConstants>())
+            new BufferDescription(CoreResources.WorldConstants, Unsafe.SizeOf<WorldConstants>())
         );
         _failures.Update(frame);
         if (frame.LacksResource)
@@ -884,7 +887,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuBuffer readback = _gpu.GetBuffer(
             frame,
             new BufferDescription(
-                isHdr ? Resources.Buffers.HdrScreenshot : Resources.Buffers.Screenshot,
+                isHdr ? CoreResources.HdrScreenshot : CoreResources.Screenshot,
                 (long)description.Width * description.Height * texelBytes,
                 BufferUsages.Readback
             )
@@ -927,7 +930,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuTexture composed = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                isHdr ? Resources.Textures.HdrWindow : Resources.Textures.ComposedWindow,
+                isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,
                 _windowSize.Width,
                 _windowSize.Height,
                 isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,
@@ -1034,7 +1037,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
-    // motion, and the frame that it drew in, as Resources.Frame counts it.
+    // motion, and the frame that it drew in, as GpuResources.Frame counts it.
     private readonly record struct ViewHistory(
         Size Size,
         Entity Entity,

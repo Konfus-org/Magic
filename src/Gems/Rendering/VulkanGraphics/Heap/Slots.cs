@@ -3,7 +3,7 @@ using System.Linq;
 namespace Magic.VulkanGraphics.Heap;
 
 /// <summary>
-/// Holds resources of one kind by the ids of their handles, at most <paramref name="capacity"/>; id 0 is never taken.
+/// Holds resources of one kind by their heap ids, at most <paramref name="capacity"/>; id 0 is never taken.
 /// </summary>
 /// <remarks>
 /// The id of a removed resource stays taken until it is released, because the frames in flight can still name it. The

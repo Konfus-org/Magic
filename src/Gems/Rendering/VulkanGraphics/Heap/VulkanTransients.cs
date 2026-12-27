@@ -91,7 +91,7 @@ internal sealed class VulkanTransients(
     /// </remarks>
     public Result<GpuTexture> TryGet(in TextureDescription description, int frame, ulong serial, List<Trash> trash)
     {
-        if (_named.TryGetValue(description.Id, out Transient? transient) && transient.Description != description)
+        if (_named.TryGetValue(description.Handle, out Transient? transient) && transient.Description != description)
         {
             if (transient.Asked == serial)
                 return Result.Failure(
@@ -99,14 +99,14 @@ internal sealed class VulkanTransients(
                 );
 
             Destroy(transient, trash);
-            _named.Remove(description.Id);
+            _named.Remove(description.Handle);
             transient = null;
         }
 
         if (transient is null)
         {
             transient = new Transient(description, _nextNumber++);
-            _named[description.Id] = transient;
+            _named[description.Handle] = transient;
             _isPlacementStale = true;
         }
 
@@ -199,13 +199,13 @@ internal sealed class VulkanTransients(
     /// </summary>
     public void DestroyUnasked(ulong serial, List<Trash> trash)
     {
-        foreach ((ResourceHandle<GpuTexture> id, Transient transient) in _named)
+        foreach ((ResourceHandle<GpuTexture> handle, Transient transient) in _named)
         {
             if (serial - transient.Asked < UnusedFrames)
                 continue;
 
             Destroy(transient, trash);
-            _named.Remove(id);
+            _named.Remove(handle);
         }
     }
 

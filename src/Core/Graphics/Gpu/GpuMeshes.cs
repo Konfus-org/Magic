@@ -18,7 +18,7 @@ namespace Magic.Graphics.Gpu;
 /// </summary>
 /// <remarks>
 /// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
-/// loaded. A model that nothing asked for in <see cref="Resources.AssetUnusedSec"/> seconds unloads: its rows and
+/// loaded. A model that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads: its rows and
 /// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
 /// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
 /// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
@@ -32,7 +32,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private readonly Assets _assets;
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly IExtraGeometry? _extraGeometry;
 
@@ -64,7 +64,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private uint _nextVersion = 1;
 
-    public GpuMeshes(Assets assets, Resources gpu, IExtraGeometry? extraGeometry, Log log)
+    public GpuMeshes(Assets assets, GpuResources gpu, IExtraGeometry? extraGeometry, Log log)
     {
         _assets = assets;
         _gpu = gpu;
@@ -153,18 +153,18 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     {
         // The pools grow to hold all that had no room in the frame before, so a growth copies the old contents once.
         BufferDescription vertices = BufferDescription.CreateGrowing(
-            Resources.Buffers.WorldVertices,
+            CoreResources.WorldVertices,
             (long)(_vertexRanges.End + _needed.Vertices) * GpuVertex.Size,
             minBytes: MinPoolBytes
         );
         BufferDescription indices = BufferDescription.CreateGrowing(
-            Resources.Buffers.WorldIndices,
+            CoreResources.WorldIndices,
             (long)(_indexRanges.End + _needed.Indices) * sizeof(uint),
             BufferUsages.Storage | BufferUsages.Index,
             MinPoolBytes
         );
         BufferDescription meshes = BufferDescription.CreateGrowing(
-            Resources.Buffers.WorldMeshes,
+            CoreResources.WorldMeshes,
             (long)(_rowRanges.End + _needed.Meshes) * Unsafe.SizeOf<GpuMesh>(),
             minBytes: MinPoolBytes
         );

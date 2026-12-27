@@ -420,7 +420,7 @@ internal sealed class Renderer
         ReadOnlySpan<GpuTexture> pictures =
         [
             graph.GetTexture(frame, description),
-            graph.GetTexture(frame, description with { Id = PostProcessingResources.PixelEffectsB }),
+            graph.GetTexture(frame, description with { Handle = PostProcessingResources.PixelEffectsB }),
         ];
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         GpuBuffer constants = graph.GetBuffer(

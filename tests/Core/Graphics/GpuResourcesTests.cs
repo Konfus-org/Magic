@@ -17,7 +17,7 @@ namespace Magic.Tests.Graphics;
 /// A resource is made again when its description changes, and destroyed when no frame asks for it. A kept resource
 /// lacks what its step makes until a pass writes it, and again after a flush.
 /// </remarks>
-public sealed class ResourcesTests
+public sealed class GpuResourcesTests
 {
     private const int ManyFrames = 10;
 
@@ -25,7 +25,7 @@ public sealed class ResourcesTests
     public void TwoAsksUnderOneNameGiveOneBuffer()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
+        GpuResources resources = Create(api);
         BufferDescription rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
         GpuBuffer first = resources.GetBuffer(rows).Value;
 
@@ -38,7 +38,7 @@ public sealed class ResourcesTests
     public void ABufferThatEachFrameAsksForStays()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
+        GpuResources resources = Create(api);
         BufferDescription rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
 
         for (int frame = 0; frame < ManyFrames; frame++)
@@ -54,7 +54,7 @@ public sealed class ResourcesTests
     public void ABufferThatNoFrameAsksForIsDestroyed()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
+        GpuResources resources = Create(api);
         resources.GetBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64));
 
         for (int frame = 0; frame < ManyFrames; frame++)
@@ -69,11 +69,11 @@ public sealed class ResourcesTests
     public void AnAskForMoreBytesTakesThePlaceOfTheBuffer()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
-        ResourceHandle<GpuBuffer> id = new("Rows");
-        GpuBuffer small = resources.GetBuffer(new BufferDescription(id, 64)).Value;
+        GpuResources resources = Create(api);
+        ResourceHandle<GpuBuffer> handle = new("Rows");
+        GpuBuffer small = resources.GetBuffer(new BufferDescription(handle, 64)).Value;
 
-        GpuBuffer large = resources.GetBuffer(new BufferDescription(id, 128)).Value;
+        GpuBuffer large = resources.GetBuffer(new BufferDescription(handle, 128)).Value;
 
         Assert.Equal([large], api.Buffers);
         Assert.NotEqual(small, large);
@@ -83,7 +83,7 @@ public sealed class ResourcesTests
     public void ABufferIsNotMadeWhenTheGpuIsFull()
     {
         FakeGraphicsApi api = new() { IsFull = true };
-        Resources resources = Create(api);
+        GpuResources resources = Create(api);
 
         Result<GpuBuffer> made = resources.GetBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64));
 
@@ -94,12 +94,12 @@ public sealed class ResourcesTests
     public void AChangedDescriptionTakesThePlaceOfAKeptTexture()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
-        ResourceHandle<GpuTexture> id = new("Table");
-        resources.GetKept(new TextureDescription(id, 8, 8, GpuFormat.R8Unorm), null, madeFrom: 1);
+        GpuResources resources = Create(api);
+        ResourceHandle<GpuTexture> handle = new("Table");
+        resources.GetKept(new TextureDescription(handle, 8, 8, GpuFormat.R8Unorm), null, madeFrom: 1);
 
         GpuTexture wide = resources
-            .GetKept(new TextureDescription(id, 16, 8, GpuFormat.R8Unorm), null, 1)
+            .GetKept(new TextureDescription(handle, 16, 8, GpuFormat.R8Unorm), null, 1)
             .Value.Resource;
 
         Assert.Equal([wide], api.Textures);
@@ -108,7 +108,7 @@ public sealed class ResourcesTests
     [Fact]
     public void AKeptTextureThatNoPassWroteIsStale()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
 
         Kept<GpuTexture> kept = resources.GetKept(table, null, madeFrom: 1).Value;
@@ -119,7 +119,7 @@ public sealed class ResourcesTests
     [Fact]
     public void AKeptTextureThatAPassWroteIsNotStale()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
@@ -132,7 +132,7 @@ public sealed class ResourcesTests
     [Fact]
     public void AKeptTextureIsStaleWhenWhatItIsMadeFromChanges()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
@@ -145,7 +145,7 @@ public sealed class ResourcesTests
     [Fact]
     public void AFlushMakesAKeptTextureStale()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
@@ -158,7 +158,7 @@ public sealed class ResourcesTests
     [Fact]
     public void ThePreviousTextureIsNoneBeforeAFrameWroteIt()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
 
         GpuTexture previous = resources.GetPrevious(color, null).Value;
@@ -169,7 +169,7 @@ public sealed class ResourcesTests
     [Fact]
     public void ThePreviousTextureIsTheOneThatTheFrameBeforeWrote()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
         resources.GetPrevious(color, null);
         GpuTexture written = resources.GetFrameTexture(color, null).Value;
@@ -183,7 +183,7 @@ public sealed class ResourcesTests
     [Fact]
     public void AFlushForgetsThePreviousTexture()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
         resources.GetPrevious(color, null);
         resources.Present(Write(resources.GetFrameTexture(color, null).Value));
@@ -196,7 +196,7 @@ public sealed class ResourcesTests
     [Fact]
     public void OneDescriptionGivesOneSampler()
     {
-        Resources resources = Create(new FakeGraphicsApi());
+        GpuResources resources = Create(new FakeGraphicsApi());
         SamplerDescription description = default;
         GpuSampler first = resources.GetSampler(description).Value;
 
@@ -209,7 +209,7 @@ public sealed class ResourcesTests
     public void ReloadTellsTheGpuProvider()
     {
         FakeGraphicsApi api = new();
-        Resources resources = Create(api);
+        GpuResources resources = Create(api);
 
         resources.Reload(7);
 
@@ -217,7 +217,7 @@ public sealed class ResourcesTests
     }
 
     // The resources of a run whose one thread is each engine thread, as in the tests of a gem.
-    private static Resources Create(FakeGraphicsApi api)
+    private static GpuResources Create(FakeGraphicsApi api)
     {
         Log log = new();
 

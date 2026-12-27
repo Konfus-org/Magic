@@ -173,7 +173,7 @@ internal sealed class OcclusionBaker
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
-                Resources.Textures.OcclusionBakeDepth,
+                CoreResources.OcclusionBakeDepth,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -190,7 +190,7 @@ internal sealed class OcclusionBaker
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, Resources.Constants.OcclusionBakeView, view);
+        GpuBuffer viewRow = graph.GetConstants(frame, CoreResources.OcclusionBakeView, view);
         BakeOcclusionConstants row = new()
         {
             View = viewRow.Id,
@@ -200,7 +200,7 @@ internal sealed class OcclusionBaker
             ViewTexels = ViewTexels,
             Depth = depth.Id,
         };
-        GpuBuffer constants = graph.GetConstants(frame, Resources.Constants.OcclusionBakeConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, CoreResources.BakeOcclusionConstants, row);
         if (frame.LacksResource)
             return;
 

@@ -10,7 +10,7 @@ using static Magic.VulkanGraphics.VmaMemoryUsage;
 namespace Magic.VulkanGraphics.Heap;
 
 /// <summary>
-/// Makes, holds and frees the buffers of the heap, by the ids of their handles.
+/// Makes, holds and frees the buffers of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
     : Slots<VulkanBuffer>(VulkanHeap.Buffers)

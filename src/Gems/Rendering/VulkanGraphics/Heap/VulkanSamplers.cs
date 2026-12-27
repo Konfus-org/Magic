@@ -7,7 +7,7 @@ using Vortice.Vulkan;
 namespace Magic.VulkanGraphics.Heap;
 
 /// <summary>
-/// Makes, holds and frees the samplers of the heap, by the ids of their handles.
+/// Makes, holds and frees the samplers of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap)
     : Slots<VkSampler?>(VulkanHeap.Samplers)

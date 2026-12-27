@@ -31,7 +31,7 @@ internal enum FailureKind : byte
 /// An instance names its row, and row 0 is no failure. A row is made the first time that its failure is asked for, and
 /// the log gets one error for it then. Render thread.
 /// </remarks>
-internal sealed class GpuFailures(Resources gpu, Log log)
+internal sealed class GpuFailures(GpuResources gpu, Log log)
 {
     // The bytes of a row, GpuFailureBytes in the shader.
     private const int RowBytes = 64;
@@ -91,7 +91,7 @@ internal sealed class GpuFailures(Resources gpu, Log log)
     {
         GpuBuffer table = gpu.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing(Resources.Buffers.FailureTable, _rows.Count, minBytes: 1024)
+            BufferDescription.CreateGrowing(CoreResources.FailureTable, _rows.Count, minBytes: 1024)
         );
         if (table != Table)
             _isSent = false;

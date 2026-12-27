@@ -35,10 +35,10 @@ internal sealed class FailureBanner
     // The words of each kind, by its value.
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(Assets assets, Resources gpu)
+    internal FailureBanner(Assets assets, GpuResources gpu)
     {
         _gpu = gpu;
         _shaders = new DrawShaders(
@@ -67,9 +67,7 @@ internal sealed class FailureBanner
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.GetBuffer(
-            new(Resources.Buffers.FailureBanner, MaxLines * LineWords * sizeof(uint))
-        );
+        Result<GpuBuffer> lines = _gpu.GetBuffer(new(CoreResources.FailureBanner, MaxLines * LineWords * sizeof(uint)));
         if (!lines.Ok)
             return;
 

@@ -44,7 +44,7 @@ public enum BufferUsages : byte
 /// How to make a buffer: the resource it is, its size and usage.
 /// </summary>
 public readonly record struct BufferDescription(
-    ResourceHandle<GpuBuffer> Id,
+    ResourceHandle<GpuBuffer> Handle,
     long Bytes,
     BufferUsages Usage = BufferUsages.Storage
 )
@@ -55,7 +55,7 @@ public readonly record struct BufferDescription(
     /// <summary>
     /// The name that a GPU debugger shows the buffer as.
     /// </summary>
-    public string Name => Id.Name;
+    public string Name => Handle.Name;
 
     /// <summary>
     /// Creates the description of a buffer whose rows come and go: its size is the power of two at or above
@@ -69,7 +69,7 @@ public readonly record struct BufferDescription(
     /// again.
     /// </remarks>
     public static BufferDescription CreateGrowing(
-        ResourceHandle<GpuBuffer> id,
+        ResourceHandle<GpuBuffer> handle,
         long bytes,
         BufferUsages usage = BufferUsages.Storage,
         long minBytes = 256
@@ -78,10 +78,10 @@ public readonly record struct BufferDescription(
         long size = Math.Max(bytes, minBytes);
         long power = (long)BitOperations.RoundUpToPowerOf2((ulong)size);
         if (power <= FineGrowthBytes)
-            return new(id, power, usage);
+            return new(handle, power, usage);
 
         long step = power / 8;
 
-        return new(id, (size + step - 1) / step * step, usage);
+        return new(handle, (size + step - 1) / step * step, usage);
     }
 }

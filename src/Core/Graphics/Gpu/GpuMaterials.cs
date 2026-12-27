@@ -23,7 +23,7 @@ namespace Magic.Graphics.Gpu;
 /// <see cref="GpuResourceCache{TSource, T}"/> each: the shader's fields are reflected, and its default row is read
 /// back from the GPU. A row is packed again when its material, its shader or one of its textures changes. A material
 /// that failed draws as a failure. A row that nothing asked for
-/// in <see cref="Resources.AssetUnusedSec"/> seconds unloads: its bytes are free for the next row, and its textures
+/// in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads: its bytes are free for the next row, and its textures
 /// are asked for no more. Each row asks for its material in each frame, so a material unloads when no row asks for it.
 /// Render thread.
 /// </remarks>
@@ -40,7 +40,7 @@ public sealed class GpuMaterials
 
     private readonly Assets _assets;
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly RenderGraph _graph;
 
@@ -78,7 +78,7 @@ public sealed class GpuMaterials
 
     internal GpuMaterials(
         Assets assets,
-        Resources gpu,
+        GpuResources gpu,
         RenderGraph graph,
         IShaderCompiler compiler,
         GpuTextures textures,
@@ -198,7 +198,7 @@ public sealed class GpuMaterials
 
         Rows = _gpu.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing(Resources.Buffers.Materials, _pool.Count, minBytes: MinPoolBytes)
+            BufferDescription.CreateGrowing(CoreResources.Materials, _pool.Count, minBytes: MinPoolBytes)
         );
         if (frame.LacksResource)
             return;

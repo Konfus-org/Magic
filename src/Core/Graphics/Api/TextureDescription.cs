@@ -61,7 +61,7 @@ public enum TextureUsages : byte
 /// Level 0 is the full size, and each level is half the size of the level before it.
 /// </remarks>
 public readonly record struct TextureDescription(
-    ResourceHandle<GpuTexture> Id,
+    ResourceHandle<GpuTexture> Handle,
     int Width,
     int Height,
     GpuFormat Format,
@@ -72,7 +72,7 @@ public readonly record struct TextureDescription(
     /// <summary>
     /// The name that a GPU debugger shows the texture as.
     /// </summary>
-    public string Name => Id.Name;
+    public string Name => Handle.Name;
 
     public TextureKind Kind { get; init; } = TextureKind.Texture2D;
 

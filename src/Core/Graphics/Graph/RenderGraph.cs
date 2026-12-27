@@ -120,7 +120,7 @@ public sealed class RenderGraph
     public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
 
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
-    internal Resources? Gpu { get; set; }
+    internal GpuResources? Gpu { get; set; }
 
     internal RenderState State { get; }
 
@@ -201,8 +201,8 @@ public sealed class RenderGraph
     /// No texture when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuTexture GetTexture(in RenderFrame frame, in TextureDescription description) =>
-        TryGetGpu(frame, out Resources? gpu)
-            ? Resources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -228,8 +228,8 @@ public sealed class RenderGraph
     /// (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuTexture GetPrevious(in RenderFrame frame, in TextureDescription description) =>
-        TryGetGpu(frame, out Resources? gpu)
-            ? Resources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -327,7 +327,7 @@ public sealed class RenderGraph
     /// No buffer when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
-        TryGetGpu(frame, out Resources? gpu) ? gpu.GetBuffer(frame, description) : default;
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetBuffer(frame, description) : default;
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
@@ -340,20 +340,21 @@ public sealed class RenderGraph
     /// No sampler when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
-        TryGetGpu(frame, out Resources? gpu) ? gpu.GetSampler(frame, description) : default;
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetSampler(frame, description) : default;
 
     /// <summary>
-    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="constants"/> in it: the
+    /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="constants"/> in it: the
     /// constants of a pass.
     /// </summary>
     /// <returns>
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
-    public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, in T constants)
-        where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetConstants(frame, id, constants) : default;
+    public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, in T constants)
+        where T : unmanaged =>
+        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetConstants(frame, handle, constants) : default;
 
     /// <summary>
-    /// Gets the buffer <paramref name="id"/> of the frame's view with <paramref name="rows"/> in it.
+    /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="rows"/> in it.
     /// </summary>
     /// <remarks>
     /// The buffer grows to hold them. No rows give no buffer.
@@ -361,8 +362,8 @@ public sealed class RenderGraph
     /// <returns>
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
-    public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, ReadOnlySpan<T> rows)
-        where T : unmanaged => TryGetGpu(frame, out Resources? gpu) ? gpu.GetRows(frame, id, rows) : default;
+    public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, ReadOnlySpan<T> rows)
+        where T : unmanaged => TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetRows(frame, handle, rows) : default;
 
     /// <summary>
     /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
@@ -382,7 +383,7 @@ public sealed class RenderGraph
     /// tells nothing. A step that must tell a shader that builds from one that failed asks <see cref="GetState"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders) =>
-        TryGetGpu(frame, out Resources? gpu) && gpu.IsReady(frame, shaders);
+        TryGetGpu(frame, out GpuResources? gpu) && gpu.IsReady(frame, shaders);
 
     /// <summary>
     /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, before the
@@ -672,7 +673,7 @@ public sealed class RenderGraph
         return commands;
     }
 
-    // Records the copy of what Resources staged into the buffer, in a transfer of the stage that prepares.
+    // Records the copy of what GpuResources staged into the buffer, in a transfer of the stage that prepares.
     internal void Copy(in GpuUpload from, GpuBuffer to, ulong offset, int bytes)
     {
         UseInTransfer(GetUse(to, GpuAccess.CopyDestination), RenderStage.Prepare);
@@ -689,7 +690,7 @@ public sealed class RenderGraph
         );
     }
 
-    // Records the copy of what Resources staged into the level. The same level filled two times in a frame gets a
+    // Records the copy of what GpuResources staged into the level. The same level filled two times in a frame gets a
     // pass each.
     internal void Copy(in GpuUpload from, GpuTexture to, int level)
     {
@@ -819,7 +820,7 @@ public sealed class RenderGraph
     }
 
     // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
-    private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out Resources? gpu)
+    private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out GpuResources? gpu)
     {
         gpu = Gpu;
         if (gpu is not null)
@@ -895,9 +896,7 @@ public sealed class RenderGraph
         if (_table.IsNone)
         {
             Result<GpuBuffer> table = Gpu is { } gpu
-                ? gpu.GetBuffer(
-                    new BufferDescription(Resources.Buffers.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>())
-                )
+                ? gpu.GetBuffer(new BufferDescription(CoreResources.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>()))
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {

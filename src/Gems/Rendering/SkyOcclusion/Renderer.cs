@@ -273,7 +273,7 @@ internal sealed class Renderer
                 frame,
                 depthMap with
                 {
-                    Id = SkyOcclusionResources.SkyOcclusionSolidDepth,
+                    Handle = SkyOcclusionResources.SkyOcclusionSolidDepth,
                 }
             );
             GpuBuffer viewRow = graph.GetConstants(
@@ -421,7 +421,7 @@ internal sealed class Renderer
             frame,
             heightMap with
             {
-                Id = SkyOcclusionResources.SkyOcclusionSolidHeights,
+                Handle = SkyOcclusionResources.SkyOcclusionSolidHeights,
             },
             map
         );
@@ -429,7 +429,7 @@ internal sealed class Renderer
             frame,
             heightMap with
             {
-                Id = SkyOcclusionResources.SkyOcclusionRawSolidHeights,
+                Handle = SkyOcclusionResources.SkyOcclusionRawSolidHeights,
             },
             map
         );
@@ -443,7 +443,7 @@ internal sealed class Renderer
             frame,
             horizonMap with
             {
-                Id = SkyOcclusionResources.SkyOcclusionHorizonsLast,
+                Handle = SkyOcclusionResources.SkyOcclusionHorizonsLast,
             },
             horizonKey
         );

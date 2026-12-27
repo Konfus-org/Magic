@@ -193,7 +193,7 @@ internal sealed class Instances(
     /// those of what moved.
     /// </summary>
     /// <returns>False when the upload ring has no room; the rows are sent again next frame.</returns>
-    public bool Update(Resources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
+    public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
         // What moved last frame and not since gets its previous transform caught up.
         foreach (Entity entity in _movedBefore)

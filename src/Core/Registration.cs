@@ -200,27 +200,27 @@ internal static class Registration
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
-                Resources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph);
+                GpuResources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph);
                 graph.Gpu = gpu;
 
                 return gpu;
             })
             .Provides(static services => new GpuMeshes(
                 services.Get<Assets>(),
-                services.Get<Resources>(),
+                services.Get<GpuResources>(),
                 services.Find<IExtraGeometry>(),
                 services.Get<Log>()
             ))
             .Provides(static services => new GpuTextures(
                 services.Get<Assets>(),
-                services.Get<Resources>(),
+                services.Get<GpuResources>(),
                 services.Get<TextureSettings>(),
                 services.Get<Log>()
             ))
-            .Provides(static services => new GpuFailures(services.Get<Resources>(), services.Get<Log>()))
+            .Provides(static services => new GpuFailures(services.Get<GpuResources>(), services.Get<Log>()))
             .Provides(static services => new GpuMaterials(
                 services.Get<Assets>(),
-                services.Get<Resources>(),
+                services.Get<GpuResources>(),
                 services.Get<RenderGraph>(),
                 services.Get<IShaderCompiler>(),
                 services.Get<GpuTextures>(),
@@ -241,7 +241,7 @@ internal static class Registration
                 services.Get<World>(),
                 services.Get<FrameHandoff>(),
                 services.Get<Cover>(),
-                services.Get<Resources>(),
+                services.Get<GpuResources>(),
                 services.Get<GpuMeshes>(),
                 services.Get<GpuTextures>(),
                 services.Get<GpuMaterials>(),

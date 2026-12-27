@@ -110,7 +110,7 @@ internal sealed class Renderer
             frame,
             history with
             {
-                Id = TemporalAntiAliasingResources.TaaOutput,
+                Handle = TemporalAntiAliasingResources.TaaOutput,
                 Usage = history.Usage | TextureUsages.CopySource,
             }
         );
