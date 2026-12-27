@@ -226,7 +226,7 @@ internal sealed class VulkanShaders : Disposable
         if (!isRebuild)
             GetOrStart(key.Shaders.Pixel).BuildingPipelineCount++;
 
-        BuildDrawAsync(key, vertex, pixel, kept.ColorFormats, key.Depth, isRebuild).FireAndForget(_log);
+        BuildDrawAsync(key, vertex, pixel, kept.ColorFormats, isRebuild).FireAndForget(_log);
     }
 
     // Starts the build of each draw pipeline that is stale, once neither of its shaders compiles: the two often
@@ -258,7 +258,6 @@ internal sealed class VulkanShaders : Disposable
         CompiledShader vertex,
         CompiledShader pixel,
         GpuFormat[] colorFormats,
-        GpuFormat depth,
         bool isRebuild
     )
     {
@@ -274,7 +273,7 @@ internal sealed class VulkanShaders : Disposable
                     {
                         stopping.ThrowIfCancellationRequested();
 
-                        return _pipelines.Create(vertex, pixel, key.Shaders, colorFormats, depth);
+                        return _pipelines.Create(vertex, pixel, key.Shaders, colorFormats, key.Depth);
                     }
                     finally
                     {
