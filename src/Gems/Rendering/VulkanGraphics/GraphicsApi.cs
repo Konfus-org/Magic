@@ -109,7 +109,15 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             Track(_swapchain);
         }
 
-        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads, time, log);
+        _shaders = new VulkanShaders(
+            compiler,
+            _resources.Pipelines,
+            texture => _resources.Textures[texture.Id]?.Description.Format ?? GpuFormat.Unknown,
+            Destroy,
+            threads,
+            time,
+            log
+        );
         Track(_shaders);
         _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders, log);
 
@@ -358,6 +366,13 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             $"Frame {serial}, the first that the GPU refused, had {list.Length} passes: {passes}. The GPU held the "
                 + $"{VulkanFrames.InFlight - 1} frames before it when it refused. It had {_transients.Describe()}."
         );
+    }
+
+    // Destroys a pipeline once the frames that use it are done.
+    private void Destroy(VulkanPipeline pipeline)
+    {
+        _resources.Pipelines.Remove(pipeline);
+        _frames.Current.Trash.Add(new(0, pipeline));
     }
 
     private void BeginFrame()

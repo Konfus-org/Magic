@@ -21,6 +21,7 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
 /// </remarks>
 internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
+    : IVulkanPipelines
 {
     private readonly Histogram<double> _buildDuration = meter.CreateHistogram<double>(
         "magic.gems.vulkan_graphics.pipeline.load.duration",
@@ -31,15 +32,8 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     // The pipelines that are held, as the keys: .NET has no concurrent set.
     private readonly ConcurrentDictionary<VulkanPipeline, byte> _held = [];
 
-    /// <summary>
-    /// How many pipelines it holds.
-    /// </summary>
     public int Count => _held.Count;
 
-    /// <summary>
-    /// Builds the pipeline of the compute entry <paramref name="compute"/>, named <paramref name="name"/> for the
-    /// debugger.
-    /// </summary>
     public Result<VulkanPipeline> Create(CompiledShader compute, string name)
     {
         Result<VkShaderModule> module = CreateModule(compute.Spirv);
@@ -74,15 +68,6 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         return Result.Success(Add(pipeline, VkPipelineBindPoint.Compute));
     }
 
-    /// <summary>
-    /// Builds the pipeline that draws with <paramref name="shaders"/> into targets of <paramref name="colorFormats"/>
-    /// and <paramref name="depthFormat"/>.
-    /// </summary>
-    /// <param name="vertex">The compiled vertex entry of <paramref name="shaders"/>.</param>
-    /// <param name="pixel">The compiled pixel entry of <paramref name="shaders"/>.</param>
-    /// <param name="shaders">How the pipeline tests depth, blends, culls and clamps depth, and its name.</param>
-    /// <param name="colorFormats">The color targets it draws into, in order; none for a depth-only draw.</param>
-    /// <param name="depthFormat">The depth target it draws into; <see cref="GpuFormat.Unknown"/> for none.</param>
     public Result<VulkanPipeline> Create(
         CompiledShader vertex,
         CompiledShader pixel,

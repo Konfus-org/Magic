@@ -6,8 +6,6 @@ using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Threading;
 using Magic.Utils;
-using Magic.VulkanGraphics.Frames;
-using Magic.VulkanGraphics.Heap;
 
 namespace Magic.VulkanGraphics.Pipelines;
 
@@ -27,11 +25,11 @@ internal sealed class VulkanShaders : Disposable
 
     private readonly IShaderCompiler _compiler;
 
-    private readonly VulkanPipelines _pipelines;
+    private readonly IVulkanPipelines _pipelines;
 
-    private readonly VulkanTextures _textures;
+    private readonly Func<GpuTexture, GpuFormat> _getFormat;
 
-    private readonly VulkanFrames _frames;
+    private readonly Action<VulkanPipeline> _destroy;
 
     private readonly Threads _threads;
 
@@ -53,11 +51,20 @@ internal sealed class VulkanShaders : Disposable
     // When the last frame ended, as a timestamp of _time: the time of each ask in the frame after it.
     private long _frameTimestamp;
 
+    /// <param name="compiler">Compiles the shaders.</param>
+    /// <param name="pipelines">Builds the pipelines from the compiled shaders.</param>
+    /// <param name="getFormat">
+    /// Gets the format of a target; <see cref="GpuFormat.Unknown"/> for a texture that is gone.
+    /// </param>
+    /// <param name="destroy">Destroys a pipeline once the frames that use it are done.</param>
+    /// <param name="threads">Brings what a worker built to the render thread.</param>
+    /// <param name="time">Tells how long no pass asked for a pipeline.</param>
+    /// <param name="log">Gets what did not build.</param>
     public VulkanShaders(
         IShaderCompiler compiler,
-        VulkanPipelines pipelines,
-        VulkanTextures textures,
-        VulkanFrames frames,
+        IVulkanPipelines pipelines,
+        Func<GpuTexture, GpuFormat> getFormat,
+        Action<VulkanPipeline> destroy,
         Threads threads,
         TimeProvider time,
         Log log
@@ -65,8 +72,8 @@ internal sealed class VulkanShaders : Disposable
     {
         _compiler = compiler;
         _pipelines = pipelines;
-        _textures = textures;
-        _frames = frames;
+        _getFormat = getFormat;
+        _destroy = destroy;
         _threads = threads;
         _time = time;
         _log = log;
@@ -114,10 +121,10 @@ internal sealed class VulkanShaders : Disposable
         ulong colors = 0;
         for (int i = 0; i < targets.ColorCount; i++)
         {
-            colors |= (ulong)GetFormat(targets.GetColorTarget(i)) << (8 * i);
+            colors |= (ulong)_getFormat(targets.GetColorTarget(i).Texture) << (8 * i);
         }
 
-        GpuFormat depth = targets.Depth is { } target ? GetFormat(target) : GpuFormat.Unknown;
+        GpuFormat depth = targets.Depth is { } target ? _getFormat(target.Texture) : GpuFormat.Unknown;
         ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, (shaders, colors, depth));
         if (!Unsafe.IsNullRef(ref kept))
         {
@@ -183,7 +190,7 @@ internal sealed class VulkanShaders : Disposable
             if (entry.Pipeline is not { } removed)
                 continue;
 
-            Destroy(removed);
+            _destroy(removed);
             destroyed++;
         }
 
@@ -257,13 +264,13 @@ internal sealed class VulkanShaders : Disposable
         {
             // No pass asked for it in the time that it took.
             if (created.Ok)
-                Destroy(created.Value);
+                _destroy(created.Value);
 
             return;
         }
 
         if (created.Ok && kept.Pipeline is { } before)
-            Destroy(before);
+            _destroy(before);
 
         kept = kept with { Pipeline = created.Ok ? created.Value : null };
     }
@@ -282,14 +289,11 @@ internal sealed class VulkanShaders : Disposable
         GpuFormat[] formats = new GpuFormat[targets.ColorCount];
         for (int i = 0; i < formats.Length; i++)
         {
-            formats[i] = GetFormat(targets.GetColorTarget(i));
+            formats[i] = _getFormat(targets.GetColorTarget(i).Texture);
         }
 
         return formats;
     }
-
-    private GpuFormat GetFormat(in GpuTarget target) =>
-        _textures[target.Texture.Id]?.Description.Format ?? GpuFormat.Unknown;
 
     private VulkanShader GetOrStart(in ShaderEntry entry)
     {
@@ -354,13 +358,6 @@ internal sealed class VulkanShaders : Disposable
         }
     }
 
-    // Destroys a pipeline once the frames that use it are done.
-    private void Destroy(VulkanPipeline pipeline)
-    {
-        _pipelines.Remove(pipeline);
-        _frames.Current.Trash.Add(new(0, pipeline));
-    }
-
     // Keeps the compiled shader, and builds the pipeline of a compute shader.
     private Result Build(in ShaderEntry entry, CompiledShader compiled, VulkanShader shader)
     {
@@ -380,7 +377,7 @@ internal sealed class VulkanShaders : Disposable
             return Result.Failure(pipeline.Error);
 
         if (shader.Pipeline is { } before)
-            Destroy(before);
+            _destroy(before);
 
         shader.Pipeline = pipeline.Value;
         shader.GroupSize = compiled.GroupSize;
