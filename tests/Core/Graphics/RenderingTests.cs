@@ -407,6 +407,20 @@ public sealed class RenderingTests
         Assert.Equal(Encoding.UTF8.GetBytes("dcba"), api.GetPixels(GetMap(api, painter)));
     }
 
+    [Fact]
+    public void APorousMeshWaitsForABakeShaderThatBuildsAgain()
+    {
+        FakeGraphicsApi api = new() { Window = new(64, 32) };
+        api.ShaderStates["BakeOcclusionPixel"] = GpuState.Reloading;
+        FakeRenderer painter = new();
+        using TestRun run = CreateCrateRun(api, painter, isPorous: true);
+
+        RenderUntil(run, () => painter.World is { InstanceCount: 1 });
+
+        // The shader that was built before would bake the holes of the material as they were, and the mesh keeps them.
+        Assert.Contains(true, painter.World?.PendingOcclusion.ToArray() ?? []);
+    }
+
     private static TestRun CreateRun(FakeGraphicsApi api, FakeRenderer painter)
     {
         TestRun run = new(

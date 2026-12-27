@@ -173,6 +173,18 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void AMeshWaitsForABakeShaderThatBuildsAgain()
+    {
+        using StepRun run = new();
+        run.Api.ShaderStates["BakeImpostorPixel"] = GpuState.Reloading;
+
+        Render(run, Create(run), CreateWorld(run, 100));
+
+        // The shader that was built before would bake the material as it was, and the mesh keeps its impostor.
+        Assert.DoesNotContain("Bake impostor", run.Api.Passes.GetNames());
+    }
+
+    [Fact]
     public void AFrameWithNoChangeSendsAndBakesNothing()
     {
         using StepRun run = new();

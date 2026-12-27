@@ -440,7 +440,9 @@ internal sealed class Renderer
                 continue;
             }
 
-            if (!state.IsUsable)
+            // Also while the shader builds again: what was built before would bake the material as it was, and the
+            // mesh keeps its atlases.
+            if (state != GpuState.Ready)
                 return null;
 
             // The version of the load and the mesh's index in its model name the atlases: each mesh of a model has

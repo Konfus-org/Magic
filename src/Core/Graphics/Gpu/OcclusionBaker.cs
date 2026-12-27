@@ -149,7 +149,9 @@ internal sealed class OcclusionBaker
                 continue;
             }
 
-            if (!state.IsUsable)
+            // Also while the shader builds again: what was built before would bake the material as it was, and the
+            // mesh keeps its occlusion.
+            if (state != GpuState.Ready)
                 return;
 
             WorldMesh loaded = world.MeshList.Span[mesh];
