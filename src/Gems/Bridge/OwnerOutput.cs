@@ -22,14 +22,13 @@ internal sealed class OwnerOutput : Disposable
     // The lines kept until the owner is ready for them. The oldest go first past the limit.
     private const int EarlyLimit = 1000;
 
-    // How long an exit or a crash waits for an owner that does not read. The owner stops an engine after 3 s.
-    private static readonly TimeSpan _exitLimit = TimeSpan.FromSeconds(2);
-
     private readonly AppOwner _owner;
 
     private readonly Stream _output;
 
     private readonly TextWriter _errors;
+
+    private readonly TimeSpan _exitLimit;
 
     private readonly Channel<Outgoing> _outgoing = Channel.CreateUnbounded<Outgoing>(
         new UnboundedChannelOptions { SingleReader = true }
@@ -40,14 +39,23 @@ internal sealed class OwnerOutput : Disposable
     /// </summary>
     /// <remarks>
     /// The first failure to write goes to <paramref name="errors"/>. It cannot go to the log, which would send it here
-    /// again.
+    /// again. <paramref name="registerExit"/> has an action run as the process exits. An exit and a crash wait at most
+    /// <paramref name="exitLimit"/> for an owner that does not read.
     /// </remarks>
-    internal OwnerOutput(AppOwner owner, Stream output, TextWriter errors, Log log)
+    internal OwnerOutput(
+        AppOwner owner,
+        Stream output,
+        TextWriter errors,
+        Func<Action, Subscription> registerExit,
+        TimeSpan exitLimit,
+        Log log
+    )
     {
         _owner = owner;
         _output = output;
         _errors = errors;
-        AppDomain.CurrentDomain.ProcessExit += FlushAtExit;
+        _exitLimit = exitLimit;
+        Track(registerExit(() => Flush(_exitLimit)));
         WriteAsync().FireAndForget(log);
     }
 
@@ -78,15 +86,11 @@ internal sealed class OwnerOutput : Disposable
 
     protected override void OnDispose()
     {
-        AppDomain.CurrentDomain.ProcessExit -= FlushAtExit;
-
         // A wait at a boundary: the log is the last part of a run to end, after the game and the render thread. It has
         // no limit, as a second writer would mix its messages with those of this one.
         Flush(Timeout.InfiniteTimeSpan);
         _outgoing.Writer.TryComplete();
     }
-
-    private void FlushAtExit(object? sender, EventArgs e) => Flush(_exitLimit);
 
     // Waits until what was sent before is written, or until the limit.
     private void Flush(TimeSpan limit)

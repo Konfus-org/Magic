@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Magic.Testing;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -20,7 +21,12 @@ public sealed class OwnerOutputTests
         using TestRun run = new();
         using MemoryStream stream = new();
         using (
-            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null, run.Get<Log>())
+            OwnerOutput output = Create(
+                new AppOwner("Editor") { IsReady = true },
+                stream,
+                TextWriter.Null,
+                run.Get<Log>()
+            )
         )
         {
             output.Write(CreateLine("first"));
@@ -35,7 +41,7 @@ public sealed class OwnerOutputTests
     {
         using TestRun run = new();
         using MemoryStream stream = new();
-        using (OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
+        using (OwnerOutput output = Create(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>()))
         {
             output.Write(CreateLine("early"));
             SendAnswer(output);
@@ -51,7 +57,7 @@ public sealed class OwnerOutputTests
     {
         using TestRun run = new();
         using MemoryStream stream = new();
-        using OwnerOutput output = new(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>());
+        using OwnerOutput output = Create(new AppOwner("Editor"), stream, TextWriter.Null, run.Get<Log>());
         WriteLines(output, 1002);
 
         output.StartLog();
@@ -90,7 +96,12 @@ public sealed class OwnerOutputTests
         using TestRun run = new();
         using MemoryStream stream = new();
         using (
-            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, stream, TextWriter.Null, run.Get<Log>())
+            OwnerOutput output = Create(
+                new AppOwner("Editor") { IsReady = true },
+                stream,
+                TextWriter.Null,
+                run.Get<Log>()
+            )
         )
         {
             output.Write(CreateLine("before"));
@@ -107,7 +118,7 @@ public sealed class OwnerOutputTests
     {
         using TestRun run = new();
         using MemoryStream stream = new();
-        using OwnerOutput output = new(
+        using OwnerOutput output = Create(
             new AppOwner("Editor") { IsReady = true },
             stream,
             TextWriter.Null,
@@ -126,7 +137,12 @@ public sealed class OwnerOutputTests
         using TestRun run = new();
         using StringWriter errors = new();
         using (
-            OwnerOutput output = new(new AppOwner("Editor") { IsReady = true }, new Failing(), errors, run.Get<Log>())
+            OwnerOutput output = Create(
+                new AppOwner("Editor") { IsReady = true },
+                new Failing(),
+                errors,
+                run.Get<Log>()
+            )
         )
         {
             output.Write(CreateLine("first"));
@@ -135,6 +151,10 @@ public sealed class OwnerOutputTests
 
         Assert.Single(errors.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    // The process does not exit, and the limit is longer than a write to memory takes on any machine.
+    private static OwnerOutput Create(AppOwner owner, Stream output, TextWriter errors, Log log) =>
+        new(owner, output, errors, static _ => new Subscription(static () => { }), TimeSpan.FromMinutes(1), log);
 
     private static Log.Entry CreateLine(string message, Log.Level level = Log.Level.Info) =>
         new(DateTime.UnixEpoch, level, message, 1, "Test.cs", 1, "Test", false, null);

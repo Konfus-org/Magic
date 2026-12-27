@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Drawing;
 using System.IO;
-using System.IO.Pipes;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -28,7 +27,7 @@ internal readonly record struct FrameInput(RenderView View, Picture Picture);
 /// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
 /// the render loop never waits for the owner.
 /// </remarks>
-internal sealed class Frames(App app, Log log) : Disposable
+internal sealed class Frames(App app, Func<string, CancellationToken, Task<Stream>> connectAsync, Log log) : Disposable
 {
     private const int HeaderBytes = 8;
 
@@ -108,9 +107,8 @@ internal sealed class Frames(App app, Log log) : Disposable
 
             if (owner.Frames is not { } pipe)
             {
-                NamedPipeClientStream made = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
-                await made.ConnectAsync(cancel).ConfigureAwait(false);
-                owner.Frames = pipe = made;
+                pipe = await connectAsync(name, cancel).ConfigureAwait(false);
+                owner.Frames = pipe;
             }
 
             if (_message.Length != HeaderBytes + pixelBytes)

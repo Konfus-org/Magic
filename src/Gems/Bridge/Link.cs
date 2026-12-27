@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -18,11 +18,6 @@ namespace Magic.Bridge;
 /// owner stops, Magic exits. What the handshake gave is on the <see cref="AppOwner"/>, so the link of the run after a
 /// restart goes on from it.
 /// </remarks>
-[SuppressMessage(
-    "ApiDesign",
-    "RS0030:Do not use banned APIs",
-    Justification = "The owner's protocol is the process's own standard output."
-)]
 internal sealed class Link : Disposable, ILogSink
 {
     private readonly App _app;
@@ -36,7 +31,22 @@ internal sealed class Link : Disposable, ILogSink
     // It reads and writes only when an owner holds the input and the output.
     private readonly OwnerOutput? _output;
 
-    internal Link(App app, ITerminal terminal, Log log)
+    /// <summary>
+    /// Starts to read the messages of the owner, when there is one, and to write to the output that
+    /// <paramref name="openOutput"/> gives.
+    /// </summary>
+    /// <remarks>
+    /// The rest is for the <see cref="OwnerOutput"/> that it makes.
+    /// </remarks>
+    internal Link(
+        App app,
+        ITerminal terminal,
+        Func<Stream> openOutput,
+        TextWriter errors,
+        Func<Action, Subscription> registerExit,
+        TimeSpan exitLimit,
+        Log log
+    )
     {
         _app = app;
         _terminal = terminal;
@@ -45,7 +55,7 @@ internal sealed class Link : Disposable, ILogSink
         if (app.Owner is not { } owner)
             return;
 
-        _output = new OwnerOutput(owner, Console.OpenStandardOutput(), Console.Error, log);
+        _output = new OwnerOutput(owner, openOutput(), errors, registerExit, exitLimit, log);
         _answered.Reset();
         ReadAsync(owner, _output, _stop.Token).FireAndForget(_log);
     }
