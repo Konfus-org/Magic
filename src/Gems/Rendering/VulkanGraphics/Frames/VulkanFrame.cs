@@ -76,7 +76,7 @@ internal sealed unsafe class VulkanFrame : Disposable
     public ulong Serial { get; set; }
 
     /// <summary>
-    /// Resources freed while the frame recorded, which die once it has run.
+    /// Resources destroyed while the frame recorded, to free once it has run.
     /// </summary>
     public List<Trash> Trash { get; } = [];
 }

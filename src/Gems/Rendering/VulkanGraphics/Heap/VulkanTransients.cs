@@ -40,7 +40,7 @@ internal sealed class VulkanTransients(
     Log log
 ) : Disposable
 {
-    // The frames in a row that a transient texture can go unasked for before it is destroyed.
+    // The frames in a row that a transient texture can go unused before it is destroyed.
     private const int UnusedFrames = 3;
 
     // The bytes that a block's size is rounded up to: 1 MiB.
@@ -197,7 +197,7 @@ internal sealed class VulkanTransients(
     /// Destroys each transient texture that no frame asked for in the last <see cref="UnusedFrames"/> frames before
     /// frame <paramref name="serial"/>.
     /// </summary>
-    public void DestroyUnasked(ulong serial, List<Trash> trash)
+    public void DestroyUnused(ulong serial, List<Trash> trash)
     {
         foreach ((ResourceHandle<GpuTexture> handle, Transient transient) in _named)
         {

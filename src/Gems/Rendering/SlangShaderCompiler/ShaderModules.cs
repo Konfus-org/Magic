@@ -12,7 +12,7 @@ namespace Magic.SlangShaderCompiler;
 /// Reads the modules that a compile is made from: <see cref="Shader"/> assets and all that they import.
 /// </summary>
 /// <remarks>
-/// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.FindModule"/> finds for <c>R/A/B</c>. A
+/// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.GetModulePath"/> gives for <c>R/A/B</c>. A
 /// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
 /// shader that imports it, however far up. Any thread.
 /// </remarks>
@@ -118,7 +118,7 @@ internal sealed partial class ShaderModules(Assets assets)
         string[] imports = new string[lines.Count];
         for (int i = 0; i < imports.Length; i++)
         {
-            imports[i] = ShaderModuleNames.FindModule(assets, lines[i].Groups[1].Value);
+            imports[i] = ShaderModuleNames.GetModulePath(assets, lines[i].Groups[1].Value);
         }
 
         return imports;

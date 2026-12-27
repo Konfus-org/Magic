@@ -148,28 +148,28 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             texture = GpuTexture.None;
         }
 
-        Result<GpuTexture> made = texture.IsNone ? _gpu.Create(description) : Result.Success(texture);
-        if (!made.Ok)
+        Result<GpuTexture> created = texture.IsNone ? _gpu.Create(description) : Result.Success(texture);
+        if (!created.Ok)
             return new GpuResource<HeldTexture>(GpuState.Failed, default);
 
         // A level that the upload ring has no room for is copied again in the next frame, with the levels before it.
         for (int level = 0; level < source.Levels.Length; level++)
         {
             TextureLevel at = source.Levels[level];
-            if (!_gpu.Upload(made.Value, source.Pixels.Span.Slice(at.Offset, at.Size), level, true))
+            if (!_gpu.Upload(created.Value, source.Pixels.Span.Slice(at.Offset, at.Size), level, true))
             {
-                _waiting[id] = made.Value;
+                _waiting[id] = created.Value;
 
                 return new GpuResource<HeldTexture>(GpuState.Loading, default);
             }
         }
 
-        HeldTexture held = new(made.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
+        HeldTexture held = new(created.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
 
         return new GpuResource<HeldTexture>(GpuState.Ready, held);
     }
 
-    public void Free(ulong id, HeldTexture value)
+    public void Destroy(ulong id, HeldTexture value)
     {
         _gpu.Destroy(value.Texture);
 
@@ -187,7 +187,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             TextureFilterChoice.Asset => ofAsset,
             _ => ofAsset,
         };
-        Result<GpuSampler> made = _gpu.GetSampler(
+        Result<GpuSampler> created = _gpu.TryGetSampler(
             new SamplerDescription
             {
                 Filter = filter,
@@ -197,7 +197,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             }
         );
 
-        return made.Ok ? made.Value : GpuSampler.None;
+        return created.Ok ? created.Value : GpuSampler.None;
     }
 
     /// <summary>
@@ -232,13 +232,13 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
                 TextureUsages.Sampled | TextureUsages.CopyDestination | TextureUsages.ColorTarget
             );
 
-            Result<GpuTexture> made = gpu.Create(description);
+            Result<GpuTexture> created = gpu.Create(description);
 
-            return made.Ok
-                ? new GpuResource<HeldRenderTexture>(GpuState.Ready, new HeldRenderTexture(description, made.Value))
+            return created.Ok
+                ? new GpuResource<HeldRenderTexture>(GpuState.Ready, new HeldRenderTexture(description, created.Value))
                 : new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
         }
 
-        public void Free(ulong id, HeldRenderTexture value) => gpu.Destroy(value.Texture);
+        public void Destroy(ulong id, HeldRenderTexture value) => gpu.Destroy(value.Texture);
     }
 }

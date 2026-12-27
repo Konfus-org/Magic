@@ -165,7 +165,7 @@ internal sealed class VulkanShaders : Disposable
     /// <remarks>
     /// Call it one time a frame, after the frame's asks.
     /// </remarks>
-    public void DestroyUnasked()
+    public void DestroyUnused()
     {
         int destroyed = 0;
         _frameTimestamp = Stopwatch.GetTimestamp();
@@ -179,12 +179,12 @@ internal sealed class VulkanShaders : Disposable
             if (entry.Pipeline is not { } removed)
                 continue;
 
-            Trash(removed);
+            Destroy(removed);
             destroyed++;
         }
 
         if (destroyed > 0)
-            _log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
+            _log.Info($"Destroyed {destroyed} pipelines unused for {UnusedSec} s; {_pipelines.Count} live.");
     }
 
     // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
@@ -200,11 +200,11 @@ internal sealed class VulkanShaders : Disposable
     {
         CancellationToken stopping = _stopping.Token;
         _builds.AddCount();
-        Result<VulkanPipeline> made;
+        Result<VulkanPipeline> created;
         try
         {
             // The task takes no token: a task that is cancelled before it starts would never count itself as ended.
-            made = await Task.Run(() =>
+            created = await Task.Run(() =>
                 {
                     try
                     {
@@ -221,7 +221,7 @@ internal sealed class VulkanShaders : Disposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            made = Result.Failure($"the pipeline build threw: {ex}");
+            created = Result.Failure($"the pipeline build threw: {ex}");
         }
 
         await _threads.Enter(EngineThread.Render);
@@ -232,19 +232,19 @@ internal sealed class VulkanShaders : Disposable
         if (!isRebuild)
             pixelShader.BuildingPipelines--;
 
-        if (!made.Ok && isRebuild)
+        if (!created.Ok && isRebuild)
         {
             _log.Error(
-                $"The pipeline of {key.Shaders.Pixel.Name} did not build again, so the one before stays in use: {made.Error}"
+                $"The pipeline of {key.Shaders.Pixel.Name} did not build again, so the one before stays in use: {created.Error}"
             );
 
             return;
         }
 
         // A gem asks its shaders' state, not its pipeline's: the pixel shader is failed, so the gem tells the graph.
-        if (!made.Ok)
+        if (!created.Ok)
         {
-            _log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {made.Error}");
+            _log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {created.Error}");
             pixelShader.State = GpuState.Failed;
         }
 
@@ -252,16 +252,16 @@ internal sealed class VulkanShaders : Disposable
         if (Unsafe.IsNullRef(ref kept))
         {
             // No pass asked for it in the time that it took.
-            if (made.Ok)
-                Trash(made.Value);
+            if (created.Ok)
+                Destroy(created.Value);
 
             return;
         }
 
-        if (made.Ok && kept.Pipeline is { } before)
-            Trash(before);
+        if (created.Ok && kept.Pipeline is { } before)
+            Destroy(before);
 
-        kept = kept with { Pipeline = made.Ok ? made.Value : null };
+        kept = kept with { Pipeline = created.Ok ? created.Value : null };
     }
 
     // Waits until no build uses the device or adds a pipeline, as the owner frees both next. A wait at a boundary: the
@@ -351,7 +351,7 @@ internal sealed class VulkanShaders : Disposable
     }
 
     // Destroys a pipeline once the frames that use it are done.
-    private void Trash(VulkanPipeline pipeline)
+    private void Destroy(VulkanPipeline pipeline)
     {
         _pipelines.Remove(pipeline);
         _frames.Current.Trash.Add(new(0, pipeline));
@@ -376,7 +376,7 @@ internal sealed class VulkanShaders : Disposable
             return Result.Failure(pipeline.Error);
 
         if (shader.Pipeline is { } before)
-            Trash(before);
+            Destroy(before);
 
         shader.Pipeline = pipeline.Value;
         shader.GroupSize = (compiled.GroupSizeX, compiled.GroupSizeY, compiled.GroupSizeZ);

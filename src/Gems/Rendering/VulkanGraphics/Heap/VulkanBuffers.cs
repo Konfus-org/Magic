@@ -51,16 +51,16 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
             return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
 
         allocator.Name(allocation, description.Name);
-        VulkanBuffer made = new()
+        VulkanBuffer created = new()
         {
             Buffer = buffer,
             Allocation = allocation,
             Description = description,
             Mapped = (byte*)info.pMappedData,
         };
-        if (!TryAdd(made, out uint id))
+        if (!TryAdd(created, out uint id))
         {
-            Destroy(made);
+            FreeBuffer(created);
 
             return Result.Failure($"the heap holds its {VulkanHeap.Buffers} buffers already.");
         }
@@ -84,7 +84,7 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         if (ReferenceEquals(this[id], buffer))
             Remove(id);
 
-        Destroy(buffer);
+        FreeBuffer(buffer);
         Release(id);
     }
 
@@ -98,9 +98,10 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
     {
         foreach (VulkanBuffer buffer in Items)
         {
-            Destroy(buffer);
+            FreeBuffer(buffer);
         }
     }
 
-    private void Destroy(VulkanBuffer buffer) => vmaDestroyBuffer(allocator.Handle, buffer.Buffer, buffer.Allocation);
+    private void FreeBuffer(VulkanBuffer buffer) =>
+        vmaDestroyBuffer(allocator.Handle, buffer.Buffer, buffer.Allocation);
 }

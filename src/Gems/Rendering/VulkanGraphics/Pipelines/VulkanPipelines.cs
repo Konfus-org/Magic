@@ -211,10 +211,10 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
 
     private VulkanPipeline Add(VkPipeline pipeline, VkPipelineBindPoint bindPoint)
     {
-        VulkanPipeline made = new() { Pipeline = pipeline, BindPoint = bindPoint };
-        _held.TryAdd(made, 0);
+        VulkanPipeline created = new() { Pipeline = pipeline, BindPoint = bindPoint };
+        _held.TryAdd(created, 0);
 
-        return made;
+        return created;
     }
 
     private Result<VkShaderModule> CreateModule(ReadOnlyMemory<byte> spirv)

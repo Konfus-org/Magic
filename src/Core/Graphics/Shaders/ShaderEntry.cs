@@ -24,7 +24,7 @@ public readonly record struct ShaderEntry
 
     /// <summary>
     /// The entry <paramref name="name"/> of <paramref name="module"/>, a module name as
-    /// <see cref="ShaderModuleNames.FindModule"/> takes it, such as <c>Magic/Core/Output</c> or
+    /// <see cref="ShaderModuleNames.GetModulePath"/> takes it, such as <c>Magic/Core/Output</c> or
     /// <c>DeferredRendering/Prepass</c>.
     /// </summary>
     public static ShaderEntry Create(
@@ -35,7 +35,7 @@ public readonly record struct ShaderEntry
     ) =>
         new()
         {
-            Module = assets.Find<Shader>(ShaderModuleNames.FindModule(assets, module)),
+            Module = assets.Find<Shader>(ShaderModuleNames.GetModulePath(assets, module)),
             Name = name,
             Stage = stage,
         };

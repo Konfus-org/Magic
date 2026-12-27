@@ -102,7 +102,7 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public void Copy(GpuBuffer from, GpuBuffer to, long bytes) { }
 
     /// <inheritdoc/>
-    public Result<GpuTexture> GetTransientTexture(in TextureDescription description) => CreateTexture(description);
+    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description) => CreateTexture(description);
 
     /// <inheritdoc/>
     public GpuState GetState(in ShaderEntry shader) => ShaderState;

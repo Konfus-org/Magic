@@ -31,19 +31,19 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
             return Result.Failure($"Vulkan could not make the texture {description.Name}: {result}.");
 
         allocator.Name(allocation, description.Name);
-        Result<VulkanTexture> made = AddViews(image, allocation, description);
-        if (!made.Ok)
-            return Result.Failure(made.Error);
+        Result<VulkanTexture> created = AddViews(image, allocation, description);
+        if (!created.Ok)
+            return Result.Failure(created.Error);
 
-        if (!TryAdd(made.Value, out uint id))
+        if (!TryAdd(created.Value, out uint id))
         {
-            FreeImage(made.Value);
+            FreeImage(created.Value);
 
             return Result.Failure($"the heap holds its {VulkanHeap.Textures} textures already.");
         }
 
-        heap.WriteTexture(id, description, made.Value.View, made.Value.LevelViews);
-        device.NameObject(VkObjectType.Image, made.Value.Image.Handle, description.Name);
+        heap.WriteTexture(id, description, created.Value.View, created.Value.LevelViews);
+        device.NameObject(VkObjectType.Image, created.Value.Image.Handle, description.Name);
 
         return Result.Success(new GpuTexture(id));
     }

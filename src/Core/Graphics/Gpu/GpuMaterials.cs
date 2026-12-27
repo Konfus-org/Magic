@@ -609,7 +609,7 @@ public sealed class GpuMaterials
     /// <summary>
     /// Does nothing: the rows of the material's instances unload on their own.
     /// </summary>
-    void IGpuUpload<Material, Material>.Free(ulong id, Material value) { }
+    void IGpuUpload<Material, Material>.Destroy(ulong id, Material value) { }
 
     /// <summary>
     /// Reflects the material shader of the module with <paramref name="id"/>: the struct named for its file.
@@ -660,7 +660,7 @@ public sealed class GpuMaterials
     GpuResource<MaterialShader> IGpuUpload<MaterialShader, MaterialShader>.Upload(ulong id, MaterialShader source)
     {
         // Asked in each frame until the row is read, so that the buffer stays.
-        Result<GpuBuffer> row = _gpu.GetBuffer(
+        Result<GpuBuffer> row = _gpu.TryGetBuffer(
             new BufferDescription(
                 source.DefaultsBuffer,
                 Align(source.Size),
@@ -708,7 +708,7 @@ public sealed class GpuMaterials
     /// <summary>
     /// Does nothing: a material shader has nothing on the GPU.
     /// </summary>
-    void IGpuUpload<MaterialShader, MaterialShader>.Free(ulong id, MaterialShader value) { }
+    void IGpuUpload<MaterialShader, MaterialShader>.Destroy(ulong id, MaterialShader value) { }
 
     private async Task<byte[]?> ReadDefaultsAsync(GpuBuffer buffer, int size)
     {

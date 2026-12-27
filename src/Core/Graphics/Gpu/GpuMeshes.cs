@@ -369,7 +369,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// <summary>
     /// Frees the rows and the ranges of the pools of <paramref name="value"/> for the next model.
     /// </summary>
-    public void Free(ulong id, GpuModel value)
+    public void Destroy(ulong id, GpuModel value)
     {
         CollectionsMarshal.AsSpan(_meshes).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
         CollectionsMarshal.AsSpan(_meshList).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();

@@ -78,7 +78,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         _textures = textures;
         _window = window;
         _log = log;
-        Track(() => Destroy(_device, _textures, _swapchain, _targets, _rendered));
+        Track(() => Free(_device, _textures, _swapchain, _targets, _rendered));
     }
 
     /// <summary>
@@ -168,7 +168,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Frees the images, then the swapchain; nothing when there is none.
-    private static void Destroy(
+    private static void Free(
         VulkanDevice device,
         VulkanTextures textures,
         VkSwapchainKHR swapchain,
@@ -311,7 +311,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         if (result != VkResult.Success)
         {
-            Destroy(device, textures, swapchain, [], []);
+            Free(device, textures, swapchain, [], []);
 
             return Result.Failure($"The window did not give its images: {result}.");
         }
@@ -336,7 +336,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
             if (!texture.Ok)
             {
-                Destroy(device, textures, swapchain, targets, rendered);
+                Free(device, textures, swapchain, targets, rendered);
 
                 return Result.Failure($"The window's image {i} has no place in the heap: {texture.Error}");
             }
@@ -345,7 +345,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             result = device.Api.vkCreateSemaphore(out rendered[i]);
             if (result != VkResult.Success)
             {
-                Destroy(device, textures, swapchain, targets, rendered);
+                Free(device, textures, swapchain, targets, rendered);
 
                 return Result.Failure($"The window's image {i} has no semaphore: {result}.");
             }
@@ -438,7 +438,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         // What was freed is named no more, also when Create throws.
         (_swapchain, _targets, _rendered) = (VkSwapchainKHR.Null, [], []);
         (_width, _height, _isVSyncOn) = (_window.Width, _window.Height, isVSyncOn);
-        Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> made = Create(
+        Result<(VkSwapchainKHR Swapchain, GpuTexture[] Targets, VkSemaphore[] Rendered)> created = Create(
             _device,
             _textures,
             _width,
@@ -447,10 +447,10 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             old,
             Report
         );
-        if (made.Ok)
-            (_swapchain, _targets, _rendered) = made.Value;
+        if (created.Ok)
+            (_swapchain, _targets, _rendered) = created.Value;
         else
-            Report(Log.Level.Error, made.Error);
+            Report(Log.Level.Error, created.Error);
 
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);

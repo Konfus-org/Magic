@@ -206,6 +206,6 @@ public sealed class GpuResourceCacheTests
         public GpuResource<int> Upload(ulong id, string source) =>
             IsFull ? new GpuResource<int>(GpuState.Loading, 0) : new GpuResource<int>(GpuState.Ready, ++_uploads);
 
-        public void Free(ulong id, int value) => Freed.Add(value);
+        public void Destroy(ulong id, int value) => Freed.Add(value);
     }
 }

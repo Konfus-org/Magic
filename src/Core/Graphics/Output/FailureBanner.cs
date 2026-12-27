@@ -67,7 +67,9 @@ internal sealed class FailureBanner
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.GetBuffer(new(CoreResources.FailureBanner, MaxLines * LineWords * sizeof(uint)));
+        Result<GpuBuffer> lines = _gpu.TryGetBuffer(
+            new(CoreResources.FailureBanner, MaxLines * LineWords * sizeof(uint))
+        );
         if (!lines.Ok)
             return;
 

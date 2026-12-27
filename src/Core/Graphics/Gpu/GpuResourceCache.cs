@@ -19,7 +19,7 @@ namespace Magic.Graphics.Gpu;
 /// through <see cref="IGpuUpload{TSource, T}.LoadAsync"/>, and goes on the GPU in an <see cref="Update"/> after that.
 /// An asset that nothing asked for since the time that <see cref="Update"/> gets unloads. One that loads stays until it
 /// has loaded. <see cref="Reload"/> loads an asset again: what is on the GPU stays in use until the new one is there,
-/// and is freed then. Until then its state is <see cref="GpuState.Reloading"/>. Render thread.
+/// and is destroyed then. Until then its state is <see cref="GpuState.Reloading"/>. Render thread.
 /// </remarks>
 internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload, Log log)
     where TSource : class
@@ -143,7 +143,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
 
             _entries.Remove(id);
             if (entry is { State: GpuState.Ready, Value: { } unloaded })
-                upload.Free(id, unloaded);
+                upload.Destroy(id, unloaded);
 
             Version++;
         }
@@ -178,7 +178,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             }
 
             if (entry is { State: GpuState.Ready, Value: { } replaced })
-                upload.Free(id, replaced);
+                upload.Destroy(id, replaced);
 
             if (entry.State != GpuState.Loading && made.State == GpuState.Ready)
                 Replaced++;

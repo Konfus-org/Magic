@@ -163,7 +163,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             _recorder.CopyBuffer(_frames.Current.CommandBuffer, source, destination, (ulong)bytes);
     }
 
-    public Result<GpuTexture> GetTransientTexture(in TextureDescription description)
+    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description)
     {
         ThrowIfNotOnRender();
         VulkanFrame frame = _frames.Current;
@@ -213,7 +213,9 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             return Result.Failure($"buffer {buffer.Id} is gone.");
 
         // The frame that records now is the last that can write the buffer.
-        return await _readbacks.ReadAsync(buffer.Id, read, offset, bytes, _frames.Current.Serial).ConfigureAwait(false);
+        return await _readbacks
+            .ReadBackAsync(buffer.Id, read, offset, bytes, _frames.Current.Serial)
+            .ConfigureAwait(false);
     }
 
     public void Present(in GpuCommands commands, Span<bool> isLeftOut)
@@ -256,8 +258,8 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         if (!isSubmitted)
             ReportRefused(serial, commands, recordings);
 
-        _transients.DestroyUnasked(serial, frame.Trash);
-        _shaders.DestroyUnasked();
+        _transients.DestroyUnused(serial, frame.Trash);
+        _shaders.DestroyUnused();
 
         // The next frame: what the GPU is done with finished, so a readback awaited completes whether or not anything
         // draws, then its commands begun and the window's next image taken.

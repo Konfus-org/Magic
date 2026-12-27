@@ -202,7 +202,7 @@ public sealed class RenderGraph
     /// </returns>
     public GpuTexture GetTexture(in RenderFrame frame, in TextureDescription description) =>
         TryGetGpu(frame, out GpuResources? gpu)
-            ? GpuResources.Take(frame, gpu.GetFrameTexture(description, frame.OwnView))
+            ? GpuResources.Take(frame, gpu.TryGetFrameTexture(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -229,7 +229,7 @@ public sealed class RenderGraph
     /// </returns>
     public GpuTexture GetPrevious(in RenderFrame frame, in TextureDescription description) =>
         TryGetGpu(frame, out GpuResources? gpu)
-            ? GpuResources.Take(frame, gpu.GetPrevious(description, frame.OwnView))
+            ? GpuResources.Take(frame, gpu.TryGetPrevious(description, frame.OwnView))
             : default;
 
     /// <summary>
@@ -261,7 +261,7 @@ public sealed class RenderGraph
         where TFrom : struct, IEquatable<TFrom>
     {
         Result<Kept<GpuTexture>> kept = Gpu is { } gpu
-            ? gpu.GetKept(description, frame.OwnView, madeFrom)
+            ? gpu.TryGetKept(description, frame.OwnView, madeFrom)
             : Result.Failure(NoProvider);
         if (kept.Ok)
             return kept.Value;
@@ -295,7 +295,7 @@ public sealed class RenderGraph
         where TFrom : struct, IEquatable<TFrom>
     {
         Result<Kept<GpuBuffer>> kept = Gpu is { } gpu
-            ? gpu.GetKept(description, frame.OwnView, madeFrom)
+            ? gpu.TryGetKept(description, frame.OwnView, madeFrom)
             : Result.Failure(NoProvider);
         if (kept.Ok)
             return kept.Value;
@@ -844,7 +844,7 @@ public sealed class RenderGraph
                 Kind = key.Layers > 1 ? TextureKind.Texture3D : TextureKind.Texture2D,
                 Depth = key.Layers,
             };
-            Result<GpuTexture> texture = gpu.GetTransientTexture(description, _view);
+            Result<GpuTexture> texture = gpu.TryGetTransientTexture(description, _view);
             if (!texture.Ok)
             {
                 State.Fail(RenderFailure.Resource, "Images are not made", texture.Error);
@@ -896,7 +896,9 @@ public sealed class RenderGraph
         if (_table.IsNone)
         {
             Result<GpuBuffer> table = Gpu is { } gpu
-                ? gpu.GetBuffer(new BufferDescription(CoreResources.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>()))
+                ? gpu.TryGetBuffer(
+                    new BufferDescription(CoreResources.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>())
+                )
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {

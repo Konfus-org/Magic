@@ -27,9 +27,9 @@ public sealed class GpuResourcesTests
         FakeGraphicsApi api = new();
         GpuResources resources = Create(api);
         BufferDescription rows = new(new ResourceHandle<GpuBuffer>("Rows"), 64);
-        GpuBuffer first = resources.GetBuffer(rows).Value;
+        GpuBuffer first = resources.TryGetBuffer(rows).Value;
 
-        GpuBuffer second = resources.GetBuffer(rows).Value;
+        GpuBuffer second = resources.TryGetBuffer(rows).Value;
 
         Assert.Equal(first, second);
     }
@@ -43,7 +43,7 @@ public sealed class GpuResourcesTests
 
         for (int frame = 0; frame < ManyFrames; frame++)
         {
-            resources.GetBuffer(rows);
+            resources.TryGetBuffer(rows);
             resources.Present(default);
         }
 
@@ -55,7 +55,7 @@ public sealed class GpuResourcesTests
     {
         FakeGraphicsApi api = new();
         GpuResources resources = Create(api);
-        resources.GetBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64));
+        resources.TryGetBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64));
 
         for (int frame = 0; frame < ManyFrames; frame++)
         {
@@ -71,9 +71,9 @@ public sealed class GpuResourcesTests
         FakeGraphicsApi api = new();
         GpuResources resources = Create(api);
         ResourceHandle<GpuBuffer> handle = new("Rows");
-        GpuBuffer small = resources.GetBuffer(new BufferDescription(handle, 64)).Value;
+        GpuBuffer small = resources.TryGetBuffer(new BufferDescription(handle, 64)).Value;
 
-        GpuBuffer large = resources.GetBuffer(new BufferDescription(handle, 128)).Value;
+        GpuBuffer large = resources.TryGetBuffer(new BufferDescription(handle, 128)).Value;
 
         Assert.Equal([large], api.Buffers);
         Assert.NotEqual(small, large);
@@ -85,7 +85,9 @@ public sealed class GpuResourcesTests
         FakeGraphicsApi api = new() { IsFull = true };
         GpuResources resources = Create(api);
 
-        Result<GpuBuffer> made = resources.GetBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64));
+        Result<GpuBuffer> made = resources.TryGetBuffer(
+            new BufferDescription(new ResourceHandle<GpuBuffer>("Rows"), 64)
+        );
 
         Assert.False(made.Ok);
     }
@@ -96,10 +98,10 @@ public sealed class GpuResourcesTests
         FakeGraphicsApi api = new();
         GpuResources resources = Create(api);
         ResourceHandle<GpuTexture> handle = new("Table");
-        resources.GetKept(new TextureDescription(handle, 8, 8, GpuFormat.R8Unorm), null, madeFrom: 1);
+        resources.TryGetKept(new TextureDescription(handle, 8, 8, GpuFormat.R8Unorm), null, madeFrom: 1);
 
         GpuTexture wide = resources
-            .GetKept(new TextureDescription(handle, 16, 8, GpuFormat.R8Unorm), null, 1)
+            .TryGetKept(new TextureDescription(handle, 16, 8, GpuFormat.R8Unorm), null, 1)
             .Value.Resource;
 
         Assert.Equal([wide], api.Textures);
@@ -111,7 +113,7 @@ public sealed class GpuResourcesTests
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
 
-        Kept<GpuTexture> kept = resources.GetKept(table, null, madeFrom: 1).Value;
+        Kept<GpuTexture> kept = resources.TryGetKept(table, null, madeFrom: 1).Value;
 
         Assert.True(kept.IsStale);
     }
@@ -121,10 +123,10 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
-        GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
+        GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
 
-        Kept<GpuTexture> kept = resources.GetKept(table, null, madeFrom: 1).Value;
+        Kept<GpuTexture> kept = resources.TryGetKept(table, null, madeFrom: 1).Value;
 
         Assert.False(kept.IsStale);
     }
@@ -134,10 +136,10 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
-        GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
+        GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
 
-        Kept<GpuTexture> kept = resources.GetKept(table, null, madeFrom: 2).Value;
+        Kept<GpuTexture> kept = resources.TryGetKept(table, null, madeFrom: 2).Value;
 
         Assert.True(kept.IsStale);
     }
@@ -147,12 +149,12 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
-        GpuTexture texture = resources.GetKept(table, null, madeFrom: 1).Value.Resource;
+        GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
 
         resources.Flush();
 
-        Assert.True(resources.GetKept(table, null, madeFrom: 1).Value.IsStale);
+        Assert.True(resources.TryGetKept(table, null, madeFrom: 1).Value.IsStale);
     }
 
     [Fact]
@@ -161,7 +163,7 @@ public sealed class GpuResourcesTests
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
 
-        GpuTexture previous = resources.GetPrevious(color, null).Value;
+        GpuTexture previous = resources.TryGetPrevious(color, null).Value;
 
         Assert.Equal(GpuTexture.None, previous);
     }
@@ -171,11 +173,11 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
-        resources.GetPrevious(color, null);
-        GpuTexture written = resources.GetFrameTexture(color, null).Value;
+        resources.TryGetPrevious(color, null);
+        GpuTexture written = resources.TryGetFrameTexture(color, null).Value;
         resources.Present(Write(written));
 
-        GpuTexture previous = resources.GetPrevious(color, null).Value;
+        GpuTexture previous = resources.TryGetPrevious(color, null).Value;
 
         Assert.Equal(written, previous);
     }
@@ -185,12 +187,12 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
-        resources.GetPrevious(color, null);
-        resources.Present(Write(resources.GetFrameTexture(color, null).Value));
+        resources.TryGetPrevious(color, null);
+        resources.Present(Write(resources.TryGetFrameTexture(color, null).Value));
 
         resources.Flush();
 
-        Assert.Equal(GpuTexture.None, resources.GetPrevious(color, null).Value);
+        Assert.Equal(GpuTexture.None, resources.TryGetPrevious(color, null).Value);
     }
 
     [Fact]
@@ -198,9 +200,9 @@ public sealed class GpuResourcesTests
     {
         GpuResources resources = Create(new FakeGraphicsApi());
         SamplerDescription description = default;
-        GpuSampler first = resources.GetSampler(description).Value;
+        GpuSampler first = resources.TryGetSampler(description).Value;
 
-        GpuSampler second = resources.GetSampler(description).Value;
+        GpuSampler second = resources.TryGetSampler(description).Value;
 
         Assert.Equal(first, second);
     }

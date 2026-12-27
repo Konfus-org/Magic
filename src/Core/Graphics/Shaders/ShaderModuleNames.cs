@@ -21,7 +21,7 @@ public static class ShaderModuleNames
     /// Thus a gem's shaders sit directly in its <c>Resources/</c>, and Magic's and a project's in their
     /// <c>Shaders/</c> folder. When neither exists, it is the second, so that a message names it.
     /// </remarks>
-    public static string FindModule(Assets assets, string module)
+    public static string GetModulePath(Assets assets, string module)
     {
         string name = module.Replace('.', '/');
         int slash = name.IndexOf('/', StringComparison.Ordinal);
@@ -40,7 +40,7 @@ public static class ShaderModuleNames
     /// a <c>Shaders/</c> folder after the root, as <c>Magic/Core/Heap</c> for <c>Magic/Shaders/Core/Heap.slang</c>.
     /// </summary>
     /// <remarks>
-    /// It is the name that <see cref="FindModule"/> takes back to <paramref name="path"/>.
+    /// It is the name that <see cref="GetModulePath"/> takes back to <paramref name="path"/>.
     /// </remarks>
     public static string GetModuleName(string path)
     {

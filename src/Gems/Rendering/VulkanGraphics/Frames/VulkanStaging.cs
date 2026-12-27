@@ -113,13 +113,13 @@ internal sealed unsafe class VulkanStaging
     // A new ring of the frame in the heap. The caller frees the ring before, if any.
     private Result<(uint Id, VulkanBuffer Buffer)> CreateRing(long bytes)
     {
-        Result<GpuBuffer> made = _buffers.Create(
+        Result<GpuBuffer> created = _buffers.Create(
             new BufferDescription(new ResourceHandle<GpuBuffer>($"Staging {_frame}"), bytes, BufferUsages.Upload)
         );
-        if (!made.Ok)
-            return Result.Failure($"the staging ring of {bytes} bytes was not made: {made.Error}");
+        if (!created.Ok)
+            return Result.Failure($"the staging ring of {bytes} bytes was not made: {created.Error}");
 
-        uint id = made.Value.Id;
+        uint id = created.Value.Id;
         VulkanBuffer buffer = _buffers[id] ?? throw new InvalidOperationException("The staging ring left the heap.");
 
         return Result.Success((id, buffer));

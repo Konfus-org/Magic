@@ -75,7 +75,7 @@ public interface IGraphicsApi
     /// The provider keeps it by name, as its place in the shared memory comes from the frame's passes. One that no
     /// frame asked for in a few frames is destroyed.
     /// </remarks>
-    Result<GpuTexture> GetTransientTexture(in TextureDescription description);
+    Result<GpuTexture> TryGetTransientTexture(in TextureDescription description);
 
     /// <summary>
     /// Whether <paramref name="shader"/> is built for this GPU.

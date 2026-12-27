@@ -10,7 +10,7 @@ namespace Magic.VulkanGraphics.Heap;
 /// Holds the resources of the heap by their kind, and frees what the frames threw away.
 /// </summary>
 /// <remarks>
-/// A freed resource goes to the frame's trash, and is destroyed after the frames in flight are done with it. Its id
+/// A destroyed resource goes to the frame's trash, and is freed after the frames in flight are done with it. Its id
 /// waits as long.
 /// </remarks>
 internal sealed class VulkanResources : Disposable

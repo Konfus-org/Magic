@@ -4,7 +4,7 @@ namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The code of one asset type for a <see cref="GpuResourceCache{TSource, T}"/>: how to load an asset, put it on the
-/// GPU and free it.
+/// GPU and destroy it.
 /// </summary>
 /// <remarks>
 /// After Bevy's <c>RenderAsset</c> (<c>crates/bevy_render/src/render_asset.rs</c>, Bevy v0.20.1,
@@ -31,8 +31,8 @@ internal interface IGpuUpload<TSource, T>
     GpuResource<T> Upload(ulong id, TSource source);
 
     /// <summary>
-    /// Frees what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and when
+    /// Destroys what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and when
     /// a new upload of it took its place.
     /// </summary>
-    void Free(ulong id, T value);
+    void Destroy(ulong id, T value);
 }
