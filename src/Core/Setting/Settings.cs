@@ -132,7 +132,7 @@ public sealed class Settings
     public Result<SettingProperty> Find(string key) =>
         _all.Find(property => IsKey(property, key)) is { } found
             ? Result.Success(found)
-            : Result.Failure($"no gem that runs declares a setting named {key}.");
+            : Result.Failure($"no gem that runs declares the setting {key}.");
 
     // The command line gives its values before a project opens, when no gem runs: each waits for the gem with its key.
     internal void Configure(string key, string text) => _givenAtLaunch[key] = text;
