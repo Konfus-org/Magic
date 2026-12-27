@@ -62,31 +62,38 @@ code builds against its types. The code needs a `Registration` class only to giv
 
 ## CLI commands
 
-The Cli gem runs the CLI, so a project that wants commands lists it. Without it, the commands that the gems
-add are kept and nothing runs them. A gem adds to the CLI what only that gem knows. Build a System.CommandLine
-`Command` in `Register` with `gem.Command`, from the services or one of the gem's parts:
+Each run has the CLI ([Command Line](CLI.md)). A gem adds to it what only that gem knows. Make a `Command` in
+`Register` with `gem.Command`, from the services or one of the gem's parts:
 
 ```csharp
 gem.Provides(static services => new Captures(services.Get<App>())).Command(static services =>
 {
     Captures captures = services.Get<Captures>();
-    Option<int> frames = new("--frames") { Description = "How many frames it captures", DefaultValueFactory = _ => 1 };
-    Command command = new("render-doc", "Captures the next frames with RenderDoc") { frames };
-    command.SetAction(parsed => captures.Capture(parsed.GetRequiredValue(frames)));
+    Parameter<int> frames = new("--frames", "How many frames it captures", 1);
 
-    return command;
+    return new Command(
+        "render-doc",
+        "Captures the next frames with RenderDoc",
+        arguments => captures.Capture(arguments.Get(frames))
+    )
+    {
+        Parameters = [frames],
+    };
 });
 ```
 
-- The action starts on the game thread. An action that returns a task completes only after its work ends. The CLI
-  waits before it runs the next command.
+- The work gives a `Result`: `Command.Done`, an answer as a `JsonObject`, or a failure that says why. The CLI prints
+  the answer, and logs the failure as an error.
+- The work starts on the game thread. For work that takes longer than a frame, give the command a method that returns
+  a task. The CLI waits for the task before it runs the next command.
+- A parameter with a fallback is optional. A line gives a parameter by its position, or by its name when the name
+  starts with `--`. A `bool` with such a name is a flag, and a `string[]` takes each word that follows.
 - To show the progress of a load in the terminal, take `ITerminal` from the services, and pass its `Progress` to
   each load that the command starts.
-- A `CliQuery` in place of a `Command` lets a tool read values as JSON, through `query`
-  ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
-- Give a command a name that no other has. The first that Magic adds keeps the name. Two commands of one name join
-  when at most one of them has an action: the one with the action takes the subcommands of the other. So the
-  console's `save settings` joins the SaveFiles gem's `save`.
+- To let a tool read values, start the name with `query`, as in `query vram` ([Queries](CLI.md#queries)). Such a
+  command also takes `--out`.
+- A name of two words puts the command under the first word, so `save settings` of Core is under the `save` of the
+  SaveFiles gem. Give a command a name that no other has: the first that Magic adds keeps the name.
 
 To let `set` and `query` reach the properties of a part, name the part in `Register` with
 `gem.Settings(static services => services.Get<Part>(), JsonTypes.Default.Part, "Category")`. The values of such a part
@@ -146,7 +153,7 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 - What the handshake gave is on `App.Owner`, so the Bridge of the run after a `restart` goes on from it, and sends
   its frames on the same pipe connection.
 - `console/run` with `{"line": "..."}` enters a line in the terminal, as a typed line comes. Wizard sends
-  `console/run` with `restart` after a build. The project must list the Cli gem, which runs the line.
+  `console/run` with `restart` after a build.
 - It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
   pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
   loop never waits.
@@ -155,15 +162,6 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
   run ends as usual.
 - One task writes to the output, so an owner that reads slowly does not hold up Magic. An exit or a crash first waits
   a short time for the lines that are not written yet. A process that is killed loses them.
-
-### Cli
-
-Runs the CLI: the lines of the terminal, which a person types or pipes in, or which another gem enters, as
-Bridge does for `console/run`. The host reads the command line that Magic starts with, and the terminal, which
-outlasts the runs ([Command Line](CLI.md)).
-
-- It holds the typed lines until the world has started.
-- It uses only the public API of Core, as each gem does. Core adds no command of its own.
 
 ### CSharpScripting
 

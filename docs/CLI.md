@@ -1,9 +1,10 @@
 # Command Line
 
 Magic's command line opens a project (`open`) or makes one from a template (`new`), with the options that set how
-it runs. In a run, the Cli gem runs the commands that come from the terminal, when the project lists it
-([Cli](GEMS.md#cli)). `Magic --help` lists the options of the command line, and `help` in a run lists the
-commands of the run. This doc gives only what the help does not.
+it runs. In a run, the CLI runs the lines of the terminal, which a person types or pipes in, or which a gem enters,
+as Bridge does for an editor. Core and the gems of the project give the commands
+([CLI commands](GEMS.md#cli-commands)). `Magic --help` lists the options of the command line, and `help` in a run
+lists the commands of the run. This doc gives only what the help does not.
 
 ## Supported Commands and Options
 
