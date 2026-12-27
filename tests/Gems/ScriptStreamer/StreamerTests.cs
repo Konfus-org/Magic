@@ -418,6 +418,69 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void ASpawnedEntityThatTheGameTookAScriptOffStaysTheSameEntityWhenItsPrefabFileChanges()
+    {
+        Counter first = new();
+        Counter second = new();
+        using TestRun run = CreateWorldRun("[]", first, second);
+        SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
+        Entity sign = first.Owner;
+        run.Get<World>().Mutate<ScriptContainer>(sign).Remove(new AssetHandle<Script>(1));
+
+        ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
+
+        Assert.True(run.Get<World>().IsAlive(sign));
+    }
+
+    [Fact]
+    public void TheOtherScriptRunsOnWhenThePrefabFileChangesAfterTheGameTookAScriptOff()
+    {
+        Counter first = new();
+        Counter second = new();
+        using TestRun run = CreateWorldRun("[]", first, second);
+        SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
+        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+
+        ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
+
+        // The two scripts load at the same time, so either copy can be the one that the game took off. Only it stops.
+        Assert.Equal(1, first.Stops + second.Stops);
+    }
+
+    [Fact]
+    public void TheOtherScriptTakesTheValuesOfThePrefabFileAfterTheGameTookAScriptOff()
+    {
+        Counter first = new();
+        Counter second = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("[]", first, second, next);
+        SpawnSign(run, """[{ "id": 1 }, { "id": 8, "step": 3 }]""", () => first.Starts + second.Starts == 2);
+        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1 }, { "id": 8, "step": 7 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(7, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AScriptThatThePrefabFileGainsGoesIntoTheSlotThatTheGameFreed()
+    {
+        Counter first = new();
+        Counter second = new();
+        using TestRun run = CreateWorldRun("[]", first, second, new Counter());
+        SpawnSign(run, """[{ "id": 1 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
+        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+
+        ChangeSign(run, """[{ "id": 1 }, { "id": 8 }, { "id": 9 }]""");
+
+        ScriptContainer scripts = run.GetEntities()
+            .Select(entity => run.Get<World>().Get<ScriptContainer>(entity))
+            .Single(static held => held.Has(new AssetHandle<Script>(8)));
+        Assert.Equal((9ul, 8ul), (scripts[0].Script.Id, scripts[1].Script.Id));
+    }
+
+    [Fact]
     public void AScriptThatRefusesNewValuesStaysOnItsEntity()
     {
         using Stage stage = new(new Counter());
@@ -802,6 +865,28 @@ public sealed partial class StreamerTests
                     ))
                     .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
         );
+    }
+
+    // Opens the world of a run of CreateWorldRun and spawns the entity of a sign, whose file holds scripts, among them
+    // a second script asset with the id 8. It returns once hasStarted.
+    private static void SpawnSign(TestRun run, string scripts, Func<bool> hasStarted)
+    {
+        run.StartWorld();
+        run.WriteAsset<Script>("Other.script", 8, string.Empty);
+        run.WriteAsset<Prefab>("Sign.prefab", 5, scripts);
+        Task spawn = run.Get<World>()
+            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
+        run.UpdateUntil(() => spawn.IsCompleted && hasStarted());
+    }
+
+    // Writes the file of the sign, and runs until its entity followed and the scripts saw a frame after that.
+    private static void ChangeSign(TestRun run, string scripts)
+    {
+        run.WriteAsset<Prefab>("Sign.prefab", 5, scripts);
+        run.UpdateUntil(() =>
+            run.Logged.Messages.Any(static line => line.Contains("spawned entities follow", StringComparison.Ordinal))
+        );
+        run.Update(run.CreateNextFrame());
     }
 
     // Reads a prefab of one entity, whose scripts are the JSON of the file.

@@ -218,7 +218,9 @@ public sealed record WorldChanges(
         return component;
     }
 
-    // The scripts of held with what changed from before to file: the scripts that came and went, and the values.
+    // The scripts of held with what changed from before to file: the scripts that came and went, and the values. Each
+    // script stays in its slot, as containers are equal only slot by slot, and an entity whose scripts are not equal is
+    // made again.
     private static ScriptContainer TakeScripts(
         in ScriptContainer held,
         in ScriptContainer before,
@@ -226,29 +228,31 @@ public sealed record WorldChanges(
         ScriptValueSets sets
     )
     {
-        ScriptContainer taken = default;
-        foreach (ScriptSlot slot in held)
+        ScriptContainer taken = held;
+        foreach (ref ScriptSlot slot in (Span<ScriptSlot>)taken)
         {
-            bool wasInFile = before.Has(slot.Script);
-            if (wasInFile && !file.Has(slot.Script))
+            // The game gave the entity this script, or the slot is free.
+            if (!before.Has(slot.Script))
                 continue;
 
-            ScriptValues values = slot.Values;
-            ScriptValues valuesBefore = GetValues(in before, slot.Script);
-            ScriptValues valuesNow = GetValues(in file, slot.Script);
-            if (wasInFile && valuesNow != valuesBefore)
+            if (!file.Has(slot.Script))
             {
-                List<KeyValuePair<string, JsonElement>> both = TakeValues(
-                    sets.Get(values),
-                    sets.Get(valuesBefore),
-                    sets.Get(valuesNow)
-                );
-                values = sets.Add(CollectionsMarshal.AsSpan(both));
+                slot = default;
+
+                continue;
             }
 
-            taken.Add(slot.Script, values);
-            if (slot.IsStarted)
-                taken.Keep(slot.Script, values);
+            ScriptValues valuesBefore = GetValues(in before, slot.Script);
+            ScriptValues valuesNow = GetValues(in file, slot.Script);
+            if (valuesNow == valuesBefore)
+                continue;
+
+            List<KeyValuePair<string, JsonElement>> both = TakeValues(
+                sets.Get(slot.Values),
+                sets.Get(valuesBefore),
+                sets.Get(valuesNow)
+            );
+            slot = slot with { Values = sets.Add(CollectionsMarshal.AsSpan(both)) };
         }
 
         // A script that the file had before and that the entity has no more was taken off by the game.
