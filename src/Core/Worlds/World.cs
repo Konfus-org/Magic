@@ -8,6 +8,7 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
 using Magic.Threading;
@@ -57,6 +58,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly Log _log;
 
+    private readonly JsonDialect _json;
+
     // Held while work on the world runs, so that the work runs in turn.
     private readonly SemaphoreSlim _turn;
 
@@ -89,6 +92,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Metrics metrics,
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
+        JsonDialect json,
         IEcs? ecs,
         ISaveSerializer? serializer,
         TimeProvider time,
@@ -103,6 +107,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _log = log;
         MaterialSets = materialSets;
         ScriptValueSets = scriptValueSets;
+        _json = json;
         _ecs = ecs;
         _serializer = serializer;
         _time = time;
@@ -1077,7 +1082,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // Makes the entities of the domain again from its files. A value that the game changed keeps that change.
+    // Makes the entities of the domain again from its files. A field that the game changed keeps that change.
     private async Task ReopenAsync(AssetHandle<Domain> domain, CancellationToken cancel)
     {
         Result<DomainRead> read = await ReadDomainAsync(domain, null, cancel).ConfigureAwait(false);
@@ -1117,7 +1122,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             now[GetKey(Get<Owner>(entity))] = ToByType(GetComponents(entity));
         }
 
-        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges.Compare(wasPlaced, now).ApplyTo(filePlaced);
+        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges
+            .Compare(wasPlaced, now)
+            .TakeFrom(wasPlaced, filePlaced, _json)
+            .ApplyTo(filePlaced);
         Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;

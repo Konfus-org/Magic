@@ -728,6 +728,39 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void AFieldThatChangesInThePrefabFileReachesAComponentWhoseOtherFieldTheGameChanged()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Scale = new Vector3(2, 2, 2);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Transform at = run.Get<World>().Get<Transform>(Assert.Single(run.GetEntities()));
+        Assert.Equal((8, 2), (at.Position.Y, at.Scale.X));
+    }
+
+    [Fact]
+    public void AComponentThatThePrefabFileLosesGoesAlsoWhenTheGameChangedIt()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject(),
+            yard: LampId.ToString(CultureInfo.InvariantCulture),
+            field: string.Empty
+        );
+        Open(run);
+        run.Get<World>().Mutate<Camera>(run.GetEntities()[0]).Near = 3;
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Lamp.prefab", "2");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.False(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+    }
+
+    [Fact]
     public void AChangeOfThePrefabFileKeepsADestroyedEntityAway()
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4 1", field: string.Empty);

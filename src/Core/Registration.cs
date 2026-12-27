@@ -126,6 +126,7 @@ internal static class Registration
                 services.Get<Metrics>(),
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
+                services.Get<JsonDialect>(),
                 services.Find<IEcs>(),
                 services.Find<ISaveSerializer>(),
                 services.Get<TimeProvider>(),

@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
+using Magic.Files;
+using Magic.Utils;
 
 namespace Magic.Worlds;
 
@@ -84,6 +87,46 @@ public sealed record WorldChanges(
     }
 
     /// <summary>
+    /// These changes to <paramref name="was"/>, for files that now make <paramref name="files"/>: each changed component
+    /// takes from the files each field that still holds what it had in <paramref name="was"/>.
+    /// </summary>
+    /// <remarks>
+    /// A component that the files no longer make goes, also when it changed. The fields are the members of the JSON type
+    /// of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole. It
+    /// writes to the components of these changes.
+    /// </remarks>
+    internal WorldChanges TakeFrom(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> files,
+        JsonDialect json
+    )
+    {
+        Dictionary<string, EntityChange> changed = [];
+        foreach ((string key, EntityChange change) in Changed)
+        {
+            if (!files.TryGetValue(key, out IReadOnlyDictionary<string, IComponent>? file))
+                continue;
+
+            Dictionary<string, IComponent> set = [];
+            foreach ((string type, IComponent component) in change.Set)
+            {
+                // The game gave the entity this component, so the files have no say in it.
+                if (!was[key].TryGetValue(type, out IComponent? before))
+                    set[type] = component;
+                else if (file.TryGetValue(type, out IComponent? now))
+                    set[type] = TakeFields(component, before, now, json);
+            }
+
+            changed[key] = change with { Set = set };
+        }
+
+        return this with
+        {
+            Changed = changed,
+        };
+    }
+
+    /// <summary>
     /// The entities that the <paramref name="placed"/> entities make with these changes made on them: the placed first,
     /// then the added, then the made.
     /// </summary>
@@ -144,6 +187,20 @@ public sealed record WorldChanges(
         return set is null && removed is null
             ? null
             : new EntityChange(set ?? _noComponents, removed?.ToImmutable() ?? []);
+    }
+
+    // Sets each field of component that still holds what it has in before to what it has in file. The component is a
+    // copy that nothing else holds, in a box that the setters write into.
+    private static IComponent TakeFields(IComponent component, IComponent before, IComponent file, JsonDialect json)
+    {
+        Result<JsonTypeInfo> type = json.FindJsonType(component.GetType());
+        foreach (JsonPropertyInfo field in type.Ok ? type.Value.Properties : [])
+        {
+            if (field is { Get: { } get, Set: { } set } && Equals(get(component), get(before)))
+                set(component, get(file));
+        }
+
+        return component;
     }
 
     private static ImmutableArray<IComponent> Apply(
