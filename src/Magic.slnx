@@ -63,11 +63,14 @@
     <Project Path="../tests/Analyzers/Analyzers.Tests.csproj" />
     <Project Path="../tests/Core/Core.Tests.csproj" />
     <Project Path="../tests/Gems/ArchEcs/ArchEcs.Tests.csproj" />
+    <Project Path="../tests/Gems/AssetWatcher/AssetWatcher.Tests.csproj" />
     <Project Path="../tests/Gems/AssimpModelImporter/AssimpModelImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Bridge/Bridge.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
     <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
     <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/ErrorReport/ErrorReport.Tests.csproj" />
+    <Project Path="../tests/Gems/FileLog/FileLog.Tests.csproj" />
     <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
     <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/AmbientOcclusion/AmbientOcclusion.Tests.csproj" />
