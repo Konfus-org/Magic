@@ -268,6 +268,117 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void NewValuesInThePrefabFileReachTheScriptThatRuns()
+    {
+        Counter counter = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(7, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AValueThatIsAddedToThePrefabFileReachesTheScriptThatRuns()
+    {
+        Counter counter = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1 }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(7, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AValueThatThePrefabFileLosesGoesBackToItsDefault()
+    {
+        Counter counter = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(0, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileKeepsAScriptValueThatTheScriptChanged()
+    {
+        Counter counter = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        counter.Step = 9;
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(9, next.StepAtStart);
+    }
+
+    [Fact]
+    public void APrefabFileThatStatesAPartOfAScriptValueReachesTheScriptThatRuns()
+    {
+        Walker counter = new();
+        Walker next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "offset": { "y": 1 } }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "offset": { "y": 2 } }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(new Vector3(0, 2, 0), next.Offset);
+    }
+
+    [Fact]
+    public void APrefabFileWithMoreDigitsThanAScriptValueHoldsReachesTheScriptThatRuns()
+    {
+        Walker counter = new();
+        Walker next = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "angle": 1.0471975512 }]""", counter, next);
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "angle": 2 }]""");
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(2, next.Angle);
+    }
+
+    [Theory]
+    [InlineData("[]", false, false)]
+    [InlineData("""[{ "id": 1, "step": 3 }, { "id": 9 }]""", true, true)]
+    public void AnEntityWithAScriptThatRunsTakesTheScriptsOfTheChangedPrefabFile(string file, bool first, bool added)
+    {
+        Counter counter = new();
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, new Counter());
+        run.StartWorld();
+        run.UpdateUntil(() => counter.Starts > 0);
+        run.WriteAsset<Prefab>("Post.prefab", 2, file);
+
+        run.UpdateUntil(() => counter.Stops > 0);
+
+        ScriptContainer scripts = run.Get<World>().Get<ScriptContainer>(Assert.Single(run.GetEntities()));
+        Assert.Equal(
+            (first, added),
+            (scripts.Has(new AssetHandle<Script>(1)), scripts.Has(new AssetHandle<Script>(9)))
+        );
+    }
+
+    [Fact]
     public void AScriptThatRefusesNewValuesStaysOnItsEntity()
     {
         using Stage stage = new(new Counter());
@@ -511,13 +622,13 @@ public sealed partial class StreamerTests
     public void AScriptThatThrewAsItStartedStartsAgainAfterARestart()
     {
         Counter broken = new() { OnStart = static _ => throw new FormatException("The script cannot start.") };
-        TestRun last = CreateWorldRun("3", broken);
+        TestRun last = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", broken);
         last.StartWorld();
         last.UpdateUntil(() => broken.Starts > 0);
         byte[] saved = Save(last);
         last.Dispose();
         Counter repaired = new();
-        using TestRun run = CreateWorldRun("3", repaired);
+        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", repaired);
         run.RestartWorld(Result.Success(saved));
 
         run.UpdateUntil(() => repaired.Starts > 0);
@@ -602,8 +713,9 @@ public sealed partial class StreamerTests
         Assert.Equal(0, next.Starts);
     }
 
-    // A run that can save, whose first domain places one entity with the script. The prefab file holds the step.
-    private static TestRun CreateWorldRun(string step, params IEnumerable<IScript> copies)
+    // A run that can save, whose first domain places one entity. The prefab file holds the scripts
+    // of that entity.
+    private static TestRun CreateWorldRun(string scripts, params IEnumerable<IScript> copies)
     {
         Queue<Func<IScript>> creates = new(copies.Select(static copy => (Func<IScript>)(() => copy)));
 
@@ -615,7 +727,7 @@ public sealed partial class StreamerTests
                 Assets =
                 [
                     new TestAsset("Counter.script", 1, nameof(Script)),
-                    new TestAsset("Post.prefab", 2, nameof(Prefab), step),
+                    new TestAsset("Post.prefab", 2, nameof(Prefab), scripts),
                     new TestAsset("Yard.domain", 3, nameof(Domain)),
                 ],
             },
@@ -628,7 +740,7 @@ public sealed partial class StreamerTests
                         ".domain",
                         new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(2))] }
                     ))
-                    .Provides(static services => new Posts(services.Get<ScriptValueSets>()))
+                    .Provides(static services => new Posts(services.Get<JsonDialect>()))
                     .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
         );
     }
@@ -756,8 +868,8 @@ public sealed partial class StreamerTests
                 : Result.Failure("the test gives no more copies.");
     }
 
-    // Reads a prefab of one entity with the script 1, whose step is the text of the file.
-    private sealed class Posts(ScriptValueSets sets) : IAssetImporter<Prefab>
+    // Reads a prefab of one entity, whose scripts are the JSON of the file.
+    private sealed class Posts(JsonDialect json) : IAssetImporter<Prefab>
     {
         public int Version => 1;
 
@@ -769,12 +881,12 @@ public sealed partial class StreamerTests
             CancellationToken cancel
         )
         {
-            ScriptContainer scripts = default;
-            JsonElement step = JsonElement.Parse(file.Bytes.Span);
-            scripts.Add(new AssetHandle<Script>(1), sets.AddFromFile([KeyValuePair.Create("step", step)]));
+            Result<ScriptContainer> scripts = json.Read<ScriptContainer>(file.Bytes.Span);
 
-            return Task.FromResult(
-                Result.Success(new Prefab { Parts = [new PrefabPart { Components = [new Transform(), scripts] }] })
+            return Task.FromResult<Result<Prefab>>(
+                scripts.Ok
+                    ? Result.Success(new Prefab { Parts = [new PrefabPart { Components = [scripts.Value] }] })
+                    : Result.Failure(scripts.Error)
             );
         }
     }
@@ -871,6 +983,20 @@ public sealed partial class StreamerTests
         public void LateUpdate(in Frame frame, Entity owner, World world) => LateUpdates++;
     }
 
+    // A script with a value of more than one part, and one with a fraction.
+    private sealed class Walker : IScript
+    {
+        public Vector3 Offset { get; set; }
+
+        public float Angle { get; set; }
+
+        [JsonIgnore]
+        public int Starts { get; private set; }
+
+        public void Start(Entity owner, World world) => Starts++;
+    }
+
     [JsonSerializable(typeof(Counter))]
+    [JsonSerializable(typeof(Walker))]
     private sealed partial class StreamerTestsJson : JsonSerializerContext;
 }

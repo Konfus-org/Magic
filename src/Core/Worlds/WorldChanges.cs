@@ -1,8 +1,12 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.Worlds;
@@ -91,14 +95,16 @@ public sealed record WorldChanges(
     /// takes from the files each field that still holds what it had in <paramref name="was"/>.
     /// </summary>
     /// <remarks>
-    /// A component that the files no longer make goes, also when it changed. The fields are the members of the JSON type
+    /// A component that the files no longer make goes, also when it changed. The scripts of an entity take the values of
+    /// the files in the same way, value by value. The fields are the members of the JSON type
     /// of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole. It
     /// writes to the components of these changes.
     /// </remarks>
     internal WorldChanges TakeFrom(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> files,
-        JsonDialect json
+        JsonDialect json,
+        ScriptValueSets sets
     )
     {
         Dictionary<string, EntityChange> changed = [];
@@ -114,7 +120,11 @@ public sealed record WorldChanges(
                 if (!was[key].TryGetValue(type, out IComponent? before))
                     set[type] = component;
                 else if (file.TryGetValue(type, out IComponent? now))
-                    set[type] = TakeFields(component, before, now, json);
+                {
+                    set[type] = component is ScriptContainer scripts
+                        ? TakeScripts(in scripts, (ScriptContainer)before, (ScriptContainer)now, sets)
+                        : TakeFields(component, before, now, json);
+                }
             }
 
             changed[key] = change with { Set = set };
@@ -201,6 +211,125 @@ public sealed record WorldChanges(
         }
 
         return component;
+    }
+
+    // The scripts of held with what changed from before to file: the scripts that came and went, and the values.
+    private static ScriptContainer TakeScripts(
+        in ScriptContainer held,
+        in ScriptContainer before,
+        in ScriptContainer file,
+        ScriptValueSets sets
+    )
+    {
+        ScriptContainer taken = default;
+        foreach (ScriptSlot slot in held)
+        {
+            bool wasInFile = before.Has(slot.Script);
+            if (wasInFile && !file.Has(slot.Script))
+                continue;
+
+            ScriptValues values = slot.Values;
+            ScriptValues valuesBefore = GetValues(in before, slot.Script);
+            ScriptValues valuesNow = GetValues(in file, slot.Script);
+            if (wasInFile && valuesNow != valuesBefore)
+            {
+                List<KeyValuePair<string, JsonElement>> both = TakeValues(
+                    sets.Get(values),
+                    sets.Get(valuesBefore),
+                    sets.Get(valuesNow)
+                );
+                values = sets.Add(CollectionsMarshal.AsSpan(both));
+            }
+
+            taken.Add(slot.Script, values);
+            if (slot.IsStarted)
+                taken.Keep(slot.Script, values);
+        }
+
+        // A script that the file had before and that the entity has no more was taken off by the game.
+        foreach (ScriptSlot slot in file)
+        {
+            if (!before.Has(slot.Script))
+                taken.Add(slot.Script, slot.Values);
+        }
+
+        return taken;
+    }
+
+    // The values that scripts holds for script, or none when it does not hold the script.
+    private static ScriptValues GetValues(in ScriptContainer scripts, AssetHandle<Script> script)
+    {
+        foreach (ScriptSlot slot in scripts)
+        {
+            if (slot.Script == script)
+                return slot.Values;
+        }
+
+        return ScriptValues.None;
+    }
+
+    // The values of held, with each value that differs between before and file as file has it, unless the script changed
+    // it. One that file no longer has goes, so that the next copy starts with its default.
+    private static List<KeyValuePair<string, JsonElement>> TakeValues(
+        ImmutableArray<KeyValuePair<string, JsonElement>> held,
+        ImmutableArray<KeyValuePair<string, JsonElement>> before,
+        ImmutableArray<KeyValuePair<string, JsonElement>> file
+    )
+    {
+        Dictionary<string, JsonElement> was = ToByName(before);
+        Dictionary<string, JsonElement> coming = ToByName(file);
+        List<KeyValuePair<string, JsonElement>> taken = [];
+        foreach ((string name, JsonElement value) in held)
+        {
+            bool isComing = coming.Remove(name, out JsonElement next);
+            bool isStated = was.TryGetValue(name, out JsonElement previous);
+            bool isSameInFile = isStated == isComing && (!isStated || JsonElement.DeepEquals(previous, next));
+            if (isSameInFile || (isStated && !Holds(value, previous)))
+                taken.Add(KeyValuePair.Create(name, value));
+            else if (isComing)
+                taken.Add(KeyValuePair.Create(name, next));
+        }
+
+        taken.AddRange(coming);
+
+        return taken;
+    }
+
+    // The values by name, whatever the case of its first letter, as a file can write either. The last of two with one
+    // name counts, as it does when they are set on a script.
+    private static Dictionary<string, JsonElement> ToByName(ImmutableArray<KeyValuePair<string, JsonElement>> values)
+    {
+        Dictionary<string, JsonElement> byName = [with(StringComparer.OrdinalIgnoreCase)];
+        foreach ((string name, JsonElement value) in values)
+        {
+            byName[name] = value;
+        }
+
+        return byName;
+    }
+
+    // Whether value, which a script wrote, still holds what a file stated. A file can leave out the parts of a value
+    // that have their defaults, and can write a fraction with more digits than the script holds.
+    private static bool Holds(JsonElement value, JsonElement stated)
+    {
+        if (value.ValueKind == JsonValueKind.Object && stated.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty part in stated.EnumerateObject())
+            {
+                if (!value.TryGetProperty(part.Name, out JsonElement held) || !Holds(held, part.Value))
+                    return false;
+            }
+
+            return true;
+        }
+
+        bool isFraction =
+            value.ValueKind == JsonValueKind.Number
+            && stated.ValueKind == JsonValueKind.Number
+            && !stated.TryGetInt64(out _)
+            && !stated.TryGetUInt64(out _);
+
+        return JsonElement.DeepEquals(value, stated) || (isFraction && value.GetSingle().Equals(stated.GetSingle()));
     }
 
     private static ImmutableArray<IComponent> Apply(

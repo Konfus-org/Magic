@@ -1124,7 +1124,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges
             .Compare(wasPlaced, now)
-            .TakeFrom(wasPlaced, filePlaced, _json)
+            .TakeFrom(wasPlaced, filePlaced, _json, ScriptValueSets)
             .ApplyTo(filePlaced);
         Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
