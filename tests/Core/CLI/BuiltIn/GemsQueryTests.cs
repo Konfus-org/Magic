@@ -6,16 +6,16 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query gems</c> prints the gems of the run.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class GemsQueryTests
 {
     [Fact]
     public void QueryGemsPrintsEachGemThatTheRunStarted()
     {
-        using CliRun cli = new();
+        // The gems of a test are named for their places in the run.
+        using CliRun cli = new(static _ => { });
 
         cli.Enter("query gems");
 
-        Assert.NotEmpty(cli.LastResult?["gems"]?.AsArray() ?? []);
+        Assert.Contains("Gem2", cli.GetColumn("gems", "name"));
     }
 }

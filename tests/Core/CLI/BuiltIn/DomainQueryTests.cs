@@ -9,7 +9,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query domain</c> prints each entity of the world, with the name of the prefab part that placed it.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class DomainQueryTests
 {
     [Fact]

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -11,7 +12,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>go-to</c> moves the player to a position, or opens a domain.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class GoToCommandTests
 {
     [Fact]
@@ -50,7 +50,7 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithADomainThatDoesNotOpenLeavesThePlayer()
+    public void GoToWithADomainThatDoesNotOpenKeepsThePlayerInItsPlace()
     {
         // No gem of the run reads a domain, so the yard does not open.
         using CliRun cli = new(Scene.Assets);
@@ -59,31 +59,30 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to Yard 1 2 3");
 
+        Assert.NotEmpty(cli.Errors);
         Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
     }
 
     [Fact]
-    public void GoToWithADomainThatIsNotThereLeavesThePlayer()
+    public void GoToWithADomainThatIsNotThereFailsWithItsName()
     {
         using CliRun cli = new();
-        World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        CreatePlayer(cli.Run.Get<World>());
 
         cli.Enter("go-to Nowhere 1 2 3");
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+        Assert.Contains("Nowhere", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GoToWithTwoWordsMovesNothing()
+    public void GoToWithTwoNumbersFailsWithTheFormOfAPosition()
     {
         using CliRun cli = new();
-        World world = cli.Run.Get<World>();
-        Entity player = CreatePlayer(world);
+        CreatePlayer(cli.Run.Get<World>());
 
         cli.Enter("go-to 1 2");
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+        Assert.Contains("x y z", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,10 +124,12 @@ public sealed class GoToCommandTests
         using CliRun cli = new(Scene.Assets, Scene.Register);
         World world = cli.Run.Get<World>();
         CreatePlayer(world);
-        Entity[] others = [world.Create([new Transform()]), world.Create([new Transform()])];
-        Assert.Contains(others, other => (ulong)other.Id == Scene.YardId);
+        Entity other = Enumerable
+            .Range(0, (int)Scene.YardId)
+            .Select(_ => world.Create([new Transform()]))
+            .Single(static entity => (ulong)entity.Id == Scene.YardId);
 
-        cli.Enter($"go-to {Scene.YardId}");
+        cli.Enter($"go-to {other.Id}");
 
         Assert.Empty(world.Domains);
     }

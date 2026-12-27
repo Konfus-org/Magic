@@ -8,7 +8,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>import</c> copies a file into the project as an asset.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ImportCommandTests
 {
     private const string Outside = "Downloads/Oak.prefab";
@@ -17,11 +16,11 @@ public sealed class ImportCommandTests
     public void ImportCopiesTheFileIntoTheFolderOfTheProject()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.WriteText(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, "oak");
 
         cli.Enter($"import {Outside}");
 
-        Assert.True(cli.Run.Files.FileExists("Tests/Oak.prefab"));
+        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Oak.prefab").Value);
     }
 
     [Fact]
@@ -50,32 +49,32 @@ public sealed class ImportCommandTests
     public void ImportIntoAFolderCopiesTheFileThere()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.WriteText(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, "oak");
 
         cli.Enter($"import {Outside} Trees");
 
-        Assert.True(cli.Run.Files.FileExists("Tests/Trees/Oak.prefab"));
+        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Trees/Oak.prefab").Value);
     }
 
     [Fact]
-    public void ImportOverAnAssetOfThatNameMakesNoAsset()
+    public void ImportOverAnAssetOfThatNameFailsWithItsPath()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         cli.Run.Files.WriteText("Downloads/Tree.prefab", string.Empty);
 
         cli.Enter("import Downloads/Tree.prefab");
 
-        Assert.Empty(cli.Terminal.Results);
+        Assert.Contains("Tests/Tree.prefab", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ImportOfAFileThatIsNotThereMakesNoAsset()
+    public void ImportOfAFileThatIsNotThereFailsWithItsPath()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter($"import {Outside}");
 
-        Assert.Empty(cli.Terminal.Results);
+        Assert.Contains(Outside, Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]

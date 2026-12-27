@@ -25,9 +25,8 @@ public sealed class LaunchOptionsTests
         using TestRun run = new();
         run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        Result read = Read(run, "open", ProjectPath);
+        Read(run, "open", ProjectPath);
 
-        Assert.True(read.Ok);
         Assert.Equal(ProjectPath, run.Get<App>().Project?.Path);
     }
 

@@ -168,6 +168,7 @@ public sealed class AssetIndexTests
         JsonElement settings = JsonElement.Parse("""{ "size": 1 }""");
 
         ulong first = AssetIndex.ComputeVersion([1, 2, 3], settings, 1);
+
         ulong second = AssetIndex.ComputeVersion([1, 2, 3], settings, 1);
 
         Assert.Equal(first, second);

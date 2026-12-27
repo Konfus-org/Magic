@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Magic.Testing;
 using Xunit;
 
@@ -7,7 +8,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// The commands of Core that have no class of their own: <c>exit</c> and <c>restart</c> end the run, and <c>save
 /// settings</c> saves the settings.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class BuiltInCommandsTests
 {
     [Fact]
@@ -31,13 +31,15 @@ public sealed class BuiltInCommandsTests
     }
 
     [Fact]
-    public void SaveSettingsWritesAFile()
+    public void SaveSettingsWritesAChangedSettingToTheFileOfTheProject()
     {
         using CliRun cli = new();
         cli.Enter("set Rendering.Output.ColorBits 5");
 
         cli.Enter("save settings");
 
-        Assert.True(cli.Run.Files.FileExists(cli.Run.Folders.RelativeToUser(TestRun.ProjectFolder, "Settings.json")));
+        string file = cli.Run.Folders.RelativeToUser(TestRun.ProjectFolder, "Settings.json");
+        JsonNode? saved = JsonNode.Parse(cli.Run.Files.ReadBytes(file).Value);
+        Assert.Equal(5, (int?)saved?["Rendering.Output.ColorBits"]);
     }
 }

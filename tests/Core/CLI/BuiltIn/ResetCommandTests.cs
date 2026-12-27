@@ -7,7 +7,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>reset</c> puts a setting, or each setting of a category, back at its default.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ResetCommandTests
 {
     [Fact]

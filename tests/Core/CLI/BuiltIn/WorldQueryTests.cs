@@ -8,7 +8,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query world</c> prints the domains of the world and how many entities it holds.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class WorldQueryTests
 {
     [Fact]
@@ -25,12 +24,13 @@ public sealed class WorldQueryTests
     }
 
     [Fact]
-    public void QueryWorldPrintsNoDomainWhenNoneIsOpen()
+    public void QueryWorldPrintsEachOpenDomain()
     {
-        using CliRun cli = new();
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        cli.Enter("open Yard");
 
         cli.Enter("query world");
 
-        Assert.Empty(cli.LastResult?["domains"]?.AsArray() ?? [null]);
+        Assert.Equal(["Tests/Yard.domain"], cli.GetColumn("domains", "path"));
     }
 }

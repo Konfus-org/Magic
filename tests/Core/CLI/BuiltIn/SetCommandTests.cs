@@ -16,7 +16,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>set</c> writes a setting, or a value of each entity that its path names.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SetCommandTests
 {
     [Fact]
@@ -33,10 +32,11 @@ public sealed class SetCommandTests
     public void SetLeavesASettingWhenItsValueIsNotOfItsType()
     {
         using CliRun cli = new();
+        cli.Run.Get<OutputSettings>().ColorBits = 5;
 
         cli.Enter("set Rendering.Output.ColorBits many");
 
-        Assert.Equal(8, cli.Run.Get<OutputSettings>().ColorBits);
+        Assert.Equal(5, cli.Run.Get<OutputSettings>().ColorBits);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class SetCommandTests
     }
 
     [Fact]
-    public void AnExportAfterASetOfAParamWritesItToTheFileOfTheMaterial()
+    public void AChangedAssetIsHeldUntilAnExportWritesIt()
     {
         using CliRun cli = new();
         LoadCarpet(cli.Run);

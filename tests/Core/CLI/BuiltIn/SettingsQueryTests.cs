@@ -1,3 +1,6 @@
+using System.Linq;
+using Magic.Graphics.Output;
+using Magic.Setting;
 using Magic.Testing;
 using Xunit;
 
@@ -6,7 +9,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query settings</c> prints the settings: each one, those of a category, or one.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SettingsQueryTests
 {
     [Fact]
@@ -29,9 +31,11 @@ public sealed class SettingsQueryTests
 
         cli.Enter("query settings Rendering.Output");
 
-        Assert.All(
-            cli.GetColumn("settings", "key"),
-            key => Assert.StartsWith("Rendering.Output.", key, StringComparison.Ordinal)
+        Assert.Equal(
+            cli.Run.Get<Settings>()
+                .All.Select(static setting => setting.Key)
+                .Where(static key => key.StartsWith("Rendering.Output.", StringComparison.Ordinal)),
+            cli.GetColumn("settings", "key")
         );
     }
 
@@ -49,9 +53,10 @@ public sealed class SettingsQueryTests
     public void QuerySettingsPrintsTheValueOfEachSetting()
     {
         using CliRun cli = new();
+        cli.Run.Get<OutputSettings>().ColorBits = 5;
 
         cli.Enter("query settings Rendering.Output.ColorBits");
 
-        Assert.Equal(8, (int?)cli.LastResult?["settings"]?[0]?["value"]);
+        Assert.Equal(5, (int?)cli.LastResult?["settings"]?[0]?["value"]);
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Magic.CLI;
 using Magic.Ecs;
 using Magic.Files;
@@ -7,6 +8,7 @@ using Magic.Projects;
 using Magic.Scripting;
 using Magic.Setting;
 using Magic.Testing;
+using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
 using ILogSink = Magic.Debugging.ILogSink;
@@ -21,7 +23,6 @@ namespace Magic.Tests.Gem;
 /// Each test makes a run over Core's own registration and the gems that it describes, with a file system in memory
 /// and no GPU.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed partial class GemsTests
 {
     private const string Marker = "A line that the test logs.";
@@ -377,30 +378,28 @@ public sealed partial class GemsTests
         Assert.Equal(["Lender", "Lender"], made);
     }
 
-    [Fact]
-    public void TwoRunsWithDifferentGemsDoNotReadTheTypesOfEachOther()
+    [Theory]
+    [InlineData(typeof(GemsTestsMark), true)]
+    [InlineData(typeof(Lender), false)]
+    public void ARunReadsOnlyTheJsonTypesThatItsGemsDeclare(Type type, bool isRead)
     {
-        using TestRun marks = new(static gem => gem.Json(GemsTestsJson.Default));
-        using TestRun notes = new(static gem => gem.Json(GemsTestsNoteJson.Default));
+        using TestRun run = new(static gem => gem.Json(GemsTestsJson.Default));
 
-        bool[] readByMarks = FindJsonTypes(marks);
-        bool[] readByNotes = FindJsonTypes(notes);
+        Result<JsonTypeInfo> found = run.Get<JsonDialect>().FindJsonType(type);
 
-        Assert.Equal([true, false], readByMarks);
-        Assert.Equal([false, true], readByNotes);
+        Assert.Equal(isRead, found.Ok);
     }
 
-    [Fact]
-    public void TwoRunsWithDifferentGemsDoNotSeeTheComponentsOfEachOther()
+    [Theory]
+    [InlineData(nameof(GemsTestsMark), true)]
+    [InlineData(nameof(GemsTestsFlag), false)]
+    public void ARunKnowsOnlyTheComponentsThatItsGemsDeclare(string name, bool isKnown)
     {
-        using TestRun marks = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
-        using TestRun flags = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsFlag));
+        using TestRun run = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
 
-        bool[] seenByMarks = FindComponents(marks);
-        bool[] seenByFlags = FindComponents(flags);
+        Result<ComponentType> found = run.Get<ComponentTypes>().Find(name);
 
-        Assert.Equal([true, false], seenByMarks);
-        Assert.Equal([false, true], seenByFlags);
+        Assert.Equal(isKnown, found.Ok);
     }
 
     [Fact]
@@ -449,21 +448,6 @@ public sealed partial class GemsTests
     // A gem with the name name and what register describes.
     private static RegisteredGem Describe(string name, Action<GemDescription> register) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], null);
-
-    // Whether the dialect of the run reads a mark, and whether it reads a note.
-    private static bool[] FindJsonTypes(TestRun run)
-    {
-        JsonDialect json = run.Get<JsonDialect>();
-
-        return [json.FindJsonType(typeof(GemsTestsMark)).Ok, json.FindJsonType(typeof(Note)).Ok];
-    }
-
-    // Whether the run finds the mark, and whether it finds the flag.
-    private static bool[] FindComponents(TestRun run) =>
-        [
-            run.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok,
-            run.Get<ComponentTypes>().Find(nameof(GemsTestsFlag)).Ok,
-        ];
 
     private static Frame CreateFrame() =>
         new()
@@ -521,15 +505,9 @@ public sealed partial class GemsTests
         public Lender Lender => lender;
     }
 
-    // What the files of another gem hold.
-    private sealed record Note(string Text);
-
     [JsonSerializable(typeof(GemsTestsMark))]
     [JsonSerializable(typeof(GemsTestsFlag))]
     private sealed partial class GemsTestsJson : JsonSerializerContext;
-
-    [JsonSerializable(typeof(Note))]
-    private sealed partial class GemsTestsNoteJson : JsonSerializerContext;
 }
 
 /// <summary>

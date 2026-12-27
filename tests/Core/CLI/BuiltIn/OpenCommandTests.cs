@@ -8,7 +8,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>open</c> with a domain of the running project opens it in place of the world.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class OpenCommandTests
 {
     [Fact]
@@ -32,12 +31,12 @@ public sealed class OpenCommandTests
     }
 
     [Fact]
-    public void OpenOfADomainThatTheProjectDoesNotHaveLeavesTheWorld()
+    public void OpenOfADomainThatTheProjectDoesNotHaveFailsWithItsName()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("open Field.domain");
 
-        Assert.Empty(cli.Run.Get<World>().Domains);
+        Assert.Contains("Field.domain", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 }

@@ -323,19 +323,19 @@ public sealed class AssetsTests
     }
 
     [Fact]
-    public async Task HasLoadsInFlightIsTrueWhileAnImportRuns()
+    public void HasLoadsInFlightIsTrueWhileAnImportRuns()
     {
         using Library library = new();
-        library.Notes.Held = new TaskCompletionSource();
+        TaskCompletionSource held = new();
+        using Subscription released = new(held.SetResult);
+        library.Notes.Held = held;
         AssetHandle<Note> note = library.Write<Note>("First.note", 1, "ink");
         Task<Result<Note>> load = library.Assets.LoadAsync(note, null, TestContext.Current.CancellationToken);
 
         bool isLoading = library.Assets.HasLoadsInFlight;
 
-        library.Notes.Held.SetResult();
-        Result<Note> loaded = await load.ConfigureAwait(true);
         Assert.True(isLoading);
-        GC.KeepAlive(loaded);
+        GC.KeepAlive(load);
     }
 
     [Fact]
@@ -465,10 +465,9 @@ public sealed class AssetsTests
         return events.GetTaken<AssetChanged>().ToArray();
     }
 
-    // Loads the asset and keeps nothing of it. It is a method of its own, so that the caller holds no reference to
-    // the asset when it returns.
+    // Loads the asset and holds it only weakly, so that the caller can see when it is collected. It is a method of its
+    // own, so that the caller holds no reference to the asset when it returns.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    // Loads a note and holds it only weakly, so that the caller can see when it is collected.
     private static async Task<WeakReference> LoadAndLetGoAsync(Assets assets, AssetHandle<Note> note)
     {
         Result<Note> loaded = await assets

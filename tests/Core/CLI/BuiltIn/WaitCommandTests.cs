@@ -6,7 +6,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>wait</c> holds the next line back until a number of frames or seconds passed, or until a world is open.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class WaitCommandTests
 {
     [Fact]
@@ -58,7 +57,7 @@ public sealed class WaitCommandTests
         using CliRun cli = new(Scene.Assets, Scene.Register);
         cli.Enter("open Yard");
 
-        cli.Enter("wait loaded");
+        cli.Terminal.Enter("wait loaded");
         cli.Enter($"query asset --id {Scene.TreeId}");
 
         Assert.Single(cli.Terminal.Results);

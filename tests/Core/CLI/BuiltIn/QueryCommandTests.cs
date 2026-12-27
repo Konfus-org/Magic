@@ -14,7 +14,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query</c> with a path prints the value there: of a setting, of a category of settings or of an entity.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class QueryCommandTests
 {
     [Fact]
@@ -71,13 +70,13 @@ public sealed class QueryCommandTests
     }
 
     [Fact]
-    public void QueryOfAPathThatNamesNothingPrintsNothing()
+    public void QueryOfAPathThatNamesNothingFailsWithThePath()
     {
         using CliRun cli = new();
 
         cli.Enter("query Nothing.At.All");
 
-        Assert.Empty(cli.Terminal.Results);
+        Assert.Contains("Nothing.At.All", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -103,14 +102,14 @@ public sealed class QueryCommandTests
     }
 
     [Fact]
-    public void QueryOfAParamThatTheMaterialDoesNotSetPrintsNothing()
+    public void QueryOfAParamThatTheMaterialDoesNotSetFailsWithTheParam()
     {
         using CliRun cli = new();
         cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9}}""");
 
         cli.Enter("query Tests/Carpet.mat.params.color");
 
-        Assert.Empty(cli.Terminal.Results);
+        Assert.Contains("no entry color", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     private static string Read(TestRun run, string file) =>

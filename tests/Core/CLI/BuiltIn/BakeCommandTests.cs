@@ -12,7 +12,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>bake</c> loads assets, so that what their importers make is cached.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class BakeCommandTests
 {
     [Fact]

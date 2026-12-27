@@ -8,39 +8,40 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>export</c> writes an asset to a file.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ExportCommandTests
 {
     [Fact]
     public void ExportWritesTheAssetAtAPathToTheNamedFile()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, """{"keys":[{"at":1,"value":2}]}""");
 
         cli.Enter("export Tests/Ramp.curve Tests/Copy.curve");
 
-        Assert.True(cli.Run.Files.FileExists("Tests/Copy.curve"));
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Copy.curve").Value);
+        Assert.Equal(2, (float?)file?["keys"]?[0]?["value"]);
     }
 
     [Fact]
     public void ExportWritesTheAssetOfAnIdToTheNamedFile()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, "{}");
+        cli.Run.WriteAsset<Curve>("Ramp.curve", 7, """{"keys":[{"at":1,"value":2}]}""");
 
         cli.Enter("export 7 Tests/Copy.curve");
 
-        Assert.True(cli.Run.Files.FileExists("Tests/Copy.curve"));
+        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Copy.curve").Value);
+        Assert.Equal(2, (float?)file?["keys"]?[0]?["value"]);
     }
 
     [Fact]
-    public void ExportOfAnAssetThatTheRunDoesNotHaveWritesNoFile()
+    public void ExportOfAnAssetThatTheRunDoesNotHaveFailsWithItsPath()
     {
         using CliRun cli = new();
 
         cli.Enter("export Tests/Ramp.curve Tests/Copy.curve");
 
-        Assert.False(cli.Run.Files.FileExists("Tests/Copy.curve"));
+        Assert.Contains("Tests/Ramp.curve", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]

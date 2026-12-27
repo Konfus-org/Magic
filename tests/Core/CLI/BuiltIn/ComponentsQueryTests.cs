@@ -9,7 +9,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query components</c> prints each component type that the run knows.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class ComponentsQueryTests
 {
     [Fact]
@@ -32,6 +31,9 @@ public sealed class ComponentsQueryTests
         JsonNode? transform = (cli.LastResult?["components"] as JsonArray ?? []).First(row =>
             (string?)row?["type"] == nameof(Transform)
         );
-        Assert.NotEmpty(transform?["fields"]?.AsArray() ?? []);
+        Assert.Equal(
+            ["position", "rotation", "scale"],
+            (transform?["fields"]?.AsArray() ?? []).Select(static field => (string?)field?["name"])
+        );
     }
 }

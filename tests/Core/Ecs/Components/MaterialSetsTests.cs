@@ -263,18 +263,14 @@ public sealed class MaterialSetsTests
     {
         FakeTime time = new();
         MaterialSets sets = new(time);
-        List<MaterialSet> read = [];
+        MaterialInstance stone = new() { Handle = new AssetHandle<Material>(39) };
+        MaterialSet made = sets.Add(stone);
+        Sweep(sets, time);
 
-        // Each turn, one thread reads the list of a set made in code while this thread sweeps it away.
-        for (ulong id = 1; id <= 500; id++)
-        {
-            MaterialInstance stone = new() { Handle = new AssetHandle<Material>(id) };
-            sets.Add(stone);
-            Sweep(sets, time);
-            Parallel.Invoke(() => Sweep(sets, time), () => read.Add(sets.AddFromFile([stone])));
-        }
+        // The file is read after the sweep starts, and before it frees the set.
+        Sweep(sets, time, new RendererEcs([], () => sets.AddFromFile([stone])));
 
-        Assert.All(read, set => Assert.Single(sets.Get(set)));
+        Assert.Single(sets.Get(made));
     }
 
     // Sets the tint of the first slot to the index of each frame, and sweeps the sets that no renderer holds.
@@ -299,9 +295,11 @@ public sealed class MaterialSetsTests
 
     // Lets the time and the frames between two sweeps pass, so that one sweep runs, with one renderer for each set of
     // held.
-    private static void Sweep(MaterialSets sets, FakeTime time, params ReadOnlySpan<MaterialSet> held)
+    private static void Sweep(MaterialSets sets, FakeTime time, params ReadOnlySpan<MaterialSet> held) =>
+        Sweep(sets, time, new RendererEcs([.. held.ToArray().Select(static set => new Renderer { Materials = set })]));
+
+    private static void Sweep(MaterialSets sets, FakeTime time, RendererEcs ecs)
     {
-        RendererEcs ecs = new([.. held.ToArray().Select(static set => new Renderer { Materials = set })]);
         time.Advance(TimeSpan.FromSeconds(1));
         for (int frame = 0; frame < 3; frame++)
         {
@@ -309,11 +307,17 @@ public sealed class MaterialSetsTests
         }
     }
 
-    // An ECS that holds only renderers, in one chunk, and that nothing changes.
-    private sealed class RendererEcs(Renderer[] renderers) : IEcs
+    // An ECS that holds only renderers, in one chunk, and that nothing changes. It runs a function when it is asked for
+    // them, so that a test does something in the middle of a sweep.
+    private sealed class RendererEcs(Renderer[] renderers, Action? whenAsked = null) : IEcs
     {
         public EcsQuery<EcsChunk<T1>> Query<T1>()
-            where T1 : unmanaged, IComponent => new(new Chunk<T1>((T1[])(object)renderers), 0);
+            where T1 : unmanaged, IComponent
+        {
+            whenAsked?.Invoke();
+
+            return new(new Chunk<T1>((T1[])(object)renderers), 0);
+        }
 
         public Entity Create(ReadOnlySpan<IComponent> components) => throw new NotSupportedException();
 

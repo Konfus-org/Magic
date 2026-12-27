@@ -11,7 +11,6 @@ namespace Magic.Tests.CLI;
 /// <summary>
 /// The commands of a run: each typed line runs against the commands of each gem.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class CommandsTests
 {
     [Fact]
@@ -25,8 +24,10 @@ public sealed class CommandsTests
         Assert.Equal(["ping"], ran);
     }
 
-    [Fact]
-    public void TwoGemsPutTheirSubcommandsUnderOneCommandOfTheSameName()
+    [Theory]
+    [InlineData("tools first")]
+    [InlineData("tools second")]
+    public void TwoGemsPutTheirSubcommandsUnderOneCommandOfTheSameName(string line)
     {
         List<string> ran = [];
         using CliRun cli = new(
@@ -38,10 +39,9 @@ public sealed class CommandsTests
                     .Command(_ => Create("tools second", ran))
         );
 
-        cli.Enter("tools first");
-        cli.Enter("tools second");
+        cli.Enter(line);
 
-        Assert.Equal(["tools first", "tools second"], ran);
+        Assert.Equal([line], ran);
     }
 
     [Fact]
@@ -58,36 +58,33 @@ public sealed class CommandsTests
     }
 
     [Fact]
-    public void ALineWithAnArgumentThatItsCommandDoesNotTakeRunsNothing()
+    public void ALineWithAnArgumentThatItsCommandDoesNotTakeFailsWithTheArgument()
     {
-        List<string> ran = [];
-        using CliRun cli = new(gem => gem.Command(_ => Create("ping", ran)));
+        using CliRun cli = new(gem => gem.Command(_ => Create("ping", [])));
 
         cli.Enter("ping twice");
 
-        Assert.Empty(ran);
+        Assert.Contains("twice", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ALineOfACommandThatNoGemHasRunsNothing()
+    public void ALineOfACommandThatNoGemHasFailsWithTheCommand()
     {
-        List<string> ran = [];
-        using CliRun cli = new(gem => gem.Command(_ => Create("ping", ran)));
+        using CliRun cli = new();
 
         cli.Enter("pong");
 
-        Assert.Empty(ran);
+        Assert.Contains("pong", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnEmptyLineRunsNothing()
+    public void AnEmptyLineIsNoError()
     {
-        List<string> ran = [];
-        using CliRun cli = new(gem => gem.Command(_ => Create("ping", ran)));
+        using CliRun cli = new();
 
         cli.Enter("   ");
 
-        Assert.Empty(ran);
+        Assert.Empty(cli.Errors);
     }
 
     [Fact]
@@ -110,18 +107,24 @@ public sealed class CommandsTests
         Assert.Contains("pong", ran.Error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task HelpNamesEachCommand()
+    [Theory]
+    [InlineData("ping")]
+    [InlineData("Answers")]
+    [InlineData("tools")]
+    public async Task HelpNamesEachCommandWithWhatItDoes(string text)
     {
         Commands commands = CreateCommands(new Command("ping", "Answers"), new Command("tools first", "Works"));
 
         Result<string> ran = await commands.RunAsync("help", TestContext.Current.CancellationToken);
 
-        Assert.All(["ping", "Answers", "tools"], text => Assert.Contains(text, ran.Value, StringComparison.Ordinal));
+        Assert.Contains(text, ran.Value, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task TheHelpOfACommandNamesItsParameters()
+    [Theory]
+    [InlineData("--count")]
+    [InlineData("How many")]
+    [InlineData("7")]
+    public async Task TheHelpOfACommandNamesEachParameterWithItsTextAndDefault(string text)
     {
         Command ping = new("ping", "Answers", _ => Command.Done)
         {
@@ -131,7 +134,7 @@ public sealed class CommandsTests
 
         Result<string> ran = await commands.RunAsync("ping --help", TestContext.Current.CancellationToken);
 
-        Assert.All(["--count", "How many", "7"], text => Assert.Contains(text, ran.Value, StringComparison.Ordinal));
+        Assert.Contains(text, ran.Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,8 +149,10 @@ public sealed class CommandsTests
         Assert.Empty(ran);
     }
 
-    [Fact]
-    public void ACommandOfANameThatAnotherGemHasIsAnErrorThatNamesBothGems()
+    [Theory]
+    [InlineData("Shed")]
+    [InlineData("Barn")]
+    public void ACommandOfANameThatAnotherGemHasIsAnErrorThatNamesEachGem(string gem)
     {
         Log log = new(new FakeTime());
         Lines lines = new();
@@ -157,8 +162,7 @@ public sealed class CommandsTests
 
         using Subscription barn = commands.Register("Barn", [new Command("ping", "The second", _ => Command.Done)]);
 
-        string error = Assert.Single(lines.Messages);
-        Assert.All(["Shed", "Barn"], gem => Assert.Contains(gem, error, StringComparison.Ordinal));
+        Assert.Contains(gem, Assert.Single(lines.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -166,9 +170,8 @@ public sealed class CommandsTests
     {
         Commands commands = CreateCommands();
         Subscription registered = commands.Register("Shed", [new Command("ping", "Answers", _ => Command.Done)]);
-        await commands.RunAsync("ping", TestContext.Current.CancellationToken);
-
         registered.Dispose();
+
         Result<string> after = await commands.RunAsync("ping", TestContext.Current.CancellationToken);
 
         Assert.False(after.Ok);

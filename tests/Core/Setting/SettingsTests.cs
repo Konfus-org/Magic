@@ -47,7 +47,7 @@ public sealed partial class SettingsTests
             "Rendering",
             static _ => new DrawSettings()
         );
-        registeredAgain.Dispose();
+        using Subscription _ = registeredAgain;
 
         Assert.Equal(new Size(2560, 1440), second.Resolution);
     }
@@ -93,7 +93,6 @@ public sealed partial class SettingsTests
             canRestart: true,
             log
         );
-
         settings.Configure("Rendering.Resolution", "1280 720");
 
         (DrawSettings made, Subscription registered) = settings.Register(
@@ -108,7 +107,30 @@ public sealed partial class SettingsTests
     }
 
     [Fact]
-    public void SetRefusesTextThatIsNotTheValueOfTheProperty()
+    public void SetFailsForTextThatIsNotTheValueOfTheProperty()
+    {
+        JsonDialect json = CreateDialect();
+        Log log = new(new FakeTime());
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = new(
+            app,
+            new MemoryFileSystem(),
+            TestFolders.Create(),
+            JsonDialect.CreateCore(),
+            canRestart: true,
+            log
+        );
+        using Subscription registered = settings
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
+
+        Result set = Set(settings, "Rendering.Resolution", "wide");
+
+        Assert.Contains("Size", set.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TextThatIsNotTheValueOfThePropertyLeavesTheValue()
     {
         JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
@@ -128,11 +150,11 @@ public sealed partial class SettingsTests
             static _ => new DrawSettings()
         );
         using Subscription _ = registered;
+        Change(settings, "Rendering.Resolution", "1280", "720");
 
-        Result set = Set(settings, "Rendering.Resolution", "wide");
+        Set(settings, "Rendering.Resolution", "wide");
 
-        Assert.False(set.Ok);
-        Assert.Equal(new Size(1920, 1080), made.Resolution);
+        Assert.Equal(new Size(1280, 720), made.Resolution);
     }
 
     [Fact]
@@ -301,14 +323,13 @@ public sealed partial class SettingsTests
         using Subscription _ = registered;
         Change(settings, "Rendering.Resolution", "1280", "720");
 
-        Result reset = Reset(settings, "Rendering.Resolution");
+        ThrowIfFailed(Reset(settings, "Rendering.Resolution"));
 
-        Assert.True(reset.Ok);
         Assert.Equal(new Size(1920, 1080), made.Resolution);
     }
 
     [Fact]
-    public void FindTakesAKeyInAnyCase()
+    public void FindGivesThePropertyOfAKeyInAnyCase()
     {
         JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
@@ -327,7 +348,7 @@ public sealed partial class SettingsTests
 
         Result<SettingProperty> found = settings.Find("rendering.resolution");
 
-        Assert.True(found.Ok);
+        Assert.Equal("Rendering.Resolution", found.Value?.Key);
     }
 
     [Fact]

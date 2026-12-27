@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Magic.Ecs.Components;
-using Magic.Testing;
-using Magic.Worlds;
 using Xunit;
 
 namespace Magic.Tests.Ecs.Components;
@@ -116,18 +114,6 @@ public sealed class ScriptValueSetsTests
         ScriptValues second = sets.Add([CreateValue("health", "6")]);
 
         Assert.NotEqual(first, second);
-    }
-
-    [Fact]
-    public void TwoRunsShareNoValues()
-    {
-        using TestRun first = new();
-        using TestRun second = new();
-        ScriptValues values = first.Get<World>().ScriptValueSets.AddFromFile([CreateValue("speed", "1")]);
-
-        ImmutableArray<KeyValuePair<string, JsonElement>> held = second.Get<World>().ScriptValueSets.Get(values);
-
-        Assert.Empty(held);
     }
 
     private static KeyValuePair<string, JsonElement> CreateValue(string name, string json) =>

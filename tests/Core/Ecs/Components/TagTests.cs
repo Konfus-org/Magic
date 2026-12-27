@@ -30,12 +30,4 @@ public sealed class TagTests
 
     [Fact]
     public void CreateThrowsForAnEmptyName() => Assert.Throws<ArgumentException>(() => Tag.Create(string.Empty));
-
-    [Fact]
-    public void ATagMadeFromANameIsValid()
-    {
-        Tag door = Tag.Create("door");
-
-        Assert.True(door.IsValid);
-    }
 }

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -10,7 +11,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>spawn</c> puts a prefab in the world, and prints the ids of its entities.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class SpawnCommandTests
 {
     [Fact]
@@ -20,7 +20,10 @@ public sealed class SpawnCommandTests
 
         cli.Enter("spawn Tree 1 2 3");
 
-        Assert.Equal(2, cli.LastResult?["entities"]?.AsArray().Count);
+        Assert.Equal(
+            cli.Run.GetEntities().Select(static entity => entity.Id),
+            (cli.LastResult?["entities"]?.AsArray() ?? []).Select(static id => (int?)id ?? 0)
+        );
     }
 
     [Fact]
@@ -30,7 +33,7 @@ public sealed class SpawnCommandTests
 
         cli.Enter("spawn Tree 1 2 3");
 
-        Assert.All(GetPositions(cli.Run.Get<World>()), position => Assert.Equal(new Vector3(1, 2, 3), position));
+        Assert.Equal([new Vector3(1, 2, 3), new Vector3(1, 2, 3)], GetPositions(cli.Run.Get<World>()));
     }
 
     [Fact]
@@ -40,27 +43,27 @@ public sealed class SpawnCommandTests
 
         cli.Enter("spawn Tree");
 
-        Assert.All(GetPositions(cli.Run.Get<World>()), position => Assert.Equal(Vector3.Zero, position));
+        Assert.Equal([Vector3.Zero, Vector3.Zero], GetPositions(cli.Run.Get<World>()));
     }
 
     [Fact]
-    public void SpawnOfAPositionThatIsNotThreeNumbersMakesNoEntity()
+    public void SpawnOfAPositionThatIsNotThreeNumbersFailsWithTheCount()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
         cli.Enter("spawn Tree 1 2");
 
-        Assert.Empty(GetPositions(cli.Run.Get<World>()));
+        Assert.Contains("not 2", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SpawnOfAPrefabThatTheRunDoesNotHaveMakesNoEntity()
+    public void SpawnOfAPrefabThatTheRunDoesNotHaveFailsWithItsName()
     {
         using CliRun cli = new(Scene.Register);
 
         cli.Enter("spawn Rock 1 2 3");
 
-        Assert.Empty(GetPositions(cli.Run.Get<World>()));
+        Assert.Contains("Rock", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     private static List<Vector3> GetPositions(World world)

@@ -7,7 +7,6 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// <summary>
 /// <c>query asset</c> prints the id, the path and the type of an asset.
 /// </summary>
-[Collection<ArchWorlds>]
 public sealed class AssetQueryTests
 {
     [Fact]
@@ -55,12 +54,12 @@ public sealed class AssetQueryTests
     }
 
     [Fact]
-    public void QueryAssetPrintsNothingForAnAssetThatTheRunDoesNotHave()
+    public void QueryAssetOfAnIdThatTheRunDoesNotHaveFailsWithTheId()
     {
         using CliRun cli = new();
 
         cli.Enter("query asset --id 7");
 
-        Assert.Empty(cli.Terminal.Results);
+        Assert.Contains("7", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 }

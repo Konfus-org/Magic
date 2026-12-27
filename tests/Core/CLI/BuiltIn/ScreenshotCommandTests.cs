@@ -12,18 +12,17 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// The line after it runs with the file there. The run of a test has no GPU provider, so Core gives each request its
 /// failure.
 /// </remarks>
-[Collection<ArchWorlds>]
 public sealed class ScreenshotCommandTests
 {
     [Fact]
-    public void ScreenshotAsksForAPng()
+    public void ScreenshotAsksForAPngNamedForTheTime()
     {
         List<string> asked = [];
         using CliRun cli = new(gem => gem.Update(_ => (in frame) => Keep(frame, asked)));
 
         cli.Enter("screenshot");
 
-        Assert.EndsWith(".png", Assert.Single(asked), StringComparison.Ordinal);
+        Assert.Equal(["Magic/Screenshots/20000101-000000-0000000.png"], asked);
     }
 
     [Fact]
@@ -34,7 +33,7 @@ public sealed class ScreenshotCommandTests
 
         cli.Enter("screenshot --hdr");
 
-        Assert.EndsWith(".pfm", Assert.Single(asked), StringComparison.Ordinal);
+        Assert.Equal(["Magic/Screenshots/20000101-000000-0000000.pfm"], asked);
     }
 
     [Fact]
@@ -103,7 +102,7 @@ public sealed class ScreenshotCommandTests
 
         cli.Enter("screenshot");
 
-        Assert.EndsWith(".png", Assert.Single(failed), StringComparison.Ordinal);
+        Assert.Equal(["Magic/Screenshots/20000101-000000-0000000.png"], failed);
     }
 
     // Stands in for the renderer: it says that it saved each screenshot that the frame asks for. Core gives the
