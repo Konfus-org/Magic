@@ -17,8 +17,7 @@ The failure shows in the picture as a flashing color with text, and the log gets
 - Solid means that the whole thing failed. Stripes mean that one part failed.
 - The log gets one error for each failure, in the first frame that it shows in. A run with `--fail-on-error` exits
   with code `2` at that error.
-- With the `AssetWatcher` gem, a failed material, texture or model loads again when its file changes. A material shader that fails stays failed
-  until Magic restarts.
+- With the `AssetWatcher` gem, a failed material, texture, model or shader loads again when its file changes.
 - A file that is removed while Magic runs keeps what loaded from it. Its failure shows after the next restart.
 - A failure reads nothing from disk, so it shows also when the asset folder is not there.
 
