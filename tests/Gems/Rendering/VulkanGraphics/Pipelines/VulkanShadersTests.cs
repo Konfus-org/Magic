@@ -214,6 +214,47 @@ public sealed class VulkanShadersTests
         Assert.Equal(GpuState.Loading, bench.Shaders.GetState(draw.Pixel));
     }
 
+    [Fact]
+    public void ARepairedVertexShaderBuildsTheFailedPipelineAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildRefused(draw, draw.Vertex);
+        bench.Edit(draw.Vertex);
+
+        bench.TryBuild(draw);
+
+        Assert.NotNull(bench.Get(draw));
+    }
+
+    [Fact]
+    public void ARepairedVertexShaderClearsTheFailureOfAPipelineThatIsGone()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildRefused(draw, draw.Vertex);
+        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
+        bench.Shaders.DestroyUnused();
+
+        bench.Edit(draw.Vertex);
+
+        Assert.Equal(GpuState.Ready, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void AnotherVertexShaderLeavesTheShaderOfAFailedPipelineFailed()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        ShaderEntry other = CreateEntry("Other", OtherModule, ShaderStage.Vertex);
+        bench.Compile(other);
+        bench.BuildRefused(draw, draw.Vertex);
+
+        bench.Edit(other);
+
+        Assert.Equal(GpuState.Failed, bench.Shaders.GetState(draw.Pixel));
+    }
+
     private static ShaderEntry CreateEntry(string name, ulong module, ShaderStage stage) =>
         new()
         {

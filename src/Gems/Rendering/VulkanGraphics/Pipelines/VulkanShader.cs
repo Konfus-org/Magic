@@ -8,7 +8,24 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// </summary>
 internal sealed class VulkanShader
 {
+    /// <summary>
+    /// Where the compile is, and for a compute shader, the build of its pipeline.
+    /// </summary>
     public GpuState State { get; set; }
+
+    /// <summary>
+    /// The vertex shaders whose draw pipelines with this pixel shader did not build, until one of the two compiles
+    /// again.
+    /// </summary>
+    /// <remarks>
+    /// Kept here and not with the pipelines, as a gem asks for no pipeline of a failed shader, so its pipeline goes.
+    /// </remarks>
+    public HashSet<ShaderEntry> FailedVertices { get; } = [];
+
+    /// <summary>
+    /// Whether the passes can use what compiled last.
+    /// </summary>
+    public bool IsUsable => State.IsUsable && FailedVertices.Count == 0;
 
     /// <summary>
     /// A vertex or pixel shader's compiled code, which draw pipelines are built from.

@@ -96,6 +96,8 @@ internal sealed class VulkanShaders : Disposable
     public GpuState GetState(in ShaderEntry entry)
     {
         VulkanShader shader = GetOrStart(entry);
+        if (shader.State.IsUsable && !shader.IsUsable)
+            return GpuState.Failed;
 
         return shader.State == GpuState.Ready && shader.BuildingPipelineCount > 0 ? GpuState.Loading : shader.State;
     }
@@ -103,15 +105,15 @@ internal sealed class VulkanShaders : Disposable
     /// <summary>
     /// Gets the shader after it is built; null while it compiles for the first time or after it failed.
     /// </summary>
-    public VulkanShader? Get(in ShaderEntry entry) =>
-        GetOrStart(entry) is { State: GpuState.Ready or GpuState.Reloading } shader ? shader : null;
+    public VulkanShader? Get(in ShaderEntry entry) => GetOrStart(entry) is { IsUsable: true } shader ? shader : null;
 
     /// <summary>
     /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and starts to build
     /// it on a worker at the first ask after both shaders are compiled.
     /// </summary>
     /// <remarks>
-    /// It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader.
+    /// It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader, until
+    /// one of the two shaders compiles again.
     /// </remarks>
     public VulkanPipeline? Get(in DrawShaders shaders, in GpuRenderTargets targets)
     {
@@ -256,7 +258,7 @@ internal sealed class VulkanShaders : Disposable
         if (!created.Ok)
         {
             _log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {created.Error}");
-            pixelShader.State = GpuState.Failed;
+            pixelShader.FailedVertices.Add(key.Shaders.Vertex);
         }
 
         ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
@@ -334,20 +336,23 @@ internal sealed class VulkanShaders : Disposable
 
         bool isAgain = shader.State == GpuState.Reloading;
         Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
-        if (!built.Ok && isAgain)
+        if (!built.Ok)
         {
-            _log.Error($"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}");
-            shader.State = GpuState.Ready;
+            _log.Error(
+                shader.IsUsable
+                    ? $"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}"
+                    : $"The passes that run {entry.Name} are left out: {built.Error}"
+            );
+            shader.State = isAgain ? GpuState.Ready : GpuState.Failed;
 
             return;
         }
 
-        if (!built.Ok)
+        // The pipelines that did not build with the shader before can build now.
+        shader.FailedVertices.Clear();
+        foreach (VulkanShader pixel in _shaders.Values)
         {
-            _log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
-            shader.State = GpuState.Failed;
-
-            return;
+            pixel.FailedVertices.Remove(entry);
         }
 
         // A draw pipeline built from the shader before is built again, and draws until the new one is there.
