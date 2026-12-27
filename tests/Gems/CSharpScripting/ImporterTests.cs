@@ -33,7 +33,7 @@ public sealed class ImporterTests
 
         Result<IScript> made = script.Create();
 
-        Assert.False(made.Ok);
+        Assert.Contains("Spinner", made.Error, StringComparison.Ordinal);
     }
 
     private static Script Load(TestRun run, string file)

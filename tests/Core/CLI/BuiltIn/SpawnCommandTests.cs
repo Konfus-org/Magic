@@ -77,13 +77,12 @@ public sealed class SpawnCommandTests
 
         cli.Enter("spawn Tree");
 
-        Assert.All(
-            cli.Run.GetEntities().Remove(player),
-            spawned =>
-            {
-                Vector3 position = world.Get<Transform>(spawned).Position;
-                Assert.Equal((5f, true), (position.X, position.Z > 10));
-            }
+        Assert.Equal(
+            [(5f, true), (5f, true)],
+            cli.Run.GetEntities()
+                .Remove(player)
+                .Select(spawned => world.Get<Transform>(spawned).Position)
+                .Select(static position => (position.X, position.Z > 10))
         );
     }
 

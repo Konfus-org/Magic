@@ -92,7 +92,7 @@ public sealed class ImporterTests
 
         Result<Domain> domain = Load(run, "{ \"chunkSize\": ");
 
-        Assert.False(domain.Ok);
+        Assert.Contains("$.chunkSize", domain.Error, StringComparison.Ordinal);
     }
 
     [Fact]

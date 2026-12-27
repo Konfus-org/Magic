@@ -59,8 +59,19 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to Yard 1 2 3");
 
-        Assert.NotEmpty(cli.Errors);
         Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+    }
+
+    [Fact]
+    public void GoToWithADomainThatDoesNotOpenFailsWithItsName()
+    {
+        // No gem of the run reads a domain, so the yard does not open.
+        using CliRun cli = new(Scene.Assets);
+        CreatePlayer(cli.Run.Get<World>());
+
+        cli.Enter("go-to Yard 1 2 3");
+
+        Assert.Contains("Yard did not open", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]

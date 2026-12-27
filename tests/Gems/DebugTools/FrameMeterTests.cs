@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using System.Globalization;
 using Magic.Testing;
 using Xunit;
 using Metrics = Magic.Debugging.Metrics;
@@ -95,11 +94,14 @@ public sealed class FrameMeterTests
     {
         using TestRun run = new();
         using FrameMeter frameMeter = new(run.Get<Metrics>(), run.Time);
+        using Meter meter = run.Get<Metrics>().CreateMeter("Test");
+
+        // The gauge has the name of the one of .NET. It is made last, so it is read last, and its value stays.
+        meter.CreateObservableGauge("dotnet.process.memory.working_set", static () => 5000 * Gigabyte);
 
         string line = frameMeter.ReadLine();
 
-        string ram = line[(line.IndexOf("RAM ", StringComparison.Ordinal) + 4)..^" GB".Length];
-        Assert.True(double.Parse(ram, CultureInfo.InvariantCulture) > 0);
+        Assert.Contains("RAM 5000.0 GB", line, StringComparison.Ordinal);
     }
 
     [Fact]

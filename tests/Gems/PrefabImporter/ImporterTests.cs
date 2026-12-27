@@ -144,7 +144,7 @@ public sealed class ImporterTests
 
         Result<Prefab> prefab = Load(run, "{ \"entities\": [");
 
-        Assert.False(prefab.Ok);
+        Assert.Contains("$.entities", prefab.Error, StringComparison.Ordinal);
     }
 
     // A file of so many entities is read on more than one thread.

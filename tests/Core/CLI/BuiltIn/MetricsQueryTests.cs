@@ -69,10 +69,16 @@ public sealed class MetricsQueryTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         cli.Enter("open Yard");
+        cli.Run.Time.Advance(TimeSpan.FromSeconds(1));
 
         cli.Enter("query metrics load");
 
-        Assert.NotEmpty(cli.LastResult?["metrics"]?.AsArray() ?? []);
+        Assert.Contains(
+            (cli.LastResult?["metrics"]?.AsArray() ?? []).Select(static line => (string?)line ?? string.Empty),
+            static line =>
+                line.Contains("Domain import:", StringComparison.Ordinal)
+                && line.Contains(" 1/s", StringComparison.Ordinal)
+        );
     }
 
     private static bool HasLogged(CliRun cli) =>

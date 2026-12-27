@@ -29,7 +29,11 @@ public sealed class RenderFrameTests
 
         run.BeginFrame().Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
 
-        Assert.Equal(["Pass failed: The sky was not drawn: there is no material."], run.Lines);
+        Assert.Contains(
+            "The sky was not drawn: there is no material",
+            Assert.Single(run.Lines),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -41,7 +45,7 @@ public sealed class RenderFrameTests
 
         run.BeginFrame().Fail(RenderFailureKind.Pass, "The sky was not drawn", "it is no sky.");
 
-        Assert.Equal("Pass failed: The sky was not drawn: it is no sky.", run.Lines[^1]);
+        Assert.Contains("The sky was not drawn: it is no sky", run.Lines[^1], StringComparison.Ordinal);
     }
 
     [Fact]

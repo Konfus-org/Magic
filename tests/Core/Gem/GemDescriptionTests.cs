@@ -128,7 +128,11 @@ public sealed class GemDescriptionTests
         MemoryFileSystem files = new();
         using (TestRun first = new(new TestProject { Files = files }, gem => gem.Provides(_ => new Pump(steps))))
         {
-            first.Get<App>().Restart();
+            App app = first.Get<App>();
+            app.Restart();
+
+            // The host runs a run until its lifetime ends, and then starts the next one.
+            first.UpdateUntil(() => app.Lifetime.IsCancellationRequested);
         }
 
         using TestRun second = new(new TestProject { Files = files }, gem => gem.Provides(_ => new Pump(steps)));

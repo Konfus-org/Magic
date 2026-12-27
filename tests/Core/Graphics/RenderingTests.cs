@@ -193,7 +193,9 @@ public sealed class RenderingTests
 
             return !failed.IsEmpty;
         });
-        Assert.Equal([new ScreenshotFailed("Shot.png", "no gem that the project lists writes Textures.")], failed);
+        ScreenshotFailed only = Assert.Single(failed);
+        Assert.Equal("Shot.png", only.Path);
+        Assert.Contains("writes Textures", only.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -204,10 +206,9 @@ public sealed class RenderingTests
 
         run.Update(run.CreateNextFrame());
 
-        Assert.Equal(
-            [new ScreenshotFailed("Shot.png", "this run has no GPU provider")],
-            run.CreateNextFrame().Events.Get<ScreenshotFailed>()
-        );
+        ScreenshotFailed failed = Assert.Single(run.CreateNextFrame().Events.Get<ScreenshotFailed>().ToArray());
+        Assert.Equal("Shot.png", failed.Path);
+        Assert.Contains("no GPU", failed.Error, StringComparison.Ordinal);
     }
 
     [Fact]

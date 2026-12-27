@@ -98,12 +98,13 @@ public sealed class ServicesTests
     {
         int tries = 0;
         Services services = new();
-        services.Add(typeof(Wheel), "Cart", _ => ++tries == 1 ? throw new FormatException() : new Wheel());
+        Wheel wheel = new();
+        services.Add(typeof(Wheel), "Cart", _ => ++tries == 1 ? throw new FormatException() : wheel);
         _ = Record.Exception(services.Get<Wheel>);
 
         Wheel? found = services.Find<Wheel>();
 
-        Assert.NotNull(found);
+        Assert.Same(wheel, found);
     }
 
     [Fact]

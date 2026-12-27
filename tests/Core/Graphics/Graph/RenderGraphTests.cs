@@ -73,7 +73,7 @@ public sealed class RenderGraphTests
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
 
         Assert.Equal(["Fill"], run.Present().GetNames());
-        Assert.Contains("The pass Open was never ended, so it is left out of the frame.", run.Lines);
+        Assert.Contains(run.Lines, static line => line.Contains("Open was never ended", StringComparison.Ordinal));
     }
 
     [Fact]

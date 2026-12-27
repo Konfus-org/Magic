@@ -129,7 +129,10 @@ public sealed class RendererTests
 
         CaptureView? capture = Render(run, renderer, world with { InstanceCount = 1 }).Capture;
 
-        Assert.NotNull(capture);
+        Assert.Equal(
+            (new Vector3(0, 0, 10), Quaternion.CreateFromRotationMatrix(CubeFaces.GetRotation(0))),
+            (capture?.Position, capture?.Rotation)
+        );
     }
 
     [Theory]
