@@ -297,6 +297,21 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
+    /// Deletes an asset file of the project of the run with its sidecar, and tells the assets that it is gone.
+    /// </summary>
+    /// <remarks>
+    /// A load of the asset then fails, also while something holds what loaded before. A load of a broken file does not
+    /// always: it gives what loaded before while the garbage collector has not taken it.
+    /// </remarks>
+    public void DeleteAsset(string name)
+    {
+        string file = IFileSystem.Combine(ProjectFolder, name);
+        Files.Delete(file);
+        Files.Delete(file + IndexedFile.Sidecar);
+        Get<Assets>().Reload([file]);
+    }
+
+    /// <summary>
     /// Runs what is posted to the engine threads until <paramref name="task"/> ends, as the main loop does between
     /// the frames, and gives its result.
     /// </summary>

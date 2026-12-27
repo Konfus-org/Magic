@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Magic.Graphics;
 using Magic.Graphics.Api;
@@ -8,6 +10,7 @@ using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -139,31 +142,92 @@ public sealed class GpuMeshesTests
         Assert.True(meshes.MeshList.IsEmpty);
     }
 
-    // A run whose project holds the file of the crate: a model of one mesh, a triangle.
-    private static TestRun CreateRun() =>
+    [Fact]
+    public void AModelThatLoadedAgainGivesItsMeshANewVersion()
+    {
+        using TestRun run = CreateRun();
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        uint before = meshes.MeshList.Span[0].Version;
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+
+        Reload(run, meshes);
+
+        Assert.NotEqual(before, Assert.Single(GetMeshes(meshes)).Version);
+    }
+
+    [Fact]
+    public void TheRangesOfAModelThatLoadedAgainWithFewerMeshesAreFreeForTheNextLoad()
+    {
+        using TestRun run = CreateRun(meshCount: "3");
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+        Reload(run, meshes);
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "2");
+
+        Reload(run, meshes);
+
+        // The three meshes of the first load left the start of the pools, so the two of the last one are there.
+        Assert.Equal([(0, 0), (3, 3)], GetMeshes(meshes).Select(static mesh => (mesh.FirstIndex, mesh.VertexOffset)));
+    }
+
+    [Fact]
+    public void AModelWhoseFileIsGoneKeepsItsMesh()
+    {
+        using TestRun run = CreateRun();
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        WorldMesh before = meshes.MeshList.Span[0];
+        run.DeleteAsset("Crate.mesh");
+
+        Reload(run, meshes);
+
+        Assert.Equal(before, Assert.Single(meshes.MeshList.ToArray()));
+    }
+
+    // A run whose project holds the file of the crate: a model of as many meshes as its text says, each one the same
+    // triangle.
+    private static TestRun CreateRun(string meshCount = "1") =>
         new(
-            [new TestAsset("Crate.mesh", CrateId, nameof(Model))],
-            gem =>
-                gem.Provides(_ => new FixedImporter<Model>(
-                    ".mesh",
-                    new Model
-                    {
-                        Meshes =
-                        [
-                            new Mesh
-                            {
-                                Vertices = new Vertex[]
-                                {
-                                    new() { Position = new Vector3(0, 0, 0) },
-                                    new() { Position = new Vector3(2, 4, 6) },
-                                    new() { Position = new Vector3(4, 2, 2) },
-                                },
-                                Indices = new uint[] { 2, 0, 1 },
-                            },
-                        ],
-                    }
-                ))
+            [new TestAsset("Crate.mesh", CrateId, nameof(Model), meshCount)],
+            static gem => gem.Provides(static _ => new TextImporter<Model>(".mesh", ReadModel))
         );
+
+    private static Result<Model> ReadModel(string text)
+    {
+        Mesh mesh = new()
+        {
+            Vertices = new Vertex[]
+            {
+                new() { Position = new Vector3(0, 0, 0) },
+                new() { Position = new Vector3(2, 4, 6) },
+                new() { Position = new Vector3(4, 2, 2) },
+            },
+            Indices = new uint[] { 2, 0, 1 },
+        };
+
+        return Result.Success(
+            new Model { Meshes = [.. Enumerable.Repeat(mesh, int.Parse(text, CultureInfo.InvariantCulture))] }
+        );
+    }
+
+    // The meshes in the pools, without the rows that hold none.
+    private static WorldMesh[] GetMeshes(GpuMeshes meshes) =>
+        [.. meshes.MeshList.ToArray().Where(static mesh => mesh.Version != 0)];
+
+    // Loads the crate again, as Core does when its file changed, until the new model is on the GPU or failed.
+    private static void Reload(TestRun run, GpuMeshes meshes)
+    {
+        AssetHandle<Model> crate = new(CrateId);
+        meshes.Reload(CrateId);
+        run.UpdateUntil(() =>
+        {
+            meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return meshes.Get(crate).State == GpuState.Ready;
+        });
+    }
 
     // The models of the assets of the run, over the GPU in memory.
     private static GpuMeshes Create(TestRun run, FakeGraphicsApi api) =>
