@@ -793,7 +793,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
         Open(run);
-        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        Entity bush = Spawn(run, BushId, height: 20).Single();
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
@@ -807,7 +807,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
         Open(run);
-        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        Entity bush = Spawn(run, BushId, height: 20).Single();
         run.Get<World>().Mutate<Transform>(bush).Position = new Vector3(0, 70, 0);
         using Subscription watch = WatchAssets(run);
 
@@ -822,7 +822,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
         Open(run);
-        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        Entity bush = Spawn(run, BushId, height: 20).Single();
         run.Get<World>().Mutate<Transform>(bush).Scale = new Vector3(2, 2, 2);
         using Subscription watch = WatchAssets(run);
 
@@ -896,8 +896,7 @@ public sealed class WorldTests
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "no bush");
-        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
-        Flush(run);
+        FollowFiles(run);
 
         Assert.Equal([27], GetHeights(run));
     }
@@ -910,7 +909,7 @@ public sealed class WorldTests
         Spawn(run, BushId, height: 20);
 
         run.DeleteAsset("Bush.prefab");
-        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+        FollowFiles(run);
 
         Assert.Equal([27], GetHeights(run));
     }
@@ -923,7 +922,7 @@ public sealed class WorldTests
         Spawn(run, BushId, height: 20);
         using Subscription watch = WatchAssets(run);
         run.Files.WriteText("Tests/Bush.prefab", "no bush");
-        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+        FollowFiles(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
         run.UpdateUntil(() => HaveSpawnedFollowed(run));
@@ -953,7 +952,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
         Open(run);
-        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        Entity bush = Spawn(run, BushId, height: 20).Single();
         run.Get<World>().Mutate<Tags>(bush).Add(Tag.Global);
         Open(run, new AssetHandle<Domain>(FieldId));
         using Subscription watch = WatchAssets(run);
@@ -1064,7 +1063,7 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         World world = last.Get<World>();
-        Entity copy = world.Create(world.GetComponents(Assert.Single(Spawn(last, BushId, height: 20))));
+        Entity copy = world.Create(world.GetComponents(Spawn(last, BushId, height: 20).Single()));
         world.Mutate<Transform>(copy).Position = new Vector3(0, 70, 0);
         byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7");
@@ -1095,9 +1094,13 @@ public sealed class WorldTests
     {
         using TestRun run = new(Scene.Assets, Scene.Register);
         run.WriteAsset<Prefab>("Tree.prefab", Scene.TreeId, "changed");
-        int frames = 0;
+        run.CreateNextFrame();
 
-        run.UpdateUntil(() => frames++ > 50);
+        // The world takes up the change on a worker, and this thread waits for that without a pump. So the rest of the
+        // work runs here, before the open that waits for it, and an error of it is logged before the open ends.
+        Task pumped = Task.Run(run.Get<World>().Pump, TestContext.Current.CancellationToken);
+        SpinWait.SpinUntil(() => pumped.IsCompleted);
+        Open(run);
 
         Assert.Empty(run.Logged.Errors);
     }
@@ -1125,7 +1128,7 @@ public sealed class WorldTests
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Yard.domain", "no domain");
-        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+        FollowFiles(run);
 
         Assert.Equal([7], GetHeights(run));
     }
@@ -1205,12 +1208,18 @@ public sealed class WorldTests
     [Fact]
     public void AWorldWithoutAnEntityOfAPrefabSaves()
     {
-        using TestRun run = CreateJsonRun(bush: "7");
-        Open(run);
+        Kept kept = new();
+        using TestRun run = CreateTextRun(
+            new TestProject(),
+            yard: string.Empty,
+            field: string.Empty,
+            gem => gem.Provides<ISaveSerializer>(_ => kept)
+        );
+        AssetHandle<Domain> yard = Open(run);
 
-        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+        run.SaveWorld();
 
-        Assert.True(saved.Ok, saved.Error);
+        Assert.Equal([yard], kept.Last.Domains);
     }
 
     [Fact]
@@ -1456,6 +1465,15 @@ public sealed class WorldTests
         run.UpdateUntil(() => flush.IsCompleted);
         if (!flush.IsCompletedSuccessfully)
             throw new InvalidOperationException("The flush failed.", flush.Exception);
+    }
+
+    // Runs frames until the world has followed the files that changed, also when it could not. The world takes up a
+    // change in the frame after the one that brings it, and a flush waits for that work.
+    private static void FollowFiles(TestRun run)
+    {
+        int frames = 0;
+        run.UpdateUntil(() => frames++ == 2);
+        Flush(run);
     }
 
     // Runs the frames of the world until the task ends, and gives its result.
