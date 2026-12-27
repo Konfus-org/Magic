@@ -43,7 +43,7 @@ namespace Magic.Sky;
 internal sealed class Renderer
 {
     // What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
-    private const string NotDrawn = "The sky is not drawn";
+    private const string NotDrawn = "The sky was not drawn";
 
     // Godot's default background intensity of an environment in physical light units, in nits.
     private const float BackgroundIntensityNits = 30000;

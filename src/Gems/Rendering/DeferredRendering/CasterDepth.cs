@@ -75,8 +75,8 @@ public sealed class CasterDepth(Assets assets)
             {
                 frame.Fail(
                     RenderFailureKind.Shader,
-                    "A material casts no shadow",
-                    "the depth shader of a material was not built."
+                    "A shadow was not drawn",
+                    "the depth shader of a material did not build."
                 );
             }
         }

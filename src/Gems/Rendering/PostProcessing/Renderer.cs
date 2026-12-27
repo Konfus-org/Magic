@@ -102,14 +102,14 @@ internal sealed class Renderer
             return null;
 
         if (exposureState == GpuState.Failed)
-            frame.Fail(RenderFailureKind.Shader, "Auto exposure is not applied", "its shaders did not build.");
+            frame.Fail(RenderFailureKind.Shader, "Auto exposure was not applied", "its shaders did not build.");
 
         if (bloomState == GpuState.Failed)
-            frame.Fail(RenderFailureKind.Shader, "Bloom is not drawn", "its shaders did not build.");
+            frame.Fail(RenderFailureKind.Shader, "Bloom was not drawn", "its shaders did not build.");
 
         if (tonemapState == GpuState.Failed)
         {
-            frame.Fail(RenderFailureKind.Shader, "The tonemap is not applied", "its shader did not build.");
+            frame.Fail(RenderFailureKind.Shader, "The tonemap was not applied", "its shader did not build.");
 
             return null;
         }
@@ -358,7 +358,7 @@ internal sealed class Renderer
             return true;
         }
 
-        frame.Fail(RenderFailureKind.Shader, "The post-processing is not applied", "a camera effect did not build.");
+        frame.Fail(RenderFailureKind.Shader, "The post effects were not applied", "a camera effect did not build.");
 
         return false;
     }
@@ -392,7 +392,7 @@ internal sealed class Renderer
                         Stage = ShaderStage.Compute,
                         TypeArguments = [effect.Shader],
                     },
-                    $"The pixel effect {effect.Shader.Type} is not applied"
+                    $"The pixel effect {effect.Shader.Type} was not applied"
                 );
                 _pixelEffectEntries[effect.Shader] = pass;
             }

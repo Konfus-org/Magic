@@ -27,7 +27,7 @@ internal sealed class Renderer
     /// <summary>
     /// What a frame lacks when the shader of a material's batch failed: the line of the failure banner.
     /// </summary>
-    internal const string MaterialNotDrawn = "A material is not drawn";
+    internal const string MaterialNotDrawn = "A material was not drawn";
 
     private readonly LightShadowSettings _settings;
 
