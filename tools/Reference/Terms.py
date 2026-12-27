@@ -1,6 +1,6 @@
 # Compares Magic's terms with the Cycles passes of the same view and hour, one term at a time, so that a right total
 # cannot hide two wrong terms. tools/Reference/Compare.py calls it with --terms and --passes.
-# - The albedo: Magic's Albedo debug view against the Diffuse Color pass of Cycles, where that pass holds a colour: it
+# - The albedo: Magic's Albedo debug view against the Diffuse Color pass of Cycles, where that pass holds a color: it
 #   is black on a metal and on a part that only glows. It holds no noise, so its rows are near exact.
 # - The normals: Magic's Normal debug view against the Normal pass of Cycles, as the angle between the two.
 # - The indirect diffuse light: Magic's IndirectDiffuse view shows what a white diffuse surface reflects of the light
@@ -22,15 +22,15 @@ import Noise
 import Photograph
 import Suspects
 
-# The passes that a passes file keeps: the light of each kind, the colours that the picture multiplies them by, and the
+# The passes that a passes file keeps: the light of each kind, the colors that the picture multiplies them by, and the
 # normals. Blender writes more, such as the depth, which no row reads.
 KEPT = ('Diffuse Direct', 'Diffuse Indirect', 'Diffuse Color', 'Glossy Direct', 'Glossy Indirect', 'Glossy Color',
         'Transmission Color', 'Emission', 'Normal')
-# The least transmission colour, as a luminance, at which a pixel is seen through glass. Cycles puts all the light of
+# The least transmission color, as a luminance, at which a pixel is seen through glass. Cycles puts all the light of
 # what is behind the glass in its transmission passes, and Magic's views show the surface behind it, so no term
 # compares there.
 LEAST_GLASS = 0.05
-# The least diffuse colour, as a luminance, at which a surface reflects enough diffuse light for its indirect term to
+# The least diffuse color, as a luminance, at which a surface reflects enough diffuse light for its indirect term to
 # count. Under it, such as on a metal, glass or a black surface, the term adds almost nothing to the picture.
 LEAST_DIFFUSE = 0.02
 # The part of the reference's median indirect light that is added to both sides of a ratio, so that a patch that both
@@ -87,18 +87,18 @@ def cycles_normal(normal):
 
 def albedo_rows(magic, reference, surface):
     """How far Magic's albedo is from the reference's, over the patches that are all surface: the brightness as a
-    part of the reference's, and the colour as the largest change of r/g or b/g."""
+    part of the reference's, and the color as the largest change of r/g or b/g."""
     # Over the patches of the picture's patch rows, not the larger patches of the suspects.
     whole = Suspects.patch_means(surface.astype(np.float64), Metrics.PATCH) >= 1
     m, r = Suspects.patch_means(magic, Metrics.PATCH)[whole], Suspects.patch_means(reference, Metrics.PATCH)[whole]
     bright = np.abs(Metrics.luminance(m) / np.maximum(Metrics.luminance(r), 1e-6) - 1)
     g_m, g_r = np.maximum(m[:, 1], 1e-6), np.maximum(r[:, 1], 1e-6)
-    colour = np.maximum(np.abs((m[:, 0] / g_m) / np.maximum(r[:, 0] / g_r, 1e-6) - 1),
+    color = np.maximum(np.abs((m[:, 0] / g_m) / np.maximum(r[:, 0] / g_r, 1e-6) - 1),
                         np.abs((m[:, 2] / g_m) / np.maximum(r[:, 2] / g_r, 1e-6) - 1))
     return [
         {'name': 'albedo off, median', 'value': float(np.median(bright)), 'limit': 'termAlbedoMedian'},
         {'name': 'albedo off, 90th', 'value': float(np.percentile(bright, 90)), 'limit': 'termAlbedoHigh'},
-        {'name': 'albedo colour off, median', 'value': float(np.median(colour)), 'limit': 'termAlbedoColour'},
+        {'name': 'albedo color off, median', 'value': float(np.median(color)), 'limit': 'termAlbedoColor'},
     ]
 
 
@@ -114,7 +114,7 @@ def normal_rows(magic, reference, surface):
 
 def indirect_reference(passes):
     """The light that reaches each surface indirectly in the reference, as a white diffuse surface reflects it, which
-    is the Diffuse Indirect pass, and where it counts: where the diffuse colour is not near black."""
+    is the Diffuse Indirect pass, and where it counts: where the diffuse color is not near black."""
     known = Metrics.luminance(passes['Diffuse Color']) > LEAST_DIFFUSE
     return passes['Diffuse Indirect'] * Metrics.NITS_PER_WATT, known
 
@@ -157,7 +157,7 @@ def indirect_rows(view, pose, magic, reference, known, floor):
 
 def compare(view, pose, terms, passes_path, out, usable, glass_path=None):
     """The rows and the pictures of each term, and the surfaces that the grain map reads: Magic's albedo and normals
-    and the reference's diffuse colour. terms holds Magic's 'indirect' HDR frames and its 'albedo' and
+    and the reference's diffuse color. terms holds Magic's 'indirect' HDR frames and its 'albedo' and
     'normal' screen pictures; usable is where the picture is not the sky; glass_path is the view's mask of the glass
     (tools/Reference/BuildScene.py, write_glass), white where the camera sees glass first."""
     passes = read_passes(passes_path)
@@ -172,19 +172,19 @@ def compare(view, pose, terms, passes_path, out, usable, glass_path=None):
     reference_albedo = passes['Diffuse Color']
     if albedo.shape != reference_albedo.shape:
         raise SystemExit(f'The albedo is {albedo.shape}, the passes are {reference_albedo.shape}.')
-    # Magic's views are black where no surface is drawn, and Cycles' albedo of the sky is the sky's colour. Glass is
+    # Magic's views are black where no surface is drawn, and Cycles' albedo of the sky is the sky's color. Glass is
     # left out: a glass that bends the light puts it in Cycles' transmission passes, and Magic's own glass, a pane
     # with a clear part, is in the view's mask of the glass.
     glass = Metrics.luminance(passes['Transmission Color']) > LEAST_GLASS
     if glass_path:
         glass |= Photograph.read_image(glass_path, 'Non-Color', channels=1)[..., 0] >= 0.5
     surface = usable & ~glass & (Metrics.luminance(albedo) > 0)
-    # Cycles averages the colour and the normal of an edge pixel over what it covers, and Magic's views do not, so
+    # Cycles averages the color and the normal of an edge pixel over what it covers, and Magic's views do not, so
     # the rows leave the pixels near an edge out. The pictures and the suspects keep them.
     normals = magic_normal(terms['normal'])
     flat = surface & Noise.flat(Metrics.luminance(albedo), normals)
     # Cycles' Diffuse Color is black on a metal and on a part that only glows, where Magic's albedo is the base
-    # colour, so the albedo is compared only where Cycles holds a diffuse colour.
+    # color, so the albedo is compared only where Cycles holds a diffuse color.
     diffuse = surface & (Metrics.luminance(reference_albedo) > LEAST_DIFFUSE)
     rows += albedo_rows(albedo, reference_albedo, flat & diffuse)
     pictures += write_term(out, 'albedo', albedo, reference_albedo, diffuse, ALBEDO_FLOOR,
@@ -216,8 +216,8 @@ def write_term(out, term, magic, reference, usable, floor, caption):
     # The folder is named with a forward slash, as the report page reads each picture's path.
     folder = f'terms/{term}'
     os.makedirs(os.path.join(out, folder), exist_ok=True)
-    colours = Suspects.ratio_colours(np.where(usable, magic_light, 0), np.where(usable, reference_light, 0))
-    Photograph.write_png(os.path.join(out, folder, 'ratio.png'), colours)
+    colors = Suspects.ratio_colors(np.where(usable, magic_light, 0), np.where(usable, reference_light, 0))
+    Photograph.write_png(os.path.join(out, folder, 'ratio.png'), colors)
     found = Suspects.find(magic_light, reference_light, usable, floor)
     print(f'{term} suspects')
     Suspects.print_table(found, magic.shape[1], magic.shape[0])

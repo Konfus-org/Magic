@@ -597,7 +597,7 @@ def changed_components(export, record, o):
 
 def changed_sun(export, record, o):
     """Writes back what a person changes at the sun lamp of a directional light: the way that it points, and the
-    colour and the intensity that its illuminance holds. A lamp that is no sun lamp any more holds neither of the two,
+    color and the intensity that its illuminance holds. A lamp that is no sun lamp any more holds neither of the two,
     and the export names it and the values in the report. It gives whether the record changed."""
     components = record['components']
     light = components['DirectionalLight']
@@ -607,7 +607,7 @@ def changed_sun(export, record, o):
     if changed:
         components.setdefault('Transform', {}).update(light_values(o))
     if o.data.type != 'SUN':
-        export.skip(o.name, f'the colour and the intensity of its directional light, which a {o.data.type.lower()} '
+        export.skip(o.name, f'the color and the intensity of its directional light, which a {o.data.type.lower()} '
                             'lamp of Blender does not hold: give the object a sun lamp again')
         return changed
     if all(same_value(part, was) for part, was in zip(lamp_illuminance(o), sun_illuminance(light))):
@@ -617,8 +617,8 @@ def changed_sun(export, record, o):
 
 
 def changed_kind(export, record, kind, o):
-    """Writes back what a person changes at the values that Blender holds its own way: a point lamp's colour,
-    strength, bulb and reach, an area lamp's colour, strength, size and reach, the materials in the slots of a mesh, a
+    """Writes back what a person changes at the values that Blender holds its own way: a point lamp's color,
+    strength, bulb and reach, an area lamp's color, strength, size and reach, the materials in the slots of a mesh, a
     marker's name and its tags, and the way a directional light was turned with the light that it gives. It gives
     whether the record changed."""
     if kind == 'lamp':

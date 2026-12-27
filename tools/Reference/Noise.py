@@ -5,7 +5,7 @@
 # - Temporal noise: the spread of each pixel over the still frames, over its mean, which is what the flicker row
 #   averages over the picture. It shows flicker and crawl.
 # - Spatial noise: the fine detail of Magic's light over its albedo, less the same of the reference's light over its
-#   diffuse colour, on flat surfaces. Dividing by the albedo keeps a texture from counting as grain, and taking the
+#   diffuse color, on flat surfaces. Dividing by the albedo keeps a texture from counting as grain, and taking the
 #   reference's detail away keeps its own sample noise from counting. The pixels near an edge of Magic's albedo or
 #   normals are left out: the reference is denoised and drawn softer, so its edges are not Magic's, and a sharp edge
 #   is not grain.
@@ -94,7 +94,7 @@ def spatial(magic_light, magic_albedo, reference_light, reference_albedo, known)
 
 
 def find(score, usable, least):
-    """The patches of the highest score over the usable pixels, the highest first: each one's centre in pixels and
+    """The patches of the highest score over the usable pixels, the highest first: each one's center in pixels and
     its score."""
     part = Suspects.patch_means(usable.astype(np.float64))
     means = Suspects.patch_means(score * usable) / np.maximum(part, 1e-9)
@@ -109,7 +109,7 @@ def zoomed(picture):
 
 def write(out, folder, suspects, halves, score, full, what):
     """Writes each suspect as two crops at ZOOM times the size: the halves side by side at the exposure of the crop's
-    own light, and the score map of the same crop in grey, white at full. A yellow box marks the patch. Returns the
+    own light, and the score map of the same crop in gray, white at full. A yellow box marks the patch. Returns the
     pictures for the report."""
     os.makedirs(os.path.join(out, folder), exist_ok=True)
     height, width = score.shape
@@ -122,15 +122,15 @@ def write(out, folder, suspects, halves, score, full, what):
         exposure = Photograph.exposure_for(light[light > 0]) if np.any(light > 0) else 1.0
         gap = np.full((CROP, 2, 3), 1e6)
         row = zoomed(Photograph.grade(np.concatenate([crops[0], gap, crops[1]], axis=1), exposure))
-        grey = zoomed(np.dstack([np.clip(score[top:top + CROP, left:left + CROP] / full, 0, 1)] * 3))
+        gray = zoomed(np.dstack([np.clip(score[top:top + CROP, left:left + CROP] / full, 0, 1)] * 3))
         box = [(int(each[axis] - Suspects.PATCH / 2) - corner) * ZOOM for axis, corner in (('x', left), ('y', top))]
         size = Suspects.PATCH * ZOOM
         for x in (box[0], box[0] + (CROP + 2) * ZOOM):
             Suspects.mark(row, x, box[1], size, 1.0)
-        Suspects.mark(grey, box[0], box[1], size, 1.0)
+        Suspects.mark(gray, box[0], box[1], size, 1.0)
         name = f'{number:02}'
         Photograph.write_photograph(os.path.join(out, folder, f'{name}.png'), row)
-        Photograph.write_png(os.path.join(out, folder, f'{name}-map.png'), grey)
+        Photograph.write_png(os.path.join(out, folder, f'{name}-map.png'), gray)
         caption = (f'{folder} suspect {number}: {each["score"]:.3g}, at x {each["x"] / width:.2f}, '
                    f'y {each["y"] / height:.2f}. {what}, at twice the size')
         pictures += [{'file': f'{folder}/{name}.png', 'caption': caption},
@@ -152,7 +152,7 @@ def print_table(title, suspects, width, height):
 
 def compare(out, frames, reference, usable, floor, surfaces=None):
     """The rows and the pictures of both maps. frames are Magic's still frames, and surfaces holds Magic's albedo and
-    normals and the reference's diffuse colour, from the term comparison: without them, the spatial map is not
+    normals and the reference's diffuse color, from the term comparison: without them, the spatial map is not
     made."""
     height, width = reference.shape[:2]
     frames_light = [Metrics.luminance(frame) for frame in frames]

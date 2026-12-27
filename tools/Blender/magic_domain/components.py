@@ -39,9 +39,9 @@ MARK = 'magic.'
 NUMBERS = {'Single', 'Double', 'Half'}
 WHOLE = {'Byte', 'SByte', 'Int16', 'UInt16', 'Int32', 'UInt32', 'Int64', 'UInt64'}
 
-# How Blender draws a vector and a colour of Magic: the axes of a vector of three by their names, and a colour as a
-# swatch with the gamma that Blender's own colours have.
-SUBTYPES = {'vector': {3: 'XYZ'}, 'colour': {3: 'COLOR_GAMMA', 4: 'COLOR_GAMMA'}}
+# How Blender draws a vector and a color of Magic: the axes of a vector of three by their names, and a color as a
+# swatch with the gamma that Blender's own colors have.
+SUBTYPES = {'vector': {3: 'XYZ'}, 'color': {3: 'COLOR_GAMMA', 4: 'COLOR_GAMMA'}}
 
 
 def read_schema(printed):
@@ -68,7 +68,7 @@ def handle_names(assets, root):
 
 def kind_of(field):
     """The kind of field that one member of a component is: a choice of a set, a yes or no, a number, a whole number,
-    a text, a vector, a colour, or a handle to an asset. It is nothing for a member whose type the panel has no field
+    a text, a vector, a color, or a handle to an asset. It is nothing for a member whose type the panel has no field
     for, such as a struct of its own, which stays as it was read."""
     if 'values' in field:
         return 'choice'
@@ -88,7 +88,7 @@ def kind_of(field):
         if keys <= {'x', 'y', 'z', 'w'}:
             return 'vector'
         if keys <= {'r', 'g', 'b', 'a'}:
-            return 'colour'
+            return 'color'
     return None
 
 
@@ -126,7 +126,7 @@ def as_property(field, value, names):
         return int(value)
     if kind == 'text':
         return str(value) if value is not None else ''
-    if kind in ('vector', 'colour'):
+    if kind in ('vector', 'color'):
         return [float(value.get(key, default[key])) for key in default]
     return names.get(value.get('id', 0), str(value.get('id', 0)))
 
@@ -146,7 +146,7 @@ def as_value(field, held, ids):
         return int(held), None
     if kind == 'text':
         return str(held), None
-    if kind in ('vector', 'colour'):
+    if kind in ('vector', 'color'):
         return dict(zip(field['default'], [float(part) for part in held])), None
     if held in ids:
         return {'id': ids[held]}, None

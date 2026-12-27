@@ -17,7 +17,7 @@ namespace Magic.Terrain;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A section holds each triangle of the model whose centre is in its column, with the vertices that it uses, relative
+/// A section holds each triangle of the model whose center is in its column, with the vertices that it uses, relative
 /// to the column's corner at height 0. The model's frame is the domain's. A mesh of the model gives the section a mesh
 /// for each node of a quadtree over tiles of a quarter of the section: a node holds no more than
 /// <see cref="TrianglesPerTile"/> triangles, unless it is one tile. Each mesh keeps the material slot of its mesh.
@@ -87,7 +87,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         }
 
         if (meshes.Count == 0)
-            return Result.Failure("no triangle of its source has its centre in its column.");
+            return Result.Failure("no triangle of its source has its center in its column.");
 
         if (meshes.Count == 1)
             log.Warn($"The terrain section {name} is one mesh, so its levels of detail do not keep its border.");
@@ -254,7 +254,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
     }
 
     // Adds to meshes a mesh for each node of the triangles of mesh whose
-    // centre is in the column of size metres at section, each with the vertices
+    // center is in the column of size metres at section, each with the vertices
     // that its triangles use, relative to the column's corner at height 0. A vertex on the border of a tile is on
     // the grid that the meshes share.
     private void Cut(Mesh mesh, (int X, int Z) section, float size, List<Mesh> meshes)
@@ -276,7 +276,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         if (!buckets.Triangles.TryGetValue(section, out List<int>? own))
             return;
 
-        // Each triangle is in the column that holds its centre, so each is in one section of the model. The model's
+        // Each triangle is in the column that holds its center, so each is in one section of the model. The model's
         // triangles are sorted into their sections one time, so a section reads only its own.
         Dictionary<(int X, int Z), List<int>> triangles = [];
         foreach (int i in own)
@@ -299,7 +299,7 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
         }
     }
 
-    // The triangles of a mesh by the column that holds their centre, for the size of the column that was asked last,
+    // The triangles of a mesh by the column that holds their center, for the size of the column that was asked last,
     // with the positions on the border of a tile and the step of their grid.
     private sealed record SectionBuckets(
         float Size,

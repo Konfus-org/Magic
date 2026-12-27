@@ -39,7 +39,7 @@ def read_pfm(path):
 
 
 def luminance(rgb):
-    """How bright each pixel of a colour picture is."""
+    """How bright each pixel of a color picture is."""
     return rgb @ LUMINANCE
 
 
@@ -129,7 +129,7 @@ def banding(magic_levels, reference_levels, lit, run=BANDING_RUN, step=1.0, part
     screen, where 1 is one step. First it finds the gradients: each run of run pixels across a row where the
     reference is lit, and where the means of the run's parts go one way, each by half a step or more, and the run
     rises or falls by run steps or fewer. The means hold the reference's own noise out of that choice, the way the
-    patch ratios do. Then, in those runs, it adds up how much Magic changes between neighbouring pixels, and gives
+    patch ratios do. Then, in those runs, it adds up how much Magic changes between neighboring pixels, and gives
     the part of that change which comes in a jump of a step or more that has a flat pixel on each side of it, which
     is what the edge of a band is. Magic draws the gradient as smoothly as the reference: about 0. Magic draws it as
     flat bands with a jump between them: about 1. Noise, which moves every pixel and leaves none flat, gives 0."""
@@ -163,8 +163,8 @@ def flicker(frames, lit):
 
 
 def flip(magic, reference, exposure):
-    """NVIDIA's FLIP of Magic's colour against the reference's, both at the comparison's exposure: the mean error a
-    person sees, from 0 to 1, and the map of it in the magma colours. FLIP's HDR mode takes its own exposure steps
+    """NVIDIA's FLIP of Magic's color against the reference's, both at the comparison's exposure: the mean error a
+    person sees, from 0 to 1, and the map of it in the magma colors. FLIP's HDR mode takes its own exposure steps
     about the one it is given. It needs the flip-evaluator package (tools/Reference/requirements.txt)."""
     import flip_evaluator
 
@@ -226,9 +226,9 @@ def _tests():
           f'{contrast(lifted, ramp, lit):.3f} (want 1.000 and under 1)')
 
     # FLIP of a picture against itself, and against one that is a fifth brighter.
-    colour = np.clip(random.random((64, 64, 3)), 0.02, None)
-    same, _ = flip(colour, colour, 1.0)
-    brighter, error = flip(colour * 1.2, colour, 1.0)
+    color = np.clip(random.random((64, 64, 3)), 0.02, None)
+    same, _ = flip(color, color, 1.0)
+    brighter, error = flip(color * 1.2, color, 1.0)
     print(f'mean FLIP        the same picture {same:.4f}, a fifth brighter {brighter:.4f} '
           f'(want 0.0000 and more), map {error.shape}')
 

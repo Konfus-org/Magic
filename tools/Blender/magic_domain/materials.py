@@ -1,4 +1,4 @@
-# Magic's materials as Blender materials: the colour, the maps, the emissive light and the glass.
+# Magic's materials as Blender materials: the color, the maps, the emissive light and the glass.
 #
 # One table holds both directions. Each row of it says where one value of a Magic material stands in Blender: the
 # import walks the table to build the nodes, and the export walks it to read the values back. A value stands in one
@@ -33,22 +33,22 @@ PARAMS = 'params.'
 # nothing for a value of Blender that Magic has no place for. `kind` says what the value is. `sockets` names the input
 # of the Principled BSDF that each part of the value stands behind, with the output that feeds that input for a map.
 # `behind` names the nodes from that input back to the one which holds the value, and `held` the input of the last of
-# them: the colour of a tint in its A, the factor of a map in the second input of its scale, and the image of a map in
+# them: the color of a tint in its A, the factor of a map in the second input of its scale, and the image of a map in
 # the input of the node that reads it. `absent` is the value that the shader starts with, which a material whose file
-# leaves the value out has. `space` is the colour space of a map's image in Blender, and `usage` what the image holds
-# for Magic, which the texture's `.meta` names and which picks the colour space that Magic reads it in.
+# leaves the value out has. `space` is the color space of a map's image in Blender, and `usage` what the image holds
+# for Magic, which the texture's `.meta` names and which picks the color space that Magic reads it in.
 Row = namedtuple('Row', 'name kind sockets behind held absent space usage', defaults=(None,))
 
 # The maps of the standard material, which an import builds before the factors: a factor whose map feeds its input
 # stands in the node that the map put there, and the rows of the factors find it.
-COLOUR_MAP = Row('params.colorMap', 'map', (('Base Color', 'Result'),), ('ShaderNodeMix',), 'B', None, 'sRGB',
+COLOR_MAP = Row('params.colorMap', 'map', (('Base Color', 'Result'),), ('ShaderNodeMix',), 'B', None, 'sRGB',
                  'color')
 EMISSIVE_MAP = Row('params.emissiveMap', 'map', (('Emission Color', 'Result'),), ('ShaderNodeMix',), 'B', None,
                    'sRGB', 'color')
 ORM_MAP = Row('params.ormMap', 'map', (('Roughness', 'Green'), ('Metallic', 'Blue')),
               ('ShaderNodeMath', 'ShaderNodeSeparateColor'), 0, None, 'Non-Color', 'mask')
 MAPS = (
-    COLOUR_MAP,
+    COLOR_MAP,
     ORM_MAP,
     Row('params.normalMap', 'map', (('Normal', 'Normal'),), ('ShaderNodeNormalMap',), 'Color', None, 'Non-Color',
         'normal'),
@@ -79,7 +79,7 @@ TRANSLUCENCY = Row('transmission.diffuse', 'translucency', None, None, None, 0, 
 # The table of Magic's standard material: each param of its shader, its diffuse transmission, and how the material is
 # drawn.
 STANDARD = MAPS + (
-    Row('params.color', 'colour', (('Base Color', None),), ('ShaderNodeMix',), 'A',
+    Row('params.color', 'color', (('Base Color', None),), ('ShaderNodeMix',), 'A',
         {'r': 1, 'g': 1, 'b': 1, 'a': 1}, None),
     Row('params.roughness', 'factor', (('Roughness', None),), ('ShaderNodeMath',), 1, {'x': 1}, None),
     Row('params.metalness', 'factor', (('Metallic', None),), ('ShaderNodeMath',), 1, {'x': 0}, None),
@@ -90,15 +90,15 @@ STANDARD = MAPS + (
 
 # The value of the standard material that stands behind each input of the Principled BSDF, by that input: a map that
 # the export builds puts a node between the two, and the value then stands in that node (factor_socket).
-BEHIND = {row.sockets[0][0]: row for row in STANDARD if row.kind in ('factor', 'colour', 'light')}
+BEHIND = {row.sockets[0][0]: row for row in STANDARD if row.kind in ('factor', 'color', 'light')}
 
 # The value that changes nothing, by the kind of the value: an image straight in an input of the Principled BSDF
 # drives that input alone in Blender, so the value behind the map that the export builds of it is this one.
-ONE = {'factor': 1, 'colour': (1, 1, 1, 1), 'light': (1, 1, 1, 1)}
+ONE = {'factor': 1, 'color': (1, 1, 1, 1), 'light': (1, 1, 1, 1)}
 
 # The map of Magic that one image straight in an input of the Principled BSDF is, by that input: the shape of a
 # material that another tool made, which holds the image where an import holds the node of the map.
-STRAIGHT = {'Base Color': COLOUR_MAP, 'Emission Color': EMISSIVE_MAP}
+STRAIGHT = {'Base Color': COLOR_MAP, 'Emission Color': EMISSIVE_MAP}
 
 # What a material of another tool holds its roughness and its metalness as: one image for each, straight in the input
 # of the Principled BSDF. Magic reads both from one ORM map, and this names the channel of that map which its shader
@@ -109,13 +109,13 @@ PACKED = {'Roughness': 1, 'Metallic': 2}
 # The channels of one pixel of an image of Blender, which holds them as one row of floats.
 CHANNELS = 4
 
-# The table of Magic's glass, whose shader holds a pane of its own: its colour and its roughness stand where the
+# The table of Magic's glass, whose shader holds a pane of its own: its color and its roughness stand where the
 # standard material's stand, and its clarity is how much of the light behind it the pane lets through.
-GLASS_COLOUR = Row('params.color', 'pane', (('Base Color', None),), None, None,
+GLASS_COLOR = Row('params.color', 'pane', (('Base Color', None),), None, None,
                    {'r': 1, 'g': 1, 'b': 1, 'a': 1}, None)
 GLASS_CLARITY = Row('params.clarity', 'clarity', None, None, None, {'x': 1}, None)
 GLASS = (
-    GLASS_COLOUR,
+    GLASS_COLOR,
     Row('params.roughness', 'factor', (('Roughness', None),), None, None, {'x': 1}, None),
     GLASS_CLARITY,
 ) + UNMAPPED + SIDES
@@ -131,8 +131,8 @@ Side = namedtuple('Side', 'material bsdf assets textures data')
 
 
 def set_up(node):
-    """What a node between a map and the Principled BSDF needs beyond its kind: a mix multiplies a colour by the map,
-    and a maths node multiplies a factor into one channel of it."""
+    """What a node between a map and the Principled BSDF needs beyond its kind: a mix multiplies a color by the map,
+    and a math node multiplies a factor into one channel of it."""
     if node.bl_idname == 'ShaderNodeMix':
         node.data_type = 'RGBA'
         node.blend_type = 'MULTIPLY'
@@ -171,7 +171,7 @@ def file_value(side, row):
     row that the file leaves out. A map that the file leaves out is no map at all.
 
     A param that the file holds leaves out each part that is 0, so the parts of the row's own value say which parts to
-    read: a colour of black is one alpha in the file and a black colour here. A map's param that holds no texture is
+    read: a color of black is one alpha in the file and a black color here. A map's param that holds no texture is
     no map."""
     if row.name is None:
         return row.absent
@@ -219,16 +219,16 @@ def factor_socket(side, row):
 
 
 def read_space(image, space):
-    """Puts one image in the colour space that the kind of its map needs. An image that reads a file takes the space
+    """Puts one image in the color space that the kind of its map needs. An image that reads a file takes the space
     at any time, since its file holds its pixels; an image that a person generated or packed holds its pixels itself,
-    and Blender gives such an image the pixels of its own kind again at each change of its colour space, so that image
+    and Blender gives such an image the pixels of its own kind again at each change of its color space, so that image
     takes the space once it has a file of its own (save_image)."""
     if image.source == 'FILE':
         image.colorspace_settings.name = space
 
 
 def map_image(side, row, texture_id):
-    """The image of one map of a material: the texture asset's own file, read one time and in the colour space that
+    """The image of one map of a material: the texture asset's own file, read one time and in the color space that
     the kind of the map needs."""
     image = bpy.data.images.load(side.assets[texture_id][0], check_existing=True)
     read_space(image, row.space)
@@ -263,15 +263,15 @@ def build_map(side, row, node):
 
 
 def build_glass(side):
-    """Magic's glass over the lit picture: its clarity of the light behind it straight through, tinted by its colour
+    """Magic's glass over the lit picture: its clarity of the light behind it straight through, tinted by its color
     and unbent, and the rest a lit pane. Camera, diffuse and shadow rays all get the same mix, which is what Magic's
-    blend gives the picture. The pane thus dims the light behind it by the colour times one less the alpha. In Magic,
+    blend gives the picture. The pane thus dims the light behind it by the color times one less the alpha. In Magic,
     a material that is not opaque or masked casts no shadow, unless it says that it does (Material.CastsShadows)."""
     tree = side.material.node_tree
-    colour = file_value(side, GLASS_COLOUR)
-    alpha = colour.get('a', 1)
+    color = file_value(side, GLASS_COLOR)
+    alpha = color.get('a', 1)
     clear = tree.nodes.new('ShaderNodeBsdfTransparent')
-    clear.inputs['Color'].default_value = tuple(colour.get(key, 1) for key in 'rgb') + (1,)
+    clear.inputs['Color'].default_value = tuple(color.get(key, 1) for key in 'rgb') + (1,)
     mix = tree.nodes.new('ShaderNodeMixShader')
     mix.inputs[0].default_value = file_value(side, GLASS_CLARITY).get('x', 1) * alpha
     tree.links.new(side.bsdf.outputs[0], mix.inputs[1])
@@ -281,7 +281,7 @@ def build_glass(side):
 
 def build_translucency(side):
     """Bevy's diffuse transmission, which Magic's leaves take: the part of the diffuse light that goes through to the
-    back of the surface, as a second Lambertian lobe in the base colour (DeferredRendering/PbrFunctions.slang). Cycles'
+    back of the surface, as a second Lambertian lobe in the base color (DeferredRendering/PbrFunctions.slang). Cycles'
     Translucent BSDF is that lobe, mixed in by the same part. The mix also dims the specular light by that part, which
     Magic does not; it is small for a rough leaf. A Translucent BSDF has no alpha, so the cut-out of a masked material
     holds for its Principled BSDF alone: build_cutout cuts the whole surface after this."""
@@ -303,13 +303,13 @@ def build_translucency(side):
 
 
 def build_cutout(side):
-    """Magic's masked material: where the alpha of its colour map is under the material's alpha cutoff, the surface is
+    """Magic's masked material: where the alpha of its color map is under the material's alpha cutoff, the surface is
     not there. Cycles has no cutoff, so a step of the alpha mixes the whole surface with a Transparent BSDF. The step
-    cuts the translucent part of a leaf too, which the Alpha of the Principled BSDF does not. The alpha of the colour
+    cuts the translucent part of a leaf too, which the Alpha of the Principled BSDF does not. The alpha of the color
     in the file is the alpha that Magic multiplies into the map's, as the Principled BSDF's Alpha holds it."""
     if str(side.data.get('transparency', 'opaque')).lower() != 'masked':
         return
-    node = map_node(side, COLOUR_MAP)[0]
+    node = map_node(side, COLOR_MAP)[0]
     if node is None:
         return
     tree = side.material.node_tree
@@ -349,13 +349,13 @@ def write_row(side, row, value):
             build_map(side, row, image_node(side, map_image(side, row, texture_id), texture_id))
     elif row.kind == 'factor':
         factor_socket(side, row)[0].default_value = value.get('x', 0)
-    elif row.kind in ('colour', 'pane'):
+    elif row.kind in ('color', 'pane'):
         factor_socket(side, row)[0].default_value = tuple(value.get(key, 0) for key in 'rgb') + (1,)
-        if row.kind == 'colour':
+        if row.kind == 'color':
             side.bsdf.inputs['Alpha'].default_value = value.get('a', 1)
     else:
         # Magic's emissive is a luminance in nits; Blender's emission is a radiance in W/sr/m2. An emissive of 0 is a
-        # material that gives no light, and Blender's emission colour has no meaning there.
+        # material that gives no light, and Blender's emission color has no meaning there.
         light = [value.get(key, 0) for key in 'xyz']
         bright = max(light)
         side.bsdf.inputs['Emission Strength'].default_value = bright / LUMENS_PER_WATT
@@ -433,7 +433,7 @@ def packed_image(nodes, name):
     channel of its own image, which is the value that a map of data holds, and white where no image stands, which
     multiplies the factor beside it by one. It gives the image, or the reason that the images are no one map.
 
-    Each image is read as data and not as colour, so that its values come through as they stand."""
+    Each image is read as data and not as color, so that its values come through as they stand."""
     images = [node.image for node in nodes.values()]
     names = ', '.join(sorted(image.name for image in images))
     for image in images:
@@ -497,24 +497,24 @@ def convert_straight(side):
 
 
 def read_alpha(side, row):
-    """The alpha that the colour of a material holds now, and a line when the export cannot read it.
+    """The alpha that the color of a material holds now, and a line when the export cannot read it.
 
-    The clear part of a glass carries the alpha of its colour together with its clarity, so the pane of a glass holds
-    no alpha of its own and keeps the alpha that its file holds. Magic multiplies the alpha of the colour map into the
-    colour, so the alpha of that map's image in Alpha is the alpha that the material holds already, and there too the
+    The clear part of a glass carries the alpha of its color together with its clarity, so the pane of a glass holds
+    no alpha of its own and keeps the alpha that its file holds. Magic multiplies the alpha of the color map into the
+    color, so the alpha of that map's image in Alpha is the alpha that the material holds already, and there too the
     alpha of the file stands. Any other node in Alpha is no value of a material of Magic."""
     if row.kind == 'pane':
         return file_value(side, row).get('a', 1), None
     socket = side.bsdf.inputs['Alpha']
     if not socket.is_linked:
         return socket.default_value, None
-    node, fault = map_node(side, COLOUR_MAP)
+    node, fault = map_node(side, COLOR_MAP)
     if fault:
         return None, fault
     link = socket.links[0]
     if link.from_node is not node or link.from_socket.name != 'Alpha':
         return None, (f'what {link.from_node.name} ({link.from_node.bl_idname}) gives its Alpha, which a material of '
-                      'Magic holds as the alpha of its colour map')
+                      'Magic holds as the alpha of its color map')
     return file_value(side, row).get('a', 1), None
 
 
@@ -547,10 +547,10 @@ def read_unmapped(side, row):
 
 def read_inputs(rows):
     """Each input of the Principled BSDF that a table reads a node from: the input of each row that walks back from
-    the link in it, and the Alpha that the colour of a material holds (read_alpha). Every other input of the BSDF
+    the link in it, and the Alpha that the color of a material holds (read_alpha). Every other input of the BSDF
     holds its own value alone, so a node in one of them is no value of a material of Magic."""
     read = {socket for row in rows if row.behind is not None for socket, _ in row.sockets}
-    return read | {'Alpha'} if any(row.kind == 'colour' for row in rows) else read
+    return read | {'Alpha'} if any(row.kind == 'color' for row in rows) else read
 
 
 def linked_faults(side, rows):
@@ -588,14 +588,14 @@ def read_row(side, row):
         mix = next((node for node in side.material.node_tree.nodes if node.bl_idname == 'ShaderNodeMixShader'), None)
         if mix is None:
             return None, 'the clarity of its glass, which no mix of a clear part holds any more'
-        alpha = file_value(side, GLASS_COLOUR).get('a', 1)
+        alpha = file_value(side, GLASS_COLOR).get('a', 1)
         return {'x': mix.inputs[0].default_value / alpha if alpha else 1}, None
     socket, fault = factor_socket(side, row)
     if fault:
         return None, fault
     if row.kind == 'factor':
         return {'x': socket.default_value}, None
-    if row.kind in ('colour', 'pane'):
+    if row.kind in ('color', 'pane'):
         alpha, fault = read_alpha(side, row)
         if fault:
             return None, fault

@@ -345,13 +345,13 @@ internal sealed class VolumeEffects
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    // The answer of a question that ended, also when it threw or was cancelled.
+    // The answer of a question that ended, also when it threw or was canceled.
     private static Result<bool> GetAnswer(Task<Result<bool>> question)
     {
         if (question.IsCompletedSuccessfully)
             return question.Result;
 
-        return Result.Failure(question.Exception?.InnerException?.Message ?? "the question was cancelled.");
+        return Result.Failure(question.Exception?.InnerException?.Message ?? "the question was canceled.");
     }
 
     // Adds the row of one effect material of volume, and counts it in order. It adds none while the material loads or

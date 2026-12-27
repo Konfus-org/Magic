@@ -7,7 +7,7 @@ using Magic.Media;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The colours of the picture as the window shows it, which the renderer reads.
+/// The colors of the picture as the window shows it, which the renderer reads.
 /// </summary>
 /// <remarks>
 /// Game thread.
@@ -15,7 +15,7 @@ namespace Magic.Graphics.Output;
 public sealed class OutputSettings
 {
     /// <summary>
-    /// The most colours that a palette holds.
+    /// The most colors that a palette holds.
     /// </summary>
     public const int MaxPaletteColors = PaletteColors.Capacity;
 
@@ -27,7 +27,7 @@ public sealed class OutputSettings
     /// The bits of each of red, green and blue, 1 to 8.
     /// </summary>
     /// <remarks>
-    /// Under 8, the colours show bands. A value out of the range becomes the nearest value in it, with a warning.
+    /// Under 8, the colors show bands. A value out of the range becomes the nearest value in it, with a warning.
     /// </remarks>
     public int ColorBits
     {
@@ -53,15 +53,15 @@ public sealed class OutputSettings
     } = 0.4f;
 
     /// <summary>
-    /// Whether a pattern of pixels takes the place of the bands of few colour bits or of a palette.
+    /// Whether a pattern of pixels takes the place of the bands of few color bits or of a palette.
     /// </summary>
     public bool Dithering { get; set; }
 
     /// <summary>
-    /// The colours that the picture can show, 64 at most: each pixel takes the nearest of them.
+    /// The colors that the picture can show, 64 at most: each pixel takes the nearest of them.
     /// </summary>
     /// <remarks>
-    /// An empty palette shows each colour. With a palette, the colour bits do nothing. Each colour after the first 64
+    /// An empty palette shows each color. With a palette, the color bits do nothing. Each color after the first 64
     /// is left out, with an error.
     /// </remarks>
     public ImmutableArray<Color> Palette
@@ -73,7 +73,7 @@ public sealed class OutputSettings
             if (field.Length > MaxPaletteColors)
             {
                 _log.Error(
-                    $"Rendering.Output.Palette holds {MaxPaletteColors} colours at most, so the last {field.Length - MaxPaletteColors} are left out."
+                    $"Rendering.Output.Palette holds {MaxPaletteColors} colors at most, so the last {field.Length - MaxPaletteColors} are left out."
                 );
                 field = field[..MaxPaletteColors];
             }
@@ -84,21 +84,21 @@ public sealed class OutputSettings
     } = [];
 
     /// <summary>
-    /// The colours of <see cref="Palette"/> that the output shows, each encoded for the screen.
+    /// The colors of <see cref="Palette"/> that the output shows, each encoded for the screen.
     /// </summary>
     internal ImmutableArray<Vector4> Encoded { get; private set; } = [];
 
     /// <summary>
-    /// The step between the colours of <see cref="Encoded"/>, which is how far the dithering moves a colour: the mean
-    /// distance from each colour to the colour nearest to it.
+    /// The step between the colors of <see cref="Encoded"/>, which is how far the dithering moves a color: the mean
+    /// distance from each color to the color nearest to it.
     /// </summary>
     /// <remarks>
-    /// It is 0 with fewer than two colours. For colours on a grid, it is the step of the grid, as the dithering of few
-    /// colour bits uses.
+    /// It is 0 with fewer than two colors. For colors on a grid, it is the step of the grid, as the dithering of few
+    /// color bits uses.
     /// </remarks>
     internal float EncodedStep { get; private set; }
 
-    // The sRGB colour of a linear colour, as EncodeSrgb in Core/Output.slang: the output compares the colours as the
+    // The sRGB color of a linear color, as EncodeSrgb in Core/Output.slang: the output compares the colors as the
     // screen shows them.
     private static Vector4 Encode(Color color) =>
         new(Color.EncodeSrgb(color.R), Color.EncodeSrgb(color.G), Color.EncodeSrgb(color.B), 1);

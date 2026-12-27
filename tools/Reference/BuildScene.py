@@ -259,14 +259,14 @@ def write_mask(scene, path):
     write_flat_mask(scene, path, 3)
 
 
-def flat_material(name, colour):
-    """A material that shows one colour and lights nothing else: an emission of that colour."""
+def flat_material(name, color):
+    """A material that shows one color and lights nothing else: an emission of that color."""
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes = material.node_tree.nodes
     nodes.clear()
     emission = nodes.new('ShaderNodeEmission')
-    emission.inputs['Color'].default_value = (colour, colour, colour, 1)
+    emission.inputs['Color'].default_value = (color, color, color, 1)
     output = nodes.new('ShaderNodeOutputMaterial')
     material.node_tree.links.new(emission.outputs[0], output.inputs[0])
     return material

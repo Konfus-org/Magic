@@ -352,7 +352,7 @@ public sealed class AssetsTests
     }
 
     [Fact]
-    public async Task ALoadInProgressIsCancelledWhenTheAssetsEnd()
+    public async Task ALoadInProgressIsCanceledWhenTheAssetsEnd()
     {
         Library library = new();
         library.Notes.Held = new TaskCompletionSource();

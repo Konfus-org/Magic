@@ -33,7 +33,7 @@ internal static class DeferredDebugViews
     /// </summary>
     public static readonly DebugView[] Views =
     [
-        CreateShaded("Albedo", SurfaceDebugView.Albedo, OutputMode.Display, "The base colour of each surface."),
+        CreateShaded("Albedo", SurfaceDebugView.Albedo, OutputMode.Display, "The base color of each surface."),
         CreateShaded(
             "Normal",
             SurfaceDebugView.Normal,

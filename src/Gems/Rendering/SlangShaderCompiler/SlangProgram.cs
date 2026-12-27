@@ -10,7 +10,7 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 internal static class SlangProgram
 {
-    // The most objects that one compile makes and releases: the entry point, the program, the specialised program,
+    // The most objects that one compile makes and releases: the entry point, the program, the specialized program,
     // the linked program and the code.
     private const int MaxOwned = 5;
 
@@ -19,7 +19,7 @@ internal static class SlangProgram
     /// the session and its modules after.
     /// </summary>
     /// <remarks>
-    /// It loads the modules into the session in dependency order, then finds, specialises and links the entry. It is
+    /// It loads the modules into the session in dependency order, then finds, specializes and links the entry. It is
     /// pure over its inputs, apart from the worker it drives, which only this compile uses while it runs.
     /// </remarks>
     public static unsafe Result<CompiledShader> Compile(
@@ -83,7 +83,7 @@ internal static class SlangProgram
                 void* layout = Slang.GetLayout(program, 0, &diagnostics);
                 messages = Slang.TakeDiagnostics(ref diagnostics);
                 if (layout == null)
-                    return Result.Failure($"the program has no layout to specialise from:\n{messages}");
+                    return Result.Failure($"the program has no layout to specialize from:\n{messages}");
 
                 Slang.SpecializationArg* args = stackalloc Slang.SpecializationArg[typeArguments.Count];
                 for (int i = 0; i < typeArguments.Count; i++)
@@ -104,7 +104,7 @@ internal static class SlangProgram
                 result = Slang.Specialize(program, args, typeArguments.Count, &specialized, &diagnostics);
                 messages = Slang.TakeDiagnostics(ref diagnostics);
                 if (result < 0 || specialized == null)
-                    return Result.Failure($"the entry does not specialise to those types:\n{messages}");
+                    return Result.Failure($"the entry does not specialize to those types:\n{messages}");
 
                 owned[ownedCount++] = specialized;
                 program = specialized;

@@ -58,7 +58,7 @@
     "patchRelativeLow": { "min": 0.8 },
     "patchRelativeHigh": { "max": 1.25 },
     "contrast": { "min": 0.8, "max": 1.25 },
-    "pointColour": { "max": 0.05 },
+    "pointColor": { "max": 0.05 },
     "pointAcrossAngles": { "max": 0.05 },
     "settleFrames": { "max": 10 },
     "edgeNoise": { "max": 1.5 },
@@ -71,7 +71,7 @@
     "nonFinitePixels": { "max": 0 },
     "termAlbedoMedian": { "max": 0.01 },
     "termAlbedoHigh": { "max": 0.01 },
-    "termAlbedoColour": { "max": 0.015 },
+    "termAlbedoColor": { "max": 0.015 },
     "termNormalMedian": { "max": 0.5 },
     "termNormalHigh": { "max": 0.5 },
     "termIndirectRelativeLow": { "min": 0.87 },
@@ -86,7 +86,7 @@
     "contrast": "A quarter either way, as the patch ratio's percentiles allow. Not yet measured over runs.",
     "termAlbedoMedian": "About one 8-bit step of the albedo screenshot, more than 3 times the spread of 3 runs (0.0006). A second Cycles seed moves it by 0. Pixels near an edge are left out.",
     "termAlbedoHigh": "About one 8-bit step of the albedo screenshot, more than 3 times the spread of 3 runs (0.0025).",
-    "termAlbedoColour": "3 times the spread of 3 runs (0.005).",
+    "termAlbedoColor": "3 times the spread of 3 runs (0.005).",
     "termNormalMedian": "The 8-bit normal screenshot moves a normal by up to about 0.5 degrees, more than 3 times the spread of 3 runs (0.027). Pixels near an edge are left out.",
     "termNormalHigh": "The 8-bit step of the normal screenshot (0.5 degrees), more than 3 times the spread of 3 runs (0.096).",
     "termIndirectRelativeLow": "A second Cycles seed against the first gives a 10th percentile of 0.875, less 3 times the spread of 3 runs (0.002). Measured when the median was 1, so it holds over the median.",
@@ -97,7 +97,7 @@
   },
   "proposed": [
     "patchRelativeLow", "patchRelativeHigh", "contrast", "firefliesPerMillion", "bandingPart", "flickerPart",
-    "meanFlip", "leakNits", "termAlbedoMedian", "termAlbedoHigh", "termAlbedoColour", "termNormalMedian",
+    "meanFlip", "leakNits", "termAlbedoMedian", "termAlbedoHigh", "termAlbedoColor", "termNormalMedian",
     "termNormalHigh", "termIndirectRelativeLow", "termIndirectRelativeHigh", "termIndirectRelativePoint",
     "noiseFlickerHigh", "noiseGrainHigh"
   ],
@@ -106,7 +106,7 @@
     "gpuFrameMs": 0.1,
     "flickerPart": 0.25,
     "bandingPart": 0.35,
-    "pointColour": 0.35,
+    "pointColor": 0.35,
     "pointAcrossAngles": 1.5,
     "firefliesPerMillion": 0.15,
     "noiseFlickerHigh": 0.15,
@@ -115,7 +115,7 @@
   },
   "proposedTolerances": [
     "patchRelativeLow", "patchRelativeHigh", "contrast", "meanFlip", "gpuFrameMs", "flickerPart", "bandingPart",
-    "pointColour", "pointAcrossAngles", "firefliesPerMillion", "noiseFlickerHigh", "noiseGrainHigh",
+    "pointColor", "pointAcrossAngles", "firefliesPerMillion", "noiseFlickerHigh", "noiseGrainHigh",
     "termIndirectRelativePoint"
   ]
 }

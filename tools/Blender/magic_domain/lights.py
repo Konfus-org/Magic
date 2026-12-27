@@ -214,7 +214,7 @@ def rect_light_pose(o):
 
 
 def place_sun(collection, name, components, world):
-    """A directional light of a domain as a sun lamp at the rotation, the colour and the strength that the domain's own
+    """A directional light of a domain as a sun lamp at the rotation, the color and the strength that the domain's own
     files hold, where its entity stands. The import lights a scene with these, and set_hour puts the light of one hour
     in their place. Magic reads the direction of such a light alone, so the place is for a person to find it by."""
     o = sun_lamp(name, sun_towards(components), sun_illuminance(components['DirectionalLight']))
@@ -239,7 +239,7 @@ def sun_lamp(name, towards, illuminance):
 
 
 def sun_illuminance(light):
-    """What a directional light of Magic gives, in lux per channel: its colour times its intensity. It is the one
+    """What a directional light of Magic gives, in lux per channel: its color times its intensity. It is the one
     value that a sun lamp of Blender holds, and both directions go through it."""
     c = light.get('color', {'r': 1, 'g': 1, 'b': 1})
     return Vector((c['r'], c['g'], c['b'])) * light.get('intensity', 0)
@@ -251,13 +251,13 @@ def lamp_illuminance(o):
 
 
 def sun_light_values(o):
-    """A sun lamp of Blender as the colour and the intensity of Magic's directional light, split as sun_lamp split
-    them: the intensity is the brightest channel of the illuminance, and the colour is the illuminance over it. A lamp
-    that gives nothing keeps its colour, which has no meaning at an intensity of 0."""
+    """A sun lamp of Blender as the color and the intensity of Magic's directional light, split as sun_lamp split
+    them: the intensity is the brightest channel of the illuminance, and the color is the illuminance over it. A lamp
+    that gives nothing keeps its color, which has no meaning at an intensity of 0."""
     illuminance = lamp_illuminance(o)
     intensity = max(illuminance)
-    colour = illuminance / intensity if intensity else Vector((o.data.color[0], o.data.color[1], o.data.color[2]))
-    return {'color': {'r': colour.x, 'g': colour.y, 'b': colour.z}, 'intensity': intensity}
+    color = illuminance / intensity if intensity else Vector((o.data.color[0], o.data.color[1], o.data.color[2]))
+    return {'color': {'r': color.x, 'g': color.y, 'b': color.z}, 'intensity': intensity}
 
 
 def sun_direction(o):
@@ -354,7 +354,7 @@ def rect_light_values(o):
 
 def lit_by(lit):
     """The light that lights the world, from what `query Rendering.Sky.Sun` prints: the unit direction towards it
-    in Magic's axes, its colour times its intensity in lux, and what it is to the sky. Magic picks it by the
+    in Magic's axes, its color times its intensity in lux, and what it is to the sky. Magic picks it by the
     renderer's own rule, so no rule of it stands here."""
     towards, illuminance = ([value.get(axis, 0) for axis in 'xyz']
                             for value in (lit['directionToLight'], lit['illuminance']))

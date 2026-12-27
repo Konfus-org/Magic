@@ -92,7 +92,7 @@ public sealed partial class ScriptStateTests
         ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new();
 
-        state.Set(ParseValues("""{ "armour": 2, "range": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "armor": 2, "range": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }

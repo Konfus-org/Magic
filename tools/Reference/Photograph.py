@@ -8,7 +8,7 @@ import numpy as np
 import Metrics
 import Settings
 
-# The middle grey that the exposure puts the picture's median at, and the brightness the grade turns about.
+# The middle gray that the exposure puts the picture's median at, and the brightness the grade turns about.
 PIVOT = 0.18
 # The preview JPEG: half the width and height at this quality is about 100 KB of a 1600 by 900 picture.
 QUALITY = 85
@@ -16,26 +16,26 @@ GRADE = Settings.TESTS['grade']
 
 
 def exposure_for(light):
-    """The exposure that puts a picture's median light at the middle grey."""
+    """The exposure that puts a picture's median light at the middle gray."""
     return PIVOT / max(float(np.median(light)), 1e-9)
 
 
 def exposure_for_leak(nits):
     """The exposure of the pictures of a view whose reference holds no light, such as a sealed room: it puts the leak
-    limit at the middle grey, so a leak shows."""
+    limit at the middle gray, so a leak shows."""
     return PIVOT / nits
 
 
 def grade(linear, exposure):
     """The look's grade on a picture: the exposure, then the warm and cool split of the highlights against the
-    shadows, then the saturation, then the contrast about the middle grey. Magic's half and the reference's half get
+    shadows, then the saturation, then the contrast about the middle gray. Magic's half and the reference's half get
     the same numbers."""
     rgb = np.clip(linear, 0, None) * exposure
     high = Metrics.luminance(rgb)[..., None]
     high = high / (high + PIVOT)
     rgb = rgb * (high * np.array(GRADE['highlights']) + (1 - high) * np.array(GRADE['shadows']))
-    grey = Metrics.luminance(rgb)[..., None]
-    rgb = np.clip(grey + GRADE['saturation'] * (rgb - grey), 0, None)
+    gray = Metrics.luminance(rgb)[..., None]
+    rgb = np.clip(gray + GRADE['saturation'] * (rgb - gray), 0, None)
     return PIVOT * (rgb / PIVOT) ** GRADE['contrast']
 
 
@@ -59,7 +59,7 @@ def decode_srgb(encoded):
 
 
 def write_png(path, rgb):
-    """Writes colour from 0 to 1, already encoded for the screen, top row first."""
+    """Writes color from 0 to 1, already encoded for the screen, top row first."""
     import bpy
     height, width = rgb.shape[:2]
     image = bpy.data.images.new('out', width, height)
@@ -72,7 +72,7 @@ def write_png(path, rgb):
 
 def write_photograph(path, graded, scale=1):
     """Writes graded light as a photograph of it: Blender's AgX view transform, which rolls the highlights off and
-    keeps the colour of a bright surface. The path's suffix gives the format, and scale shrinks the picture. Two
+    keeps the color of a bright surface. The path's suffix gives the format, and scale shrinks the picture. Two
     pictures of one graded array, such as the split and its JPEG, grade it one time."""
     import bpy
     scene = bpy.context.scene
