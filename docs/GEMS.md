@@ -201,6 +201,7 @@ for the files of its extension, and the script that it makes gives each copy.
 
 - It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
   entity goes, and when the run ends.
+- When the file of a script changes, new copies take the place of its copies and keep their values.
 - A behavior far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
   updates each frame.
 - If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that

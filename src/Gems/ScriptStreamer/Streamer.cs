@@ -24,10 +24,10 @@ namespace Magic.ScriptStreamer;
 /// Each <see cref="Update"/> starts the scripts that have no copy, when the world is not loading, and gives each copy
 /// the values of its slot that changed since it took them. It loads the <see cref="Script"/> and asks it for each
 /// copy. A script that does not load, as when no gem reads its language, goes to the log one time and stays on its
-/// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again.
-/// Each hook stops the copies whose entity or handle went. If a copy cannot be made or started, or a hook throws, the
-/// error is logged and the handle is taken off the entity. A behavior far from the cameras updates less often
-/// (<see cref="Pacing"/>), unless its entity is global. Game thread.
+/// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again,
+/// with the state of the copies that stopped. Each hook stops the copies whose entity or handle went. If a copy cannot
+/// be made or started, or a hook throws, the error is logged and the handle is taken off the entity. A behavior far
+/// from the cameras updates less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
 internal sealed class Streamer(World world, Assets assets, JsonDialect json, PacingSettings pacing, Log log)
     : Disposable,
@@ -58,15 +58,8 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     {
         foreach (((Entity entity, AssetHandle<Script> script), Copy copy) in _attached)
         {
-            if (!IsNamed(entity, script))
-                continue;
-
-            List<KeyValuePair<string, JsonElement>> state = _state.Read(copy.Script);
-            ref ScriptContainer container = ref world.Mutate<ScriptContainer>(entity);
-            container.Keep(script, world.ScriptValueSets.Add(CollectionsMarshal.AsSpan(state)));
-
-            // The copy holds what the save just read out of it, so the set that the slot now has is no new values.
-            copy.Values = GetValues(in container, script);
+            if (IsNamed(entity, script))
+                KeepState(entity, script, copy);
         }
     }
 
@@ -216,6 +209,17 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     private bool IsNamed(Entity entity, AssetHandle<Script> script) =>
         world.IsAlive(entity) && world.Has<ScriptContainer>(entity) && world.Get<ScriptContainer>(entity).Has(script);
 
+    // Writes the state of copy into the slot of script on entity, for the copy that comes after it.
+    private void KeepState(Entity entity, AssetHandle<Script> script, Copy copy)
+    {
+        List<KeyValuePair<string, JsonElement>> state = _state.Read(copy.Script);
+        ref ScriptContainer container = ref world.Mutate<ScriptContainer>(entity);
+        container.Keep(script, world.ScriptValueSets.Add(CollectionsMarshal.AsSpan(state)));
+
+        // The copy holds what was just read out of it, so the set that the slot now has is no new values.
+        copy.Values = GetValues(in container, script);
+    }
+
     // Logs why script failed on entity, and takes its handle off the entity, so it
     // is not tried again.
     private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
@@ -226,7 +230,7 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     }
 
     // Stops each copy of script and forgets what loaded of it, so the next MatchSlots
-    // starts its copies from the script as it loads now.
+    // starts its copies from the script as it loads now, with the state of the copies that stop.
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
@@ -236,6 +240,18 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
             ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
             if (attached != script)
                 continue;
+
+            if (IsNamed(entity, script))
+            {
+                // Values that the copy has not taken up yet are a part of the state that the next copy starts with.
+                ScriptSlot slot = new(script, GetValues(world.Get<ScriptContainer>(entity), script));
+                if (!IsTakenUp(entity, slot))
+                    Tune(copy, slot, entity);
+            }
+
+            // A copy that refused those values is off its entity.
+            if (IsNamed(entity, script))
+                KeepState(entity, script, copy);
 
             End(entity, copy.Script);
             _attached.RemoveAt(i);

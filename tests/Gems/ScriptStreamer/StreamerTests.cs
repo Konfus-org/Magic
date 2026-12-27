@@ -209,6 +209,35 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void AChangedScriptAssetKeepsTheStateOfItsCopies()
+    {
+        Counter counter = new();
+        Counter next = new();
+        using Stage stage = new(counter, next);
+        stage.Attach();
+        counter.Step = 9;
+        stage.ChangeScript();
+
+        stage.Run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(9, next.StepAtStart);
+    }
+
+    [Fact]
+    public void NewValuesThatComeWithAChangedScriptAssetReachTheNewCopy()
+    {
+        Counter next = new();
+        using Stage stage = new(new Counter(), next);
+        Entity entity = stage.Attach();
+        stage.SetValues(entity, """{ "step": 7 }""");
+        stage.ChangeScript();
+
+        stage.Run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(7, next.StepAtStart);
+    }
+
+    [Fact]
     public void NewValuesInTheSlotReachTheCopyThatRuns()
     {
         Counter counter = new();
