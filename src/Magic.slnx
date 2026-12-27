@@ -74,6 +74,7 @@
     <Project Path="../tests/Gems/Rendering/CascadedShadows/CascadedShadows.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/DeferredRendering/DeferredRendering.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/Impostors/Impostors.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/LevelsOfDetail/LevelsOfDetail.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/PostProcessing/PostProcessing.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/ProbeReflections/ProbeReflections.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/ShadowMaps/ShadowMaps.Tests.csproj" />

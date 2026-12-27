@@ -10,6 +10,9 @@
     <!-- meshoptimizer is a C API over arrays. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LevelsOfDetail.Tests" />
+  </ItemGroup>
   <!-- meshoptimizer, built from its release tag as a shared library. -->
   <ItemGroup>
     <NativeLibrary

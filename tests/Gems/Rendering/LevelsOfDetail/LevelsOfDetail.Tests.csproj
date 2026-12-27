@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the LevelsOfDetail gem: one class each. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/LevelsOfDetail/LevelsOfDetail.csproj" />
+    <!-- The gem whose data its steps take. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
+  </ItemGroup>
+  <!-- In a run, the load context of the gem finds its native libraries in their runtimes folder. The tests have no such
+       context, so they need the libraries beside the assembly. -->
+  <Target Name="CopyNativeLibrariesBesideTheTests" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <_NativeBesideTheTests Include="$(OutDir)runtimes/$(MagicNativeRid)/native/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_NativeBesideTheTests)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
