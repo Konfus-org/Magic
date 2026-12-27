@@ -125,26 +125,26 @@ internal sealed class VulkanShaders : Disposable
         }
 
         GpuFormat depth = targets.Depth is { } target ? _getFormat(target.Texture) : GpuFormat.Unknown;
-        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, (shaders, colors, depth));
-        if (!Unsafe.IsNullRef(ref kept))
-        {
-            kept.Timestamp = _frameTimestamp;
-            if (!kept.IsStale)
-                return kept.Pipeline;
-
-            // A shader of the pipeline compiled again: the pipeline is built again, and the old one draws meanwhile.
-            kept.IsStale = false;
-            BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, true)
-                .FireAndForget(_log);
-
+        ref Asked kept = ref CollectionsMarshal.GetValueRefOrAddDefault(
+            _drawPipelines,
+            (shaders, colors, depth),
+            out bool wasAsked
+        );
+        kept.Timestamp = _frameTimestamp;
+        if (wasAsked && !kept.IsStale)
             return kept.Pipeline;
-        }
 
-        GetOrStart(shaders.Pixel).BuildingPipelineCount++;
-        _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp, false);
-        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, false).FireAndForget(_log);
+        // A shader of the pipeline compiled again: the pipeline is built again, and the old one draws meanwhile. With
+        // no old one, this is a first build again, so the shader is loading and a failure fails it.
+        kept.IsStale = false;
+        bool isRebuild = kept.Pipeline is not null;
+        if (!isRebuild)
+            GetOrStart(shaders.Pixel).BuildingPipelineCount++;
 
-        return null;
+        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, isRebuild)
+            .FireAndForget(_log);
+
+        return kept.Pipeline;
     }
 
     /// <summary>

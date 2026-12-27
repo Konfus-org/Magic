@@ -90,9 +90,7 @@ public sealed class VulkanShadersTests
     {
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
-        bench.Pipelines.Refused.TryAdd(bench.Compile(draw.Pixel), true);
-        bench.Compile(draw.Vertex);
-        bench.TryBuild(draw);
+        bench.BuildRefused(draw, draw.Pixel);
         CompiledShader repaired = bench.Edit(draw.Pixel);
 
         bench.Run.UpdateUntil(() => bench.Get(draw) is not null);
@@ -187,6 +185,33 @@ public sealed class VulkanShadersTests
 
         Assert.Same(newest, bench.Pipelines.GetShader(bench.Shaders.Get(fill)?.Pipeline));
         Assert.Single(bench.Pipelines.Started);
+    }
+
+    [Fact]
+    public void AShaderWithNoPipelineFailsWhenItsPipelineDoesNotBuildAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildRefused(draw, draw.Pixel);
+        bench.Pipelines.Refused.TryAdd(bench.Edit(draw.Pixel), true);
+
+        bench.Get(draw);
+        bench.Run.UpdateUntil(() => bench.Run.Logged.Errors.Count == 2);
+
+        Assert.Equal(GpuState.Failed, bench.Shaders.GetState(draw.Pixel));
+    }
+
+    [Fact]
+    public void AShaderWithNoPipelineIsLoadingWhileItsPipelineIsBuiltAgain()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.BuildRefused(draw, draw.Pixel);
+        bench.Pipelines.Hold(bench.Edit(draw.Pixel));
+
+        bench.Get(draw);
+
+        Assert.Equal(GpuState.Loading, bench.Shaders.GetState(draw.Pixel));
     }
 
     private static ShaderEntry CreateEntry(string name, ulong module, ShaderStage stage) =>
@@ -319,6 +344,18 @@ public sealed class VulkanShadersTests
             TryBuild(draw);
 
             return Get(draw) ?? throw new InvalidOperationException($"{draw.Pixel.Name} has no pipeline.");
+        }
+
+        /// <summary>
+        /// Compiles the shaders of the draw, and fails the first build of its pipeline because of the shader
+        /// <paramref name="refused"/> of it.
+        /// </summary>
+        public void BuildRefused(DrawShaders draw, in ShaderEntry refused)
+        {
+            CompiledShader vertex = Compile(draw.Vertex);
+            CompiledShader pixel = Compile(draw.Pixel);
+            Pipelines.Refused.TryAdd(refused == draw.Vertex ? vertex : pixel, true);
+            TryBuild(draw);
         }
     }
 
