@@ -11,7 +11,7 @@ namespace Magic.SkyOcclusion;
 public sealed class SkyOcclusionSettings
 {
     /// <summary>
-    /// The metres that the map covers along x and along z, centerd on the camera.
+    /// The metres that the map covers along x and along z, centered on the camera.
     /// </summary>
     /// <remarks>
     /// Past it, every point sees the sky.

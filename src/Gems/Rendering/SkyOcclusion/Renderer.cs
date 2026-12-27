@@ -101,7 +101,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The views step: the view from above, centerd on the camera at whole texels.
+    /// The views step: the view from above, centered on the camera at whole texels.
     /// </summary>
     /// <remarks>
     /// The whole texels keep the map from swimming as the camera moves.
@@ -144,7 +144,7 @@ internal sealed class Renderer
         if (!GetMaps(frame, graph, state.Map).IsStale)
             return default(AuxiliaryViews);
 
-        // A map that is drawn again is centerd on the camera, also while its draws wait for a shader.
+        // A map that is drawn again is centered on the camera, also while its draws wait for a shader.
         state.DrawnCamera = camera;
         TopView top = GetTopView(state);
         Matrix4x4 clipFromWorld = top.ViewFromWorld * top.ClipFromView;

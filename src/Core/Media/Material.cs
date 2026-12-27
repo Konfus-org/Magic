@@ -90,7 +90,7 @@ public sealed record MaterialTransmission
     public float Diffuse { get; init; }
 
     /// <summary>
-    /// Meters that the light goes through inside the surface, which bends what shows through it.
+    /// Metres that the light goes through inside the surface, which bends what shows through it.
     /// </summary>
     /// <remarks>
     /// 0 is a thin pane.
@@ -103,7 +103,7 @@ public sealed record MaterialTransmission
     public float Ior { get; init; } = 1.5f;
 
     /// <summary>
-    /// Meters in the surface after which the light that goes through has <see cref="AttenuationColor"/>.
+    /// Metres in the surface after which the light that goes through has <see cref="AttenuationColor"/>.
     /// </summary>
     /// <remarks>
     /// Null is no attenuation.

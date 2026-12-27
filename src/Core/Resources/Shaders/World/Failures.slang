@@ -62,7 +62,7 @@ struct FailureRow
 }
 
 // Whether a pixel, at an offset in pixels from the anchor, lies on a dot of the failure's text. The text flows in a
-// block a number of characters wide, centerd on the anchor, its rows repeating down and up, with a gap after each
+// block a number of characters wide, centered on the anchor, its rows repeating down and up, with a gap after each
 // copy. A block as wide as a whole copy repeats across too. The dot moves by whole periods to be positive first,
 // because signed division and remainder of a negative number draw the rows above the anchor wrong on this target.
 bool IsTextPixel(FailureRow failure, float2 offset, uint columns)

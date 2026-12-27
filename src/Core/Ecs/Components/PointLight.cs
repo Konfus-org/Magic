@@ -18,7 +18,7 @@ public record struct PointLight : IComponent
     public float Intensity = 64;
 
     /// <summary>
-    /// Meters that it reaches: its light fades to nothing there.
+    /// Metres that it reaches: its light fades to nothing there.
     /// </summary>
     /// <remarks>
     /// The part that draws the light can leave it out of everything farther. 0 means where its light falls below
@@ -27,7 +27,7 @@ public record struct PointLight : IComponent
     public float Range;
 
     /// <summary>
-    /// Meters from the bulb's center to its surface, which widens its highlights as a real bulb's are.
+    /// Metres from the bulb's center to its surface, which widens its highlights as a real bulb's are.
     /// </summary>
     public float Radius = 0.05f;
 
@@ -43,7 +43,7 @@ public record struct PointLight : IComponent
     public PointLight() { }
 
     /// <summary>
-    /// Meters it reaches: its <see cref="Range"/>, or where its light fades out when that is 0.
+    /// Metres it reaches: its <see cref="Range"/>, or where its light fades out when that is 0.
     /// </summary>
     public readonly float Reach => Range == 0 ? SpotLight.GetReach(Intensity) : Range;
 }

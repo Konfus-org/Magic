@@ -12,7 +12,7 @@ using Magic.Worlds;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>spawn</c>: puts a prefab, by its path, its id or its name, in the world at x y z, or a few meters in
+/// <c>spawn</c>: puts a prefab, by its path, its id or its name, in the world at x y z, or a few metres in
 /// front of the player.
 /// </summary>
 /// <remarks>
@@ -33,7 +33,7 @@ internal static class SpawnCommand
 
         return new Command(
             "spawn",
-            "Puts a prefab in the world at x y z, or a few meters in front of the player",
+            "Puts a prefab in the world at x y z, or a few metres in front of the player",
             (arguments, cancel) => SpawnAsync(assets, world, arguments.Get(name), arguments.Get(where), cancel)
         )
         {
