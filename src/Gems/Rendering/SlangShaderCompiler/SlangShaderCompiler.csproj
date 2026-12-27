@@ -14,6 +14,9 @@
     <SlangTag>v2026.9.2</SlangTag>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SlangShaderCompiler.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <MagicBuildInfo Include="SlangTag" Value="$(SlangTag)" />
   </ItemGroup>
   <!-- The compiler alone, built from source: no tools, tests, examples, language server, interpreter, runtime or

@@ -80,7 +80,9 @@
     <Project Path="../tests/Gems/Rendering/ShadowMaps/ShadowMaps.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/Sky/Sky.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/SkyOcclusion/SkyOcclusion.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/VulkanGraphics/VulkanGraphics.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
     <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />
