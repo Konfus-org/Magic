@@ -72,7 +72,7 @@ public sealed class BuiltInCommandsTests
         cli.Terminal.Enter("exit --now");
         cli.Run.UpdateUntil(() => cli.Run.ExitCode is not null);
 
-        Assert.True(cli.Run.Get<World>().IsLoading);
+        Assert.False(cli.Run.Get<World>().Started.IsCompleted);
     }
 
     [Theory]
