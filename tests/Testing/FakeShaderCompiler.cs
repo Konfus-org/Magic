@@ -21,6 +21,11 @@ public sealed class FakeShaderCompiler : IShaderCompiler
     public Dictionary<string, ImmutableArray<ShaderField>> Fields { get; } = [];
 
     /// <summary>
+    /// The names of the structs that the compiler cannot reflect, as when an edit broke their file.
+    /// </summary>
+    public HashSet<string> Broken { get; } = [];
+
+    /// <summary>
     /// The contract that a struct implements, or why the compiler cannot tell, by the name of the struct. The others
     /// implement none.
     /// </summary>
@@ -52,8 +57,10 @@ public sealed class FakeShaderCompiler : IShaderCompiler
     }
 
     public Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(ShaderTypeArgument type, CancellationToken cancel) =>
-        Task.FromResult(
-            Result.Success(Fields.GetValueOrDefault(type.Type, [new ShaderField("Tint", 0, 16, "float4")]))
+        Task.FromResult<Result<ImmutableArray<ShaderField>>>(
+            Broken.Contains(type.Type)
+                ? Result.Failure("The file of the struct is broken.")
+                : Result.Success(Fields.GetValueOrDefault(type.Type, [new ShaderField("Tint", 0, 16, "float4")]))
         );
 
     public Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel) =>

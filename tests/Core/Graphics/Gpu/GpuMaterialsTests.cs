@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization.Metadata;
@@ -13,6 +14,7 @@ using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
+using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -35,7 +37,15 @@ public sealed class GpuMaterialsTests
     // The module of the shader of the paint. The fake compiler knows each module, so it needs no file.
     private const ulong ShaderId = 9;
 
-    private static readonly TestAsset _paint = new("Paint.paint", PaintId, nameof(Material));
+    // The texture that the paint sets, when its shader has a field for it.
+    private const ulong WallId = 10;
+
+    // The paint's shader has no file, so its struct has no name.
+    private const string ShaderStruct = "";
+
+    private static readonly TestAsset _paint = new("Paint.paint", PaintId, nameof(Material), "0.25");
+
+    private static readonly TestAsset _wall = new("Wall.tex", WallId, nameof(Texture));
 
     [Fact]
     public void TheFirstAskGivesNoMaterialWhileItLoads()
@@ -235,20 +245,156 @@ public sealed class GpuMaterialsTests
         Assert.Equal(initializers, MemoryMarshal.Cast<byte, float>(bytes).ToArray());
     }
 
-    // A run whose project holds the file of the paint: a material that sets the tint of its shader.
-    private static TestRun CreateRun() => new([_paint], ProvidePaint);
+    [Fact]
+    public void AMaterialWhoseFileChangedHasItsNewParams()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        Settle(run, materials, CreateInstance(PaintId));
+        run.WriteAsset<Material>("Paint.paint", PaintId, "0.75");
+        materials.Reload(PaintId);
+
+        UpdateUntil(run, materials, () => GetRow(materials, CreateInstance(PaintId))[0] != 0.25f);
+
+        Assert.Equal([0.75f, 0.5f, 0.75f, 1], GetRow(materials, CreateInstance(PaintId)));
+    }
+
+    [Fact]
+    public void AMaterialWhoseFileIsGoneKeepsItsParams()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        Settle(run, materials, CreateInstance(PaintId));
+        int errors = run.Logged.Errors.Count;
+        run.DeleteAsset("Paint.paint");
+        materials.Reload(PaintId);
+
+        // Nothing but its error shows that a load failed whose material stays.
+        UpdateUntil(run, materials, () => run.Logged.Errors.Count > errors);
+
+        Assert.Equal([0.25f, 0.5f, 0.75f, 1], GetRow(materials, CreateInstance(PaintId)));
+    }
+
+    [Fact]
+    public void ATextureThatLoadedAgainIsInTheRowOfEachMaterialThatUsesIt()
+    {
+        using TestRun run = CreateRun();
+        FakeShaderCompiler compiler = new();
+        compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Map", 16, 4, "TextureRef")];
+        GpuMaterials materials = Create(run, new FakeGraphicsApi(), compiler, out GpuTextures textures);
+        MaterialInstance paint = CreateInstance(PaintId);
+        MaterialInstance red = paint with { Overrides = new() { ["Tint"] = new Color(1, 0, 0) } };
+        MaterialParam wall = new() { Texture = new AssetHandle<Texture>(WallId) };
+        UpdateUntil(run, materials, () => materials.TryGet(paint, out _) && materials.TryGet(red, out _), textures);
+        textures.Get(wall, out uint before, out _);
+        textures.Reload(WallId);
+        run.UpdateUntil(() =>
+        {
+            textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+            textures.Get(wall, out uint now, out _);
+
+            return now != before;
+        });
+
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+        textures.Get(wall, out uint after, out _);
+        Assert.Equal((after, after), (GetTexture(paint), GetTexture(red)));
+        uint GetTexture(MaterialInstance instance) => BitConverter.SingleToUInt32Bits(GetRow(materials, instance)[4]);
+    }
+
+    [Fact]
+    public void AMaterialWhoseShaderChangedHasTheNewDefaults()
+    {
+        FakeGraphicsApi api = new() { ReadBackBytes = CreateDefaults(gloss: 0.25f) };
+        using TestRun run = CreateRun();
+        FakeShaderCompiler compiler = new();
+        compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Gloss", 16, 4, "")];
+        GpuMaterials materials = Create(run, api, compiler, out _);
+        Settle(run, materials, CreateInstance(PaintId));
+        api.ReadBackBytes = CreateDefaults(gloss: 0.75f);
+        materials.Reload(ShaderId);
+
+        UpdateUntil(run, materials, () => GetRow(materials, CreateInstance(PaintId))[4] != 0.25f);
+
+        Assert.Equal([0.25f, 0.5f, 0.75f, 1, 0.75f], GetRow(materials, CreateInstance(PaintId))[..5]);
+    }
+
+    [Fact]
+    public void AMaterialWhoseShaderBrokeStaysInUse()
+    {
+        using TestRun run = CreateRun();
+        FakeShaderCompiler compiler = new();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi(), compiler, out _);
+        GpuMaterial before = Settle(run, materials, CreateInstance(PaintId));
+        int errors = run.Logged.Errors.Count;
+        compiler.Broken.Add(ShaderStruct);
+        materials.Reload(ShaderId);
+
+        UpdateUntil(run, materials, () => run.Logged.Errors.Count > errors);
+
+        materials.TryGet(CreateInstance(PaintId), out GpuMaterial after);
+        Assert.Equal(before, after);
+    }
+
+    // A run whose project holds the file of the paint, a material that sets the tint and the map of its shader, and
+    // the file of the texture of the map. The text of the paint is the red of the tint.
+    private static TestRun CreateRun() => new([_paint, _wall], ProvidePaint);
 
     private static StepRun CreateStepRun() => new([_paint], ProvidePaint);
 
     private static void ProvidePaint(GemDescription gem) =>
-        gem.Provides(static _ => new FixedImporter<Material>(
-            ".paint",
+        gem.Provides(static _ => new TextImporter<Material>(".paint", ReadPaint))
+            .Provides(static _ => new FixedImporter<Texture>(
+                ".tex",
+                new Texture
+                {
+                    Width = 1,
+                    Height = 1,
+                    Format = TextureFormat.Rgba8Unorm,
+                    Pixels = new byte[4],
+                    Levels = [new TextureLevel(1, 1, 0, 4)],
+                }
+            ));
+
+    private static Result<Material> ReadPaint(string text) =>
+        Result.Success(
             new Material
             {
                 Shader = new AssetHandle<Shader>(ShaderId),
-                Params = { ["Tint"] = new Color(0.25f, 0.5f, 0.75f) },
+                Params =
+                {
+                    ["Tint"] = new Color(float.Parse(text, CultureInfo.InvariantCulture), 0.5f, 0.75f),
+                    ["Map"] = new MaterialParam { Texture = new AssetHandle<Texture>(WallId) },
+                },
             }
-        ));
+        );
+
+    // The default row that the GPU writes for a shader whose number after its tint is the gloss.
+    private static byte[] CreateDefaults(float gloss) => MemoryMarshal.AsBytes<float>([0, 0, 0, 0, gloss]).ToArray();
+
+    // The numbers of the row of the instance.
+    private static float[] GetRow(GpuMaterials materials, MaterialInstance instance)
+    {
+        materials.TryGetParams(instance, out _, out ReadOnlySpan<byte> row);
+
+        return MemoryMarshal.Cast<byte, float>(row).ToArray();
+    }
+
+    // Updates the materials, after the textures that they sample, until done holds.
+    private static void UpdateUntil(
+        TestRun run,
+        GpuMaterials materials,
+        Func<bool> done,
+        GpuTextures? textures = null
+    ) =>
+        run.UpdateUntil(() =>
+        {
+            textures?.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+            materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return done();
+        });
 
     // Runs frames until the params of the instance are there.
     private static void SettleParams(StepRun run, MaterialInstance instance) =>
@@ -261,22 +407,23 @@ public sealed class GpuMaterialsTests
         });
 
     // The materials of the assets of the run, over the GPU in memory and a compiler that reflects one struct.
-    private static GpuMaterials Create(TestRun run, FakeGraphicsApi api)
+    private static GpuMaterials Create(TestRun run, FakeGraphicsApi api) =>
+        Create(run, api, new FakeShaderCompiler(), out _);
+
+    private static GpuMaterials Create(
+        TestRun run,
+        FakeGraphicsApi api,
+        FakeShaderCompiler compiler,
+        out GpuTextures textures
+    )
     {
         Log log = run.Get<Log>();
         RenderGraph graph = new(new RenderState(log), log);
         GpuResources resources = new(api, run.Get<Threads>(), graph);
         Assets assets = run.Get<Assets>();
+        textures = new GpuTextures(assets, resources, new TextureSettings(log), log);
 
-        return new GpuMaterials(
-            assets,
-            resources,
-            graph,
-            new FakeShaderCompiler(),
-            new GpuTextures(assets, resources, new TextureSettings(log), log),
-            new GpuFailures(resources, log),
-            log
-        );
+        return new GpuMaterials(assets, resources, graph, compiler, textures, new GpuFailures(resources, log), log);
     }
 
     private static MaterialInstance CreateInstance(ulong material) =>
