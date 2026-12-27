@@ -587,6 +587,33 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
+    public void ASaveKeepsNewValuesThatTheCopyHasNotTakenUpYet()
+    {
+        using Stage stage = new(new Counter());
+        Entity entity = stage.Attach();
+        stage.SetValues(entity, """{ "step": 7 }""");
+
+        stage.Run.Get<Streamer>().OnWorldSaving();
+
+        ScriptSlot slot = stage.World.Get<ScriptContainer>(entity)[0];
+        Assert.Equal(7, stage.World.ScriptValueSets.Get(slot.Values).Single().Value.GetInt32());
+    }
+
+    [Fact]
+    public void ACopyThatRefusesNewValuesInASaveStopsOneTime()
+    {
+        Counter counter = new();
+        using Stage stage = new(counter);
+        Entity entity = stage.Attach();
+        stage.SetValues(entity, """{ "step": -1 }""");
+
+        stage.Run.Get<Streamer>().OnWorldSaving();
+        stage.RunFrames(1);
+
+        Assert.Equal(1, counter.Stops);
+    }
+
+    [Fact]
     public void ABehaviorFarFromTheCameraRunsLessOften()
     {
         Counter counter = new();
