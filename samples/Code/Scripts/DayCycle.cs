@@ -84,7 +84,7 @@ public sealed class DayCycle : IBehavior
 
     public void Update(in Frame frame, Entity owner, World world)
     {
-        // The moon goes the path of the sun 12 hours from it, so the hour that the console holds is the sun's.
+        // The moon goes the path of the sun 12 hours from it, so the hour that the CLI sets is the sun's.
         bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
         float hoursFromSun = isMoon ? 12 : 0;
         float gone = _day?.Hour is { } held

@@ -10,7 +10,7 @@ namespace Samples.ProjectName.Scripts;
 /// A script: an entity that has <c>Scripts/Turn.cs</c> turns about its up axis.
 /// </summary>
 /// <remarks>
-/// A prefab sets its values beside the handle of the script, and the console sets them while the game runs.
+/// A prefab sets its values beside the handle of the script, and the CLI sets them while the game runs.
 /// </remarks>
 public sealed class Turn : IBehavior
 {

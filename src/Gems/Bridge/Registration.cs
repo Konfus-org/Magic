@@ -6,13 +6,6 @@ using Magic.Graphics.Views;
 
 namespace Magic.Bridge;
 
-/// <summary>
-/// The gem that lets an editor host Magic, as Wizard's engine protocol v1 says: JSON-RPC on the standard input and
-/// output, the log as notifications, and the frames on a named pipe.
-/// </summary>
-/// <remarks>
-/// It speaks only when an owner holds the input and the output (<c>--owner</c>). Without one, it does nothing.
-/// </remarks>
 public static class Registration
 {
     public static void Register(GemDescription gem) =>

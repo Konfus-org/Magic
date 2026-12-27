@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/SdlPlatform/SdlPlatform.dll when a project lists SdlPlatform. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>The window, clipboard and input, through SDL3: provides IWindow, IClipboard and IInput.</Description>
+    <Description>The window, clipboard and input, through SDL3: provides IWindow, IClipboard, IInput and IPlatform.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

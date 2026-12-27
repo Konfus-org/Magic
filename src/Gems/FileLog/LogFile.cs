@@ -3,6 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
@@ -81,6 +83,24 @@ public sealed class LogFile : Disposable, ILogSink
             return CreateWithoutFile(path, ex.Message, log);
         }
     }
+
+    /// <summary>
+    /// <c>query log</c>: the file, and how many warnings and errors <paramref name="log"/> got.
+    /// </summary>
+    internal Command CreateCommand(Log log) =>
+        new(
+            "query log",
+            "Prints the path of the log file of this process, and how many warnings and errors were logged",
+            _ =>
+                Result.Success<JsonObject?>(
+                    new JsonObject
+                    {
+                        ["path"] = Path,
+                        ["warnings"] = log.WarningCount,
+                        ["errors"] = log.ErrorCount,
+                    }
+                )
+        );
 
     // Deletes the oldest files, so that the folder keeps KeptFiles with the new one. A file that another process
     // still writes cannot be deleted, and stays.

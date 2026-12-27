@@ -3,9 +3,6 @@ using Magic.Samples.Code.Scripts;
 
 namespace Magic.Samples.Code;
 
-/// <summary>
-/// The samples' gem, which their code is: their scripts, and the day that the console holds, which the scripts take.
-/// </summary>
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
