@@ -57,11 +57,11 @@ public sealed class CodeLoadContextTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(0.1)]
-    [InlineData(0.5)]
-    [InlineData(0.9)]
-    public void AHalfWrittenFileIsAFailureWithTheReason(double part)
+    [InlineData(0, "empty")]
+    [InlineData(0.1, "format")]
+    [InlineData(0.5, "format")]
+    [InlineData(0.9, "format")]
+    public void AHalfWrittenFileIsAFailureWithTheReason(double part, string reason)
     {
         MemoryFileSystem files = new();
         byte[] code = new GemSource("Lamp").Compile();
@@ -69,7 +69,7 @@ public sealed class CodeLoadContextTests
 
         Result<Assembly> loaded = CreateContext(files).LoadCode();
 
-        Assert.NotEmpty(loaded.Error);
+        Assert.Contains(reason, loaded.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

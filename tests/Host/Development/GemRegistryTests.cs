@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Magic.CLI;
 using Magic.Development;
@@ -256,7 +257,7 @@ public sealed class GemRegistryTests
     private static List<string> GetNames(List<RegisteredGem> gems) => gems.ConvertAll(static gem => gem.Name);
 
     private static ProvidedPart GetPart(List<RegisteredGem> gems, string name) =>
-        Assert.Single(Assert.Single(gems, gem => gem.Name == name).Given.Parts);
+        gems.Single(gem => gem.Name == name).Given.Parts.Single();
 
     private static string? GetPartText(List<RegisteredGem> gems, string name) =>
         GetPart(gems, name).Create(new Services()).ToString();
