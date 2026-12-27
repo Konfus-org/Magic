@@ -184,14 +184,15 @@ internal static class Registration
     private static FrameHook RefuseScreenshots(Services services)
     {
         EventCoordinator events = services.Get<EventCoordinator>();
+        RenderGraph graph = services.Get<RenderGraph>();
         Log log = services.Get<Log>();
 
         return (in frame) =>
         {
             foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
             {
-                // The gems are made after Core, so the provider is looked for when a request comes.
-                if (services.Find<IGraphicsApi>() is not null)
+                // The gems are made after Core, so whether the graph has a GPU is asked when a request comes.
+                if (graph.Gpu is not null)
                     return;
 
                 const string Error = "this run has no GPU provider";
