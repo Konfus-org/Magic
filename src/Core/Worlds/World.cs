@@ -608,7 +608,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     internal void Pump()
     {
-        // Open again what places a prefab or domain whose file changed. The load of each waits for the new asset.
+        // Give a prefab or a domain whose file changed to the entities that it made. Its load waits for the new asset.
         HashSet<ulong>? changed = null;
         foreach (AssetChanged asset in _events.GetTaken<AssetChanged>())
         {

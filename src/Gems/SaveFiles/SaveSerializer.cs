@@ -12,9 +12,9 @@ namespace Magic.SaveFiles;
 /// </summary>
 /// <remarks>
 /// The header is the four bytes <c>MSAV</c> and the version as a little-endian 32-bit number. The JSON names the types
-/// of its components, and holds only the components that differ from what the files of the domains make. A file whose
-/// header does not say the version that this class reads is refused with the reason. A component that does not fit its
-/// type is left out, and the rest is read.
+/// of its components, and holds only the components that differ from what the files of the domains and of the spawned
+/// prefabs make. A file whose header does not say the version that this class reads is refused with the reason. A
+/// component that does not fit its type is left out, and the rest is read.
 /// </remarks>
 internal sealed class SaveSerializer(JsonDialect json, Log log) : ISaveSerializer
 {

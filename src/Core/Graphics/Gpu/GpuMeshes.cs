@@ -23,9 +23,8 @@ namespace Magic.Graphics.Gpu;
 /// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
 /// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
 /// data by the index of a mesh sees when the index holds a different mesh, or one that looks different
-/// (<see cref="Renew"/>). When a gem gives
-/// <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in the pool of vertices, and its extra
-/// indices follow its own in the pool of indices. Render thread.
+/// (<see cref="Renew"/>). When a gem gives <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in
+/// the pool of vertices, and its extra indices follow its own in the pool of indices. Render thread.
 /// </remarks>
 internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 {

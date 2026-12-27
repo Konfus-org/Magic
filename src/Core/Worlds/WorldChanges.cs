@@ -101,9 +101,9 @@ public sealed record WorldChanges(
     /// </summary>
     /// <remarks>
     /// A component that the files no longer make goes, also when it changed. The scripts of an entity take the values of
-    /// the files in the same way, value by value. The fields are the members of the
-    /// JSON type of the component, so one that a converter of its own reads, such as the tags, keeps its change as a
-    /// whole. It writes to the components of these changes.
+    /// the files in the same way, value by value. The fields are the members of the JSON type of the component, so one
+    /// that a converter of its own reads, such as the tags, keeps its change as a whole. It writes to the components of
+    /// these changes.
     /// </remarks>
     internal WorldChanges TakeFrom(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
@@ -146,8 +146,8 @@ public sealed record WorldChanges(
     /// then the added, then the made.
     /// </summary>
     /// <remarks>
-    /// A change to an entity or a component that <paramref name="placed"/> does not hold, because its files no longer
-    /// make it, is skipped. Safe from any thread.
+    /// A change to an entity that <paramref name="placed"/> does not hold, because its files no longer make it, is
+    /// skipped. Safe from any thread.
     /// </remarks>
     internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> placed

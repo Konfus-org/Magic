@@ -56,8 +56,8 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     private readonly ConcurrentDictionary<AssetHandle<Script>, Result<Script>?> _loaded = new();
 
     /// <summary>
-    /// Writes the state of each copy that runs into its slot of the entity's <see cref="ScriptContainer"/>, so the save
-    /// or the domain that opens again keeps it and the copy that comes from it takes it up in place of a start.
+    /// Writes the state of each copy that runs into its slot of the entity's <see cref="ScriptContainer"/>, so a save,
+    /// or an entity that is made again after its file changed, keeps it and the next copy starts with it.
     /// </summary>
     public void OnWorldSaving()
     {
@@ -254,8 +254,8 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
             _idle.Add((entity, GetSlot(world.Get<ScriptContainer>(entity), script)));
     }
 
-    // Stops each copy of script and forgets what loaded of it, so the next MatchSlots
-    // starts its copies from the script as it loads now, with the state of the copies that stop. An idle one starts too.
+    // Stops each copy of script and forgets what loaded of it, so the next MatchSlots starts its copies from the script
+    // as it loads now, with the state of the copies that stop. An idle one starts too.
     private void Forget(AssetHandle<Script> script)
     {
         _loaded.TryRemove(script, out _);
@@ -287,8 +287,8 @@ internal sealed class Streamer(World world, Assets assets, JsonDialect json, Pac
     }
 
     // Makes a copy of the script of slot for entity, sets the values of the slot on it and starts it, or gives why not.
-    // A copy that throws in that ends here.
-    // It is null while the script loads, and when it did not load, which the log tells one time.
+    // A copy that throws in that ends here. It is null while the script loads, and when it did not load, which the log
+    // tells one time.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
