@@ -38,7 +38,9 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - **No fixture:** A test class has no fields, except constants. Each test makes the object and the data that it checks.
 - **Tested project only:** Check what the tested project can see: a return value, an event, or a call that a fake
   received. A test project can use the internal members of the project that it tests, through `InternalsVisibleTo` in
-  the csproj of that project. Do not use reflection or private state.
+  the csproj of that project. Do not use reflection or private state. The tests of the host are an
+  exception: the host loads the code of the gems, so its tests compile small assemblies in memory and load them. The
+  csproj of these tests turns the ban on reflection off for that.
 - **Nothing added for a test:** Do not add a member or an interface, or make a member more visible, only so that a
   test can get to it.
 - **Our code only:** Do not test framework code or third-party code. Test the code that we wrote on top of it.
