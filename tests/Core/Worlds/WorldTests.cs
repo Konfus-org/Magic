@@ -1,11 +1,14 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Gem;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -27,6 +30,12 @@ public sealed class WorldTests
 
     // A second domain file, which the same importer reads as the yard.
     private const ulong FieldId = 3;
+
+    private const ulong BushId = 4;
+
+    private const ulong SpawnId = 5;
+
+    private const ulong PlayerId = 6;
 
     private const ulong ScriptId = 9;
 
@@ -297,6 +306,422 @@ public sealed class WorldTests
         Assert.True(isKept);
     }
 
+    [Fact]
+    public void OpenShowsTheLoadingScreenUntilTheDomainArrives()
+    {
+        Screen screen = new();
+        using TestRun run = CreateTextRun(
+            new TestProject { LoadingScreen = new AssetHandle<Domain>(FieldId) },
+            yard: "1",
+            field: "4",
+            gem => gem.Provides(_ => screen)
+        );
+        screen.Look = () => GetHeights(run);
+
+        Open(run);
+
+        Assert.Equal(
+            [
+                [7],
+                [0],
+            ],
+            screen.Seen
+        );
+    }
+
+    [Fact]
+    public void ALoadNamesTheDomainThatItLoads()
+    {
+        Screen screen = new();
+        using TestRun run = CreateSceneRun(gem => gem.Provides(_ => screen));
+        List<string?> names = [];
+        screen.Look = () =>
+        {
+            names.Add(run.Get<World>().Loading?.What);
+
+            return [];
+        };
+
+        Open(run);
+
+        Assert.Contains("Yard.domain", names.FirstOrDefault(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATimeScaleBelowZeroIsZero()
+    {
+        using TestRun run = CreateSceneRun();
+        World world = run.Get<World>();
+
+        world.TimeScale = -2;
+
+        Assert.Equal(0, world.TimeScale);
+    }
+
+    [Fact]
+    public void SpawnOfAMissingPrefabMakesNoEntity()
+    {
+        using TestRun run = CreateSceneRun();
+
+        Finish(
+            run,
+            run.Get<World>().SpawnAsync(new AssetHandle<Prefab>(99), new Transform(), null, CancellationToken.None)
+        );
+
+        Assert.Empty(run.GetEntities());
+    }
+
+    [Fact]
+    public void OpenPutsThePlayerAtTheSpawnOfTheDomain()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { Player = new AssetHandle<Prefab>(PlayerId) },
+            yard: "1 5",
+            field: string.Empty
+        );
+
+        Open(run);
+
+        Assert.Equal([0, 9, 9 + 30], GetHeights(run));
+    }
+
+    [Fact]
+    public void OpenOfADomainWithoutASpawnPutsThePlayerAtTheOrigin()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { Player = new AssetHandle<Prefab>(PlayerId) },
+            yard: "4",
+            field: string.Empty
+        );
+
+        Open(run);
+
+        Assert.Equal([7, 30], GetHeights(run));
+    }
+
+    [Fact]
+    public void OpenOfADomainThatNamesAMissingPrefabOpensTheRest()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "99 4", field: string.Empty);
+
+        Open(run);
+
+        Assert.Equal([7], GetHeights(run));
+    }
+
+    [Fact]
+    public void OpenOfADomainThatNamesAMissingPrefabLogsTheDomain()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "99 4", field: string.Empty);
+
+        Open(run);
+
+        Assert.Contains("Tests/Yard.domain", Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OpenOfAMissingDomainLeavesTheWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        AssetHandle<Domain> yard = Open(run);
+
+        Open(run, new AssetHandle<Domain>(99));
+
+        Assert.Equal([yard], run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void OpenFailsWhenNoGemGivesTheEcs()
+    {
+        using TestRun run = new(Scene.Assets, Scene.Register);
+
+        Result opened = Finish(
+            run,
+            run.Get<World>().OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None)
+        );
+
+        Assert.Contains("ECS", opened.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGlobalEntityOutlivesTheDomainThatReplacesTheWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: "4");
+        Open(run);
+        Entity global = run.Get<World>().Create([CreateTags(Tag.Global)]);
+
+        Open(run, new AssetHandle<Domain>(FieldId));
+
+        Assert.True(run.Get<World>().IsAlive(global));
+    }
+
+    [Fact]
+    public void RestoreReplacesTheGlobalEntities()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        byte[] saved = Save(run);
+        Entity global = run.Get<World>().Create([CreateTags(Tag.Global)]);
+
+        Restore(run, saved);
+
+        Assert.False(run.Get<World>().IsAlive(global));
+    }
+
+    [Fact]
+    public void AGemThatThrowsInALoadDoesNotStopTheLoad()
+    {
+        using TestRun run = CreateSceneRun(static gem => gem.Provides(static _ => new Thrower()));
+
+        Open(run);
+
+        Assert.Equal(2, run.GetEntities().Length);
+    }
+
+    [Fact]
+    public void AGemThatThrowsInALoadIsLoggedWithTheReason()
+    {
+        using TestRun run = CreateSceneRun(static gem => gem.Provides(static _ => new Thrower()));
+
+        Open(run);
+
+        Assert.Contains(run.Logged.Errors, static line => line.Contains("no soil", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AGemThatNeverSettlesHoldsTheDomainOnlyToTheSettleLimits()
+    {
+        using TestRun run = CreateSceneRun(static gem => gem.Provides(static _ => new Restless()));
+        World world = run.Get<World>();
+        world.SettleLimitSec = 2;
+        world.SettleLimitFrames = 3;
+        Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
+
+        run.UpdateUntil(() =>
+        {
+            run.Time.Advance(TimeSpan.FromMilliseconds(500));
+
+            return open.IsCompleted;
+        });
+
+        Assert.Contains(run.Logged.Warnings, static line => line.Contains("settle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SpawnPutsThePrefabUnderTheTransform()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+
+        Finish(
+            run,
+            run.Get<World>()
+                .SpawnAsync(
+                    new AssetHandle<Prefab>(BushId),
+                    new Transform { Position = new Vector3(0, 20, 0) },
+                    null,
+                    CancellationToken.None
+                )
+        );
+
+        Assert.Equal([27], GetHeights(run));
+    }
+
+    [Fact]
+    public void StartOpensTheEntryPointOfTheProject()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
+            yard: string.Empty,
+            field: "4"
+        );
+
+        run.StartWorld();
+
+        Assert.Equal([new AssetHandle<Domain>(FieldId)], run.Get<World>().Domains);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void StartOpensTheDefaultDomainWhenTheEntryPointDoesNotOpen(ulong entryPoint)
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject
+            {
+                EntryPoint = new AssetHandle<Domain>(entryPoint),
+                BuiltIn = [new TestAsset("Domains/Default.domain", 50, nameof(Domain))],
+            },
+            yard: string.Empty,
+            field: string.Empty
+        );
+
+        run.StartWorld();
+
+        Assert.Equal([new AssetHandle<Domain>(50)], run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileChangesItsEntitiesInTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([8], GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfTheDomainFileChangesTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Yard.domain", "4 1");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([0, 7], GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileKeepsWhatTheGameChanged()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(0, 70, 0);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8 9");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([9, 70], GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileKeepsADestroyedEntityAway()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4 1", field: string.Empty);
+        Open(run);
+        World world = run.Get<World>();
+        world.Destroy(run.GetEntities().Single(entity => world.Get<Transform>(entity).Position.Y == 7));
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([0], GetHeights(run));
+    }
+
+    [Fact]
+    public void ADomainFileThatDoesNotReadLeavesTheOpenWorld()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Yard.domain", "no domain");
+        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+
+        Assert.Equal([7], GetHeights(run));
+    }
+
+    [Fact]
+    public void ASaveHoldsOnlyThePlacedEntitiesThatChanged()
+    {
+        Kept kept = new();
+        using TestRun run = CreateSaveRun(kept);
+        Open(run);
+        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(5, 0, 0);
+
+        Save(run);
+
+        Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Set.Keys);
+    }
+
+    [Fact]
+    public void ASaveHoldsTheComponentsThatWereRemoved()
+    {
+        Kept kept = new();
+        using TestRun run = CreateSaveRun(kept);
+        Open(run);
+        run.Get<World>().Remove<Transform>(run.GetEntities()[0]);
+
+        Save(run);
+
+        Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Removed);
+    }
+
+    [Fact]
+    public void RestoreGivesAPlacedEntityNoComponentThatWasRemovedBeforeTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        world.Remove<Transform>(run.GetEntities()[0]);
+        byte[] saved = Save(run);
+
+        Restore(run, saved);
+
+        Assert.Single(run.GetEntities(), entity => !world.Has<Transform>(entity));
+    }
+
+    [Fact]
+    public void RestoreSetsTheTimeScaleOfTheSave()
+    {
+        using TestRun run = CreateSaveRun();
+        Open(run);
+        World world = run.Get<World>();
+        world.TimeScale = 0.5f;
+        byte[] saved = Save(run);
+        world.TimeScale = 2;
+
+        Restore(run, saved);
+
+        Assert.Equal(0.5f, world.TimeScale);
+    }
+
+    [Fact]
+    public void AGemPutsItsStateInTheEntitiesBeforeASave()
+    {
+        Kept kept = new();
+        using TestRun run = CreateRun(
+            CreateTree(),
+            CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
+            gem => gem.Provides<ISaveSerializer>(_ => kept),
+            static gem => gem.Provides(static services => new Planter(services.Get<World>()))
+        );
+        Open(run);
+
+        Save(run);
+
+        Assert.Equal(new Camera(), Assert.Single(kept.Last.Changes.Made)["Camera"]);
+    }
+
+    [Fact]
+    public void SaveFailsWhenNoDomainIsOpen()
+    {
+        using TestRun run = CreateSaveRun();
+
+        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+
+        Assert.Contains("no domain", saved.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RestoreOfASaveThatDoesNotReadLeavesTheWorld()
+    {
+        SlowSerializer serializer = new();
+        using TestRun run = CreateSceneRun(gem => gem.Provides<ISaveSerializer>(_ => serializer));
+        AssetHandle<Domain> yard = Open(run);
+
+        Restore(run, []);
+
+        Assert.Equal([yard], run.Get<World>().Domains);
+    }
+
     // A prefab of two parts: a trunk and its crown above it.
     private static Prefab CreateTree() =>
         new()
@@ -332,12 +757,66 @@ public sealed class WorldTests
         new(Scene.Assets, [FakeEcs.Register, Scene.Register, .. gems]);
 
     // A run that can save, with the tree in one chunk of the yard.
-    private static TestRun CreateSaveRun() =>
+    private static TestRun CreateSaveRun() => CreateSaveRun(new Kept());
+
+    private static TestRun CreateSaveRun(Kept kept) =>
         CreateRun(
             CreateTree(),
             CreateYard(new Chunk(0, 0, 0, new AssetHandle<Prefab>(Scene.TreeId))),
-            gem => gem.Provides<ISaveSerializer>(_ => new Kept())
+            gem => gem.Provides<ISaveSerializer>(_ => kept)
         );
+
+    // A run whose files are texts. A prefab file holds the height of each part, and a domain file the id of each
+    // prefab, all at the origin: 1 is a tree at 0, 4 is a bush at 7, and 5 is a spawn at 9. The player is at 30.
+    private static TestRun CreateTextRun(
+        TestProject project,
+        string yard,
+        string field,
+        params ReadOnlySpan<Action<GemDescription>> gems
+    ) =>
+        new(
+            project with
+            {
+                LoadingScreen = project.LoadingScreen ?? AssetHandle<Domain>.None,
+                Assets =
+                [
+                    new TestAsset("Tree.prefab", Scene.TreeId, nameof(Prefab), "0"),
+                    new TestAsset("Yard.domain", Scene.YardId, nameof(Domain), yard),
+                    new TestAsset("Field.domain", FieldId, nameof(Domain), field),
+                    new TestAsset("Bush.prefab", BushId, nameof(Prefab), "7"),
+                    new TestAsset("Spawn.prefab", SpawnId, nameof(Prefab), "spawn 9"),
+                    new TestAsset("Player.prefab", PlayerId, nameof(Prefab), "30"),
+                ],
+            },
+            [
+                FakeEcs.Register,
+                static gem => gem.Provides(static _ => new TextPrefabs()).Provides(static _ => new TextDomains()),
+                .. gems,
+            ]
+        );
+
+    // Tells the assets of each file of the project that changes, as a gem that watches the files does.
+    private static Subscription WatchAssets(TestRun run)
+    {
+        Assets assets = run.Get<Assets>();
+
+        return run.Files.Watch(TestRun.ProjectFolder, file => assets.Reload([file])).Value;
+    }
+
+    private static bool HasReopened(TestRun run) =>
+        run.Logged.Messages.Any(static line => line.Contains("again", StringComparison.Ordinal));
+
+    // The height of each entity of the world, from the lowest.
+    private static ImmutableArray<float> GetHeights(TestRun run) =>
+        [.. run.GetEntities().Select(entity => run.Get<World>().Get<Transform>(entity).Position.Y).Order()];
+
+    private static Tags CreateTags(Tag tag)
+    {
+        Tags tags = default;
+        tags.Add(tag);
+
+        return tags;
+    }
 
     // Opens the yard, and runs the frames of the world until it is open.
     private static AssetHandle<Domain> Open(TestRun run) => Open(run, new AssetHandle<Domain>(Scene.YardId));
@@ -413,6 +892,8 @@ public sealed class WorldTests
     {
         private readonly List<SaveData> _saves = [];
 
+        public SaveData Last => _saves[^1];
+
         public Result<byte[]> Write(SaveData data)
         {
             _saves.Add(data);
@@ -465,5 +946,128 @@ public sealed class WorldTests
         }
 
         public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Failure("The test reads no save.");
+    }
+
+    // Keeps what the world shows while a domain gets ready, and again when it arrived.
+    private sealed class Screen : IHookIntoDomainLoading
+    {
+        public Func<ImmutableArray<float>> Look { get; set; } = static () => [];
+
+        public List<ImmutableArray<float>> Seen { get; } = [];
+
+        public Task OnDomainLoadingAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
+        {
+            Seen.Add(Look());
+
+            return Task.CompletedTask;
+        }
+
+        public Task OnDomainArrivedAsync(CancellationToken cancel)
+        {
+            Seen.Add(Look());
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Thrower : IHookIntoDomainLoading
+    {
+        public Task OnDomainLoadingAsync(
+            ImmutableArray<ImmutableArray<IComponent>> entities,
+            CancellationToken cancel
+        ) => throw new InvalidOperationException("no soil");
+    }
+
+    private sealed class Restless : IHookIntoDomainLoading
+    {
+        public Task OnDomainArrivedAsync(CancellationToken cancel) => Task.Delay(Timeout.Infinite, cancel);
+    }
+
+    // Makes an entity with a camera at each save.
+    private sealed class Planter(World world) : IHookIntoWorldSave
+    {
+        public void OnWorldSaving() => world.Create([new Camera()]);
+    }
+
+    // Reads the height of each part of a prefab. The word spawn before a height tags its part.
+    private sealed class TextPrefabs : IAssetImporter<Prefab>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions { get; } = [".prefab"];
+
+        public Task<Result<Prefab>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            string text = Encoding.UTF8.GetString(file.Bytes.Span);
+            Tag tag = text.StartsWith("spawn", StringComparison.Ordinal) ? Tag.Spawn : Tag.Static;
+
+            return Task.FromResult(
+                Result.Success(
+                    new Prefab
+                    {
+                        Parts =
+                        [
+                            .. text.Replace("spawn", string.Empty, StringComparison.Ordinal)
+                                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                                .Select(height => new PrefabPart
+                                {
+                                    Components =
+                                    [
+                                        CreateTags(tag),
+                                        new Transform
+                                        {
+                                            Position = new Vector3(
+                                                0,
+                                                float.Parse(height, CultureInfo.InvariantCulture),
+                                                0
+                                            ),
+                                        },
+                                    ],
+                                }),
+                        ],
+                    }
+                )
+            );
+        }
+    }
+
+    // Reads the id of each prefab of a domain. A text that is no id fails.
+    private sealed class TextDomains : IAssetImporter<Domain>
+    {
+        public int Version => 1;
+
+        public ImmutableArray<string> Extensions { get; } = [".domain"];
+
+        public Task<Result<Domain>> ImportAsync(
+            AssetFile file,
+            IProgress<LoadProgress>? progress,
+            CancellationToken cancel
+        )
+        {
+            string[] words = Encoding.UTF8.GetString(file.Bytes.Span).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (!words.All(static word => word.All(char.IsDigit)))
+                return Task.FromResult<Result<Domain>>(Result.Failure("a word is no id."));
+
+            return Task.FromResult(
+                Result.Success(
+                    new Domain
+                    {
+                        Chunks =
+                        [
+                            .. words.Select(static word => new Chunk(
+                                0,
+                                0,
+                                0,
+                                new AssetHandle<Prefab>(ulong.Parse(word, CultureInfo.InvariantCulture))
+                            )),
+                        ],
+                    }
+                )
+            );
+        }
     }
 }
