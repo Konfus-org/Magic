@@ -166,7 +166,16 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
         using PEReader reader = new(ImmutableCollectionsMarshal.AsImmutableArray(image.Value));
 
-        return reader.HasMetadata ? reader.GetMetadataReader().GetAssemblyDefinition().Version : null;
+        try
+        {
+            return reader.HasMetadata ? reader.GetMetadataReader().GetAssemblyDefinition().Version : null;
+        }
+        catch (BadImageFormatException ex)
+        {
+            _log.Error($"The version of {path} was not read, as the file is damaged: {ex.Message}");
+
+            return null;
+        }
     }
 
     // LoadFromAssemblyPath locks the file on Windows while the gem runs, so a build could not write the new code.

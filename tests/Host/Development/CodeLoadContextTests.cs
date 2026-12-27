@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using Magic.Development;
 using Magic.Gem;
 using Magic.Testing;
@@ -118,6 +119,31 @@ public sealed class CodeLoadContextTests
         Assert.Equal(new Version(99, 0, 0, 0), loaded.GetName().Version);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.1)]
+    [InlineData(0.5)]
+    public void ADamagedAssemblyOfMagicLeavesTheGemItsOwnCopy(double part)
+    {
+        byte[] bulb = new GemSource("Bulb") { HasEntry = false }.Compile();
+        CodeLoadContext context = CreateContextBesideADamagedBulb(bulb[..(int)(bulb.Length * part)], new Lines());
+
+        Assembly loaded = context.LoadFromAssemblyName(new AssemblyName("Bulb"));
+
+        Assert.Same(context, AssemblyLoadContext.GetLoadContext(loaded));
+    }
+
+    [Fact]
+    public void ADamagedAssemblyOfMagicIsLoggedWithItsPath()
+    {
+        Lines lines = new();
+        CodeLoadContext context = CreateContextBesideADamagedBulb([1, 2, 3], lines);
+
+        context.LoadFromAssemblyName(new AssemblyName("Bulb"));
+
+        Assert.Contains("Magic/Bulb.dll", Assert.Single(lines.Errors), StringComparison.Ordinal);
+    }
+
     // As one run does. In a method of its own, so that the test holds nothing of the code after the call.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference LoadThenUnload(MemoryFileSystem files)
@@ -147,12 +173,32 @@ public sealed class CodeLoadContextTests
         return context;
     }
 
+    // The code of the gem is loaded. The gem has a good copy of the assembly Bulb, and that of Magic holds damaged.
+    private static CodeLoadContext CreateContextBesideADamagedBulb(byte[] damaged, Lines lines)
+    {
+        MemoryFileSystem files = new();
+        files.WriteBytes(LampPath, new GemSource("Lamp").Compile());
+        files.WriteBytes("Magic/Bulb.dll", damaged);
+        files.WriteBytes("Magic/Gems/Lamp/Bulb.dll", new GemSource("Bulb") { HasEntry = false }.Compile());
+        Log log = new(new FakeTime());
+        log.Register(lines);
+        CodeLoadContext context = CreateContext(
+            files,
+            static _ => new(static name => $"Magic/Gems/Lamp/{name.Name}.dll", static _ => null),
+            log
+        );
+        context.LoadCode();
+
+        return context;
+    }
+
     private static byte[] CompileCore(AssemblyName core) =>
         new GemSource("Magic.Core") { HasEntry = false, Version = $"{core.Version}" }.Compile();
 
     private static CodeLoadContext CreateContext(
         MemoryFileSystem files,
-        Func<string, CodeDependencies>? readDependencies = null
+        Func<string, CodeDependencies>? readDependencies = null,
+        Log? log = null
     ) =>
         new(
             LampPath,
@@ -162,6 +208,6 @@ public sealed class CodeLoadContextTests
             new NativePlatform("linux-x64", ".so"),
             readDependencies ?? (static _ => GemSource.NoDependencies),
             new Dictionary<string, CodeLoadContext>(),
-            new Log(new FakeTime())
+            log ?? new Log(new FakeTime())
         );
 }
