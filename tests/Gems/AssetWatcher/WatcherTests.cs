@@ -4,6 +4,7 @@ using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
 using Magic.Testing;
+using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
 using Log = Magic.Debugging.Log;
@@ -114,6 +115,25 @@ public sealed class WatcherTests
     }
 
     [Fact]
+    public void AFileThatChangesGivesItsNewValueOnceItSettles()
+    {
+        List<ulong> changed = [];
+        using TestRun run = CreateRun(changed, new TestAsset("Paint.slang", 50, nameof(Shader), "before"));
+        AssetHandle<Shader> paint = new(50);
+        Result<Shader> held = run.Wait(run.Get<Assets>().LoadAsync(paint, null, CancellationToken.None));
+        using Watcher watcher = CreateWatcher(run);
+        Write(run, "Paint.slang");
+        run.UpdateUntil(() => run.Time.HasTimer);
+        run.Time.Advance(_settleTime);
+        run.UpdateUntil(() => changed.Count > 0);
+
+        Result<Shader> loaded = run.Wait(run.Get<Assets>().LoadAsync(paint, null, CancellationToken.None));
+
+        Assert.Equal("changed", loaded.Value?.Text);
+        GC.KeepAlive(held);
+    }
+
+    [Fact]
     public void AFolderThatCannotBeWatchedWarnsWithItsName()
     {
         using TestRun run = CreateRun([]);
@@ -160,10 +180,11 @@ public sealed class WatcherTests
 
     private static Watcher CreateWatcher(TestRun run) => new(run.Get<Assets>(), run.Files, run.Time, run.Get<Log>());
 
-    // A run whose project holds the tree and the yard, and that adds the id of each asset that is read again to changed.
-    private static TestRun CreateRun(List<ulong> changed)
+    // A run whose project holds the tree, the yard and more, and that adds the id of each asset that is read again to
+    // changed.
+    private static TestRun CreateRun(List<ulong> changed, params ReadOnlySpan<TestAsset> more)
     {
-        return new TestRun(Scene.Assets, Register);
+        return new TestRun([.. Scene.Assets, .. more], Register);
 
         void Register(GemDescription gem) => gem.Update(_ => Collect);
 
