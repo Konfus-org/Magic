@@ -31,3 +31,12 @@ internal sealed record ReportContents(
 /// <param name="Entry">Its name in the zip, as <c>screenshot.png</c> or
 /// <c>views/CascadedShadows.Cascades.png</c>.</param>
 internal readonly record struct Screenshot(string Path, string Entry);
+
+/// <summary>
+/// What a report says of the machine that Magic runs on.
+/// </summary>
+/// <param name="Os">The OS and its version.</param>
+/// <param name="Architecture">The architecture of the process, as <c>X64</c>.</param>
+/// <param name="Runtime">The version of .NET.</param>
+/// <param name="Processors">How many processors the process can use.</param>
+internal sealed record SystemDescription(string Os, string Architecture, string Runtime, int Processors);

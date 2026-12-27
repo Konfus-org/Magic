@@ -18,7 +18,8 @@ public static class Registration
                 services.Get<World>(),
                 services.Get<DebugViews>(),
                 services.Get<Metrics>(),
-                services.Find<IInput>()
+                services.Find<IInput>(),
+                services.Get<TimeProvider>()
             ))
             .LateUpdate(static services => services.Get<DebugLines>().Report);
 }

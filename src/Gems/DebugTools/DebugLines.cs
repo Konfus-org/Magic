@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -21,7 +20,8 @@ internal sealed class DebugLines(
     World world,
     DebugViews debugViews,
     Metrics metrics,
-    IInput? input
+    IInput? input,
+    TimeProvider time
 ) : Disposable
 {
     // Seconds between two reads of the meters.
@@ -65,12 +65,12 @@ internal sealed class DebugLines(
         }
         else if (_meter is null)
         {
-            _meter = new FrameMeter(metrics);
-            _collectedTimestamp = Stopwatch.GetTimestamp();
+            _meter = new FrameMeter(metrics, time);
+            _collectedTimestamp = time.GetTimestamp();
         }
-        else if (Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)
+        else if (time.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)
         {
-            _collectedTimestamp = Stopwatch.GetTimestamp();
+            _collectedTimestamp = time.GetTimestamp();
             _frameRateLine = _meter.ReadLine();
         }
 

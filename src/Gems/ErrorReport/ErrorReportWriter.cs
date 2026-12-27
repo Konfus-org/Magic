@@ -1,17 +1,14 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
-using Magic.FileLog;
 using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Media;
@@ -44,7 +41,9 @@ internal sealed class ErrorReportWriter(
     EventCoordinator events,
     DebugViews debugViews,
     IPlatform? platform,
-    LogFile logFile,
+    string? logPath,
+    SystemDescription system,
+    TimeProvider time,
     Log log
 )
 {
@@ -77,12 +76,12 @@ internal sealed class ErrorReportWriter(
                     : domain.Id.ToString(CultureInfo.InvariantCulture)
             ),
         ];
-        string time = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        DateTimeOffset now = time.GetLocalNow();
         string where = domains.Length > 0 ? string.Join('+', domains) : "NoDomain";
         string name = CreateFileName(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Error_{where}_{position.X:F1}_{position.Y:F1}_{position.Z:F1}_{time}"
+                $"Error_{where}_{position.X:F1}_{position.Y:F1}_{position.Z:F1}_{now:yyyyMMdd-HHmmss}"
             )
         );
 
@@ -96,7 +95,7 @@ internal sealed class ErrorReportWriter(
 
         JsonObject details = new()
         {
-            ["time"] = DateTime.Now.ToString("O", CultureInfo.InvariantCulture),
+            ["time"] = now.ToString("O", CultureInfo.InvariantCulture),
             ["project"] = app.Project?.Name,
             ["domains"] = ToJson(domains),
             ["player"] = player is { Position: var at, Rotation: var facing }
@@ -111,10 +110,10 @@ internal sealed class ErrorReportWriter(
             ["settings"] = settingValues,
             ["system"] = new JsonObject
             {
-                ["os"] = RuntimeInformation.OSDescription,
-                ["architecture"] = RuntimeInformation.ProcessArchitecture.ToString(),
-                ["runtime"] = RuntimeInformation.FrameworkDescription,
-                ["processors"] = Environment.ProcessorCount,
+                ["os"] = system.Os,
+                ["architecture"] = system.Architecture,
+                ["runtime"] = system.Runtime,
+                ["processors"] = system.Processors,
             },
         };
 
@@ -227,18 +226,6 @@ internal sealed class ErrorReportWriter(
     /// </remarks>
     internal void Update() => Interlocked.Increment(ref _updateCount);
 
-    private static async Task AddAsync(ZipArchive archive, string name, byte[] contents, CancellationToken cancel)
-    {
-        // A PNG is compressed already.
-        CompressionLevel level = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-            ? CompressionLevel.NoCompression
-            : CompressionLevel.Fastest;
-        ZipArchiveEntry entry = archive.CreateEntry(name, level);
-        Stream stream = await entry.OpenAsync(cancel).ConfigureAwait(false);
-        await using (stream.ConfigureAwait(false))
-            await stream.WriteAsync(contents, cancel).ConfigureAwait(false);
-    }
-
     private static JsonArray ToJson(IEnumerable<string> lines) => [.. lines.Select(line => JsonValue.Create(line))];
 
     // name with _ for each character that a file name can not hold on some OS.
@@ -264,11 +251,24 @@ internal sealed class ErrorReportWriter(
             log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
     }
 
+    private async Task AddAsync(ZipArchive archive, string name, byte[] contents, CancellationToken cancel)
+    {
+        // A PNG is compressed already.
+        CompressionLevel level = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? CompressionLevel.NoCompression
+            : CompressionLevel.Fastest;
+        ZipArchiveEntry entry = archive.CreateEntry(name, level);
+        entry.LastWriteTime = time.GetLocalNow();
+        Stream stream = await entry.OpenAsync(cancel).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+            await stream.WriteAsync(contents, cancel).ConfigureAwait(false);
+    }
+
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.
     private async Task<Result<byte[]>> CreateZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
         (string Name, byte[] Bytes)? runLog = null;
-        if (logFile.Path is { } logPath)
+        if (logPath is not null)
         {
             Result<byte[]> read = await files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
@@ -308,13 +308,13 @@ internal sealed class ErrorReportWriter(
 
         debugViews.Shown = view;
         int updateCount = Volatile.Read(ref _updateCount);
-        long started = Stopwatch.GetTimestamp();
+        long started = time.GetTimestamp();
         while (Volatile.Read(ref _updateCount) - updateCount < 2)
         {
-            if (Stopwatch.GetElapsedTime(started) > _screenshotTimeout)
+            if (time.GetElapsedTime(started) > _screenshotTimeout)
                 return false;
 
-            await Task.Delay(1, cancel).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), time, cancel).ConfigureAwait(false);
         }
 
         return debugViews.Shown == view;
@@ -324,13 +324,13 @@ internal sealed class ErrorReportWriter(
     // and then moves it in place, so a file that is there is complete.
     private async Task<bool> WaitForFileAsync(string path, CancellationToken cancel)
     {
-        long started = Stopwatch.GetTimestamp();
+        long started = time.GetTimestamp();
         while (!files.FileExists(path))
         {
-            if (Stopwatch.GetElapsedTime(started) > _screenshotTimeout)
+            if (time.GetElapsedTime(started) > _screenshotTimeout)
                 return false;
 
-            await Task.Delay(50, cancel).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(50), time, cancel).ConfigureAwait(false);
         }
 
         return true;

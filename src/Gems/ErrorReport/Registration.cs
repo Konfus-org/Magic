@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.FileLog;
@@ -28,7 +29,9 @@ public static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),
                 services.Find<IPlatform>(),
-                services.Get<LogFile>(),
+                services.Get<LogFile>().Path,
+                ReadSystem(),
+                services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
             .Provides(static services => new ReportWindow(
@@ -43,4 +46,12 @@ public static class Registration
             .Update(static services => services.Get<ErrorReportWriter>().Update)
             .Update(static services => services.Get<ReportWindow>().Update)
             .Command(static services => services.Get<ReportWindow>().CreateCommand());
+
+    private static SystemDescription ReadSystem() =>
+        new(
+            RuntimeInformation.OSDescription,
+            RuntimeInformation.ProcessArchitecture.ToString(),
+            RuntimeInformation.FrameworkDescription,
+            Environment.ProcessorCount
+        );
 }

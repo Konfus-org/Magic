@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Magic.Debugging;
@@ -30,7 +29,9 @@ internal sealed class FrameMeter : Disposable
 
     private readonly Lock _lock = new();
 
-    private long _readTimestamp = Stopwatch.GetTimestamp();
+    private readonly TimeProvider _time;
+
+    private long _readTimestamp;
 
     private int _frames;
 
@@ -42,8 +43,10 @@ internal sealed class FrameMeter : Disposable
 
     private long _gpuBytes;
 
-    public FrameMeter(Metrics metrics)
+    public FrameMeter(Metrics metrics, TimeProvider time)
     {
+        _time = time;
+        _readTimestamp = time.GetTimestamp();
         _listener.InstrumentPublished = (instrument, listener) =>
         {
             bool isOfRun =
@@ -91,8 +94,8 @@ internal sealed class FrameMeter : Disposable
     {
         // The gauges that are read only when asked.
         _listener.RecordObservableInstruments();
-        double seconds = Stopwatch.GetElapsedTime(_readTimestamp).TotalSeconds;
-        _readTimestamp = Stopwatch.GetTimestamp();
+        double seconds = _time.GetElapsedTime(_readTimestamp).TotalSeconds;
+        _readTimestamp = _time.GetTimestamp();
         int frames;
         double framesSec;
         lock (_lock)
