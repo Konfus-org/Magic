@@ -185,7 +185,7 @@ internal sealed class Renderer
     /// </remarks>
     internal unsafe void Publish(in Frame frame)
     {
-        ImDrawData_t* data = ImGui_GetDrawData();
+        ImDrawData_t* data = _ui.DrawData;
 
         // What ImGui asks of its textures goes to the render thread with the frame, and ImGui is told that it is done.
         // A texture that ImGui let go of is dropped once the frame that ended draws nothing with it.

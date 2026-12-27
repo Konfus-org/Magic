@@ -155,6 +155,14 @@ internal sealed class DebugUI : Disposable, IDebugUI
 
     public bool IsEnabled { get; set; } = true;
 
+    /// <summary>
+    /// What ImGui draws in the frame that ended last; null before the first.
+    /// </summary>
+    /// <remarks>
+    /// ImGui owns it, and it is valid until the next frame begins.
+    /// </remarks>
+    internal unsafe ImDrawData_t* DrawData { get; private set; }
+
     public void DrawText(Vector3 position, string text, Color? color = null, string? tooltip = null)
     {
         if (IsEnabled)
@@ -541,7 +549,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     /// Call it every frame: ImGui must end a frame before the next begins, even when nothing draws it. While the UI is
     /// hidden, the logged lines still go when their time is up, and nothing is drawn.
     /// </remarks>
-    internal void EndFrame(in Frame frame)
+    internal unsafe void EndFrame(in Frame frame)
     {
         if (_isWindowOpen)
         {
@@ -556,6 +564,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
             DrawScreenText();
 
         ImGui_Render();
+        DrawData = ImGui_GetDrawData();
     }
 
     // A linear color as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
