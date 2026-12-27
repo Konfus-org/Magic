@@ -174,6 +174,66 @@ public sealed class GpuMaterialsTests
         Assert.Equal([0.75f, 0.5f, 0.25f, 1], MemoryMarshal.Cast<byte, float>(row).ToArray());
     }
 
+    [Fact]
+    public void AMaterialThatWasNotAskedForHasNoParams()
+    {
+        using StepRun run = new();
+
+        bool isThere = run.Materials.TryGetParams(CreateInstance(PaintId), out _, out _);
+
+        Assert.False(isThere);
+    }
+
+    [Fact]
+    public void AnInstanceWithAnOverrideHasItsOwnParams()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        MaterialInstance paint = CreateInstance(PaintId);
+        MaterialInstance red = paint with { Overrides = new() { ["Tint"] = new Color(1, 0, 0) } };
+        Settle(run, materials, paint);
+        Settle(run, materials, red);
+
+        materials.TryGetParams(paint, out _, out ReadOnlySpan<byte> paintRow);
+        materials.TryGetParams(red, out _, out ReadOnlySpan<byte> redRow);
+
+        Assert.Equal([0.25f, 0.5f, 0.75f, 1], MemoryMarshal.Cast<byte, float>(paintRow).ToArray());
+        Assert.Equal([1, 0, 0, 1], MemoryMarshal.Cast<byte, float>(redRow).ToArray());
+    }
+
+    [Fact]
+    public void ATextureInAFieldOfNumbersShowsAFailure()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        MaterialParam texture = new() { Texture = new AssetHandle<Texture>(5) };
+        MaterialInstance instance = CreateInstance(PaintId) with { Overrides = new() { ["Tint"] = texture } };
+
+        GpuMaterial paint = Settle(run, materials, instance);
+
+        Assert.NotEqual(0u, paint.Failure);
+    }
+
+    [Fact]
+    public void TheDefaultParamsOfAShaderAreWhatTheGpuWrote()
+    {
+        using StepRun run = new();
+        float[] initializers = [0.1f, 0.2f, 0.3f, 0.4f];
+        run.Api.ReadBack = MemoryMarshal.AsBytes(initializers.AsSpan()).ToArray();
+        AssetHandle<Shader> shader = new(ShaderId);
+        run.UpdateUntil(() =>
+        {
+            run.UpdateMaterials(run.BeginFrame());
+            run.Present();
+
+            return run.Materials.GetDefaultParams(shader, out _) == GpuState.Ready;
+        });
+
+        run.Materials.GetDefaultParams(shader, out ReadOnlySpan<byte> bytes);
+
+        Assert.Equal(initializers, MemoryMarshal.Cast<byte, float>(bytes).ToArray());
+    }
+
     // A run whose project holds the file of the paint: a material that sets the tint of its shader.
     private static TestRun CreateRun() =>
         new(
