@@ -20,12 +20,12 @@ public sealed class SlangShaderCompilerSettings
     public ShaderOptimization ShaderOptimization { get; set; } = ShaderOptimization.High;
 
     /// <summary>
-    /// The most compiles and reflections that run at the same time, each on a compiler of its own, from 1.
+    /// The most compiles and reflections that run at the same time, each on a worker of its own, from 1.
     /// </summary>
     /// <remarks>
-    /// A run uses at most half of the processor's threads. Each compiler holds a session of a few hundred megabytes, so
+    /// A run uses at most half of the processor's threads. Each worker holds a session of a few hundred megabytes, so
     /// more of them load the shaders of a cold start sooner and take more memory.
     /// </remarks>
     [Restart]
-    public int MaxCompilers { get; set; } = 4;
+    public int MaxCompileWorkers { get; set; } = 4;
 }

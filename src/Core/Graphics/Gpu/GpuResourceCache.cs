@@ -46,7 +46,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     /// Counts the assets that were replaced on the GPU, or came onto it after they failed, as each loaded again: what
     /// was made from the old value or from the failure, such as a heap id in a material's row, is made again.
     /// </summary>
-    public int Replaced { get; private set; }
+    public int ReplacedCount { get; private set; }
 
     /// <summary>
     /// The asset with <paramref name="id"/> on the GPU, or whether it loads or failed; the first ask starts to load it.
@@ -158,7 +158,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
                 continue;
             }
 
-            // A new value that waits for room in the upload ring leaves the old one in use.
+            // A new value that waits for room in the staging ring leaves the old one in use.
             GpuResource<T> made = upload.Upload(id, source);
             if (made.State == GpuState.Loading)
             {
@@ -181,7 +181,7 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
                 upload.Destroy(id, replaced);
 
             if (entry.State != GpuState.Loading && made.State == GpuState.Ready)
-                Replaced++;
+                ReplacedCount++;
 
             kept = kept with { State = made.State, Value = made.Value };
             Version++;

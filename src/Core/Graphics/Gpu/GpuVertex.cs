@@ -31,7 +31,7 @@ internal struct GpuVertex
     /// <summary>
     /// Bytes per vertex in the pool.
     /// </summary>
-    public const int Size = 24;
+    public const int Bytes = 24;
 
     public uint PositionXy;
 

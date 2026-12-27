@@ -232,7 +232,7 @@ internal static class VulkanExtensions
         public void ThrowIfFailed(string what)
         {
             if (result != VkResult.Success)
-                throw new InvalidOperationException($"Vulkan could not make {what}: {result}.");
+                throw new InvalidOperationException($"Vulkan did not make {what}: {result}.");
         }
     }
 

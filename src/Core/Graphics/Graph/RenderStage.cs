@@ -17,7 +17,7 @@ public readonly record struct RenderStage(byte Order)
     public static readonly RenderStage Prepare = new(0);
 
     /// <summary>
-    /// The output: each view's picture into its render texture or its part of the window.
+    /// The output: each view's picture into its render texture or its section of the window.
     /// </summary>
     public static readonly RenderStage Output = new(200);
 

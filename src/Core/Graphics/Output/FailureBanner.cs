@@ -62,7 +62,7 @@ internal sealed class FailureBanner
         if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)
             return;
 
-        ReadOnlySpan<(RenderFailure Kind, string What)> failures = frame.Failures;
+        ReadOnlySpan<(RenderFailureKind Kind, string What)> failures = frame.Failures;
         GpuTexture target = _gpu.WindowTarget;
         if (failures.IsEmpty || target.IsNone)
             return;
@@ -95,7 +95,7 @@ internal sealed class FailureBanner
         GpuConstants constants = new(lines.Value.Id, BitConverter.SingleToUInt32Bits((float)frame.AppSec), (uint)count);
         graph
             .Draw(
-                "Failure banner",
+                "Draw failure banner",
                 _shaders,
                 new GpuRenderTargets { Color = new GpuTarget { Texture = target } },
                 constants,
@@ -106,7 +106,7 @@ internal sealed class FailureBanner
     }
 
     // Writes "Kind failed: what", as the log writes it, cut short where the line is full.
-    private static void WriteLine(Span<uint> line, RenderFailure kind, string what)
+    private static void WriteLine(Span<uint> line, RenderFailureKind kind, string what)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
         int length = Write(text, 0, _kinds[(int)kind]);

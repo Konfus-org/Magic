@@ -13,12 +13,12 @@ namespace Magic.VulkanGraphics.Heap;
 /// Makes, holds and frees the buffers of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
-    : Slots<VulkanBuffer>(VulkanHeap.Buffers)
+    : Slots<VulkanBuffer>(VulkanHeap.MaxBuffers)
 {
     public Result<GpuBuffer> Create(in BufferDescription description)
     {
         if (description.Bytes <= 0)
-            return Result.Failure($"a buffer of {description.Bytes} bytes cannot be made.");
+            return Result.Failure($"its size is {description.Bytes} bytes.");
 
         VkBufferCreateInfo createInfo = new()
         {
@@ -48,7 +48,7 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         VmaAllocationInfo info;
         VkResult result = vmaCreateBuffer(allocator.Handle, &createInfo, &allocationInfo, &buffer, &allocation, &info);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
+            return Result.Failure($"Vulkan did not make a buffer of {description.Bytes} bytes: {result}.");
 
         allocator.Name(allocation, description.Name);
         VulkanBuffer created = new()
@@ -62,7 +62,7 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         {
             FreeBuffer(created);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.Buffers} buffers already.");
+            return Result.Failure($"the heap holds its {VulkanHeap.MaxBuffers} buffers already.");
         }
 
         if (description.Usage.HasFlag(BufferUsages.Storage))

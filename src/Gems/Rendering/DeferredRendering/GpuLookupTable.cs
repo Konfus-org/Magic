@@ -49,7 +49,7 @@ public sealed class GpuLookupTable(Assets assets, string path, ResourceHandle<Gp
 
         if (!table.Ok)
         {
-            frame.Fail(RenderFailure.Resource, failure, table.Error);
+            frame.Fail(RenderFailureKind.Resource, failure, table.Error);
 
             return null;
         }

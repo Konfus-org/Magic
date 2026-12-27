@@ -136,7 +136,7 @@ internal sealed class Renderer
         if (world.InstanceCount > MaxInstances)
         {
             frame.Fail(
-                RenderFailure.Resource,
+                RenderFailureKind.Resource,
                 "The world was not culled",
                 $"it has more than {MaxInstances} instances."
             );
@@ -150,7 +150,7 @@ internal sealed class Renderer
 
         // Bevy's ViewDepthPyramid::new: the size of the depth buffer rounded down to the previous power of two.
         Size pyramidSize = new(GetPreviousPowerOfTwo(view.Size.Width), GetPreviousPowerOfTwo(view.Size.Height));
-        int pyramidLevels = TextureDescription.GetFullLevels(pyramidSize.Width, pyramidSize.Height);
+        int pyramidLevels = TextureDescription.GetFullLevelCount(pyramidSize.Width, pyramidSize.Height);
         const BufferUsages Indirect = BufferUsages.Storage | BufferUsages.Indirect;
         GpuBuffer arguments = graph.GetBuffer(
             frame,

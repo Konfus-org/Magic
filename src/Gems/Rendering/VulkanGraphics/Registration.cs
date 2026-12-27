@@ -13,13 +13,13 @@ public static class Registration
         gem.Settings(JsonTypes.Default.VulkanGraphicsSettings, "Rendering")
             .Settings(JsonTypes.Default.ValidationSettings, "Rendering.Validation")
             .Provides(static services => new GraphicsApi(
-                services.Get<VulkanGraphicsSettings>(),
-                services.Get<ValidationSettings>(),
                 services.Get<App>(),
                 services.Get<Threads>(),
                 services.Get<IShaderCompiler>(),
                 services.Get<Metrics>(),
                 services.Find<IWindow>(),
+                services.Get<VulkanGraphicsSettings>(),
+                services.Get<ValidationSettings>(),
                 services.Get<Log>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())

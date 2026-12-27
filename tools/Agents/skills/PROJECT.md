@@ -317,7 +317,7 @@ tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait l
 ### Debug views and stage settings
 
 Read a stage with `set` and `query`, in `tools/Scripts/Run.ps1 -Commands`, a script or the CLI.
-`query Debug.Views.All` lists the debug views. `set Debug.Views.Shown <Owner.Name>` shows one in place of the
+`query Debug.Views.All` lists the debug views. `set Debug.Views.Shown <Gem.Name>` shows one in place of the
 picture, and `set Debug.Views.Shown Final` shows the picture again. The summary of each view says what it shows. A
 new debug view is a view of the gem that owns the data ([Debug views](../../../docs/RENDERING.md#debug-views)).
 

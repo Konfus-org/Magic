@@ -4,7 +4,7 @@ using Magic.Media;
 namespace Magic.Ecs.Components;
 
 /// <summary>
-/// A part of the window a camera draws into: all of it, a half, or a quarter.
+/// A section of the window a camera draws into: all of it, a half, or a quarter.
 /// </summary>
 public enum ScreenSection : byte
 {
@@ -61,7 +61,7 @@ public record struct CameraTarget
     public AssetHandle<RenderTexture> Texture;
 
     /// <summary>
-    /// The part of the window to draw into.
+    /// The section of the window to draw into.
     /// </summary>
     /// <remarks>
     /// Split screen is cameras with different sections. A render texture ignores it.
@@ -74,7 +74,7 @@ public record struct CameraTarget
     /// The pixels that the <see cref="Section"/> covers of a window of the size <paramref name="window"/>, from its top
     /// left.
     /// </summary>
-    public readonly Rectangle GetWindowPart(Size window)
+    public readonly Rectangle GetWindowSection(Size window)
     {
         int halfWidth = window.Width / 2;
         int halfHeight = window.Height / 2;

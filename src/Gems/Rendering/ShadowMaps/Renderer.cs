@@ -438,7 +438,7 @@ internal sealed class Renderer
                     shadowView.ClipFromWorld,
                     face.Size,
                     view.Exposure,
-                    view.FrameCount
+                    view.FrameIndex
                 ),
             ]
         );

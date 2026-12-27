@@ -268,7 +268,7 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     }
 
     // Sends the rows that changed.
-    // Returns: False when the upload ring has no room; the rows that were not sent are sent next frame.
+    // Returns: False when the staging ring has no room; the rows that were not sent are sent next frame.
     private bool SendRows(RenderGraph graph, GpuBuffer rows)
     {
         while (_changed.Count > 0)

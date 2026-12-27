@@ -223,7 +223,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             out VkSurfaceCapabilitiesKHR capabilities
         );
         if (result != VkResult.Success)
-            return Result.Failure($"The window's surface did not give its limits: {result}.");
+            return Result.Failure($"the window's surface did not give its limits: {result}.");
 
         uint width =
             capabilities.currentExtent.width == uint.MaxValue
@@ -302,7 +302,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
 
         result = device.Api.vkCreateSwapchainKHR(&createInfo, out VkSwapchainKHR swapchain);
         if (result != VkResult.Success)
-            return Result.Failure($"The window's images could not be made: {result}.");
+            return Result.Failure($"Vulkan did not make them: {result}.");
 
         result = device.Api.vkGetSwapchainImagesKHR(swapchain, out uint imageCount);
         VkImage[] images = new VkImage[imageCount];
@@ -313,7 +313,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         {
             Free(device, textures, swapchain, [], []);
 
-            return Result.Failure($"The window did not give its images: {result}.");
+            return Result.Failure($"the window did not give them: {result}.");
         }
 
         report(
@@ -338,7 +338,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             {
                 Free(device, textures, swapchain, targets, rendered);
 
-                return Result.Failure($"The window's image {i} has no place in the heap: {texture.Error}");
+                return Result.Failure($"image {i} has no place in the heap: {texture.Error}");
             }
 
             targets[i] = texture.Value;
@@ -347,7 +347,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
             {
                 Free(device, textures, swapchain, targets, rendered);
 
-                return Result.Failure($"The window's image {i} has no semaphore: {result}.");
+                return Result.Failure($"image {i} has no semaphore: {result}.");
             }
         }
 
@@ -450,7 +450,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (created.Ok)
             (_swapchain, _targets, _rendered) = created.Value;
         else
-            Report(Log.Level.Error, created.Error);
+            Report(Log.Level.Error, $"The window's images were not made: {created.Error}");
 
         if (old.IsNotNull)
             _device.Api.vkDestroySwapchainKHR(old);

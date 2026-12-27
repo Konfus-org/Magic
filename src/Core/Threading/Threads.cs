@@ -51,6 +51,15 @@ public sealed class Threads
         Environment.CurrentManagedThreadId == Volatile.Read(ref _threadIds[(int)thread]);
 
     /// <summary>
+    /// Throws when the calling thread is not <paramref name="thread"/>, for a member that only that thread can call.
+    /// </summary>
+    public void ThrowIfNotOn(EngineThread thread)
+    {
+        if (!IsCurrent(thread))
+            throw new InvalidOperationException($"Only the {thread} thread can make this call.");
+    }
+
+    /// <summary>
     /// What to await to go on on <paramref name="thread"/>; nothing to wait for when already on it.
     /// </summary>
     public ThreadEntry Enter(EngineThread thread) => new(this, thread);

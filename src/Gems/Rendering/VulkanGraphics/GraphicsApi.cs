@@ -57,16 +57,16 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private readonly Gauge<int> _barrierCalls;
 
-    private bool _isRefusalReported;
+    private bool _hasLoggedRefusal;
 
     internal GraphicsApi(
-        VulkanGraphicsSettings settings,
-        ValidationSettings validation,
         App app,
         Threads threads,
         IShaderCompiler compiler,
         Metrics metrics,
         IWindow? window,
+        VulkanGraphicsSettings settings,
+        ValidationSettings validation,
         Log log
     )
     {
@@ -123,77 +123,77 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     public Result<GpuTexture> CreateTexture(in TextureDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Textures.Create(description);
     }
 
     public Result<GpuBuffer> CreateBuffer(in BufferDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Buffers.Create(description);
     }
 
     public Result<GpuSampler> CreateSampler(in SamplerDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Samplers.Create(description);
     }
 
     public void Destroy(GpuTexture texture)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Textures.Remove(texture.Id) is { } removed)
             _frames.Current.Trash.Add(new(texture.Id, removed));
     }
 
     public void Destroy(GpuBuffer buffer)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Buffers.Remove(buffer.Id) is { } removed)
             _frames.Current.Trash.Add(new(buffer.Id, removed));
     }
 
     public void Copy(GpuBuffer from, GpuBuffer to, long bytes)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Buffers[from.Id] is { } source && _resources.Buffers[to.Id] is { } destination)
             _recorder.CopyBuffer(_frames.Current.CommandBuffer, source, destination, (ulong)bytes);
     }
 
     public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         VulkanFrame frame = _frames.Current;
 
         return _transients.TryGet(description, frame.Index, frame.Serial, frame.Trash);
     }
 
-    public void Reload(ulong asset)
+    public void Reload(ulong id)
     {
-        ThrowIfNotOnRender();
-        _shaders.Reload(asset);
+        _threads.ThrowIfNotOn(EngineThread.Render);
+        _shaders.Reload(id);
     }
 
     public bool IsLeftOut(in GpuPass pass)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _recorder.GetRecording(pass) == Recording.LeftOut;
     }
 
-    public GpuState GetState(in ShaderEntry shader)
+    public GpuState GetState(in ShaderEntry entry)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
-        return _shaders.GetState(shader);
+        return _shaders.GetState(entry);
     }
 
     public GpuUpload BeginUpload(int bytes)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         VulkanFrame frame = _frames.Current;
 
@@ -220,7 +220,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     public void Present(in GpuCommands commands, Span<bool> isLeftOut)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         VulkanFrame frame = _frames.Current;
 
         // A frame that the GPU refuses can lose its number, so the number is taken now.
@@ -269,13 +269,13 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     }
 
     /// <summary>
-    /// <c>query vram</c>, which prints the GPU memory: the VRAM and the system RAM in the allocator's blocks, their
-    /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
+    /// <c>query vram</c>, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
+    /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name, largest first.
     /// </summary>
     internal Command CreateVramQuery() =>
         new(
             "query vram",
-            "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
+            "Prints the device and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
             _ =>
             {
                 VulkanAllocator allocator = _resources.Allocator;
@@ -296,12 +296,12 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                 return Result.Success<JsonObject?>(
                     new JsonObject
                     {
-                        ["vramBytes"] = memory.DeviceBytes,
+                        ["deviceBytes"] = memory.DeviceBytes,
                         ["hostBytes"] = memory.HostBytes,
-                        ["blocks"] = memory.Blocks,
+                        ["blocks"] = memory.BlockCount,
                         ["driverUsageBytes"] = memory.DriverUsageBytes,
                         ["driverBudgetBytes"] = memory.DriverBudgetBytes,
-                        ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
+                        ["deviceMemoryBytes"] = _device.Limits.DeviceMemoryBytes,
                         ["resources"] = resources,
                     }
                 );
@@ -315,7 +315,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     internal Command CreateGpuQuery() =>
         new(
             "query gpu",
-            "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
+            "Prints the GPU that draws: its name, its kind, its driver, the API, its device memory and whether the API validates",
             _ =>
             {
                 // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the
@@ -327,7 +327,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
                     described[tag[GemPrefix.Length..]] = value?.ToString();
                 }
 
-                described["memoryBytes"] = _device.Limits.DeviceMemoryBytes;
+                described["deviceMemoryBytes"] = _device.Limits.DeviceMemoryBytes;
                 described["isValidating"] = _device.HasValidation;
                 described["isSyncValidating"] = _device.HasSyncValidation;
 
@@ -339,10 +339,10 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     // still drew, they are where to look for the cause.
     private void ReportRefused(ulong serial, in GpuCommands commands, ReadOnlySpan<Recording> recordings)
     {
-        if (_isRefusalReported)
+        if (_hasLoggedRefusal)
             return;
 
-        _isRefusalReported = true;
+        _hasLoggedRefusal = true;
         StringBuilder passes = new();
         ReadOnlySpan<GpuPass> list = commands.Passes.Span;
         for (int i = 0; i < list.Length; i++)
@@ -362,11 +362,5 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     {
         _frames.Begin();
         WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.VSync) ?? GpuTexture.None;
-    }
-
-    private void ThrowIfNotOnRender()
-    {
-        if (!_threads.IsCurrent(EngineThread.Render))
-            throw new InvalidOperationException("The GPU's resources and frames are the render thread's.");
     }
 }

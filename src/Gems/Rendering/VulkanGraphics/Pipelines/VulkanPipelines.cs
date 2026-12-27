@@ -47,24 +47,28 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         if (!module.Ok)
             return Result.Failure(module.Error);
 
-        using NativeStrings entry = new([compute.EntryPoint]);
-        VkComputePipelineCreateInfo createInfo = new()
-        {
-            stage = new VkPipelineShaderStageCreateInfo
-            {
-                stage = VkShaderStageFlags.Compute,
-                module = module.Value,
-                pName = entry.Pointers[0],
-            },
-            layout = heap.PipelineLayout,
-        };
         VkPipeline pipeline;
+        VkResult result;
         long buildStart = Stopwatch.GetTimestamp();
-        VkResult result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
+        fixed (byte* entry = CString.ToBytes(compute.EntryPoint))
+        {
+            VkComputePipelineCreateInfo createInfo = new()
+            {
+                stage = new VkPipelineShaderStageCreateInfo
+                {
+                    stage = VkShaderStageFlags.Compute,
+                    module = module.Value,
+                    pName = entry,
+                },
+                layout = heap.PipelineLayout,
+            };
+            result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
+        }
+
         _buildDuration.RecordSince(buildStart, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
         device.Api.vkDestroyShaderModule(module.Value);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not build the compute pipeline {name}: {result}.");
+            return Result.Failure($"Vulkan did not build the compute pipeline {name}: {result}.");
 
         device.NameObject(VkObjectType.Pipeline, pipeline.Handle, name);
 
@@ -140,7 +144,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             VkFrontFace.Clockwise
         )
         {
-            depthClampEnable = shaders.DepthClamp,
+            depthClampEnable = shaders.HasDepthClamp,
         };
         VkPipelineMultisampleStateCreateInfo multisample = new(VkSampleCountFlags.Count1);
         // Depth is reversed, so nearer is greater.
@@ -178,7 +182,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         device.Api.vkDestroyShaderModule(vertexModule.Value);
         device.Api.vkDestroyShaderModule(pixelModule.Value);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not build the graphics pipeline {shaders.Pixel.Name}: {result}.");
+            return Result.Failure($"Vulkan did not build the graphics pipeline {shaders.Pixel.Name}: {result}.");
 
         device.NameObject(VkObjectType.Pipeline, pipeline.Handle, shaders.Pixel.Name);
 

@@ -20,12 +20,12 @@ internal sealed class VulkanShader
     /// <summary>
     /// How many draw pipelines of this pixel shader a worker builds.
     /// </summary>
-    public int BuildingPipelines { get; set; }
+    public int BuildingPipelineCount { get; set; }
 
     public (uint X, uint Y, uint Z) GroupSize { get; set; }
 
     /// <summary>
     /// Counts the compiles that started after the first, as a file of the shader changed: only the newest one lands.
     /// </summary>
-    public int Compiles { get; set; }
+    public int CompileCount { get; set; }
 }

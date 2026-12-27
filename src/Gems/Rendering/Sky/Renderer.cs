@@ -228,14 +228,14 @@ internal sealed class Renderer
 
         if (!loaded.Ok)
         {
-            frame.Fail(RenderFailure.Resource, NotDrawn, loaded.Error);
+            frame.Fail(RenderFailureKind.Resource, NotDrawn, loaded.Error);
 
             return false;
         }
 
         if (loaded.Value.Shader != _shader)
         {
-            frame.Fail(RenderFailure.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
+            frame.Fail(RenderFailureKind.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
 
             return false;
         }

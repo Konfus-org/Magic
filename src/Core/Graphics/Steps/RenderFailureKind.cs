@@ -6,7 +6,7 @@ namespace Magic.Graphics.Steps;
 /// <remarks>
 /// The frame goes on without it.
 /// </remarks>
-public enum RenderFailure : byte
+public enum RenderFailureKind : byte
 {
     /// <summary>
     /// A part of the frame that is not recorded, or a gem's whole part of it.

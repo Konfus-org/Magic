@@ -78,23 +78,23 @@ public interface IGraphicsApi
     Result<GpuTexture> TryGetTransientTexture(in TextureDescription description);
 
     /// <summary>
-    /// Whether <paramref name="shader"/> is built for this GPU.
+    /// Whether <paramref name="entry"/> is built for this GPU.
     /// </summary>
     /// <remarks>
     /// The first ask starts to compile it. A compute entry is built into its pipeline; a vertex or pixel entry is
     /// compiled. While a shader is built again after <see cref="Reload"/>, it is <see cref="GpuState.Reloading"/>.
     /// </remarks>
-    GpuState GetState(in ShaderEntry shader);
+    GpuState GetState(in ShaderEntry entry);
 
     /// <summary>
-    /// Builds again what was built from the asset with the id <paramref name="asset"/>, as its file changed: each
+    /// Builds again what was built from the asset with the id <paramref name="id"/>, as its file changed: each
     /// shader whose module or type argument it is.
     /// </summary>
     /// <remarks>
     /// What was built before stays in use until the new one is ready, and when the new one fails. An asset that nothing
     /// was built from changes nothing.
     /// </remarks>
-    void Reload(ulong asset);
+    void Reload(ulong id);
 
     /// <summary>
     /// Whether <see cref="Present"/> leaves <paramref name="pass"/> out because its shaders or its pipeline are not

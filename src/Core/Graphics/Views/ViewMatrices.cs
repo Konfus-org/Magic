@@ -34,13 +34,13 @@ public readonly record struct ViewMatrices(
     /// <remarks>
     /// Source: Bevy v0.20.1 (https://github.com/bevyengine/bevy).
     /// </remarks>
-    /// <param name="fovYRadians">The vertical field of view, in radians.</param>
+    /// <param name="verticalFieldOfView">The vertical field of view, in radians.</param>
     /// <param name="aspectRatio">The width divided by the height.</param>
-    /// <param name="zNear">Metres from the eye to the near plane.</param>
-    public static Matrix4x4 CreatePerspectiveInfiniteReverse(float fovYRadians, float aspectRatio, float zNear)
+    /// <param name="near">Metres from the eye to the near plane.</param>
+    public static Matrix4x4 CreatePerspectiveInfiniteReverse(float verticalFieldOfView, float aspectRatio, float near)
     {
-        float f = 1 / MathF.Tan(0.5f * fovYRadians);
+        float f = 1 / MathF.Tan(0.5f * verticalFieldOfView);
 
-        return new Matrix4x4(f / aspectRatio, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, zNear, 0);
+        return new Matrix4x4(f / aspectRatio, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, near, 0);
     }
 }

@@ -41,7 +41,7 @@ internal sealed unsafe class VulkanRecorder(
     private readonly List<Recording> _recordings = [];
 
     // The names of the passes that logged a fault. A fault holds for many frames, so a pass logs only its first.
-    private readonly HashSet<string> _faultyPasses = [];
+    private readonly HashSet<string> _loggedFaults = [];
 
     /// <summary>
     /// Finds how each pass of the frame is recorded, with the pipeline and group size of each in
@@ -290,7 +290,7 @@ internal sealed unsafe class VulkanRecorder(
     }
 
     // Whether the pass logs this fault: only its first fault in the run.
-    private bool IsFirstFault(string pass) => _faultyPasses.Add(pass);
+    private bool IsFirstFault(string pass) => _loggedFaults.Add(pass);
 
     // A command of the pass is lost, as a resource that it names has left the heap.
     private void LogMissing(string pass, in GpuCommand command)

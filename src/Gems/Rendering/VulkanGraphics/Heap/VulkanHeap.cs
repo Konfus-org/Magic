@@ -23,7 +23,7 @@ internal sealed unsafe class VulkanHeap : Disposable
     /// <remarks>
     /// It is <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
     /// </remarks>
-    public const uint Textures = 4096;
+    public const uint MaxTextures = 4096;
 
     /// <summary>
     /// The most buffers the heap holds.
@@ -31,7 +31,7 @@ internal sealed unsafe class VulkanHeap : Disposable
     /// <remarks>
     /// It is <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
     /// </remarks>
-    public const uint Buffers = 16384;
+    public const uint MaxBuffers = 16384;
 
     /// <summary>
     /// The most samplers the heap holds.
@@ -39,7 +39,7 @@ internal sealed unsafe class VulkanHeap : Disposable
     /// <remarks>
     /// It is <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
     /// </remarks>
-    public const uint Samplers = 256;
+    public const uint MaxSamplers = 256;
 
     /// <summary>
     /// Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
@@ -52,12 +52,12 @@ internal sealed unsafe class VulkanHeap : Disposable
     /// <summary>
     /// The sampled-image descriptors of the set: one array of 2D textures and one of 3D textures.
     /// </summary>
-    public const uint SampledImages = Textures * 2;
+    public const uint MaxSampledImages = MaxTextures * 2;
 
     /// <summary>
     /// The storage-image descriptors of the set: one array of 2D levels and one of 3D levels.
     /// </summary>
-    public const uint StorageImages = Textures * LevelsPerTexture * 2;
+    public const uint MaxStorageImages = MaxTextures * LevelsPerTexture * 2;
 
     /// <summary>
     /// The stages the push constants reach: every stage a pipeline here has.
@@ -82,15 +82,15 @@ internal sealed unsafe class VulkanHeap : Disposable
     public VulkanHeap(VkDeviceApi api)
     {
         _api = api;
-        uint levels = Textures * LevelsPerTexture;
+        uint levels = MaxTextures * LevelsPerTexture;
         Span<VkDescriptorSetLayoutBinding> bindings =
         [
-            CreateBinding(BufferBinding, VkDescriptorType.StorageBuffer, Buffers),
-            CreateBinding(Texture2DBinding, VkDescriptorType.SampledImage, Textures),
-            CreateBinding(Texture3DBinding, VkDescriptorType.SampledImage, Textures),
+            CreateBinding(BufferBinding, VkDescriptorType.StorageBuffer, MaxBuffers),
+            CreateBinding(Texture2DBinding, VkDescriptorType.SampledImage, MaxTextures),
+            CreateBinding(Texture3DBinding, VkDescriptorType.SampledImage, MaxTextures),
             CreateBinding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
             CreateBinding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
-            CreateBinding(SamplerBinding, VkDescriptorType.Sampler, Samplers),
+            CreateBinding(SamplerBinding, VkDescriptorType.Sampler, MaxSamplers),
         ];
 
         Span<VkDescriptorBindingFlags> flags = stackalloc VkDescriptorBindingFlags[bindings.Length];
@@ -122,10 +122,10 @@ internal sealed unsafe class VulkanHeap : Disposable
 
         Span<VkDescriptorPoolSize> sizes =
         [
-            new(VkDescriptorType.StorageBuffer, Buffers),
-            new(VkDescriptorType.SampledImage, SampledImages),
-            new(VkDescriptorType.StorageImage, StorageImages),
-            new(VkDescriptorType.Sampler, Samplers),
+            new(VkDescriptorType.StorageBuffer, MaxBuffers),
+            new(VkDescriptorType.SampledImage, MaxSampledImages),
+            new(VkDescriptorType.StorageImage, MaxStorageImages),
+            new(VkDescriptorType.Sampler, MaxSamplers),
         ];
 
         VkDescriptorPool pool;

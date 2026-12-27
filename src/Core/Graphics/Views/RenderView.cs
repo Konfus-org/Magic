@@ -45,7 +45,7 @@ public readonly record struct RenderView
     /// </remarks>
     public required float Exposure { get; init; }
 
-    public required uint FrameCount { get; init; }
+    public required uint FrameIndex { get; init; }
 
     /// <summary>
     /// The render texture that the view draws into, or none for a view of the window.
@@ -53,7 +53,7 @@ public readonly record struct RenderView
     public required GpuTexture RenderTexture { get; init; }
 
     /// <summary>
-    /// The view's part of the window; empty for a view of a render texture.
+    /// The view's section of the window; empty for a view of a render texture.
     /// </summary>
     public required Rectangle Section { get; init; }
 

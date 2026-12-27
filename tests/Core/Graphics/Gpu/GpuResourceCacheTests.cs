@@ -158,7 +158,7 @@ public sealed class GpuResourceCacheTests
 
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.Equal(1, cache.Replaced);
+        Assert.Equal(1, cache.ReplacedCount);
     }
 
     [Fact]

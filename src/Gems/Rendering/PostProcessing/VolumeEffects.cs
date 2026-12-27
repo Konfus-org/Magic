@@ -413,7 +413,7 @@ internal sealed class VolumeEffects
         Result<bool> point = GetAnswer(asked.Point);
         Result<bool> pixel = GetAnswer(asked.Pixel);
         if (!point.Ok || !pixel.Ok)
-            frame.Fail(RenderFailure.Shader, asked.Failure, point.Ok ? pixel.Error : point.Error);
+            frame.Fail(RenderFailureKind.Shader, asked.Failure, point.Ok ? pixel.Error : point.Error);
 
         isPoint = point is { Ok: true, Value: true };
         isPixel = pixel is { Ok: true, Value: true };

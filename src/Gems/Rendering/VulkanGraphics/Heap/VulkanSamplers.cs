@@ -10,7 +10,7 @@ namespace Magic.VulkanGraphics.Heap;
 /// Makes, holds and frees the samplers of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap)
-    : Slots<VkSampler?>(VulkanHeap.Samplers)
+    : Slots<VkSampler?>(VulkanHeap.MaxSamplers)
 {
     private const float LodClampNone = 1000;
 
@@ -36,13 +36,13 @@ internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap
         };
         VkResult result = device.Api.vkCreateSampler(&createInfo, out VkSampler sampler);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not make a sampler: {result}.");
+            return Result.Failure($"Vulkan did not make a sampler: {result}.");
 
         if (!TryAdd(sampler, out uint id))
         {
             device.Api.vkDestroySampler(sampler);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.Samplers} samplers already.");
+            return Result.Failure($"the heap holds its {VulkanHeap.MaxSamplers} samplers already.");
         }
 
         heap.WriteSampler(id, sampler);

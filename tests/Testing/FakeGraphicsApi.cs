@@ -34,7 +34,7 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public bool IsFull { get; set; }
 
     /// <summary>
-    /// Whether the upload ring has no room, so that an upload gets no bytes.
+    /// Whether the staging ring has no room, so that an upload gets no bytes.
     /// </summary>
     public bool IsUploadFull { get; set; }
 
@@ -105,10 +105,10 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description) => CreateTexture(description);
 
     /// <inheritdoc/>
-    public GpuState GetState(in ShaderEntry shader) => ShaderState;
+    public GpuState GetState(in ShaderEntry entry) => ShaderState;
 
     /// <inheritdoc/>
-    public void Reload(ulong asset) => _reloaded.Add(asset);
+    public void Reload(ulong id) => _reloaded.Add(id);
 
     /// <inheritdoc/>
     public bool IsLeftOut(in GpuPass pass) => false;

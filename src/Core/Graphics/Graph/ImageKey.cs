@@ -28,5 +28,5 @@ public readonly record struct ImageKey(ResourceHandle<GpuTexture> Handle, GpuFor
     /// <remarks>
     /// An image of more than one layer is a <see cref="TextureKind.Texture3D"/> with a slice for each layer.
     /// </remarks>
-    public int Layers { get; init; } = 1;
+    public int LayerCount { get; init; } = 1;
 }

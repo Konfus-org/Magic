@@ -28,7 +28,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 
     private readonly GpuResourceCache<RenderTexture, HeldRenderTexture> _renderTextures;
 
-    // The texture of each asset whose levels wait for room in the upload ring.
+    // The texture of each asset whose levels wait for room in the staging ring.
     private readonly Dictionary<ulong, GpuTexture> _waiting = [];
 
     public GpuTextures(Assets assets, GpuResources gpu, TextureSettings settings, Log log)
@@ -57,7 +57,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     /// <summary>
     /// Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
     /// </summary>
-    public int Replaced => _textures.Replaced + _renderTextures.Replaced;
+    public int ReplacedCount => _textures.ReplacedCount + _renderTextures.ReplacedCount;
 
     /// <summary>
     /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
@@ -152,7 +152,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         if (!created.Ok)
             return new GpuResource<HeldTexture>(GpuState.Failed, default);
 
-        // A level that the upload ring has no room for is copied again in the next frame, with the levels before it.
+        // A level that the staging ring has no room for is copied again in the next frame, with the levels before it.
         for (int level = 0; level < source.Levels.Length; level++)
         {
             TextureLevel at = source.Levels[level];

@@ -12,9 +12,5 @@ public sealed class CompiledShader
     /// <summary>
     /// A compute entry's threads per group along each axis; 0 for another stage.
     /// </summary>
-    public uint GroupSizeX { get; init; }
-
-    public uint GroupSizeY { get; init; }
-
-    public uint GroupSizeZ { get; init; }
+    public (uint X, uint Y, uint Z) GroupSize { get; init; }
 }

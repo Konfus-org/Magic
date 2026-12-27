@@ -424,7 +424,7 @@ internal sealed class Renderer
             if (state == GpuState.Failed)
             {
                 // The mesh keeps its own draws, and the meshes after it still bake.
-                frame.Fail(RenderFailure.Shader, "An impostor was not baked", "its bake shader was not built.");
+                frame.Fail(RenderFailureKind.Shader, "An impostor was not baked", "its bake shader was not built.");
 
                 continue;
             }

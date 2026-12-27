@@ -66,7 +66,7 @@ public readonly record struct TextureDescription(
     int Height,
     GpuFormat Format,
     TextureUsages Usage = TextureUsages.Storage | TextureUsages.Sampled,
-    int Levels = 1
+    int LevelCount = 1
 )
 {
     /// <summary>
@@ -84,5 +84,5 @@ public readonly record struct TextureDescription(
     /// <summary>
     /// How many levels a texture of <paramref name="width"/> by <paramref name="height"/> has down to one texel.
     /// </summary>
-    public static int GetFullLevels(int width, int height) => 1 + BitOperations.Log2((uint)Math.Max(width, height));
+    public static int GetFullLevelCount(int width, int height) => 1 + BitOperations.Log2((uint)Math.Max(width, height));
 }

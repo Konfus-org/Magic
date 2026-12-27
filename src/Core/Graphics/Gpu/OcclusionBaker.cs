@@ -140,7 +140,11 @@ internal sealed class OcclusionBaker
             if (state == GpuState.Failed)
             {
                 // The mesh draws with no occlusion, and the meshes after it still bake.
-                frame.Fail(RenderFailure.Shader, "A mesh's occlusion was not baked", "its bake shader was not built.");
+                frame.Fail(
+                    RenderFailureKind.Shader,
+                    "A mesh's occlusion was not baked",
+                    "its bake shader was not built."
+                );
 
                 continue;
             }
@@ -223,7 +227,7 @@ internal sealed class OcclusionBaker
 
         graph
             .Draw(
-                "Occlusion bake views",
+                "Bake occlusion views",
                 new DrawShaders(_vertex, pixel) { Depth = DepthMode.TestAndWrite, Cull = CullMode.None },
                 new GpuRenderTargets
                 {

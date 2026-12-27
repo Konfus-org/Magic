@@ -9,16 +9,16 @@ using Magic.Media;
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>.
+/// What failed of an asset that a mesh draws, as <c>AssetFailureKind</c> in <c>World/Failures.slang</c>.
 /// </summary>
 /// <remarks>
 /// A param or a texture draws in stripes over the real surface, and the other kinds draw solid.
 /// </remarks>
-internal enum FailureKind : byte
+internal enum AssetFailureKind : byte
 {
     Model,
     Material,
-    MaterialShader,
+    Shader,
     Param,
     Texture,
 }
@@ -41,7 +41,7 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
 
     private static readonly string[] _kinds = ["Model", "Material", "Shader", "Param", "Texture"];
 
-    private readonly Dictionary<(FailureKind, string), uint> _indices = [];
+    private readonly Dictionary<(AssetFailureKind, string), uint> _indices = [];
 
     // The rows, row 0 empty.
     private readonly List<byte> _rows = [.. new byte[RowBytes]];
@@ -62,7 +62,7 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
     /// <summary>
     /// The row of a failure of <paramref name="kind"/> of <paramref name="what"/>, which the first ask makes and logs.
     /// </summary>
-    public uint Get(FailureKind kind, string what, string why)
+    public uint Get(AssetFailureKind kind, string what, string reason)
     {
         if (_indices.TryGetValue((kind, what), out uint index))
             return index;
@@ -70,7 +70,7 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
         index = (uint)(_rows.Count / RowBytes);
         _indices[(kind, what)] = index;
         string text = $"{_kinds[(int)kind]} failed: {what}";
-        log.Error($"{text}. {why}");
+        log.Error($"{text}. {reason}");
         Span<byte> row = stackalloc byte[RowBytes];
         row.Clear();
         _ = Ascii.FromUtf16(text, row.Slice(4, TextBytes), out int length);

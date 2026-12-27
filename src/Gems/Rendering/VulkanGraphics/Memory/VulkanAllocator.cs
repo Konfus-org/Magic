@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
@@ -62,9 +61,9 @@ internal sealed unsafe class VulkanAllocator : Disposable
     /// Gets the memory that the allocator holds now, by the kind of heap that it is in.
     /// </summary>
     /// <remarks>
-    /// A heap with <c>VK_MEMORY_HEAP_DEVICE_LOCAL_BIT</c> is VRAM. The other heaps are system RAM that the GPU can
+    /// A heap with <c>VK_MEMORY_HEAP_DEVICE_LOCAL_BIT</c> is device memory. The other heaps are host memory that the GPU can
     /// read, such as host staging. On most GPUs with unified memory, each heap is device-local. Thus all of their
-    /// memory is VRAM, and the host bytes are 0. Some, such as AMD's APUs, also have a heap of system RAM. The
+    /// memory is device memory, and the host bytes are 0. Some, such as AMD's APUs, also have a heap of host memory. The
     /// driver's usage and budget are there only when the device has <c>VK_EXT_memory_budget</c>. They are from the
     /// last <see cref="FetchBudget"/>, plus the allocator's changes since then.
     /// </remarks>
@@ -163,7 +162,7 @@ internal sealed unsafe class VulkanAllocator : Disposable
     /// </summary>
     public void Name(VmaAllocation_T* allocation, string name)
     {
-        fixed (byte* pointer = Encoding.UTF8.GetBytes(name + "\0"))
+        fixed (byte* pointer = CString.ToBytes(name))
         {
             vmaSetAllocationName(Handle, allocation, pointer);
         }
@@ -188,7 +187,7 @@ internal sealed unsafe class VulkanAllocator : Disposable
         VmaAllocationInfo info;
         VkResult result = vmaAllocateMemory(Handle, &asked, &allocationInfo, &allocation, &info);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not allocate {requirements.size} bytes for {name}: {result}.");
+            return Result.Failure($"Vulkan did not allocate {requirements.size} bytes for {name}: {result}.");
 
         Name(allocation, name);
 

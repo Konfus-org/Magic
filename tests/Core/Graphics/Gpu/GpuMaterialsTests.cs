@@ -88,7 +88,7 @@ public sealed class GpuMaterialsTests
 
         GpuMaterial missing = Settle(run, materials, CreateInstance(MissingId));
 
-        materials.TryGetFailure(FailureKind.Material, out GpuMaterial failure);
+        materials.TryGetFailure(AssetFailureKind.Material, out GpuMaterial failure);
         Assert.Equal(failure.Row, missing.Row);
     }
 

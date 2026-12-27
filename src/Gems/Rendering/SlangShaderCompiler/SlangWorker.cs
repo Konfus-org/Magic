@@ -5,7 +5,7 @@ using Magic.Utils;
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// One compiler of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
+/// One worker of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
 /// and a session for each optimization level that keeps the modules it loaded for the next compile.
 /// </summary>
 /// <remarks>
@@ -119,7 +119,7 @@ internal sealed class SlangWorker : Disposable
             {
                 Drop(optimization);
 
-                return Result.Failure($"{source.Path} does not compile:\n{messages}");
+                return Result.Failure($"{source.Path} did not compile:\n{messages}");
             }
 
             session.Modules[source.Path] = (source.Source, (nint)module);
@@ -248,7 +248,7 @@ internal sealed class SlangWorker : Disposable
                 _globalSession = (nint)Slang.CreateGlobalSession();
 
             if (_globalSession == 0)
-                done.SetResult(Result.Failure("the Slang compiler could not start."));
+                done.SetResult(Result.Failure("the Slang compiler did not start."));
             else
                 done.SetResult(work(this));
         }

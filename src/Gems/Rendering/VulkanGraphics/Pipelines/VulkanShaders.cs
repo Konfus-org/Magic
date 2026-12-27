@@ -86,7 +86,7 @@ internal sealed class VulkanShaders : Disposable
     {
         VulkanShader shader = GetOrStart(entry);
 
-        return shader.State == GpuState.Ready && shader.BuildingPipelines > 0 ? GpuState.Loading : shader.State;
+        return shader.State == GpuState.Ready && shader.BuildingPipelineCount > 0 ? GpuState.Loading : shader.State;
     }
 
     /// <summary>
@@ -129,7 +129,7 @@ internal sealed class VulkanShaders : Disposable
             return kept.Pipeline;
         }
 
-        GetOrStart(shaders.Pixel).BuildingPipelines++;
+        GetOrStart(shaders.Pixel).BuildingPipelineCount++;
         _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp, false);
         BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, false).FireAndForget(_log);
 
@@ -137,20 +137,20 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="module"/>, as
+    /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="id"/>, as
     /// its file changed.
     /// </summary>
     /// <remarks>
     /// Each stays in use as it is until its new build lands, then the draw pipelines built from it are built again.
     /// </remarks>
-    public void Reload(ulong module)
+    public void Reload(ulong id)
     {
         foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
         {
-            if (entry.Module.Id != module && !entry.TypeArguments.Any(argument => argument.Module.Id == module))
+            if (entry.Module.Id != id && !entry.TypeArguments.Any(argument => argument.Module.Id == id))
                 continue;
 
-            shader.Compiles++;
+            shader.CompileCount++;
             if (shader.State == GpuState.Ready)
                 shader.State = GpuState.Reloading;
 
@@ -230,7 +230,7 @@ internal sealed class VulkanShaders : Disposable
 
         VulkanShader pixelShader = GetOrStart(key.Shaders.Pixel);
         if (!isRebuild)
-            pixelShader.BuildingPipelines--;
+            pixelShader.BuildingPipelineCount--;
 
         if (!created.Ok && isRebuild)
         {
@@ -302,7 +302,7 @@ internal sealed class VulkanShaders : Disposable
     private async Task CompileAsync(ShaderEntry entry, VulkanShader shader)
     {
         CancellationToken stopping = _stopping.Token;
-        int compile = shader.Compiles;
+        int compile = shader.CompileCount;
 
         // On a worker from the start: a compile runs inline up to its first wait, and its first ask is on the render
         // thread.
@@ -321,7 +321,7 @@ internal sealed class VulkanShaders : Disposable
             return;
 
         // A compile that a newer one replaced is dropped: it read the files before they changed.
-        if (compile != shader.Compiles)
+        if (compile != shader.CompileCount)
             return;
 
         bool isAgain = shader.State == GpuState.Reloading;
@@ -368,7 +368,7 @@ internal sealed class VulkanShaders : Disposable
             return Result.Success();
         }
 
-        if (compiled.GroupSizeX == 0)
+        if (compiled.GroupSize.X == 0)
             return Result.Failure("it reported no group size.");
 
         Result<VulkanPipeline> pipeline = _pipelines.Create(compiled, entry.Name);
@@ -379,7 +379,7 @@ internal sealed class VulkanShaders : Disposable
             Destroy(before);
 
         shader.Pipeline = pipeline.Value;
-        shader.GroupSize = (compiled.GroupSizeX, compiled.GroupSizeY, compiled.GroupSizeZ);
+        shader.GroupSize = compiled.GroupSize;
         shader.State = GpuState.Ready;
 
         return Result.Success();

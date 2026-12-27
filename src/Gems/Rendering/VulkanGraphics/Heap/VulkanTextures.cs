@@ -12,14 +12,16 @@ namespace Magic.VulkanGraphics.Heap;
 /// Makes, holds and frees the textures of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
-    : Slots<VulkanTexture>(VulkanHeap.Textures)
+    : Slots<VulkanTexture>(VulkanHeap.MaxTextures)
 {
     public Result<GpuTexture> Create(in TextureDescription description)
     {
-        if (description.Width <= 0 || description.Height <= 0 || description.Levels <= 0)
-            return Result.Failure($"a texture of {description.Width} by {description.Height} cannot be made.");
+        if (description.Width <= 0 || description.Height <= 0 || description.LevelCount <= 0)
+            return Result.Failure(
+                $"its size is {description.Width} by {description.Height}, with {description.LevelCount} levels."
+            );
 
-        if (description.Levels > VulkanHeap.LevelsPerTexture)
+        if (description.LevelCount > VulkanHeap.LevelsPerTexture)
             return Result.Failure($"a texture has at most {VulkanHeap.LevelsPerTexture} levels.");
 
         VkImageCreateInfo createInfo = CreateImageInfo(description);
@@ -28,7 +30,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         VmaAllocation_T* allocation;
         VkResult result = vmaCreateImage(allocator.Handle, &createInfo, &allocationInfo, &image, &allocation, null);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not make the texture {description.Name}: {result}.");
+            return Result.Failure($"Vulkan did not make the texture {description.Name}: {result}.");
 
         allocator.Name(allocation, description.Name);
         Result<VulkanTexture> created = AddViews(image, allocation, description);
@@ -39,7 +41,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         {
             FreeImage(created.Value);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.Textures} textures already.");
+            return Result.Failure($"the heap holds its {VulkanHeap.MaxTextures} textures already.");
         }
 
         heap.WriteTexture(id, description, created.Value.View, created.Value.LevelViews);
@@ -53,7 +55,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
     /// </summary>
     public Result<GpuTexture> AddWindowTexture(VkImage image, in TextureDescription description)
     {
-        Result<VkImageView> view = CreateView(image, description, 0, description.Levels);
+        Result<VkImageView> view = CreateView(image, description, 0, description.LevelCount);
         if (!view.Ok)
             return Result.Failure(view.Error);
 
@@ -71,7 +73,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         {
             FreeImage(texture);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.Textures} textures already.");
+            return Result.Failure($"the heap holds its {VulkanHeap.MaxTextures} textures already.");
         }
 
         return Result.Success(new GpuTexture(id));
@@ -107,7 +109,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         VkImage image;
         VkResult result = vmaCreateAliasingImage2(allocator.Handle, block.Allocation, offset, &createInfo, &image);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not place the texture {description.Name}: {result}.");
+            return Result.Failure($"Vulkan did not place the texture {description.Name}: {result}.");
 
         device.NameObject(VkObjectType.Image, image.Handle, description.Name);
 
@@ -174,7 +176,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
                 (uint)description.Height,
                 (uint)(description.Kind == TextureKind.Texture3D ? description.Depth : 1)
             ),
-            mipLevels = (uint)description.Levels,
+            mipLevels = (uint)description.LevelCount,
             arrayLayers = 1,
             samples = VkSampleCountFlags.Count1,
             tiling = VkImageTiling.Optimal,
@@ -206,11 +208,11 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         bool hasLevelViews =
             (description.Usage & (TextureUsages.Storage | TextureUsages.ColorTarget | TextureUsages.DepthTarget)) != 0;
         VkImageView view = VkImageView.Null;
-        VkImageView[] levelViews = new VkImageView[hasLevelViews ? description.Levels : 0];
+        VkImageView[] levelViews = new VkImageView[hasLevelViews ? description.LevelCount : 0];
         string? error = null;
         if (isViewed)
         {
-            Result<VkImageView> whole = CreateView(image, description, 0, description.Levels);
+            Result<VkImageView> whole = CreateView(image, description, 0, description.LevelCount);
             if (whole.Ok)
                 view = whole.Value;
             else
@@ -220,7 +222,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         for (int level = 0; error is null && level < levelViews.Length; level++)
         {
             Result<VkImageView> levelView =
-                description.Levels == 1 ? Result.Success(view) : CreateView(image, description, level, 1);
+                description.LevelCount == 1 ? Result.Success(view) : CreateView(image, description, level, 1);
             if (levelView.Ok)
                 levelViews[level] = levelView.Value;
             else
@@ -234,7 +236,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
             Description = description,
             View = view,
             LevelViews = levelViews,
-            Accesses = new GpuAccess[description.Levels],
+            Accesses = new GpuAccess[description.LevelCount],
         };
         if (error is null)
             return Result.Success(texture);
@@ -266,6 +268,6 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
 
         return result == VkResult.Success
             ? Result.Success(view)
-            : Result.Failure($"Vulkan could not view the texture {description.Name}: {result}.");
+            : Result.Failure($"Vulkan did not make a view of the texture {description.Name}: {result}.");
     }
 }

@@ -132,7 +132,7 @@ picture alone.
 
 ## Debug views
 
-Each gem gives the debug views of its own data with `gem.DebugView`, each as `Owner.Name`.
+Each gem gives the debug views of its own data with `gem.DebugView`, each as `Gem.Name`.
 `query Debug.Views.All` lists them. `set Debug.Views.Shown <key>` shows one in place of the picture, and `Final` shows
 the finished frame.
 

@@ -104,7 +104,7 @@ public readonly record struct GpuWorld
     /// <summary>
     /// Counts the frames that the world on the GPU was made in.
     /// </summary>
-    public required uint FrameCount { get; init; }
+    public required uint FrameIndex { get; init; }
 
     /// <summary>
     /// How each mesh of <see cref="MeshList"/> is drawn, by the index of the mesh: its count of instances, the first of

@@ -192,7 +192,7 @@ internal sealed class Instances(
     /// Uploads the rows: all of them, with the batches and the draws, after <see cref="Prepare"/> made them again, else
     /// those of what moved.
     /// </summary>
-    /// <returns>False when the upload ring has no room; the rows are sent again next frame.</returns>
+    /// <returns>False when the staging ring has no room; the rows are sent again next frame.</returns>
     public bool Update(GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
         // What moved last frame and not since gets its previous transform caught up.
@@ -352,11 +352,14 @@ internal sealed class Instances(
 
         // A model that did not load is a cube of one metre, with its path.
         GpuMaterial failed = default;
-        bool hasFailed = isFailed && materials.TryGetFailure(FailureKind.Model, out failed);
+        bool hasFailed = isFailed && materials.TryGetFailure(AssetFailureKind.Model, out failed);
         if (hasFailed)
         {
             string path = GpuFailures.GetName(assets, renderer.Model.Id);
-            failed = failed with { Failure = failures.Get(FailureKind.Model, path, modelError ?? "it did not load.") };
+            failed = failed with
+            {
+                Failure = failures.Get(AssetFailureKind.Model, path, modelError ?? "it did not load."),
+            };
         }
 
         bool hasMaterials = !materialSets.Get(renderer.Materials).IsEmpty;

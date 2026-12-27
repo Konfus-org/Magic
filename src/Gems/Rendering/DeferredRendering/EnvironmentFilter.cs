@@ -261,7 +261,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
     }
 
     private TextureDescription DescribeEnvironment() =>
-        new(_environment, 6 * faceSize, faceSize, Format, Levels: Levels);
+        new(_environment, 6 * faceSize, faceSize, Format, LevelCount: Levels);
 
     // A row of the filter that reads environment and writes output, whose faces
     // are outputFaceSize texels without their border.

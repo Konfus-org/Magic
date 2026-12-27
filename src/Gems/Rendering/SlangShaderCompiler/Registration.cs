@@ -9,12 +9,13 @@ public static class Registration
 {
     public static void Register(GemDescription gem) =>
         gem.Settings(JsonTypes.Default.SlangShaderCompilerSettings, "Rendering")
-            .Provides<IShaderCompiler>(static services => new ShaderCompiler(
+            .Provides(static services => new ShaderCompiler(
                 services.Get<App>(),
                 services.Get<Assets>(),
                 services.Get<AssetCache>(),
                 services.Get<Metrics>(),
                 services.Get<SlangShaderCompilerSettings>(),
                 services.Get<Log>()
-            ));
+            ))
+            .Provides<IShaderCompiler>(static services => services.Get<ShaderCompiler>());
 }

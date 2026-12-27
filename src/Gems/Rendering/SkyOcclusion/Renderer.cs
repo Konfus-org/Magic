@@ -285,7 +285,7 @@ internal sealed class Renderer
                     state.ClipFromWorld[0],
                     size,
                     view.Exposure,
-                    view.FrameCount
+                    view.FrameIndex
                 )
             );
             DrawConstants constants = new()

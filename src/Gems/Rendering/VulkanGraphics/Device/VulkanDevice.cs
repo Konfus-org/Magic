@@ -56,7 +56,7 @@ internal sealed unsafe class VulkanDevice : Disposable
     // Whether the driver tells what it knows of a lost device, through VK_EXT_device_fault.
     private readonly bool _hasDeviceFault;
 
-    private bool _isLossReported;
+    private bool _hasLoggedLoss;
 
     // The result of the last wait for the idle GPU: a failure is logged when it differs from the one before.
     private VkResult _lastWaitIdle = VkResult.Success;
@@ -303,10 +303,10 @@ internal sealed unsafe class VulkanDevice : Disposable
     /// </param>
     public void ReportLoss(string when)
     {
-        if (_isLossReported)
+        if (_hasLoggedLoss)
             return;
 
-        _isLossReported = true;
+        _hasLoggedLoss = true;
         _log.Error($"The GPU device was lost {when}. {DescribeFault()}");
     }
 
@@ -320,7 +320,7 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         VkResult result = InstanceApi.vkSetDebugUtilsObjectNameEXT(Device, type, handle, name);
         if (result != VkResult.Success)
-            _log.Verbose($"{name} could not be named for the debugger: {result}.");
+            _log.Verbose($"{name} was not named for the debugger: {result}.");
     }
 
     /// <summary>
@@ -371,19 +371,21 @@ internal sealed unsafe class VulkanDevice : Disposable
     // Whether the validation layer gives the instance extension: a layer's extensions are not in the instance's list.
     private static bool HasLayerExtension(string extension)
     {
-        using NativeStrings layer = new([ValidationLayer]);
-        uint count;
-        if (vkEnumerateInstanceExtensionProperties(layer.Pointers[0], &count, null) != VkResult.Success)
-            return false;
-
-        VkExtensionProperties[] extensions = new VkExtensionProperties[count];
-        fixed (VkExtensionProperties* listed = extensions)
+        fixed (byte* layer = CString.ToBytes(ValidationLayer))
         {
-            if (vkEnumerateInstanceExtensionProperties(layer.Pointers[0], &count, listed) != VkResult.Success)
+            uint count;
+            if (vkEnumerateInstanceExtensionProperties(layer, &count, null) != VkResult.Success)
                 return false;
-        }
 
-        return GetNames(extensions).Contains(extension);
+            VkExtensionProperties[] extensions = new VkExtensionProperties[count];
+            fixed (VkExtensionProperties* listed = extensions)
+            {
+                if (vkEnumerateInstanceExtensionProperties(layer, &count, listed) != VkResult.Success)
+                    return false;
+            }
+
+            return GetNames(extensions).Contains(extension);
+        }
     }
 
     private static HashSet<string> GetInstanceExtensions()
@@ -415,30 +417,38 @@ internal sealed unsafe class VulkanDevice : Disposable
     // Each array of the set reaches every stage, so a stage holds as many descriptors as the set.
     private static string? FindLowHeapLimit(in VkPhysicalDeviceVulkan12Properties limits)
     {
-        const uint Resources = VulkanHeap.Buffers + VulkanHeap.SampledImages + VulkanHeap.StorageImages;
+        const uint Resources = VulkanHeap.MaxBuffers + VulkanHeap.MaxSampledImages + VulkanHeap.MaxStorageImages;
         (string Name, uint Has, uint Needs)[] checks =
         [
-            ("samplers in a stage", limits.maxPerStageDescriptorUpdateAfterBindSamplers, VulkanHeap.Samplers),
-            ("buffers in a stage", limits.maxPerStageDescriptorUpdateAfterBindStorageBuffers, VulkanHeap.Buffers),
+            ("samplers in a stage", limits.maxPerStageDescriptorUpdateAfterBindSamplers, VulkanHeap.MaxSamplers),
+            ("buffers in a stage", limits.maxPerStageDescriptorUpdateAfterBindStorageBuffers, VulkanHeap.MaxBuffers),
             (
                 "sampled images in a stage",
                 limits.maxPerStageDescriptorUpdateAfterBindSampledImages,
-                VulkanHeap.SampledImages
+                VulkanHeap.MaxSampledImages
             ),
             (
                 "storage images in a stage",
                 limits.maxPerStageDescriptorUpdateAfterBindStorageImages,
-                VulkanHeap.StorageImages
+                VulkanHeap.MaxStorageImages
             ),
             ("resources in a stage", limits.maxPerStageUpdateAfterBindResources, Resources),
-            ("samplers in a set", limits.maxDescriptorSetUpdateAfterBindSamplers, VulkanHeap.Samplers),
-            ("buffers in a set", limits.maxDescriptorSetUpdateAfterBindStorageBuffers, VulkanHeap.Buffers),
-            ("sampled images in a set", limits.maxDescriptorSetUpdateAfterBindSampledImages, VulkanHeap.SampledImages),
-            ("storage images in a set", limits.maxDescriptorSetUpdateAfterBindStorageImages, VulkanHeap.StorageImages),
+            ("samplers in a set", limits.maxDescriptorSetUpdateAfterBindSamplers, VulkanHeap.MaxSamplers),
+            ("buffers in a set", limits.maxDescriptorSetUpdateAfterBindStorageBuffers, VulkanHeap.MaxBuffers),
+            (
+                "sampled images in a set",
+                limits.maxDescriptorSetUpdateAfterBindSampledImages,
+                VulkanHeap.MaxSampledImages
+            ),
+            (
+                "storage images in a set",
+                limits.maxDescriptorSetUpdateAfterBindStorageImages,
+                VulkanHeap.MaxStorageImages
+            ),
             (
                 "descriptors in all pools",
                 limits.maxUpdateAfterBindDescriptorsInAllPools,
-                Resources + VulkanHeap.Samplers
+                Resources + VulkanHeap.MaxSamplers
             ),
         ];
         foreach ((string limit, uint has, uint needs) in checks)

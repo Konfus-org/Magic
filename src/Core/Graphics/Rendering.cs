@@ -83,7 +83,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private ImmutableArray<AssetHandle<Domain>> _domains = [];
 
-    private uint _frameCount;
+    private uint _frameIndex;
 
     // The row of the world's constants that the buffer holds.
     private WorldConstants _sentRow;
@@ -186,7 +186,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (_worldFrames.TakeNewest() is not { } worldFrame)
             return null;
 
-        _frameCount++;
+        _frameIndex++;
         bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
         _domains = worldFrame.Domains;
         // What the renderers keep from the frames before shows the world that is gone.
@@ -299,7 +299,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph _, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
-        uint frameCount = input.World.FrameCount;
+        uint frameIndex = input.World.FrameIndex;
         // A capture view draws at its own size, with no jitter: nothing resolves it.
         bool isCapture = target.CaptureOf is not null;
         TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
@@ -370,12 +370,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Frustum = GpuFrustum.FromClipFromWorld(unjitteredClipFromWorld),
             Jitter = jitter,
             MipBias = mipBias,
-            FrameCount = frameCount,
+            FrameCount = frameIndex,
             RenderScale = scale,
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer view = _gpu.GetConstants(frame, CoreResources.GpuView, row);
+        GpuBuffer viewRow = _gpu.GetConstants(frame, CoreResources.GpuView, row);
         if (frame.LacksResource)
             return null;
 
@@ -384,11 +384,11 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Index = frame.View,
             Size = size,
             OutputSize = target.Size,
-            Row = view,
+            Row = viewRow,
             Depth = depth,
             Matrices = matrices,
             Exposure = exposure,
-            FrameCount = frameCount,
+            FrameIndex = frameIndex,
             RenderTexture = target.RenderTexture,
             Section = target.Section,
             CaptureOf = target.CaptureOf,
@@ -462,7 +462,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
         graph
             .Draw(
-                "Output",
+                "Encode output",
                 _output,
                 new GpuRenderTargets
                 {
@@ -519,7 +519,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             {
                 graph
                     .Draw(
-                        "Cover",
+                        "Draw cover",
                         _cover with
                         {
                             Blend = BlendMode.Alpha,
@@ -740,7 +740,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             DrawCount = _instances.Draws.Count,
             Sun = Sun.Pick(worldFrame.DirectionalLights),
             Illuminance = Sun.GetGroundIlluminance(worldFrame.DirectionalLights),
-            FrameCount = _frameCount,
+            FrameIndex = _frameIndex,
             MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),
             InstancesVersion = _instances.Version,
             MovedVersion = _instances.MovedVersion,
@@ -764,7 +764,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
-    // window, whose size is window, the full window first, so a part of the window draws over it.
+    // window, whose size is window, the full window first, so a section of the window draws over it.
     // With no camera for the window, one at the origin draws into it.
     private void FindViews(WorldFrame worldFrame, Size window)
     {
@@ -798,7 +798,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 if (!camera.Target.IsWindow || camera.Target.Section == ScreenSection.Full != (pass == 0))
                     continue;
 
-                Rectangle section = camera.Target.GetWindowPart(window);
+                Rectangle section = camera.Target.GetWindowSection(window);
                 _views.Add(new ViewTarget(entity, transform, camera, section.Size, GpuTexture.None, section));
                 windowViews++;
             }
@@ -908,7 +908,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     private void FillBlack(RenderGraph graph, GpuTexture texture, RenderStage stage) =>
         graph
             .Draw(
-                "Window black",
+                "Clear window",
                 _cover,
                 new GpuRenderTargets
                 {
@@ -919,8 +919,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             )
             .DrawTriangle(Rectangle.Empty);
 
-    // Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
-    // A part that no view draws is black.
+    // Puts the light of each view of the window, or its output, in its section of one picture, as the window shows them.
+    // A section that no view draws is black.
     // Returns: The picture, or none when no view draws into the window or it was not made.
     private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
     {
@@ -990,12 +990,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
     private void FailScreenshot(string path, string error)
     {
-        _log.Error($"The screenshot {path} could not be saved: {error}");
+        _log.Error($"The screenshot {path} was not saved: {error}");
         _events.Publish(new ScreenshotFailed(path, error));
     }
 
     // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
-    // at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
+    // at, its render texture or its section of the window, and for a capture view the camera's view whose shadows and
     // light it uses. A capture view has the entity of that view's camera.
     private readonly record struct ViewTarget(
         Entity Entity,
@@ -1016,9 +1016,9 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Matrix4x4.Invert(worldFromCamera, out Matrix4x4 viewFromWorld);
             Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
 
-            float fieldOfView = Camera.FieldOfView * (MathF.PI / 180);
+            float fieldOfViewRadians = Camera.FieldOfView * (MathF.PI / 180);
             Matrix4x4 clipFromView = ViewMatrices.CreatePerspectiveInfiniteReverse(
-                fieldOfView,
+                fieldOfViewRadians,
                 size.Width / (float)size.Height,
                 Camera.Near
             );
@@ -1030,7 +1030,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 viewFromWorld * clipFromView,
                 Transform.Position,
                 Camera.Near,
-                fieldOfView,
+                fieldOfViewRadians,
                 jitter
             );
         }

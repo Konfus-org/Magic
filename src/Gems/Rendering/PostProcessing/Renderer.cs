@@ -102,14 +102,14 @@ internal sealed class Renderer
             return null;
 
         if (exposureState == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, "Auto exposure is not applied", "its shaders did not build.");
+            frame.Fail(RenderFailureKind.Shader, "Auto exposure is not applied", "its shaders did not build.");
 
         if (bloomState == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, "Bloom is not drawn", "its shaders did not build.");
+            frame.Fail(RenderFailureKind.Shader, "Bloom is not drawn", "its shaders did not build.");
 
         if (tonemapState == GpuState.Failed)
         {
-            frame.Fail(RenderFailure.Shader, "The tonemap is not applied", "its shader did not build.");
+            frame.Fail(RenderFailureKind.Shader, "The tonemap is not applied", "its shader did not build.");
 
             return null;
         }
@@ -161,7 +161,7 @@ internal sealed class Renderer
                     bloomSize.Width,
                     bloomSize.Height,
                     GpuFormat.R16G16B16A16Sfloat,
-                    Levels: bloomLevels
+                    LevelCount: bloomLevels
                 )
             )
             : GpuTexture.None;
@@ -358,7 +358,7 @@ internal sealed class Renderer
             return true;
         }
 
-        frame.Fail(RenderFailure.Shader, "The post-processing is not applied", "a camera effect did not build.");
+        frame.Fail(RenderFailureKind.Shader, "The post-processing is not applied", "a camera effect did not build.");
 
         return false;
     }
@@ -399,7 +399,7 @@ internal sealed class Renderer
 
             GpuState state = graph.GetState(pass.Entry);
             if (state == GpuState.Failed)
-                frame.Fail(RenderFailure.Shader, pass.Failure, "its shader did not build.");
+                frame.Fail(RenderFailureKind.Shader, pass.Failure, "its shader did not build.");
 
             if (!state.IsUsable)
                 continue;

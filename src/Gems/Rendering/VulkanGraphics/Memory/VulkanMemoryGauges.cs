@@ -11,25 +11,25 @@ internal sealed class VulkanMemoryGauges(Meter meter)
     private readonly Gauge<long> _usage = meter.CreateGauge<long>(
         "magic.gems.vulkan_graphics.gpu.memory.usage",
         "By",
-        "VRAM in the allocator's blocks, free space included: the blocks in device-local heaps."
+        "Device memory in the allocator's blocks, free space included: the blocks in device-local heaps."
     );
 
     private readonly Gauge<long> _host = meter.CreateGauge<long>(
         "magic.gems.vulkan_graphics.gpu.memory.host",
         "By",
-        "System RAM in the allocator's blocks, such as host staging: the blocks in heaps that are not device-local."
+        "Host memory in the allocator's blocks, such as host staging: the blocks in heaps that are not device-local."
     );
 
     private readonly Gauge<long> _driverUsage = meter.CreateGauge<long>(
         "magic.gems.vulkan_graphics.gpu.memory.driver_usage",
         "By",
-        "VRAM the process holds as the driver says, the window's images and the driver's own memory included."
+        "Device memory the process holds as the driver says, the window's images and the driver's own memory included."
     );
 
     private readonly Gauge<long> _driverBudget = meter.CreateGauge<long>(
         "magic.gems.vulkan_graphics.gpu.memory.driver_budget",
         "By",
-        "VRAM the driver lets the process hold before it moves memory to system RAM."
+        "Device memory the driver lets the process hold before it moves memory to host memory."
     );
 
     private readonly Gauge<int> _blocks = meter.CreateGauge<int>(
@@ -65,7 +65,7 @@ internal sealed class VulkanMemoryGauges(Meter meter)
         GpuMemory memory = allocator.GetMemory();
         _usage.Record(memory.DeviceBytes);
         _host.Record(memory.HostBytes);
-        _blocks.Record(memory.Blocks);
+        _blocks.Record(memory.BlockCount);
         _limit.Record(deviceMemoryBytes);
         if (memory.DriverUsageBytes is long driverUsage)
             _driverUsage.Record(driverUsage);

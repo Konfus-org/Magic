@@ -122,7 +122,7 @@ internal static class SlangProgram
             result = Slang.GetEntryPointCode(linked, 0, 0, &code, &diagnostics);
             messages = Slang.TakeDiagnostics(ref diagnostics);
             if (result < 0 || code == null)
-                return Result.Failure($"the entry does not compile to SPIR-V:\n{messages}");
+                return Result.Failure($"the entry did not compile to SPIR-V:\n{messages}");
 
             owned[ownedCount++] = code;
             byte[] spirv = new ReadOnlySpan<byte>(Slang.GetBlobPointer(code), (int)Slang.GetBlobSize(code)).ToArray();
@@ -147,9 +147,7 @@ internal static class SlangProgram
                 {
                     Spirv = spirv,
                     EntryPoint = entry.Name,
-                    GroupSizeX = (uint)sizes[0],
-                    GroupSizeY = (uint)sizes[1],
-                    GroupSizeZ = (uint)sizes[2],
+                    GroupSize = ((uint)sizes[0], (uint)sizes[1], (uint)sizes[2]),
                 }
             );
         }

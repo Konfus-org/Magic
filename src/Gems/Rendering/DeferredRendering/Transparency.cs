@@ -219,7 +219,11 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
             DrawShaders shaders = GetShaders(batch);
             GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
             if (state == GpuState.Failed)
-                frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its transparency shader was not built.");
+                frame.Fail(
+                    RenderFailureKind.Shader,
+                    Renderer.MaterialNotDrawn,
+                    "its transparency shader was not built."
+                );
 
             if (!state.IsUsable)
                 continue;
@@ -258,9 +262,9 @@ internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log lo
 
         // Told here and not by the read, so that a read that the end of the run stops tells nothing.
         if (Volatile.Read(ref list.ReadError) is { } error)
-            frame.Fail(RenderFailure.Resource, "The dropped transparency is not counted", error);
+            frame.Fail(RenderFailureKind.Resource, "The dropped transparency is not counted", error);
 
-        if (view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
+        if (view.FrameIndex % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
         {
             Volatile.Write(ref list.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);

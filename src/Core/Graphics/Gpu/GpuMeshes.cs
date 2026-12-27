@@ -143,7 +143,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     /// <summary>
     /// Asks for the pools, unloads each model that nothing asked for since <paramref name="keepSinceSec"/>, and copies
-    /// the meshes that loaded into the pools, as many as the upload ring holds.
+    /// the meshes that loaded into the pools, as many as the staging ring holds.
     /// </summary>
     /// <remarks>
     /// When a pool was not made, <paramref name="frame"/> lacks a resource, and then draws nothing. The frame's
@@ -154,7 +154,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         // The pools grow to hold all that had no room in the frame before, so a growth copies the old contents once.
         BufferDescription vertices = BufferDescription.CreateGrowing(
             CoreResources.WorldVertices,
-            (long)(_vertexRanges.End + _needed.Vertices) * GpuVertex.Size,
+            (long)(_vertexRanges.End + _needed.Vertices) * GpuVertex.Bytes,
             minBytes: MinPoolBytes
         );
         BufferDescription indices = BufferDescription.CreateGrowing(
@@ -176,12 +176,12 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
         _capacity = new ModelCounts(
             (int)(meshes.Bytes / Unsafe.SizeOf<GpuMesh>()),
-            (int)(vertices.Bytes / GpuVertex.Size),
+            (int)(vertices.Bytes / GpuVertex.Bytes),
             (int)(indices.Bytes / sizeof(uint))
         );
         _needed = default;
 
-        _gpu.ReportUse(Vertices, (long)_vertexRanges.UsedCount * GpuVertex.Size);
+        _gpu.ReportUse(Vertices, (long)_vertexRanges.UsedCount * GpuVertex.Bytes);
         _gpu.ReportUse(Indices, (long)_indexRanges.UsedCount * sizeof(uint));
         _gpu.ReportUse(Meshes, (long)_rowRanges.UsedCount * Unsafe.SizeOf<GpuMesh>());
         _models.Update(frame, keepSinceSec);
@@ -238,7 +238,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// Copies the meshes of <paramref name="source"/> into the pools.
     /// </summary>
     /// <returns>
-    /// <see cref="GpuState.Loading"/> when the pools or the upload ring have no room; it is tried again next frame.
+    /// <see cref="GpuState.Loading"/> when the pools or the staging ring have no room; it is tried again next frame.
     /// </returns>
     public GpuResource<GpuModel> Upload(ulong id, LoadedModel source)
     {
@@ -295,7 +295,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             Span<GpuVertex> vertices = _gpu.Upload<GpuVertex>(
                 Vertices,
                 vertexCount,
-                (ulong)vertexOffset * GpuVertex.Size,
+                (ulong)vertexOffset * GpuVertex.Bytes,
                 true
             );
             Span<uint> indices = _gpu.Upload<uint>(Indices, indexCount, (ulong)indexOffset * sizeof(uint), true);
@@ -357,7 +357,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
                 (int)rows[i].VertexCount,
                 extra.Vertices.Length,
                 extra.Indices.Length,
-                1 + extra.Levels
+                1 + extra.LevelCount
             );
         }
 
@@ -417,20 +417,20 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         if (
             extra.Ok
             && extra.Value.Length == loaded.Meshes.Length
-            && extra.Value.All(static mesh => mesh.Levels is >= 0 and < GpuWorld.MaxLevels)
+            && extra.Value.All(static mesh => mesh.LevelCount is >= 0 and < GpuWorld.MaxLevels)
         )
         {
             return extra.Value;
         }
 
-        string why = extra switch
+        string reason = extra switch
         {
             _ when !extra.Ok => extra.Error,
             _ when extra.Value.Length != loaded.Meshes.Length =>
                 $"it is for {extra.Value.Length} meshes, not its {loaded.Meshes.Length}.",
             _ => $"a mesh has more than {GpuWorld.MaxLevels - 1} levels of detail after its own.",
         };
-        _log.Error($"The extra geometry of {_assets.GetPath(model) ?? $"model {model.Id}"} did not load: {why}");
+        _log.Error($"The extra geometry of {_assets.GetPath(model) ?? $"model {model.Id}"} did not load: {reason}");
 
         return default;
     }

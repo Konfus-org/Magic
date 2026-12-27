@@ -111,7 +111,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
     {
         GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
         if (state == GpuState.Failed)
-            frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
+            frame.Fail(RenderFailureKind.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
 
         return state.IsUsable;
     }

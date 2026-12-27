@@ -97,7 +97,7 @@ internal sealed class Renderer
                 stride.Width * 2,
                 stride.Height * 2,
                 GpuFormat.R32Sfloat,
-                Levels: DepthMipLevels
+                LevelCount: DepthMipLevels
             )
         );
         GpuTexture ping = graph.GetTexture(

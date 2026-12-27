@@ -435,7 +435,7 @@ internal sealed class Renderer
             MaximumDistance = _settings.MaximumDistance,
             CascadeCount = CascadeCount,
             Exposure = view.Exposure,
-            FrameCount = view.FrameCount,
+            FrameCount = view.FrameIndex,
             View = view.Row,
             Depth = view.Depth,
             Partitions = partitions,

@@ -111,7 +111,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics)
         }
 
         if (step.Missing is not null || step.RetrySec is not null)
-            frame.Fail(RenderFailure.Pass, step.Failure.What, step.Failure.Reason);
+            frame.Fail(RenderFailureKind.Pass, step.Failure.What, step.Failure.Reason);
 
         state.EndStep();
         if (start != 0)

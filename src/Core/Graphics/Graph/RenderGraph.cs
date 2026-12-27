@@ -67,7 +67,7 @@ public sealed class RenderGraph
     private readonly PassBatches _batches = new();
 
     // The names of the passes that WarnIfWritesNothing warned about, so each warns one time.
-    private readonly HashSet<string> _warnedWritesNothing = [];
+    private readonly HashSet<string> _loggedWritesNothing = [];
 
     // The names of the passes that a gem never ended, so each logs its error one time.
     private readonly HashSet<string> _loggedNeverEnded = [];
@@ -461,7 +461,7 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass to write, at the key's size of
-    /// <paramref name="view"/>, the view's size in pixels.
+    /// <paramref name="viewSize"/>, the view's size in pixels.
     /// </summary>
     /// <remarks>
     /// Declare it on the pass with <see cref="ComputePass.Writes(in ImageRef)"/>. The first write makes the image as a
@@ -475,11 +475,11 @@ public sealed class RenderGraph
     /// <exception cref="InvalidOperationException">
     /// Another key with the same name is in use in the view.
     /// </exception>
-    public ImageRef Write(in ImageKey key, Size view) => AddWrite(key, view, true);
+    public ImageRef Write(in ImageKey key, Size viewSize) => AddWrite(key, viewSize, true);
 
     /// <summary>
     /// Gets the image of <paramref name="key"/> in this view for a pass that reads what the writes before it left, at
-    /// the key's size of <paramref name="view"/>.
+    /// the key's size of <paramref name="viewSize"/>.
     /// </summary>
     /// <remarks>
     /// Its shader reads them with <c>LoadEarlier</c> and stores nothing. Declare it on the pass with
@@ -495,7 +495,7 @@ public sealed class RenderGraph
     /// <exception cref="InvalidOperationException">
     /// Another key with the same name is in use in the view.
     /// </exception>
-    public ImageRef ReadEarlier(in ImageKey key, Size view) => AddWrite(key, view, false);
+    public ImageRef ReadEarlier(in ImageKey key, Size viewSize) => AddWrite(key, viewSize, false);
 
     /// <summary>
     /// Level 0 of <paramref name="from"/> stretched over <paramref name="part"/> of level 0 of <paramref name="to"/>,
@@ -566,24 +566,24 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Copies level 0 of the first layer of <paramref name="from"/>, tightly packed, into the
-    /// <see cref="BufferUsages.Readback"/> buffer <paramref name="into"/>.
+    /// <see cref="BufferUsages.Readback"/> buffer <paramref name="to"/>.
     /// </summary>
     /// <remarks>
     /// The host can read the buffer after the frame finishes on the GPU.
     /// </remarks>
-    public void ReadBack(GpuTexture from, GpuBuffer into, RenderStage stage)
+    public void ReadBack(GpuTexture from, GpuBuffer to, RenderStage stage)
     {
         UseInTransfer(GetUse(from, GpuAccess.CopySource), stage);
-        UseInTransfer(GetUse(into, GpuAccess.CopyDestination), stage);
+        UseInTransfer(GetUse(to, GpuAccess.CopyDestination), stage);
         Add(
             new()
             {
                 Kind = GpuCommandKind.CopyTextureToBuffer,
                 Id = from.Id,
-                Id2 = into.Id,
+                Id2 = to.Id,
             }
         );
-        UseInTransfer(GetUse(into, GpuAccess.HostRead), stage);
+        UseInTransfer(GetUse(to, GpuAccess.HostRead), stage);
     }
 
     /// <summary>
@@ -831,7 +831,7 @@ public sealed class RenderGraph
         return false;
     }
 
-    private ImageRef AddWrite(in ImageKey key, Size view, bool isStoring)
+    private ImageRef AddWrite(in ImageKey key, Size viewSize, bool isStoring)
     {
         if (!TryAddImage(key, out int index) || Gpu is not { } gpu)
             return ImageRef.None;
@@ -839,15 +839,15 @@ public sealed class RenderGraph
         ref Image image = ref CollectionsMarshal.AsSpan(_images)[index];
         if (image.Texture.IsNone)
         {
-            TextureDescription description = new(key.Handle, view.Width, view.Height, key.Format)
+            TextureDescription description = new(key.Handle, viewSize.Width, viewSize.Height, key.Format)
             {
-                Kind = key.Layers > 1 ? TextureKind.Texture3D : TextureKind.Texture2D,
-                Depth = key.Layers,
+                Kind = key.LayerCount > 1 ? TextureKind.Texture3D : TextureKind.Texture2D,
+                Depth = key.LayerCount,
             };
             Result<GpuTexture> texture = gpu.TryGetTransientTexture(description, _view);
             if (!texture.Ok)
             {
-                State.Fail(RenderFailure.Resource, "Images are not made", texture.Error);
+                State.Fail(RenderFailureKind.Resource, "Images are not made", texture.Error);
 
                 return ImageRef.None;
             }
@@ -858,7 +858,7 @@ public sealed class RenderGraph
         if (image.Writes >= MaxWrites)
         {
             State.Fail(
-                RenderFailure.Pass,
+                RenderFailureKind.Pass,
                 "An image is not written",
                 $"{key.Handle.Name} has {MaxWrites} writes already."
             );
@@ -902,7 +902,7 @@ public sealed class RenderGraph
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {
-                State.Fail(RenderFailure.Resource, "Images are not made", table.Error);
+                State.Fail(RenderFailureKind.Resource, "Images are not made", table.Error);
 
                 return false;
             }
@@ -913,7 +913,7 @@ public sealed class RenderGraph
         if (_viewRow + _images.Count >= TableRows)
         {
             State.Fail(
-                RenderFailure.Resource,
+                RenderFailureKind.Resource,
                 "Images are not made",
                 $"the frame uses more than {TableRows} images, which the image table holds."
             );
@@ -982,7 +982,7 @@ public sealed class RenderGraph
         {
             Image image = _images[i];
             uint texture = image.FirstWrite > 0 ? image.Texture.Id : 0;
-            rows[i] = new(image.Key.Default, texture, image.FirstWrite, (uint)image.Key.Layers, image.Earlier);
+            rows[i] = new(image.Key.Default, texture, image.FirstWrite, (uint)image.Key.LayerCount, image.Earlier);
         }
 
         Begin(new() { Name = "Image table", Stage = RenderStage.Prepare });
@@ -1016,7 +1016,7 @@ public sealed class RenderGraph
             if (index < image.FirstWritePass)
             {
                 State.Fail(
-                    RenderFailure.Pass,
+                    RenderFailureKind.Pass,
                     "An image is read before a pass writes it",
                     $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."
                 );
@@ -1142,7 +1142,7 @@ public sealed class RenderGraph
                 return;
         }
 
-        if (_warnedWritesNothing.Add(pass.Name))
+        if (_loggedWritesNothing.Add(pass.Name))
             _log.Warn($"{pass.Name} writes nothing it declares.");
     }
 

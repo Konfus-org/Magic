@@ -23,7 +23,7 @@ public readonly record struct DrawShaders(ShaderEntry Vertex, ShaderEntry Pixel)
     /// Source: <c>unclipped_depth</c> of <c>UNCLIPPED_DEPTH_ORTHO</c>, Bevy v0.20.1
     /// (https://github.com/bevyengine/bevy).
     /// </remarks>
-    public bool DepthClamp { get; init; }
+    public bool HasDepthClamp { get; init; }
 
     /// <summary>
     /// The shaders of one triangle over the whole target, with the pixel shader <paramref name="name"/> of

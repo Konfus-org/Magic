@@ -57,7 +57,7 @@ public readonly record struct RenderFrame
     /// <remarks>
     /// Read it late in the frame, after the other gems have recorded.
     /// </remarks>
-    public ReadOnlySpan<(RenderFailure Kind, string What)> Failures => _state.Failures;
+    public ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => _state.Failures;
 
     /// <summary>
     /// Whether an ask or an upload of this step failed in this run, so that the step lacks what it uses.
@@ -93,7 +93,7 @@ public readonly record struct RenderFrame
     /// a good one logs it one time, with <paramref name="reason"/>, the full error. Tell it in each frame that fails,
     /// and try again in the next.
     /// </remarks>
-    public void Fail(RenderFailure kind, string what, string reason) => _state.Fail(kind, what, reason);
+    public void Fail(RenderFailureKind kind, string what, string reason) => _state.Fail(kind, what, reason);
 
     // Tells that an ask of this step failed with the reason, so that the step lacks a resource.
     internal void FailAsk(string reason) => _state.FailAsk(reason);
@@ -104,15 +104,15 @@ public readonly record struct RenderFrame
 
 internal sealed class RenderState(Log log)
 {
-    private List<(RenderFailure Kind, string What)> _failures = [];
+    private List<(RenderFailureKind Kind, string What)> _failures = [];
 
-    private List<(RenderFailure Kind, string What)> _failedBefore = [];
+    private List<(RenderFailureKind Kind, string What)> _failedBefore = [];
 
     private string? _lacksResource;
 
     private string? _lacksShader;
 
-    internal ReadOnlySpan<(RenderFailure Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
+    internal ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
 
     internal bool LacksResource { get; private set; }
 
@@ -139,9 +139,9 @@ internal sealed class RenderState(Log log)
         _lacksShader = null;
     }
 
-    internal void Fail(RenderFailure kind, string what, string reason)
+    internal void Fail(RenderFailureKind kind, string what, string reason)
     {
-        (RenderFailure, string) failure = (kind, what);
+        (RenderFailureKind, string) failure = (kind, what);
         if (_failures.Contains(failure))
             return;
 
@@ -153,12 +153,12 @@ internal sealed class RenderState(Log log)
     internal void FailAsk(string reason)
     {
         LacksResource = true;
-        Fail(RenderFailure.Resource, _lacksResource ?? "The frame lacks a resource", reason);
+        Fail(RenderFailureKind.Resource, _lacksResource ?? "The frame lacks a resource", reason);
     }
 
     internal void FailShader() =>
         Fail(
-            RenderFailure.Shader,
+            RenderFailureKind.Shader,
             _lacksShader ?? "The frame lacks a shader",
             "a shader that the step runs was not built."
         );
@@ -166,6 +166,6 @@ internal sealed class RenderState(Log log)
     internal void FailUpload(bool isAlone)
     {
         LacksResource |= !isAlone;
-        Fail(RenderFailure.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");
+        Fail(RenderFailureKind.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");
     }
 }

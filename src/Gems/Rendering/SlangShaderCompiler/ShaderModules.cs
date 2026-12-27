@@ -135,6 +135,6 @@ internal sealed partial class ShaderModules(Assets assets)
         ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
         Result<Shader> loaded = await assets.LoadAsync(handle, dependent, null, cancel).ConfigureAwait(false);
 
-        return loaded.Ok ? loaded : Result.Failure($"{path} could not be read: {loaded.Error}");
+        return loaded.Ok ? loaded : Result.Failure($"{path} was not read: {loaded.Error}");
     }
 }

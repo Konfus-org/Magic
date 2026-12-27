@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// The compilers that run at the same time (a pool): it runs each compile and each reflection on a
+/// The workers that compile at the same time (a pool): it runs each compile and each reflection on a
 /// <see cref="SlangWorker"/> of its own, and stops the workers when no work came for a while.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace Magic.SlangShaderCompiler;
 /// </remarks>
 internal sealed class SlangWorkers : Disposable
 {
-    // How long the compiler stays started once nothing asks it for anything: long enough to bridge the gaps between a
+    // How long the workers stay started once nothing asks them for anything: long enough to bridge the gaps between a
     // cold load's compiles.
     private const int IdleMs = 10_000;
 

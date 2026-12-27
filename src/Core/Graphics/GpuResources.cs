@@ -257,7 +257,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     /// <summary>
     /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, through the
-    /// frame's upload ring.
+    /// frame's staging ring.
     /// </summary>
     /// <returns>
     /// False when the ring has no room. Then nothing is copied, and the caller keeps the rows as not sent.
@@ -275,7 +275,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     /// <summary>
-    /// Gets <paramref name="rows"/> rows of the upload ring to write, copied into <paramref name="to"/> at
+    /// Gets <paramref name="rows"/> rows of the staging ring to write, copied into <paramref name="to"/> at
     /// <paramref name="offset"/> bytes.
     /// </summary>
     /// <remarks>
@@ -466,7 +466,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     internal Result<GpuSampler> TryGetSampler(in SamplerDescription description)
     {
-        ThrowIfNotOnRender();
+        threads.ThrowIfNotOn(EngineThread.Render);
         if (_samplers.TryGetValue(description, out GpuSampler kept))
             return Result.Success(kept);
 
@@ -481,7 +481,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     internal bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
 
-    // Gets room in the frame's upload ring for bytes that go into the buffer. The caller records the copy.
+    // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy.
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes, false);
 
     // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does
@@ -584,7 +584,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// </remarks>
     internal void Flush(int view)
     {
-        ThrowIfNotOnRender();
+        threads.ThrowIfNotOn(EngineThread.Render);
         if (_viewFlushFrames.Length <= view)
             Array.Resize(ref _viewFlushFrames, Math.Max(view + 1, _viewFlushFrames.Length * 2));
 
@@ -849,7 +849,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // first ask of each frame swaps its two textures, so the texture of the last frame that asked is the previous.
     private Result<History> TryGetHistory(in TextureDescription description, int? view)
     {
-        ThrowIfNotOnRender();
+        threads.ThrowIfNotOn(EngineThread.Render);
         ResourceHandle<GpuTexture> handle = description.Handle;
         ref History kept = ref CollectionsMarshal.GetValueRefOrNullRef(_histories, handle);
         if (!Unsafe.IsNullRef(ref kept) && kept.Description == description)
@@ -898,7 +898,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The copy runs before this frame's passes. The provider destroys the old buffer after the frame runs.
     private Result<GpuBuffer> Resize(ref Named<BufferDescription, GpuBuffer> named, in BufferDescription description)
     {
-        ThrowIfNotOnRender();
+        threads.ThrowIfNotOn(EngineThread.Render);
         Result<GpuBuffer> created = Create(description);
         if (!created.Ok)
             return Result.Failure($"the {description.Name} was not made: {created.Error}");
@@ -926,7 +926,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         where TDescription : struct, IEquatable<TDescription>
         where T : struct
     {
-        ThrowIfNotOnRender();
+        threads.ThrowIfNotOn(EngineThread.Render);
         ref Named<TDescription, T> old = ref CollectionsMarshal.GetValueRefOrNullRef(named, handle);
         if (!Unsafe.IsNullRef(ref old))
         {
@@ -982,7 +982,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _bufferFills.Remove(buffer.Id);
     }
 
-    // Gets room in the frame's upload ring, and adds the bytes to what the resource got. A resource without a name
+    // Gets room in the frame's staging ring, and adds the bytes to what the resource got. A resource without a name
     // here, such as a transient texture, is not counted by name.
     private GpuUpload Stage(Dictionary<uint, Uploads> uploads, uint id, int bytes, bool isAlone)
     {
@@ -1005,12 +1005,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         into = into with { Bytes = into.Bytes + bytes, FrameBytes = into.FrameBytes + bytes };
 
         return upload;
-    }
-
-    private void ThrowIfNotOnRender()
-    {
-        if (!threads.IsCurrent(EngineThread.Render))
-            throw new InvalidOperationException("The GPU's resources are the render thread's.");
     }
 
     // A named resource, the description it was made to, and the frame that last asked for it, as a count of the

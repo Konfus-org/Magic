@@ -87,7 +87,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     private readonly List<TextLine> _lines = [];
     private readonly List<WorldText> _inWorld = [];
 
-    // The cameras that draw into the window in this frame, each with where it stands and its part of the window, in
+    // The cameras that draw into the window in this frame, each with where it stands and its section of the window, in
     // the order that the renderer draws them.
     private readonly List<(Transform Eye, Camera Camera, Rectangle Part)> _windowCameras = [];
 
@@ -669,7 +669,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         }
 
         // The text in the world that one camera sees, as the renderer frames its view: the field of view is vertical,
-        // and the width follows the shape of its part of the window.
+        // and the width follows the shape of its section of the window.
         void DrawWorldText(int view, bool canHover)
         {
             (Transform eye, Camera camera, Rectangle part) = _windowCameras[view];
@@ -727,7 +727,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     }
 
     // Finds the cameras that draw into the window, whose size is window: the full window first, so
-    // a part of the window draws over it, as the renderer draws them.
+    // a section of the window draws over it, as the renderer draws them.
     private void FindWindowCameras(Size window)
     {
         _windowCameras.Clear();
@@ -743,7 +743,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
                 bool isFull = camera.Target.Section == ScreenSection.Full;
                 _windowCameras.Insert(
                     isFull ? fullCount++ : _windowCameras.Count,
-                    (chunk.First[i], camera, camera.Target.GetWindowPart(window))
+                    (chunk.First[i], camera, camera.Target.GetWindowSection(window))
                 );
             }
         }

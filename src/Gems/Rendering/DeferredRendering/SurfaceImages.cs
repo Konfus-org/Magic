@@ -96,5 +96,5 @@ public static class SurfaceImages
 
     // A key of an image with a layer for the opaque surfaces and one for each of the transparency's layers.
     private static ImageKey Create(string name, GpuFormat format, Vector4 value) =>
-        new(new ResourceHandle<GpuTexture>(name), format, value) { Layers = Layers };
+        new(new ResourceHandle<GpuTexture>(name), format, value) { LayerCount = Layers };
 }

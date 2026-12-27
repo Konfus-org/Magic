@@ -12,7 +12,7 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 /// <remarks>
 /// Each call reads the modules (<see cref="ShaderModules"/>), then reads the result from the cache
-/// (<see cref="ShaderCache"/>). Only a result that is not cached runs on a compiler of the pool
+/// (<see cref="ShaderCache"/>). Only a result that is not cached runs on a worker of the pool
 /// (<see cref="SlangWorkers"/>), so an unchanged entry never compiles twice.
 /// </remarks>
 internal sealed class ShaderCompiler : Disposable, IShaderCompiler
@@ -45,7 +45,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         _settings = settings;
         _log = log;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(settings.MaxCompilers, metrics, app.Lifetime);
+        _workers = new SlangWorkers(settings.MaxCompileWorkers, metrics, app.Lifetime);
         Track(_workers);
     }
 
