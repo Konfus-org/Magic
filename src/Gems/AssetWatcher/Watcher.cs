@@ -9,8 +9,8 @@ using Magic.Utils;
 namespace Magic.AssetWatcher;
 
 /// <summary>
-/// Watches the folder of each asset directory, and gives what changes to <see cref="Assets.Reload"/> once
-/// the files settle.
+/// Watches the folder of each asset directory, and gives what changes to <see cref="Assets.Reload"/>
+/// once the files settle.
 /// </summary>
 /// <remarks>
 /// It is for development: a published game lists no such gem, so it holds no watch.

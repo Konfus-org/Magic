@@ -794,7 +794,7 @@ def write_files(export):
     os.makedirs(export.folder, exist_ok=True)
     made = []
     if export.folder != export.source:
-        # The .domain file and its sidecar, which make the folder a domain that Magic opens.
+        # The .domain file and its .meta file, which make the folder a domain that Magic opens.
         for name in os.listdir(export.source):
             if not name.endswith(('.chunk', '.chunk.meta', '.global', '.global.meta')):
                 shutil.copyfile(os.path.join(export.source, name), os.path.join(export.folder, name))

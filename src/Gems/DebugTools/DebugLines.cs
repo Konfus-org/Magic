@@ -12,8 +12,8 @@ namespace Magic.DebugTools;
 /// of the world does.
 /// </summary>
 /// <remarks>
-/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. Without input, no
-/// key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
+/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. Without input,
+/// no key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
 /// </remarks>
 internal sealed class DebugLines(
     DebugToolsSettings settings,

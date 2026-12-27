@@ -206,7 +206,7 @@ internal sealed class Window : IWindow
             return;
 
         // It moves to another display as a window, as one fullscreen or maximized can't be moved: once it is a window,
-        // which some systems finish later, centerd there, then back in its mode.
+        // which some systems finish later, centered there, then back in its mode.
         bool isMoving = settings.Display != old.Display;
         unsafe
         {

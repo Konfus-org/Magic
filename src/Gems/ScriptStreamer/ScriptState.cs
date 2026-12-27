@@ -92,8 +92,7 @@ internal sealed class ScriptState(JsonDialect json, Log log)
         }
     }
 
-    // The members of the script type that a save keeps: found the first time, and the same
-    // ones for every copy after.
+    // The members of the script type that a save keeps: found the first time, and the same ones for every copy after.
     private Dictionary<string, Member> GetMembers(Type type)
     {
         if (_members.TryGetValue(type, out Dictionary<string, Member>? found))

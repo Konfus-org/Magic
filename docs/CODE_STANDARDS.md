@@ -173,9 +173,9 @@ things:
 
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - The host makes the one `Log`. A class that logs takes it in its constructor, a gem's part from
-  `services.Get<Log>()`, and a static function takes it as its last parameter, with only a
-  `CancellationToken` after it. No static field or property gives it.
-  When a small function would take it only to say that it failed, return a `Result`, and let the caller log it.
+  `services.Get<Log>()`, and a static function takes it as its last parameter, with only a `CancellationToken`
+  after it. No static field or property gives it. When a small function would take it only to say that it failed,
+  return a `Result`, and let the caller log it.
 - Broken content logs with `log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs with `log.Warn`.
 - A step of `Render` that can't draw returns for this frame and tries again in the next. It reports only a failure

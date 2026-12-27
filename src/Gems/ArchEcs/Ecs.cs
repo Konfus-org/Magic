@@ -482,8 +482,8 @@ internal sealed class Ecs : Disposable, IEcs
         );
     }
 
-    // Throws if the caller cannot change which components an entity has.
-    // Only the world's thread can change them, and never while a loop is open.
+    // Throws if the caller cannot change which components an entity has. Only the game thread can change them, and
+    // never while a loop is open.
     private void ThrowIfCannotChange()
     {
         ThrowIfNotOnGame();

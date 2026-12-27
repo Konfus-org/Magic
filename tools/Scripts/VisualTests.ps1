@@ -299,7 +299,7 @@ function Wait-Load {
     return $load
 }
 
-# Gives each job of a load of Magic that ended its frames and its pictures, and measures the jobs. $isAlone is false
+# Gives each job of a load of Magic that ended its frames and its pictures, and measures the jobs. $IsAlone is false
 # when other loads of this run went at the same time.
 function Complete-Load([object] $Load, [bool] $IsAlone) {
     $here = $Load.Here

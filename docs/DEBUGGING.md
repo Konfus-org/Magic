@@ -26,8 +26,8 @@ To take a picture of a failure, use `Screenshot.ps1` with `-AllowErrors` and `-W
 
 ### Report a failure from a gem
 
-The render graph reports what a step asks it for: a resource that was not made, a shader that failed to build, and
-an upload that has no room. A step does not report these again.
+The render graph reports what a step asks it for: a resource that was not made, a shader that did not build, and an
+upload that has no room. A step does not report these again.
 
 A gem reports a failure of its own in its render step, such as a material that it cannot draw:
 
