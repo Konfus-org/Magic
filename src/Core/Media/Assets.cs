@@ -249,11 +249,6 @@ public sealed class Assets : Disposable
         where T : IAsset<T> => GetPath(asset.Id);
 
     /// <summary>
-    /// Where the asset with <paramref name="id"/> is, for code that has only the id; null when no file has it.
-    /// </summary>
-    public string? GetPath(ulong id) => Index.FindFile(id)?.Path;
-
-    /// <summary>
     /// Loads the asset, or tells why it could not be loaded.
     /// </summary>
     /// <remarks>
@@ -623,6 +618,11 @@ public sealed class Assets : Disposable
 
         return Result.Success(made);
     }
+
+    /// <summary>
+    /// Where the asset with <paramref name="id"/> is, for code that has only the id; null when no file has it.
+    /// </summary>
+    internal string? GetPath(ulong id) => Index.FindFile(id)?.Path;
 
     /// <summary>
     /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under

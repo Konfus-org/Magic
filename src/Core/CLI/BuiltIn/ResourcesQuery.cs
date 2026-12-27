@@ -27,13 +27,12 @@ internal static class ResourcesQuery
 
     private static async Task<Result<JsonObject?>> DescribeAsync(RenderGraph graph, CancellationToken lifetime)
     {
+        if (graph.Gpu is not { } gpu)
+            return Result.Failure("query resources has no answer: this run has no GPU provider.");
+
         try
         {
-            JsonObject? answer = await graph.DescribeResourcesAsync().WaitAsync(lifetime).ConfigureAwait(false);
-
-            return answer is null
-                ? Result.Failure("query resources has no answer: this run has no GPU provider.")
-                : Result.Success<JsonObject?>(answer);
+            return Result.Success<JsonObject?>(await gpu.DescribeAsync().WaitAsync(lifetime).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
         {

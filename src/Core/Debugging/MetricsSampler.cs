@@ -27,7 +27,7 @@ namespace Magic.Debugging;
 /// makes it before anything loads. Game thread.
 /// </para>
 /// </remarks>
-public sealed class MetricsSampler : Disposable
+internal sealed class MetricsSampler : Disposable
 {
     /// <summary>
     /// The category that has each instrument.

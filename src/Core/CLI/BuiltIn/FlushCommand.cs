@@ -15,7 +15,7 @@ internal static class FlushCommand
             "Forgets what the renderers keep from the frames before, and frees the memory that the run holds and does not use",
             async (_, cancel) =>
             {
-                graph.Unload();
+                graph.Gpu?.Unload();
                 await world.FlushAsync(cancel).ConfigureAwait(false);
 
                 // The collection waits for the next frame that the render thread draws, which unloads what the flush

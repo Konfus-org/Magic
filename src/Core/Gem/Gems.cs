@@ -24,8 +24,7 @@ namespace Magic.Gem;
 /// </summary>
 /// <remarks>
 /// A gem that cannot be made is logged, and the others go on without it. A gem that throws in a hook leaves the frame.
-/// Core is made as the first gem, and the run does not start without it. A gem reads what the run started from
-/// <see cref="StartedGems"/>.
+/// Core is made as the first gem, and the run does not start without it.
 /// </remarks>
 internal sealed class Gems : Disposable
 {
@@ -41,8 +40,6 @@ internal sealed class Gems : Disposable
     private readonly Metrics _metrics;
 
     private readonly Log _log;
-
-    private readonly StartedGems _started;
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
     [SuppressMessage(
@@ -83,9 +80,8 @@ internal sealed class Gems : Disposable
         ComponentDefinitions components = services.Get<ComponentDefinitions>();
         Scripts scripts = services.Get<Scripts>();
 
-        // For the CLI, which reads what the gems gave.
-        _started = new();
-        services.Add(_started);
+        // For the query that names the gems of the run.
+        services.Add(this);
 
         List<LoadedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
@@ -151,16 +147,6 @@ internal sealed class Gems : Disposable
             .. _loaded
                 .Where(static gem => !gem.Steps.Any(static step => step.Missing is not null))
                 .SelectMany(static gem => gem.LoadingHooks),
-        ];
-
-        _started.All =
-        [
-            .. _loaded.Select(static gem => new StartedGem(
-                gem.Name,
-                gem.Registered.Version,
-                gem.Registered.Author,
-                [.. gem.Given.Parts.Select(static part => Services.FormatName(part.Type))]
-            )),
         ];
 
         // Each sink of the gems has the lines from before it was made.
@@ -330,6 +316,9 @@ internal sealed class Gems : Disposable
             _log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
         }
     }
+
+    // Each gem that the run started, in the order that the gems were made. Read it when each gem is made.
+    internal IEnumerable<RegisteredGem> Started => _loaded.Select(static gem => gem.Registered);
 
     // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
     internal IPlatform? Platform { get; private set; }

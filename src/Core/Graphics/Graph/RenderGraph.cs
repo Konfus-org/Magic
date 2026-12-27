@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
@@ -119,15 +118,6 @@ public sealed class RenderGraph
     /// The image that the frame shows in the window, or none without a GPU provider.
     /// </summary>
     public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
-
-    /// <summary>
-    /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time, or
-    /// null without a GPU provider.
-    /// </summary>
-    /// <remarks>
-    /// Such a frame does not show the world as it is. Any thread.
-    /// </remarks>
-    public bool? IsBuildingShaders => Gpu?.IsBuildingShaders;
 
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
     internal Resources? Gpu { get; set; }
@@ -440,26 +430,6 @@ public sealed class RenderGraph
     ) =>
         Gpu?.ReadBackAsync(buffer, offset, bytes, cancel)
         ?? Task.FromResult<Result<ReadOnlyMemory<byte>>>(Result.Failure(NoProvider));
-
-    /// <summary>
-    /// Forgets what the passes of the frames before drew, and asks the next frame of the world to unload each asset
-    /// that the last frame did not ask for.
-    /// </summary>
-    /// <remarks>
-    /// Any thread.
-    /// </remarks>
-    public void Unload() => Gpu?.Unload();
-
-    /// <summary>
-    /// Describes what Core keeps on the GPU: the count of the named resources, the uploads and the histories. Null
-    /// without a GPU provider.
-    /// </summary>
-    /// <remarks>
-    /// Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
-    /// the run ends, these threads do not run what waits for them, so the caller gives its wait an end.
-    /// </remarks>
-    public async Task<JsonObject?> DescribeResourcesAsync() =>
-        Gpu is { } gpu ? await gpu.DescribeAsync().ConfigureAwait(false) : null;
 
     /// <summary>
     /// Gets the description that <paramref name="texture"/> was made with.

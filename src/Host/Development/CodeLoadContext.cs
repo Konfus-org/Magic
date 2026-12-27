@@ -87,9 +87,9 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (assemblyName.Name is { } name && _code.TryGetValue(name, out CodeLoadContext? code))
             return Resolve(code.LoadCode(), name);
 
-        // An assembly that the host carries comes from the host, so that the code and Core share its types: Core's API
-        // takes System.CommandLine's Command from a gem, and a gem's own copy of it is a different type. A gem that
-        // asks for a newer version than the host carries keeps its own copy.
+        // An assembly that the host carries comes from the host, so that the code and Core share its types: a type of
+        // Core's API from a gem's own copy of the assembly is a different type. A gem that asks for a newer version
+        // than the host carries keeps its own copy.
         if (IsCarried(assemblyName))
             return null;
 

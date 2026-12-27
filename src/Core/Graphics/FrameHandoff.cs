@@ -11,7 +11,7 @@ namespace Magic.Graphics;
 /// The game thread publishes a frame and waits until the render thread took it, so the game thread is never more than
 /// a frame ahead. The render thread never waits for the game thread.
 /// </remarks>
-public sealed class FrameHandoff : Disposable
+internal sealed class FrameHandoff : Disposable
 {
     private readonly Threads _threads;
 

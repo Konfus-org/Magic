@@ -494,7 +494,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// Call it from any thread. It waits for a load or a save that runs, because no entity holds yet what a load
     /// brings.
     /// </remarks>
-    public async Task FlushAsync(CancellationToken cancel)
+    internal async Task FlushAsync(CancellationToken cancel)
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);

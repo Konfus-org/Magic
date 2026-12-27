@@ -10,7 +10,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class GemsQuery
 {
-    public static Command CreateCommand(StartedGems gems) =>
+    public static Command CreateCommand(Gems gems) =>
         new(
             "query gems",
             "Prints each gem that the run started, with its version, its author and what it provides",
@@ -19,13 +19,15 @@ internal static class GemsQuery
                     new JsonObject
                     {
                         ["gems"] = new JsonArray([
-                            .. gems.All.Select(static gem => new JsonObject
+                            .. gems.Started.Select(static gem => new JsonObject
                             {
                                 ["name"] = gem.Name,
                                 ["version"] = gem.Version.ToString(3),
                                 ["author"] = gem.Author,
                                 ["provides"] = new JsonArray([
-                                    .. gem.Provides.Select(static type => JsonValue.Create(type)),
+                                    .. gem.Given.Parts.Select(static part =>
+                                        JsonValue.Create(Services.FormatName(part.Type))
+                                    ),
                                 ]),
                             }),
                         ]),

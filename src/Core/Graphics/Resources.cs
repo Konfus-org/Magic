@@ -103,7 +103,12 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
 
-    // What RenderGraph.IsBuildingShaders gives, which is null only in a run with no GPU provider. Any thread.
+    /// <summary>
+    /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
+    /// </summary>
+    /// <remarks>
+    /// Such a frame does not show the world as it is. Any thread.
+    /// </remarks>
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     /// <summary>
@@ -506,7 +511,13 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
         return true;
     }
 
-    /// <inheritdoc cref="RenderGraph.Unload"/>
+    /// <summary>
+    /// Forgets what the passes of the frames before drew, and asks the next frame of the world to unload each asset
+    /// that the last frame did not ask for.
+    /// </summary>
+    /// <remarks>
+    /// Any thread.
+    /// </remarks>
     internal void Unload()
     {
         Flush();
@@ -521,7 +532,13 @@ internal sealed class Resources(IGraphicsApi api, Threads threads, RenderGraph g
     /// </remarks>
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
-    // What RenderGraph.DescribeResourcesAsync gives, which is null only in a run with no GPU provider. Any thread.
+    /// <summary>
+    /// Describes what Core keeps on the GPU: the count of the named resources, the uploads and the histories.
+    /// </summary>
+    /// <remarks>
+    /// Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
+    /// the run ends, these threads do not run what waits for them, so the caller gives its wait an end.
+    /// </remarks>
     internal async Task<JsonObject> DescribeAsync()
     {
         await threads.Enter(EngineThread.Render);

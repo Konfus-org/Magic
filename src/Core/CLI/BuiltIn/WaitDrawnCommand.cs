@@ -16,7 +16,7 @@ internal static class WaitDrawnCommand
             "Waits until a frame of the world as it is now is drawn",
             async (_, cancel) =>
             {
-                if (graph.IsBuildingShaders is null)
+                if (graph.Gpu is not { } gpu)
                     return Result.Failure("wait drawn cannot finish: this run has no GPU provider.");
 
                 // A step leaves its passes out while a shader of it is built for the first time, so such a frame
@@ -24,7 +24,7 @@ internal static class WaitDrawnCommand
                 do
                 {
                     await frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
-                } while (graph.IsBuildingShaders is true);
+                } while (gpu.IsBuildingShaders);
 
                 return Command.Done;
             }
