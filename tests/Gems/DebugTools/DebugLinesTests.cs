@@ -99,7 +99,7 @@ public sealed class DebugLinesTests
     {
         EndlessLoad load = new();
         using TestRun run = new(
-            ArchEcs.Registration.Register,
+            FakeEcs.Register,
             gem => gem.Provides(_ => new FixedImporter<Domain>(".domain", new Domain())).Provides(_ => load),
             ProvideUI,
             Registration.Register
