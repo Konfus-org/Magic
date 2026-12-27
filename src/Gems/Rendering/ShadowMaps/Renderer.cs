@@ -120,8 +120,8 @@ internal sealed class Renderer
             for (int face = 0; face < faces; face++)
             {
                 ResourceHandle<GpuTexture> map = isSpot
-                    ? GetId(_spotMaps, "Spot shadow map", index)
-                    : GetId(_pointMaps, "Point shadow map", (index * faces) + face);
+                    ? GetHandle(_spotMaps, "Spot shadow map", index)
+                    : GetHandle(_pointMaps, "Point shadow map", (index * faces) + face);
                 isDrawn |= graph.GetKept(frame, CasterDepth.CreateTargetDescription(map, size), key).IsStale;
                 state.Faces.Add(new LightFace(map, size, -1, key));
             }
@@ -339,17 +339,17 @@ internal sealed class Renderer
         };
     }
 
-    // The resource at index in ids, named as prefix and the
+    // The resource at index in handles, named as prefix and the
     // index, made the first time it is asked for.
-    private static ResourceHandle<T> GetId<T>(List<ResourceHandle<T>> ids, string prefix, int index)
+    private static ResourceHandle<T> GetHandle<T>(List<ResourceHandle<T>> handles, string prefix, int index)
         where T : struct
     {
-        while (ids.Count <= index)
+        while (handles.Count <= index)
         {
-            ids.Add(new ResourceHandle<T>($"{prefix} {ids.Count}"));
+            handles.Add(new ResourceHandle<T>($"{prefix} {handles.Count}"));
         }
 
-        return ids[index];
+        return handles[index];
     }
 
     // What the map of the light in slot is made from in this frame: the light, the map's size,
@@ -426,7 +426,7 @@ internal sealed class Renderer
         // The draws read the caster view as their view, and the world; the material's depth needs nothing else.
         GpuBuffer viewRow = graph.GetBuffer(
             frame,
-            new BufferDescription(GetId(_viewRows, "Caster view", index), Unsafe.SizeOf<GpuView>())
+            new BufferDescription(GetHandle(_viewRows, "Caster view", index), Unsafe.SizeOf<GpuView>())
         );
         DrawConstants constants = new()
         {
@@ -450,7 +450,7 @@ internal sealed class Renderer
 
         GpuBuffer drawConstants = graph.GetConstants(
             frame,
-            GetId(_drawConstants, "Shadow draw constants", index),
+            GetHandle(_drawConstants, "Shadow draw constants", index),
             constants
         );
         if (frame.LacksResource)

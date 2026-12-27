@@ -281,9 +281,9 @@ internal sealed class Renderer
 
     // Creates the description of one atlas of format. It is linear, as the mips are averaged in a
     // compute pass, which cannot write an sRGB texture.
-    private static TextureDescription CreateAtlasDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
+    private static TextureDescription CreateAtlasDescription(ResourceHandle<GpuTexture> handle, GpuFormat format) =>
         new(
-            id,
+            handle,
             AtlasTexels,
             AtlasTexels,
             format,
@@ -293,8 +293,18 @@ internal sealed class Renderer
 
     // Creates the description of one block compressed atlas of format, which the bake fills level
     // by level from the blocks that it encodes.
-    private static TextureDescription CreateCompressedDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
-        new(id, AtlasTexels, AtlasTexels, format, TextureUsages.Sampled | TextureUsages.CopyDestination, GetLevels());
+    private static TextureDescription CreateCompressedDescription(
+        ResourceHandle<GpuTexture> handle,
+        GpuFormat format
+    ) =>
+        new(
+            handle,
+            AtlasTexels,
+            AtlasTexels,
+            format,
+            TextureUsages.Sampled | TextureUsages.CopyDestination,
+            GetLevels()
+        );
 
     // Gets the atlases of descriptions: the same ones while each frame asks for them. They
     // are stale when one of them does not hold its bake.
