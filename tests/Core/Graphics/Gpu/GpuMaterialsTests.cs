@@ -275,6 +275,42 @@ public sealed class GpuMaterialsTests
         Assert.Equal([0.25f, 0.5f, 0.75f, 1], GetRow(materials, CreateInstance(PaintId)));
     }
 
+    [Theory]
+    [InlineData(PaintId)]
+    [InlineData(ShaderId)]
+    [InlineData(WallId)]
+    public void AMaterialWhoseFilesChangedWhileItWasUnloadedHasANewLook(ulong changed)
+    {
+        using TestRun run = CreateRun();
+        FakeShaderCompiler compiler = new();
+        compiler.Fields[ShaderStruct] = [new("Tint", 0, 16, "float4"), new("Map", 16, 4, "TextureRef")];
+        GpuMaterials materials = Create(run, new FakeGraphicsApi(), compiler, out GpuTextures textures);
+        MaterialInstance paint = CreateInstance(PaintId);
+        UpdateUntil(run, materials, () => materials.TryGet(paint, out _), textures);
+        materials.TryGet(paint, out GpuMaterial before);
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 1);
+
+        materials.Reload(changed);
+        UpdateUntil(run, materials, () => materials.TryGet(paint, out _), textures);
+
+        materials.TryGet(paint, out GpuMaterial after);
+        Assert.True(after.Look > before.Look);
+    }
+
+    [Fact]
+    public void AMaterialThatWasUnloadedAndDidNotChangeHasItsLook()
+    {
+        using TestRun run = CreateRun();
+        GpuMaterials materials = Create(run, new FakeGraphicsApi());
+        GpuMaterial before = Settle(run, materials, CreateInstance(PaintId));
+        materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 1);
+
+        materials.Reload(MissingId);
+        GpuMaterial after = Settle(run, materials, CreateInstance(PaintId));
+
+        Assert.Equal(before.Look, after.Look);
+    }
+
     [Fact]
     public void ATextureThatLoadedAgainIsInTheRowOfEachMaterialThatUsesIt()
     {

@@ -71,7 +71,11 @@ public sealed class GpuMaterials
     // The texture params that the row that is packed now asked for, and the heap id that each one got.
     private readonly List<(MaterialParam Param, uint Id)> _packedTextures = [];
 
-    // The number of the last look that a material got (GpuMaterial.Look). A material has 1 when it is new.
+    // The assets whose files changed in this run. A row that unloaded does not know what its material was before.
+    private readonly HashSet<ulong> _changedAssets = [];
+
+    // The number of the last look that a material got (GpuMaterial.Look). A material has 1 when it is new and none of
+    // its files changed.
     private int _lastLook = 1;
 
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
@@ -175,6 +179,7 @@ public sealed class GpuMaterials
     /// </summary>
     internal void Reload(ulong id)
     {
+        _changedAssets.Add(id);
         _materials.Reload(id);
         _shaders.Reload(id);
     }
@@ -447,10 +452,10 @@ public sealed class GpuMaterials
         }
 
         int look = row.Material.Look;
-        if (look == 0)
-            look = 1;
-        else if (isRemade)
+        if (look == 0 ? HasChangedAsset(instance.Handle, shader) : isRemade)
             look = ++_lastLook;
+        else if (look == 0)
+            look = 1;
 
         bool castsShadows = values.CastsShadows ?? phase is BatchPhase.Opaque or BatchPhase.Masked;
         GpuMaterial gpuMaterial = new(
@@ -487,6 +492,22 @@ public sealed class GpuMaterials
         );
 
         return !isWaiting;
+    }
+
+    // Whether the file of the material, of its shader or of a texture of the row that was packed now changed in this
+    // run. What is kept from the look of a mesh can then show the material as it was before its row unloaded.
+    private bool HasChangedAsset(AssetHandle<Material> material, AssetHandle<Shader> shader)
+    {
+        if (_changedAssets.Contains(material.Id) || _changedAssets.Contains(shader.Id))
+            return true;
+
+        foreach ((MaterialParam param, _) in _packedTextures)
+        {
+            if (_changedAssets.Contains(param.Texture.Id))
+                return true;
+        }
+
+        return false;
     }
 
     // Whether a texture that row was packed with is another one on the GPU now.
