@@ -39,13 +39,13 @@ internal static class Program
 
         // The runs, each all new: a typed command that asks for another project, or a restart that the user or the
         // owner asks for, ends the run, and the next run starts new.
-        Task<Result<byte[]>>? worldRestorePoint = null;
+        Task<Result<byte[]>>? restorePoint = null;
         while (true)
         {
             if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, natives, terminal, log, assert, ref worldRestorePoint);
+            Run.Play(app, settings, files, natives, terminal, assert, ref restorePoint, log);
         }
     }
 

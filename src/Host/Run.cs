@@ -32,7 +32,7 @@ internal static class Run
     /// another mode.
     /// </summary>
     /// <remarks>
-    /// The world starts from <paramref name="worldRestorePoint"/>, the world as the last run saved it, or from the
+    /// The world starts from <paramref name="restorePoint"/>, the world as the last run saved it, or from the
     /// entry point of the project. At the end it holds the world as this run saved it when the next run is the same
     /// project again, else null.
     /// </remarks>
@@ -42,14 +42,14 @@ internal static class Run
         FileSystem files,
         NativeLibraries natives,
         ITerminal terminal,
-        Log log,
         Assert assert,
-        ref Task<Result<byte[]>>? worldRestorePoint
+        ref Task<Result<byte[]>>? restorePoint,
+        Log log
     )
     {
         // The run's lifetime starts before the project is read, so a change of the project from here on ends this run.
-        Task<Result<byte[]>>? restorePoint = worldRestorePoint;
-        worldRestorePoint = null;
+        Task<Result<byte[]>>? saved = restorePoint;
+        restorePoint = null;
         app.Start();
         if (app.Project is not { } project)
             return;
@@ -86,13 +86,13 @@ internal static class Run
             if (!app.IsHeadless && app.Window is null)
             {
                 log.Warn(
-                    $"{project.Name} has no gem that provides a window, so the run is exiting. List one, or use --headless."
+                    "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
                 );
                 app.Exit();
             }
 
             World world = services.Get<World>();
-            PumpThreads(app, services, gems, world, terminal, log, restorePoint);
+            PumpThreads(app, services, gems, world, terminal, saved, log);
 
             // The world is saved while the gems are still whole, for a restart of this same project; they end as this
             // run does, last made first. No world is saved after an error that ends the process.
@@ -100,7 +100,7 @@ internal static class Run
             log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
 
             if (isSameNext)
-                worldRestorePoint = world.StartSaveAsync();
+                restorePoint = world.StartSaveAsync();
         }
         finally
         {
@@ -119,8 +119,8 @@ internal static class Run
         Gems gems,
         World world,
         ITerminal terminal,
-        Log log,
-        Task<Result<byte[]>>? worldRestorePoint
+        Task<Result<byte[]>>? restorePoint,
+        Log log
     )
     {
         Threads threads = services.Get<Threads>();
@@ -131,7 +131,7 @@ internal static class Run
             EngineThread.Render,
             () => PumpRendering(threads, frames, gems, metrics)
         );
-        world.Start(worldRestorePoint?.WaitAsync(app.Lifetime), terminal.Progress, app.Lifetime);
+        world.Start(restorePoint?.WaitAsync(app.Lifetime), terminal.Progress, app.Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
             () => PumpGame(app, threads, world, events, gems, frames, metrics, log)
@@ -189,7 +189,7 @@ internal static class Run
 
             // The frame, with the time of the world as the world gives it.
             clock.Start();
-            Frame frame = FrameClock.Next(last, clock.Elapsed.TotalSeconds, world.FrameTimeScale) with
+            Frame frame = FrameClock.Advance(last, clock.Elapsed.TotalSeconds, world.FrameTimeScale) with
             {
                 IsPaused = world.IsTimeStill,
                 Events = events.Take(),
@@ -248,7 +248,7 @@ internal static class Run
             threads.Pump(EngineThread.Render);
             frames.Take();
             clock.Start();
-            Frame frame = FrameClock.Next(last, clock.Elapsed.TotalSeconds, timeScale: 1);
+            Frame frame = FrameClock.Advance(last, clock.Elapsed.TotalSeconds, timeScale: 1);
             last = frame;
             if (frame.Index > 0)
                 metrics.RenderFrameDurations.Record(frame.AppDeltaSec);

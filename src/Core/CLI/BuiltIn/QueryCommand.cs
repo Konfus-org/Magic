@@ -33,10 +33,9 @@ internal static class QueryCommand
     public static Command CreateCommand(
         Settings settings,
         IFileSystem files,
-        World world,
         JsonDialect json,
-        App app,
         Assets assets,
+        World world,
         Threads threads,
         IProgress<LoadProgress> progress,
         Log log
@@ -51,13 +50,13 @@ internal static class QueryCommand
         return new Command(
             "query",
             "Prints what the run knows about a subject, or the value at a path that set takes, as JSON",
-            (arguments, _) => ReadAsync(arguments.Get(path), arguments.Get(Output))
+            (arguments, cancel) => ReadAsync(arguments.Get(path), arguments.Get(Output), cancel)
         )
         {
             Parameters = [path, Output],
         };
 
-        async Task<Result<JsonObject?>> ReadAsync(string? what, string? file)
+        async Task<Result<JsonObject?>> ReadAsync(string? what, string? file, CancellationToken cancel)
         {
             if (what is null)
             {
@@ -80,7 +79,11 @@ internal static class QueryCommand
 
             // Else a value of the asset that the path names before its members, in the order in which set looks.
             if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)
-                return AnswerValue(what, await ReadAssetAsync(asset.Asset, asset.Members).ConfigureAwait(false), file);
+                return AnswerValue(
+                    what,
+                    await ReadAssetAsync(asset.Asset, asset.Members, cancel).ConfigureAwait(false),
+                    file
+                );
 
             if (!read.Ok)
                 return Result.Failure($"{what} was not read: {read.Error}");
@@ -107,9 +110,9 @@ internal static class QueryCommand
         }
 
         // Reads on the game thread, where set changes an asset.
-        async Task<Result<JsonNode?>> ReadAssetAsync(IndexedFile asset, string[] members)
+        async Task<Result<JsonNode?>> ReadAssetAsync(IndexedFile asset, string[] members, CancellationToken cancel)
         {
-            Result<object> loaded = await assets.LoadAsync(asset.Id, progress, app.Lifetime).ConfigureAwait(false);
+            Result<object> loaded = await assets.LoadAsync(asset.Id, progress, cancel).ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             if (!loaded.Ok)
                 return Result.Failure(loaded.Error);
@@ -138,7 +141,7 @@ internal static class QueryCommand
         Log log
     )
     {
-        Result written = files.Write(file, answer.ToJsonString(json.Indented));
+        Result written = files.WriteText(file, answer.ToJsonString(json.Indented));
         if (!written.Ok)
             return Result.Failure($"{file} was not written: {written.Error}");
 

@@ -23,6 +23,7 @@ public record struct Renderer : IComponent
     /// <summary>
     /// Whether it casts no shadow: it is drawn, but light goes through it, as through the shade of a lamp.
     /// </summary>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 }
 

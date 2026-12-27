@@ -47,7 +47,7 @@ public interface IFileSystem
 
     Task<Result<byte[]>> ReadBytesAsync(string path, CancellationToken cancel);
 
-    Result Write(string path, string contents);
+    Result WriteText(string path, string contents);
 
     /// <summary>
     /// Writes <paramref name="bytes"/> as the whole file at <paramref name="path"/>, and makes its folders.
@@ -56,7 +56,7 @@ public interface IFileSystem
     /// It writes beside the file and moves the result over the file, so a reader, or a crash, finds the whole file: as
     /// it was or as it is now.
     /// </remarks>
-    Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel);
+    Task<Result> WriteBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel);
 
     /// <summary>
     /// Deletes the file or folder at <paramref name="path"/>; nothing happens when there is none.

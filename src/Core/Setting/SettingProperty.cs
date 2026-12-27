@@ -95,7 +95,7 @@ public sealed class SettingProperty
             if (!RequiresRestart || Equals(old, value))
                 return;
 
-            if (!RestartsOnChange)
+            if (!CanRestart)
             {
                 _log.Warn($"{Key} changed. The new value applies after a restart.");
 
@@ -115,7 +115,7 @@ public sealed class SettingProperty
     internal object? Default => _defaults is null ? null : _member.Get?.Invoke(_defaults);
 
     // A Release build, which a player runs, does not restart under the player.
-    private static bool RestartsOnChange =>
+    private static bool CanRestart =>
 #if RELEASE
         false;
 #else

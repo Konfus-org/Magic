@@ -37,7 +37,7 @@ public sealed record MeshParts(
     /// <summary>
     /// The parts of the triangles of <paramref name="indices"/>, by a union-find over the positions of their corners.
     /// </summary>
-    public static MeshParts Find(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    public static MeshParts Create(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
         int[] positionIds = GetPositionIds(vertices, out int positionCount);
         int[] parents = new int[positionCount];

@@ -224,7 +224,7 @@ public sealed class App : Disposable
             ImmutableArray<MustFinish> open = _mustFinish;
             foreach (MustFinish finish in open)
             {
-                TimeSpan left = finish.Limit - Stopwatch.GetElapsedTime(finish.Started, now);
+                TimeSpan left = finish.Limit - Stopwatch.GetElapsedTime(finish.StartedTimestamp, now);
                 if (left > TimeSpan.Zero)
                 {
                     next = left < next ? left : next;

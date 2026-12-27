@@ -16,25 +16,23 @@ internal static class ResourcesQuery
     /// <summary>
     /// <c>query resources</c>, which prints what <see cref="DescribeAsync"/> gives.
     /// </summary>
-    /// <param name="graph">The render graph, which has the resources.</param>
-    /// <param name="lifetime">The token of the run.</param>
-    public static Command CreateCommand(RenderGraph graph, CancellationToken lifetime) =>
+    public static Command CreateCommand(RenderGraph graph) =>
         new(
             "query resources",
             "Prints the count of the GPU's named resources, the last frame's uploads, each one's bytes and each history",
-            (_, _) => DescribeAsync(graph, lifetime)
+            (_, cancel) => DescribeAsync(graph, cancel)
         );
 
-    private static async Task<Result<JsonObject?>> DescribeAsync(RenderGraph graph, CancellationToken lifetime)
+    private static async Task<Result<JsonObject?>> DescribeAsync(RenderGraph graph, CancellationToken cancel)
     {
         if (graph.Gpu is not { } gpu)
             return Result.Failure("query resources has no answer: this run has no GPU provider.");
 
         try
         {
-            return Result.Success<JsonObject?>(await gpu.DescribeAsync().WaitAsync(lifetime).ConfigureAwait(false));
+            return Result.Success<JsonObject?>(await gpu.DescribeAsync().WaitAsync(cancel).ConfigureAwait(false));
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
             return Result.Failure("query resources has no answer: the run ended first.");
         }

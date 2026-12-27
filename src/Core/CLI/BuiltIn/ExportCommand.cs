@@ -7,8 +7,8 @@ using Magic.Utils;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>export &lt;asset&gt; [file]</c>: loads an asset, found by its path or by its id, and writes it to a file, or to
-/// the asset's own file when no file is named.
+/// <c>export &lt;asset&gt; [file]</c>: loads an asset, found by its path, its id or its name, and writes it to a file, or
+/// to the asset's own file when no file is named.
 /// </summary>
 /// <remarks>
 /// The gem that writes the asset's type makes the file, or Core for a type that it reads itself. The command completes
@@ -18,13 +18,13 @@ namespace Magic.CLI.BuiltIn;
 internal static class ExportCommand
 {
     /// <summary>
-    /// <c>export</c>, which runs <see cref="WriteAsync"/>.
+    /// <c>export</c>, which runs <see cref="ExportAsync"/>.
     /// </summary>
-    public static Command CreateCommand(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
+    public static Command CreateCommand(Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Parameter<string> asset = new(
             "asset",
-            "The asset's path from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its id"
+            "The path, the id or the name of an asset; the path starts with the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat"
         );
         Parameter<string?> file = new(
             "file",
@@ -39,16 +39,16 @@ internal static class ExportCommand
 
         return new Command(
             "export",
-            "Writes an asset, by its path or its id, to a file, or to its own file",
-            (arguments, _) =>
-                WriteAsync(
-                    app,
+            "Writes an asset, by its path, its id or its name, to a file, or to its own file",
+            (arguments, cancel) =>
+                ExportAsync(
                     assets,
                     progress,
                     arguments.Get(asset),
                     arguments.Get(file),
                     arguments.Get(defaults),
-                    log
+                    log,
+                    cancel
                 )
         )
         {
@@ -56,14 +56,14 @@ internal static class ExportCommand
         };
     }
 
-    private static async Task<Result<JsonObject?>> WriteAsync(
-        App app,
+    private static async Task<Result<JsonObject?>> ExportAsync(
         Assets assets,
         IProgress<LoadProgress> progress,
         string asked,
         string? file,
         bool includesDefaults,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
@@ -72,7 +72,7 @@ internal static class ExportCommand
 
         string into = file ?? found.Value.File;
         Result written = await assets
-            .ExportAsync(found.Value.Id, into, includesDefaults, progress, app.Lifetime)
+            .ExportAsync(found.Value.Id, into, includesDefaults, progress, cancel)
             .ConfigureAwait(false);
         if (!written.Ok)
             return Result.Failure($"{asked} was not exported: {written.Error}");

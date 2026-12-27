@@ -371,7 +371,7 @@ internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLev
         if (triangleCount < MeshParts.MinSmallParts)
             return 0;
 
-        MeshParts parts = MeshParts.Find(vertices, source);
+        MeshParts parts = MeshParts.Create(vertices, source);
         ImmutableArray<int> triangleParts = parts.TriangleParts;
         ImmutableArray<double> areas = parts.Areas;
         ImmutableArray<Vector3> centers = parts.Centers;

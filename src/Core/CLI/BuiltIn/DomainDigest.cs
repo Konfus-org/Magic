@@ -37,12 +37,12 @@ namespace Magic.CLI.BuiltIn;
 internal static class DomainDigest
 {
     public static async Task<JsonObject> DescribeAsync(
-        App app,
         IFileSystem files,
-        Assets assets,
         JsonDialect json,
+        Assets assets,
         ImmutableArray<DomainQuery.Spawned> spawned,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         // The digest of each asset's files that a row read, by the asset's id.
@@ -61,7 +61,7 @@ internal static class DomainDigest
                 continue;
 
             rows.Add(
-                await DescribeAsync(app, files, assets, json, part, assetDigests, models, read, log)
+                await DescribeAsync(files, json, assets, part, assetDigests, models, read, log, cancel)
                     .ConfigureAwait(false)
             );
         }
@@ -84,14 +84,14 @@ internal static class DomainDigest
 
     private static string Hash(string text) => Convert.ToHexString(XxHash128.Hash(Encoding.UTF8.GetBytes(text)));
 
-    // Each asset id that a handle under the node names.
-    private static void FindIds(JsonNode? node, SortedSet<ulong> ids)
+    // Adds to ids each asset id that a handle under the node names.
+    private static void AddIds(JsonNode? node, SortedSet<ulong> ids)
     {
         if (node is JsonArray items)
         {
             foreach (JsonNode? item in items)
             {
-                FindIds(item, ids);
+                AddIds(item, ids);
             }
 
             return;
@@ -105,20 +105,20 @@ internal static class DomainDigest
 
         foreach (KeyValuePair<string, JsonNode?> pair in held)
         {
-            FindIds(pair.Value, ids);
+            AddIds(pair.Value, ids);
         }
     }
 
     private static async Task<JsonObject> DescribeAsync(
-        App app,
         IFileSystem files,
-        Assets assets,
         JsonDialect json,
+        Assets assets,
         PlacedPart part,
         Dictionary<ulong, string> assetDigests,
         Dictionary<ulong, (Vector3 Center, float Radius)?> models,
         SortedSet<string> read,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         StringBuilder text = new();
@@ -142,7 +142,7 @@ internal static class DomainDigest
             }
 
             text.Append(type.Name).Append('=').Append(written.Value.GetRawText()).Append('|');
-            FindIds(JsonNode.Parse(written.Value.GetRawText()), ids);
+            AddIds(JsonNode.Parse(written.Value.GetRawText()), ids);
             // A renderer with no model, such as a terrain entity's before its gem gives it a section, draws nothing of
             // its own, so the part counts as global.
             isDrawn |= component is Renderer { Model.Id: not 0 };
@@ -172,7 +172,7 @@ internal static class DomainDigest
         float radius = 0;
         if (isDrawn)
         {
-            if (await GetModelSphereAsync(app, assets, model, models, log).ConfigureAwait(false) is { } sphere)
+            if (await GetModelSphereAsync(assets, model, models, log, cancel).ConfigureAwait(false) is { } sphere)
             {
                 Vector3 scale = Vector3.Abs(part.At.Scale);
                 center = Vector3.Transform(sphere.Center, part.At.Matrix);
@@ -244,22 +244,22 @@ internal static class DomainDigest
 
     // The sphere around the box of a model's vertices, in its own space; null when it does not load, which it logs.
     private static async Task<(Vector3 Center, float Radius)?> GetModelSphereAsync(
-        App app,
         Assets assets,
         AssetHandle<Model> model,
         Dictionary<ulong, (Vector3 Center, float Radius)?> models,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         if (models.TryGetValue(model.Id, out (Vector3 Center, float Radius)? known))
             return known;
 
         (Vector3 Center, float Radius)? sphere = null;
-        Result<Model> loaded = await assets.LoadAsync(model, null, app.Lifetime).ConfigureAwait(false);
+        Result<Model> loaded = await assets.LoadAsync(model, null, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
             log.Error($"Model {model.Id} has no box in the digest: {loaded.Error}");
         else if (DomainQuery.GetBox(loaded.Value) is { } box)
-            sphere = ((box.Low + box.High) / 2, (box.High - box.Low).Length() / 2);
+            sphere = ((box.Min + box.Max) / 2, (box.Max - box.Min).Length() / 2);
 
         models[model.Id] = sphere;
 

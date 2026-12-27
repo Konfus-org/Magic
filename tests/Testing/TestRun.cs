@@ -251,8 +251,8 @@ public sealed class TestRun : Disposable
     private string Write(string name, ulong id, string type, string text)
     {
         string file = IFileSystem.Combine(ProjectFolder, name);
-        Files.Write(file, text);
-        Files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+        Files.WriteText(file, text);
+        Files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
 
         return file;
     }

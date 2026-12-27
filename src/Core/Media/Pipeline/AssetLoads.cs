@@ -143,7 +143,7 @@ internal sealed record AssetEntry
 /// What has been asked for and made.
 /// </summary>
 /// <remarks>
-/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
+/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetParts"/> what reads them. It is a
 /// value: it is replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
 internal sealed record AssetLoads
@@ -206,7 +206,7 @@ internal sealed record AssetLoads
     /// <summary>
     /// The assets whose importers listed a folder one of <paramref name="touched"/> is in.
     /// </summary>
-    public IEnumerable<ulong> GetListersOf(IReadOnlySet<string> touched)
+    public IEnumerable<ulong> GetListers(IReadOnlySet<string> touched)
     {
         HashSet<string> folders = new(touched.Select(AssetIndex.GetFolder), StringComparer.OrdinalIgnoreCase);
 
@@ -217,16 +217,16 @@ internal sealed record AssetLoads
         }
     }
 
-    // What is reached from start through neighbours, however far, each one time.
-    private static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbours)
+    // What is reached from start through neighbors, however far, each one time.
+    private static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbors)
     {
         HashSet<ulong> found = [];
         Stack<ulong> next = new(start);
         while (next.TryPop(out ulong id))
         {
-            foreach (ulong neighbour in neighbours(id).Where(found.Add))
+            foreach (ulong neighbor in neighbors(id).Where(found.Add))
             {
-                next.Push(neighbour);
+                next.Push(neighbor);
             }
         }
 

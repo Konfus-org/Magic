@@ -117,7 +117,7 @@ public sealed class Assert
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
+            Console.Error.WriteLine($"The crash file {path} was not written: {ex.Message}");
             Console.Error.WriteLine(text);
         }
 

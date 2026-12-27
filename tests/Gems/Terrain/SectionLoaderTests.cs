@@ -81,8 +81,8 @@ public sealed class SectionLoaderTests
 
         // The tag of the hill makes it a source of sections. The tests need no triangle of it, so its file is empty.
         string hill = IFileSystem.Combine(TestRun.ProjectFolder, "Hill.glb");
-        run.Files.Write(hill, string.Empty);
-        run.Files.Write(hill + ".meta", $$"""{ "id": {{HillId}}, "type": "Model", "tags": ["terrain"] }""");
+        run.Files.WriteText(hill, string.Empty);
+        run.Files.WriteText(hill + ".meta", $$"""{ "id": {{HillId}}, "type": "Model", "tags": ["terrain"] }""");
         run.Get<Assets>().Reload([hill]);
 
         return run;

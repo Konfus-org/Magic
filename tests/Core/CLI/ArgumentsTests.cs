@@ -114,7 +114,7 @@ public sealed class ArgumentsTests
             Parameters = [new Parameter<string>("first", "The first word"), asked],
         };
         using Subscription registered = commands.Register("Tests", [command]);
-        Result<string> ran = await commands.RunAsync(line).ConfigureAwait(false);
+        Result<string> ran = await commands.RunAsync(line, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         return (ran, read);
     }

@@ -43,7 +43,7 @@ public sealed class MaterialSetsTests
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(8) };
         MaterialSet first = sets.Add(stone);
 
-        MaterialSet second = sets.With(MaterialSet.Empty, 0, stone);
+        MaterialSet second = sets.With(MaterialSet.None, 0, stone);
 
         Assert.Equal(first.Id, second.Id);
     }
@@ -55,7 +55,7 @@ public sealed class MaterialSetsTests
 
         MaterialSet set = sets.Add();
 
-        Assert.Equal(MaterialSet.Empty, set);
+        Assert.Equal(MaterialSet.None, set);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class MaterialSetsTests
     public void WithThrowsForASlotOutsideTheCapacity(int slot)
     {
         MaterialSets sets = new();
-        MaterialSet set = MaterialSet.Empty;
+        MaterialSet set = MaterialSet.None;
 
         Assert.Throws<ArgumentOutOfRangeException>(() => sets.With(set, slot, default));
     }
@@ -154,9 +154,9 @@ public sealed class MaterialSetsTests
     {
         MaterialSets sets = new();
         MaterialSet set = sets.Add(new MaterialInstance { Handle = new AssetHandle<Material>(28) });
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
         Assert.Empty(sets.Get(set));
     }
@@ -167,7 +167,7 @@ public sealed class MaterialSetsTests
         MaterialSets sets = new();
         MaterialSet set = sets.Add(new MaterialInstance { Handle = new AssetHandle<Material>(29) });
 
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
         Assert.Single(sets.Get(set));
     }
@@ -178,9 +178,9 @@ public sealed class MaterialSetsTests
         MaterialSets sets = new();
         MaterialSet set = sets.Add(new MaterialInstance { Handle = new AssetHandle<Material>(30) });
         HashSet<int> held = [set.Id];
-        sets.Sweep(held);
+        sets.FreeUnheld(held);
 
-        sets.Sweep(held);
+        sets.FreeUnheld(held);
 
         Assert.Single(sets.Get(set));
     }
@@ -190,9 +190,9 @@ public sealed class MaterialSetsTests
     {
         MaterialSets sets = new();
         MaterialSet set = sets.AddFromFile([new MaterialInstance { Handle = new AssetHandle<Material>(31) }]);
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
         Assert.Single(sets.Get(set));
     }
@@ -228,9 +228,9 @@ public sealed class MaterialSetsTests
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(37) };
         MaterialSet made = sets.Add(stone);
         sets.AddFromFile([stone]);
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
         Assert.Single(sets.Get(made));
     }
@@ -241,8 +241,8 @@ public sealed class MaterialSetsTests
         MaterialSets sets = new();
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(38) };
         sets.Add(stone);
-        sets.Sweep(new HashSet<int>());
-        sets.Sweep(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
+        sets.FreeUnheld(new HashSet<int>());
 
         MaterialSet again = sets.Add(stone);
 
@@ -261,8 +261,8 @@ public sealed class MaterialSetsTests
         {
             MaterialInstance stone = new() { Handle = new AssetHandle<Material>(id) };
             sets.Add(stone);
-            sets.Sweep(none);
-            Parallel.Invoke(() => sets.Sweep(none), () => read.Add(sets.AddFromFile([stone])));
+            sets.FreeUnheld(none);
+            Parallel.Invoke(() => sets.FreeUnheld(none), () => read.Add(sets.AddFromFile([stone])));
         }
 
         Assert.All(read, set => Assert.Single(sets.Get(set)));
@@ -291,7 +291,7 @@ public sealed class MaterialSetsTests
             held = sets.With(held, 0, slot);
             renderers.Clear();
             renderers.Add(held.Id);
-            sets.Sweep(renderers);
+            sets.FreeUnheld(renderers);
         }
 
         return held;

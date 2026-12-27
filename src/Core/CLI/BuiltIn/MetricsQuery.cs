@@ -37,7 +37,7 @@ internal static class MetricsQuery
         return new Command(
             "query metrics",
             "Prints what the meters measure over a second, or a category of it",
-            (arguments, _) => DescribeAsync(sampler, arguments.Get(category), arguments.Get(every))
+            (arguments, cancel) => DescribeAsync(sampler, arguments.Get(category), arguments.Get(every), cancel)
         )
         {
             Parameters = [category, every],
@@ -47,7 +47,8 @@ internal static class MetricsQuery
     private static async Task<Result<JsonObject?>> DescribeAsync(
         MetricsSampler sampler,
         string category,
-        double? everySec
+        double? everySec,
+        CancellationToken cancel
     )
     {
         if (everySec < 0)
@@ -68,9 +69,7 @@ internal static class MetricsQuery
         }
 
         // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
-        List<string> metrics = await sampler
-            .SampleAsync(category, _sampleTime, CancellationToken.None)
-            .ConfigureAwait(false);
+        List<string> metrics = await sampler.SampleAsync(category, _sampleTime, cancel).ConfigureAwait(false);
 
         return Result.Success<JsonObject?>(
             new JsonObject

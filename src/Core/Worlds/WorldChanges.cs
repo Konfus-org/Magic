@@ -44,7 +44,7 @@ public sealed record WorldChanges(
     /// <remarks>
     /// Call it from any thread. It compares the entities in parallel.
     /// </remarks>
-    internal static WorldChanges Between(
+    internal static WorldChanges Compare(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> now
     )

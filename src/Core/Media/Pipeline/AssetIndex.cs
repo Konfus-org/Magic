@@ -208,7 +208,7 @@ internal sealed record AssetIndex
     public Result<ulong> FindNextId(string file)
     {
         if (FindDirectory(file) is not { } directory)
-            return Result.Failure($"{file} is in no folder that this run reads assets from.");
+            return Result.Failure($"{file} is under no asset directory of this run.");
 
         ulong id =
             ById.Values.Where(indexed =>
@@ -312,7 +312,7 @@ internal sealed record AssetIndex
     // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
     // gem can be in the directory of a project.
     internal AssetDirectory? FindDirectory(string file) =>
-        Directories.Where(directory => directory.Holds(file)).MaxBy(directory => directory.Folder.Length);
+        Directories.Where(directory => directory.HasFile(file)).MaxBy(directory => directory.Folder.Length);
 
     // Keeps file, of directory, as the default of its type when its path under the root names it so. The first one
     // found wins: in path order, Materials/Default.mat comes before Materials/Default/Default.mat.

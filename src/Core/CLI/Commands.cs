@@ -72,9 +72,9 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
     /// </summary>
     /// <remarks>
     /// A line that does not start with a command is options, which can leave out the leading --, or the - of a
-    /// one-letter option.
+    /// one-letter option. The command stops when <paramref name="cancel"/> does, and then has no answer.
     /// </remarks>
-    public async Task<Result<string>> RunAsync(string line)
+    public async Task<Result<string>> RunAsync(string line, CancellationToken cancel)
     {
         string[] words = SplitWords(line);
         if (words.Length == 0)
@@ -91,13 +91,15 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
         if (parsed.Errors.Count > 0)
         {
             return Result.Failure(
-                $"Couldn't run '{line}': {string.Join("; ", parsed.Errors.Select(error => error.Message))}"
+                $"'{line}' was not run: {string.Join("; ", parsed.Errors.Select(error => error.Message))}"
             );
         }
 
         using StringWriter output = new();
         using StringWriter errors = new();
-        await parsed.InvokeAsync(new InvocationConfiguration { Output = output, Error = errors }).ConfigureAwait(false);
+        await parsed
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = errors }, cancel)
+            .ConfigureAwait(false);
 
         return errors.GetStringBuilder().Length > 0
             ? Result.Failure(errors.ToString().TrimEnd())
@@ -165,7 +167,7 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
     // The tree of the commands as the parser takes it.
     private RootCommand CreateRoot()
     {
-        RootCommand root = new() { Description = "The Magic CLI." };
+        RootCommand root = new() { Description = "The CLI." };
 
         // An option's action runs only before its command's own, so the root has one, which does nothing.
         root.SetAction(_ => { });

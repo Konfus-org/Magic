@@ -130,7 +130,7 @@ public sealed class AssetCache
         string file = GetEntryFile<T>(UserCacheFolder, key);
         Result written = await WriteFileAsync(file, entry.WrittenMemory, cancel).ConfigureAwait(false);
         if (!written.Ok)
-            _log.Warn($"{file} could not be written, so it is made again next time: {written.Error}");
+            _log.Warn($"{file} was not written, so it is made again next time: {written.Error}");
     }
 
     /// <summary>
@@ -165,7 +165,7 @@ public sealed class AssetCache
         string file = IFileSystem.Combine(UserCacheFolder, name);
         Result written = await WriteFileAsync(file, bytes, CancellationToken.None).ConfigureAwait(false);
         if (!written.Ok)
-            _log.Warn($"{file} could not be written: {written.Error}");
+            _log.Warn($"{file} was not written: {written.Error}");
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public sealed class AssetCache
         Result<string[]> entries = _files.EnumerateFiles(_caches, "*", recursive: true);
         if (!entries.Ok)
         {
-            _log.Warn($"{_caches} could not be swept: {entries.Error}");
+            _log.Warn($"{_caches} was not swept: {entries.Error}");
 
             return;
         }
@@ -247,7 +247,7 @@ public sealed class AssetCache
         await before.ConfigureAwait(false);
         try
         {
-            return await _files.WriteAsync(file, bytes, cancel).ConfigureAwait(false);
+            return await _files.WriteBytesAsync(file, bytes, cancel).ConfigureAwait(false);
         }
         finally
         {
@@ -279,7 +279,7 @@ public sealed class AssetCache
 
         Result<byte[]> read = await _files.ReadBytesAsync(file, cancel).ConfigureAwait(false);
         if (!read.Ok)
-            return Result.Failure($"{file} could not be read: {read.Error}");
+            return Result.Failure($"{file} was not read: {read.Error}");
 
         // The header: the version it was made from, and its type's format's. A dirty entry is left for the write that
         // follows to replace: deleting it here would collide with another reader of the same entry, and it is never

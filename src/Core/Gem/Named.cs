@@ -33,7 +33,7 @@ internal sealed class Named<T>(string what)
         return named.Length switch
         {
             1 => Result.Success(named[0].Value),
-            0 => Result.Failure($"no gem that runs declares the {what} {name}."),
+            0 => Result.Failure($"no gem that the project lists declares the {what} {name}."),
             _ => Result.Failure(
                 $"more than one {what} is named {name}: they are of {string.Join(" and ", named.Select(one => one.Gem))}."
             ),

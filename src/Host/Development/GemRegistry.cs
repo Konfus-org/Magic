@@ -45,7 +45,7 @@ internal static class GemRegistry
             string name = at < 0 ? listing : listing[..at];
             if (!names.Add(name))
             {
-                log.Error($"Gem {name} is listed twice; it is made once.");
+                log.Error($"Gem {name} is listed twice; it is started once.");
 
                 continue;
             }
@@ -76,20 +76,20 @@ internal static class GemRegistry
         }
 
         // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
-        // the gems that need it. Find adds its code before it reads the gem that needs it.
+        // the gems that need it. Load adds its code before it reads the gem that needs it.
         List<RegisteredGem> registered = [];
         for (int i = 0; i < named.Count; i++)
         {
             (string name, string wanted, string path) = named[i];
-            Result<RegisteredGem> found = Find(code, files, natives, name, path, path == projectCode, log);
-            if (!found.Ok)
+            Result<RegisteredGem> loaded = Load(code, files, natives, name, path, path == projectCode, log);
+            if (!loaded.Ok)
             {
-                log.Error(found.Error);
+                log.Error(loaded.Error);
 
                 continue;
             }
 
-            RegisteredGem gem = found.Value;
+            RegisteredGem gem = loaded.Value;
             foreach (string need in gem.References)
             {
                 if (!names.Add(need))
@@ -142,8 +142,8 @@ internal static class GemRegistry
                     continue;
 
                 string why =
-                    need is not null && visiting.Contains(need) ? "which needs it: a cycle" : "which was not made";
-                log.Error($"Gem {gem.Name} was not made: it needs {name}, {why}.");
+                    need is not null && visiting.Contains(need) ? "which needs it: a cycle" : "which was not started";
+                log.Error($"Gem {gem.Name} was not started: it needs {name}, {why}.");
                 visiting.Remove(gem);
                 refused.Add(gem);
 
@@ -172,7 +172,7 @@ internal static class GemRegistry
         "RS0030:Do not use banned APIs",
         Justification = "The development loader is the one place that loads code and reads an attribute."
     )]
-    private static Result<RegisteredGem> Find(
+    private static Result<RegisteredGem> Load(
         Dictionary<string, CodeLoadContext> code,
         IFileSystem files,
         NativeLibraries natives,
@@ -185,7 +185,7 @@ internal static class GemRegistry
         string what = isProject ? "The project's code" : $"Gem {name}";
         Result<Assembly> loaded = code[name].LoadCode();
         if (!loaded.Ok)
-            return Result.Failure($"{what} could not be loaded from {path}: {loaded.Error}");
+            return Result.Failure($"{what} was not loaded from {path}: {loaded.Error}");
 
         // A referenced assembly is a gem when it is named like a listed gem, or like a gem beside Magic and is not in
         // this gem's folder. The gems that its entry names join after, because its code may not reference them.
@@ -210,7 +210,7 @@ internal static class GemRegistry
         foreach (string need in entry?.Needs ?? [])
         {
             if (!code.ContainsKey(need) && !Need(need))
-                return Result.Failure($"{what} was not made: it needs {need}, which is not beside Magic.");
+                return Result.Failure($"{what} was not started: it needs {need}, which is not beside Magic.");
 
             if (!references.Contains(need))
                 references.Add(need);

@@ -105,7 +105,7 @@ public sealed class CommandsTests
     {
         Commands commands = CreateCommands();
 
-        Result<string> ran = await commands.RunAsync("pong");
+        Result<string> ran = await commands.RunAsync("pong", TestContext.Current.CancellationToken);
 
         Assert.Contains("pong", ran.Error, StringComparison.Ordinal);
     }
@@ -115,7 +115,7 @@ public sealed class CommandsTests
     {
         Commands commands = CreateCommands(new Command("ping", "Answers"), new Command("tools first", "Works"));
 
-        Result<string> ran = await commands.RunAsync("help");
+        Result<string> ran = await commands.RunAsync("help", TestContext.Current.CancellationToken);
 
         Assert.All(["ping", "Answers", "tools"], text => Assert.Contains(text, ran.Value, StringComparison.Ordinal));
     }
@@ -129,7 +129,7 @@ public sealed class CommandsTests
         };
         Commands commands = CreateCommands(ping);
 
-        Result<string> ran = await commands.RunAsync("ping --help");
+        Result<string> ran = await commands.RunAsync("ping --help", TestContext.Current.CancellationToken);
 
         Assert.All(["--count", "How many", "7"], text => Assert.Contains(text, ran.Value, StringComparison.Ordinal));
     }
@@ -141,7 +141,7 @@ public sealed class CommandsTests
         Command first = new("ping", "The first", _ => Command.Done);
         Commands commands = CreateCommands(first, Create("ping", ran));
 
-        await commands.RunAsync("ping");
+        await commands.RunAsync("ping", TestContext.Current.CancellationToken);
 
         Assert.Empty(ran);
     }
@@ -166,10 +166,10 @@ public sealed class CommandsTests
     {
         Commands commands = CreateCommands();
         Subscription registered = commands.Register("Shed", [new Command("ping", "Answers", _ => Command.Done)]);
-        await commands.RunAsync("ping");
+        await commands.RunAsync("ping", TestContext.Current.CancellationToken);
 
         registered.Dispose();
-        Result<string> after = await commands.RunAsync("ping");
+        Result<string> after = await commands.RunAsync("ping", TestContext.Current.CancellationToken);
 
         Assert.False(after.Ok);
     }
@@ -179,7 +179,7 @@ public sealed class CommandsTests
     {
         Commands commands = CreateCommands(new Command("ping", "Fails", _ => Result.Failure("no answer")));
 
-        Result<string> ran = await commands.RunAsync("ping");
+        Result<string> ran = await commands.RunAsync("ping", TestContext.Current.CancellationToken);
 
         Assert.Equal("no answer", ran.Error);
     }

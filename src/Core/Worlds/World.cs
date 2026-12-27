@@ -40,10 +40,11 @@ internal readonly record struct DomainRead(
 /// </remarks>
 public sealed class World : Disposable, IEcs, IWorldSettings
 {
-    private const string NoEcs = "no gem the project lists provides the ECS (IEcs), so the world holds no entities.";
+    private const string NoEcs =
+        "no gem that the project lists provides the ECS (IEcs), so the world holds no entities.";
 
     private const string NoSaveSerializer =
-        "no gem the project lists provides the save serializer (ISaveSerializer), so nothing is saved and a restart keeps no world state.";
+        "no gem that the project lists provides the save serializer (ISaveSerializer), so nothing is saved and a restart keeps no world state.";
 
     private readonly Assets _assets;
 
@@ -259,7 +260,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
 
         Result<byte[]> bytes = await saving.ConfigureAwait(false);
-        RecordLoad(saveStart, "save");
+        RecordPhase(saveStart, "save");
 
         return bytes;
     }
@@ -306,7 +307,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             for (int i = 0; i < reads.Length; i++)
             {
                 if (!reads[i].Ok)
-                    return Result.Failure($"{GetName(saved.Domains[i])} does not open: {reads[i].Error}");
+                    return Result.Failure($"{GetName(saved.Domains[i])} did not open: {reads[i].Error}");
             }
 
             ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
@@ -331,7 +332,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
         finally
         {
-            RecordLoad(restoreStart, "restore");
+            RecordPhase(restoreStart, "restore");
         }
     }
 
@@ -413,7 +414,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
         if (_ecs is null)
-            return Result.Failure($"The domain does not open: {NoEcs}");
+            return Result.Failure(NoEcs);
 
         long openStart = _metrics.WorldLoadDurations.Start();
         ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
@@ -426,7 +427,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Result<Prefab> playerLoaded = await playerRead.ConfigureAwait(false);
         ImmutableArray<ImmutableArray<IComponent>> loadingScreen = await screen.ConfigureAwait(false);
         if (!read.Ok)
-            return Result.Failure($"The domain does not open: {read.Error}");
+            return Result.Failure(read.Error);
 
         DomainRead opened = read.Value;
         ImmutableArray<ImmutableArray<IComponent>> placed = GetEntities(opened);
@@ -443,7 +444,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             )
             .ConfigureAwait(false);
         _log.Info($"Opened {GetName(domain)}: {placed.Length} entities.");
-        RecordLoad(openStart, "open_domain");
+        RecordPhase(openStart, "open_domain");
 
         return Result.Success();
     }
@@ -464,7 +465,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )
     {
         if (_ecs is null)
-            return Result.Failure($"Nothing spawns: {NoEcs}");
+            return Result.Failure(NoEcs);
 
         Result<Prefab> loaded = await _assets.LoadAsync(prefab, progress, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
@@ -545,7 +546,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         float timeScale = TimeScale;
         Task<Result<byte[]>> saving = Task.Run(() =>
         {
-            WorldChanges changes = WorldChanges.Between(GetPlacedByKey(domains), placed) with
+            WorldChanges changes = WorldChanges.Compare(GetPlacedByKey(domains), placed) with
             {
                 Made = unowned,
                 IsPaused = isPaused,
@@ -691,18 +692,26 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 int index = counts.GetValueOrDefault(prefab.Handle);
                 counts[prefab.Handle] = index + 1;
 
-                yield return (new Owner(domain.Handle, prefab.Handle, index), part);
+                yield return (
+                    new Owner
+                    {
+                        Domain = domain.Handle,
+                        Prefab = prefab.Handle,
+                        Index = index,
+                    },
+                    part
+                );
             }
         }
     }
 
-    private void RecordLoad(long start, string phase) =>
+    private void RecordPhase(long start, string phase) =>
         _metrics.WorldLoadDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
 
     // Records the time since start as phase, and starts the next phase.
-    private void MarkLoad(ref long start, string phase)
+    private void MarkPhase(ref long start, string phase)
     {
-        RecordLoad(start, phase);
+        RecordPhase(start, phase);
         start = _metrics.WorldLoadDurations.Start();
     }
 
@@ -722,14 +731,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 return;
 
             if (saved.Ok)
-                _log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
+                _log.Error($"The world goes back to the entry point: its save did not open: {restored.Error}");
             else
                 _log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
         }
 
         if (_ecs is null)
         {
-            _log.Warn($"No domain opens: {NoEcs}");
+            _log.Warn($"No domain was opened: {NoEcs}");
 
             return;
         }
@@ -741,13 +750,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (opened.Ok)
             return;
 
-        _log.Error(opened.Error);
+        _log.Error($"{GetName(first)} did not open: {opened.Error}");
         if (first == fallback)
             return;
 
         Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
         if (!second.Ok)
-            _log.Error($"The default domain does not open either: {second.Error}");
+            _log.Error($"The default domain did not open either: {second.Error}");
     }
 
     // Waits until no other work on the world runs. The caller then enters the game thread itself, as the await of
@@ -839,7 +848,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             // The gems start to load what comes now, so that it loads while the fades and the loading screen show.
             await _threads.Enter(EngineThread.Game);
             Task starting = RunHooksAsync(hooks => hooks.OnDomainReadAsync(arriving, cancel), "starting its loads");
-            MarkLoad(ref phaseStart, "start_loads");
+            MarkPhase(ref phaseStart, "start_loads");
 
             // A world that shows is hidden first, so that the loading screen takes its place unseen. An empty world
             // shows nothing, so the loading screen takes its place at once.
@@ -852,7 +861,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             if (wasShowing)
                 await HideAsync(false, cancel).ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "fade_out_world");
+            MarkPhase(ref phaseStart, "fade_out_world");
 
             // Everything in the world leaves but its globals, those too with isClearingGlobals. A global that stays
             // outlives the domain that owned it, so it is owned by none, as an entity made as the game runs.
@@ -880,20 +889,20 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             // In the same turn as the destroy, so no frame shows an empty world while the gems clean up.
             ImmutableArray<Entity> loading = CreateEntities(screen);
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "clear_world");
+            MarkPhase(ref phaseStart, "clear_world");
 
             // The loading screen shows. Its time stood still while it was hidden. Nothing waits for it to settle.
             await _threads.Enter(EngineThread.Game);
             if (wasShowing)
                 await ShowAsync(cancel).ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "fade_to_loading_screen");
+            MarkPhase(ref phaseStart, "fade_to_loading_screen");
             await starting.ConfigureAwait(false);
             await _threads.Enter(EngineThread.Game);
             ShowLoadingStep($"Preparing {arriving.Length} entities...", progress);
             await RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing")
                 .ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "on_domain_loading");
+            MarkPhase(ref phaseStart, "on_domain_loading");
 
             // A gem that doesn't hook into domain loading may still be loading what comes.
             ShowLoadingStep("Waiting for the assets in load...", progress);
@@ -903,16 +912,16 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 await _threads.Enter(EngineThread.Game);
             }
 
-            MarkLoad(ref phaseStart, "loads_in_flight_wait");
+            MarkPhase(ref phaseStart, "loads_in_flight_wait");
             // What arrives settles hidden. A loading screen that took the place of an empty world goes at once.
             await HideAsync(!wasShowing, cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "fade_out_loading_screen");
+            MarkPhase(ref phaseStart, "fade_out_loading_screen");
 
             await _threads.Enter(EngineThread.Game);
             Ecs.DestroyMany(loading.AsSpan());
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "unload_loading_screen");
+            MarkPhase(ref phaseStart, "unload_loading_screen");
             // What arrives: the domains as they were read, their entities, and the time of a save.
             await _threads.Enter(EngineThread.Game);
             foreach (DomainRead domain in domains)
@@ -928,7 +937,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 TimeScale = saved.TimeScale;
             }
 
-            MarkLoad(ref phaseStart, "arrive");
+            MarkPhase(ref phaseStart, "arrive");
 
             // The world that came holds the sets of script state that its copies take up, so the sweep waits for it:
             // what the old world held is held by nothing now.
@@ -936,19 +945,19 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             ShowLoadingStep("Settling...", progress);
             await SettleAsync(cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "settle");
+            MarkPhase(ref phaseStart, "settle");
 
             // The low-latency GC Program asks for seldom collects gen 2, so what the load, the unloads and the gems'
             // first copies of the arrived world threw away would stay committed: one collection that compacts and
             // decommits gives it back, while the world is still hidden.
             await _threads.Enter(EngineThread.Game);
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            MarkLoad(ref phaseStart, "gc");
+            MarkPhase(ref phaseStart, "gc");
 
             _loading = null;
             await ShowAsync(cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "fade_in");
-            RecordLoad(replaceStart, "replace");
+            MarkPhase(ref phaseStart, "fade_in");
+            RecordPhase(replaceStart, "replace");
         }
         finally
         {
@@ -1041,7 +1050,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log.Error(
-                    $"{GemName.Of(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
+                    $"{GemName.Get(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
                 );
             }
         }
@@ -1069,7 +1078,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (!read.Ok)
         {
             await _threads.Enter(EngineThread.Game);
-            _log.Error($"{GetName(domain)} is not opened again: {read.Error}");
+            _log.Error($"{GetName(domain)} was not opened again: {read.Error}");
 
             return;
         }
@@ -1102,7 +1111,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             now[GetKey(Get<Owner>(entity))] = ToByType(GetComponents(entity));
         }
 
-        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges.Between(wasPlaced, now).ApplyTo(filePlaced);
+        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges.Compare(wasPlaced, now).ApplyTo(filePlaced);
         Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
@@ -1129,7 +1138,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (read.Ok)
             return GetEntities(read.Value);
 
-        _log.Warn($"No loading screen is shown: {read.Error}");
+        _log.Warn($"The loading screen was not shown: {read.Error}");
 
         return [];
     }
@@ -1150,7 +1159,9 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             ImmutableArray<(AssetHandle<Prefab> Prefab, Transform At)> places = GetPlaces(domain.Value);
             if (places.Length > 0 && !_assets.CanImport<Prefab>())
-                return Result.Failure($"{GetName(handle)} holds prefabs, and no gem the project lists reads them.");
+                return Result.Failure(
+                    $"{GetName(handle)} holds prefabs, and no gem that the project lists reads them."
+                );
 
             // The prefabs of the places, loaded at once, telling how far that is, at the same indexes.
             const string Work = "Reading prefabs";
@@ -1184,7 +1195,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
         finally
         {
-            RecordLoad(start, "domain_read");
+            RecordPhase(start, "domain_read");
         }
     }
 
@@ -1197,7 +1208,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         if (!loaded.Ok)
         {
-            _log.Error($"The project's player is not spawned: {loaded.Error}");
+            _log.Error($"The project's player was not spawned: {loaded.Error}");
 
             return [];
         }

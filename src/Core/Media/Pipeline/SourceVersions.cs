@@ -31,7 +31,7 @@ internal sealed class SourceVersions : Disposable
     private const string RecordName = "SourceVersions";
 
     // The first int of the record. It changes with the layout of the record.
-    private const int Format = 1;
+    private const int RecordVersion = 1;
 
     private static readonly TimeSpan _saveDelay = TimeSpan.FromSeconds(2);
 
@@ -60,7 +60,7 @@ internal sealed class SourceVersions : Disposable
     /// What is known of <paramref name="file"/> now: its version when a record matches, and its size and write time to
     /// keep a version under.
     /// </summary>
-    public Lookup Find(string file, JsonElement settings, int importerVersion)
+    public Lookup LookUp(string file, JsonElement settings, int importerVersion)
     {
         ulong key = AssetIndex.ComputeVersion([], settings, importerVersion);
         Result<(long Length, long Ticks)> stamp = _files.ReadStamp(file);
@@ -119,7 +119,7 @@ internal sealed class SourceVersions : Disposable
         try
         {
             using BinaryReader reader = new(new MemoryStream(bytes), Encoding.UTF8);
-            if (reader.ReadInt32() != Format)
+            if (reader.ReadInt32() != RecordVersion)
                 return entries;
 
             int count = reader.ReadInt32();
@@ -160,7 +160,7 @@ internal sealed class SourceVersions : Disposable
         using MemoryStream stream = new();
         using (BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true))
         {
-            writer.Write(Format);
+            writer.Write(RecordVersion);
             writer.Write(snapshot.Length);
             foreach ((string path, Entry entry) in snapshot)
             {
@@ -181,7 +181,7 @@ internal sealed class SourceVersions : Disposable
     }
 
     /// <summary>
-    /// What <see cref="Find"/> knew of a file: <paramref name="Length"/> is -1 when the file could not be read about,
+    /// What <see cref="LookUp"/> knew of a file: <paramref name="Length"/> is -1 when the file could not be read about,
     /// and <paramref name="Version"/> is null when no record matches.
     /// </summary>
     public readonly record struct Lookup(string File, long Length, long Ticks, ulong Key, ulong? Version);

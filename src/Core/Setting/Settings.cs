@@ -32,7 +32,7 @@ namespace Magic.Setting;
 /// </para>
 /// <para>
 /// A part that the gem makes itself, such as the window, is only listed: the gem names the type whose properties the
-/// console reaches. Its properties with no public setter are read-only, and none of its values is saved. When the run
+/// CLI reaches. Its properties with no public setter are read-only, and none of its values is saved. When the run
 /// restarts, the part gets the values that the last run left after it is made, so read them in a hook.
 /// </para>
 /// <para>
@@ -112,7 +112,7 @@ public sealed class Settings
         if (saved.Count > 0)
         {
             written = await _files
-                .WriteAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, _json.Indented), cancel)
+                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, _json.Indented), cancel)
                 .ConfigureAwait(false);
         }
         else
@@ -132,7 +132,7 @@ public sealed class Settings
     public Result<SettingProperty> Find(string key) =>
         _all.Find(property => IsKey(property, key)) is { } found
             ? Result.Success(found)
-            : Result.Failure($"no gem that runs declares the setting {key}.");
+            : Result.Failure($"no gem that the project lists declares the setting {key}.");
 
     // The command line gives its values before a project opens, when no gem runs: each waits for the gem with its key.
     internal void Configure(string key, string text) => _givenAtLaunch[key] = text;
@@ -142,7 +142,9 @@ public sealed class Settings
     {
         foreach (string key in _givenAtLaunch.Keys.Order(StringComparer.Ordinal))
         {
-            _log.Error($"--configure {key} was not set: no gem has the setting {key}; query settings lists them.");
+            _log.Error(
+                $"--configure {key} was not set: no gem that the project lists has the setting {key}; query settings lists them."
+            );
         }
 
         _givenAtLaunch.Clear();
@@ -228,7 +230,7 @@ public sealed class Settings
             if (other.Properties.Find(property => properties.Exists(mine => IsKey(mine, property.Key))) is { } clash)
             {
                 _log.Error(
-                    $"{GemName.Of(other.Part)} and {GemName.Of(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
+                    $"{GemName.Get(other.Part)} and {GemName.Get(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
                 );
 
                 return new Subscription(() => { });

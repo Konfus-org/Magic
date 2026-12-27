@@ -56,7 +56,7 @@ internal static class ResetCommand
         if (found.Length == 0)
         {
             return Result.Failure(
-                $"{named} was not reset: no gem has that setting or category; query settings lists them."
+                $"{named} was not reset: no gem that the project lists has that setting or category; query settings lists them."
             );
         }
 

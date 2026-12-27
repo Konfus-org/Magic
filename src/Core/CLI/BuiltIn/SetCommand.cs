@@ -26,9 +26,9 @@ namespace Magic.CLI.BuiltIn;
 internal sealed class SetCommand(
     App app,
     Settings settings,
+    JsonDialect json,
     Assets assets,
     World world,
-    JsonDialect json,
     Threads threads,
     IShaderCompiler? compiler,
     IProgress<LoadProgress> progress,
@@ -73,14 +73,14 @@ internal sealed class SetCommand(
         return new Command(
             "set",
             "Sets a setting, as Rendering.Resolution 2560 1440, or a member of its value; or sets an entity's value, as entity.component.member and on to any depth, then the value; or a whole component, as entity.component then its JSON in single quotes; or a value of an asset, as Samples/Materials/Carpet.mat.params.color then its JSON in single quotes",
-            (arguments, _) => SetAsync(arguments.Get(what), arguments.Get(values))
+            (arguments, cancel) => SetAsync(arguments.Get(what), arguments.Get(values), cancel)
         )
         {
             Parameters = [what, values],
         };
     }
 
-    private async Task<Result<JsonObject?>> SetAsync(string what, string[] values)
+    private async Task<Result<JsonObject?>> SetAsync(string what, string[] values, CancellationToken cancel)
     {
         // A setting for its key, or a member of its value: the words read as the type it is declared as.
         if (SettingPaths.Find(settings, what) is { } found)
@@ -107,16 +107,20 @@ internal sealed class SetCommand(
 
         // Else a value of the asset that the path names before its members.
         return CommandLookups.FindAssetPath(assets, what) is { } asset
-            ? await SetAssetAsync(asset, values).ConfigureAwait(false)
+            ? await SetAssetAsync(asset, values, cancel).ConfigureAwait(false)
             : Result.Failure($"{what} was not set: {written.Error}");
     }
 
     // Loads the asset, then writes the values into it on the game thread, where an asset is changed.
-    private async Task<Result<JsonObject?>> SetAssetAsync((IndexedFile Asset, string[] Members) asset, string[] values)
+    private async Task<Result<JsonObject?>> SetAssetAsync(
+        (IndexedFile Asset, string[] Members) asset,
+        string[] values,
+        CancellationToken cancel
+    )
     {
-        Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, app.Lifetime).ConfigureAwait(false);
+        Result<object> loaded = await assets.LoadAsync(asset.Asset.Id, progress, cancel).ConfigureAwait(false);
         Result named = loaded.Ok
-            ? await CheckParamAsync(loaded.Value, asset.Members).ConfigureAwait(false)
+            ? await CheckParamAsync(loaded.Value, asset.Members, cancel).ConfigureAwait(false)
             : Result.Failure(loaded.Error);
         await threads.Enter(EngineThread.Game);
 
@@ -136,7 +140,7 @@ internal sealed class SetCommand(
 
     // Fails when members name a param that the shader of the material does not have, which nothing would read. A run
     // with no compiler, or a shader that does not compile, cannot tell, and then the param is taken as it is.
-    private async Task<Result> CheckParamAsync(object asset, string[] members)
+    private async Task<Result> CheckParamAsync(object asset, string[] members, CancellationToken cancel)
     {
         if (
             compiler is null
@@ -151,9 +155,7 @@ internal sealed class SetCommand(
         }
 
         ShaderTypeArgument type = ShaderTypeArgument.CreateForMaterial(assets, material.Shader);
-        Result<ImmutableArray<ShaderField>> fields = await compiler
-            .ReflectAsync(type, app.Lifetime)
-            .ConfigureAwait(false);
+        Result<ImmutableArray<ShaderField>> fields = await compiler.ReflectAsync(type, cancel).ConfigureAwait(false);
         if (!fields.Ok)
             return Result.Success();
 

@@ -275,10 +275,10 @@ internal static class EntityPaths
     private static ImmutableArray<Entity> FindEntities(IEcs ecs, string selector)
     {
         if (int.TryParse(selector, NumberStyles.None, CultureInfo.InvariantCulture, out int id))
-            return FindEntity(ecs, id);
+            return FindEntities(ecs, id);
 
         ImmutableArray<Entity>.Builder found = ImmutableArray.CreateBuilder<Entity>();
-        Tag tag = Tag.From(selector);
+        Tag tag = Tag.Create(selector);
         foreach (EcsChunk<Tags> chunk in ecs.Query<Tags>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
@@ -294,7 +294,7 @@ internal static class EntityPaths
     }
 
     // The alive entity with id, or none: only one holds an id at a time.
-    private static ImmutableArray<Entity> FindEntity(IEcs ecs, int id)
+    private static ImmutableArray<Entity> FindEntities(IEcs ecs, int id)
     {
         foreach (EcsChunk chunk in ecs.Query())
         {

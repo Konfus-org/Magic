@@ -15,9 +15,9 @@ public sealed class FrameClockTests
     [Fact]
     public void EachFrameHasTheNextIndex()
     {
-        Frame first = FrameClock.Next(last: null, nowSec: 1, timeScale: 1);
+        Frame first = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame second = FrameClock.Next(first, nowSec: 2, timeScale: 1);
+        Frame second = FrameClock.Advance(first, nowSec: 2, timeScale: 1);
 
         Assert.Equal(first.Index + 1, second.Index);
     }
@@ -25,9 +25,9 @@ public sealed class FrameClockTests
     [Fact]
     public void AFrameHasTheRealTimeSinceTheOneBefore()
     {
-        Frame before = FrameClock.Next(last: null, nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = FrameClock.Next(before, nowSec: 3, timeScale: 1);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 1);
 
         Assert.Equal(2, frame.AppDeltaSec);
     }
@@ -35,9 +35,9 @@ public sealed class FrameClockTests
     [Fact]
     public void TheSimulationMovesByTheRealTimeTimesTheTimeScale()
     {
-        Frame before = FrameClock.Next(last: null, nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = FrameClock.Next(before, nowSec: 3, timeScale: 0.5f);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0.5f);
 
         Assert.Equal(1, frame.SimDeltaSec);
     }
@@ -45,9 +45,9 @@ public sealed class FrameClockTests
     [Fact]
     public void ATimeScaleOfZeroKeepsTheSimulationStill()
     {
-        Frame before = FrameClock.Next(last: null, nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = FrameClock.Next(before, nowSec: 3, timeScale: 0);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0);
 
         Assert.Equal(before.SimSec, frame.SimSec);
     }

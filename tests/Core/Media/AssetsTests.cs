@@ -567,8 +567,8 @@ public sealed class AssetsTests
             where T : IAsset<T>
         {
             string file = IFileSystem.Combine(Folder, name);
-            _files.Write(file, text);
-            _files.Write(file + ".meta", $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
+            _files.WriteText(file, text);
+            _files.WriteText(file + ".meta", $$"""{ "id": {{id}}, "type": "{{typeof(T).Name}}" }""");
             Assets.Reload([file]);
 
             return new AssetHandle<T>(id);

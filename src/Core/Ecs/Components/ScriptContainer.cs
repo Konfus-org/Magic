@@ -68,7 +68,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     /// the script is not there.
     /// </summary>
     /// <remarks>
-    /// <see cref="ScriptValueSets.AddState"/> makes the state, which belongs to this slot alone: a later save frees it
+    /// <see cref="ScriptValueSets.Add"/> makes the state, which belongs to this slot alone: a later save frees it
     /// once no slot holds it.
     /// </remarks>
     public bool Keep(AssetHandle<Script> script, ScriptValues state)
@@ -78,7 +78,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
-        held[slot] = new ScriptSlot(script, state, Started: true);
+        held[slot] = new ScriptSlot(script, state, IsStarted: true);
 
         return true;
     }
@@ -116,4 +116,4 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 /// One script of an entity: the <see cref="Script"/> asset, the values that a prefab gives it or that a save kept of
 /// its copy, and whether that copy had started when the save took it.
 /// </summary>
-public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool Started = false);
+public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool IsStarted = false);

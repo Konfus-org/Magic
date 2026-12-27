@@ -28,6 +28,7 @@ internal static class BuiltInCommands
                 services.Get<Log>()
             ))
             .Provides(static services => new CommandRunner(
+                services.Get<App>(),
                 services.Get<Commands>(),
                 services.Get<World>(),
                 services.Get<ITerminal>(),
@@ -42,9 +43,9 @@ internal static class BuiltInCommands
             .Provides(static services => new SetCommand(
                 services.Get<App>(),
                 services.Get<Settings>(),
+                services.Get<JsonDialect>(),
                 services.Get<Assets>(),
                 services.Get<World>(),
-                services.Get<JsonDialect>(),
                 services.Get<Threads>(),
                 services.Find<IShaderCompiler>(),
                 GetProgress(services),
@@ -55,10 +56,9 @@ internal static class BuiltInCommands
                 QueryCommand.CreateCommand(
                     services.Get<Settings>(),
                     services.Get<IFileSystem>(),
-                    services.Get<World>(),
                     services.Get<JsonDialect>(),
-                    services.Get<App>(),
                     services.Get<Assets>(),
+                    services.Get<World>(),
                     services.Get<Threads>(),
                     GetProgress(services),
                     services.Get<Log>()
@@ -77,7 +77,6 @@ internal static class BuiltInCommands
             .Command(static _ => new Command("new", "Makes the file of an asset"))
             .Command(static services =>
                 AssetCommand.CreateCommand(
-                    services.Get<App>(),
                     services.Get<IFileSystem>(),
                     services.Get<Assets>(),
                     services.Get<Threads>(),
@@ -89,16 +88,10 @@ internal static class BuiltInCommands
             .Command(static _ => new Command("save", "Saves what the run holds"))
             .Command(static services => CreateSaveSettingsCommand(services.Get<Settings>()))
             .Command(static services =>
-                BakeCommand.CreateCommand(
-                    services.Get<App>(),
-                    services.Get<Assets>(),
-                    GetProgress(services),
-                    services.Get<Log>()
-                )
+                BakeCommand.CreateCommand(services.Get<Assets>(), GetProgress(services), services.Get<Log>())
             )
             .Command(static services =>
                 ImportCommand.CreateCommand(
-                    services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
@@ -108,18 +101,13 @@ internal static class BuiltInCommands
                 )
             )
             .Command(static services =>
-                ExportCommand.CreateCommand(
-                    services.Get<App>(),
-                    services.Get<Assets>(),
-                    GetProgress(services),
-                    services.Get<Log>()
-                )
+                ExportCommand.CreateCommand(services.Get<Assets>(), GetProgress(services), services.Get<Log>())
             )
             .Command(static services => services.Get<SetCommand>().CreateCommand())
             .Command(static services =>
                 ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
             )
-            .Command(static services => SpawnCommand.CreateCommand(services.Get<World>(), services.Get<Assets>()))
+            .Command(static services => SpawnCommand.CreateCommand(services.Get<Assets>(), services.Get<World>()))
             .Command(static services =>
                 WaitCommand.CreateCommand(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
             )
@@ -146,12 +134,11 @@ internal static class BuiltInCommands
             .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
             .Command(static services =>
                 DomainQuery.CreateCommand(
-                    services.Get<App>(),
                     GetProject(services),
                     services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
-                    services.Get<JsonDialect>(),
                     services.Get<TagNames>(),
                     services.Get<Log>()
                 )
@@ -169,9 +156,7 @@ internal static class BuiltInCommands
             )
             .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
             .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>()))
-            .Command(static services =>
-                ResourcesQuery.CreateCommand(services.Get<RenderGraph>(), services.Get<App>().Lifetime)
-            );
+            .Command(static services => ResourcesQuery.CreateCommand(services.Get<RenderGraph>()));
 
     // save settings: saves the settings that differ from their defaults for this user and project, which opens with
     // them from then on.
@@ -181,7 +166,7 @@ internal static class BuiltInCommands
             "Saves the settings that differ from their defaults, for this user and project",
             async (_, _) =>
             {
-                // It logs its outcome itself.
+                // It logs its outcome itself. The end of the run must not stop it, as the settings would be lost.
                 await settings.SaveAsync(CancellationToken.None).ConfigureAwait(false);
 
                 return Command.Done;

@@ -101,9 +101,9 @@ public sealed class SaveSerializerTests
         AssetHandle<Script> spin = new(6);
         ScriptValueSets sets = run.Get<World>().ScriptValueSets;
         ScriptContainer scripts = default;
-        scripts.Add(glide, sets.Add([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
+        scripts.Add(glide, sets.AddFromFile([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
         scripts.Add(spin);
-        scripts.Keep(spin, sets.AddState([KeyValuePair.Create("angle", JsonElement.Parse("7"))]));
+        scripts.Keep(spin, sets.Add([KeyValuePair.Create("angle", JsonElement.Parse("7"))]));
         byte[] bytes = Write(run, scripts);
         using TestRun next = new();
 
@@ -116,7 +116,7 @@ public sealed class SaveSerializerTests
             {
                 (string name, JsonElement value) = held.Get(slot.Values).Single();
 
-                return (slot.Script, slot.Started, name, value.GetInt32());
+                return (slot.Script, slot.IsStarted, name, value.GetInt32());
             })
         );
     }

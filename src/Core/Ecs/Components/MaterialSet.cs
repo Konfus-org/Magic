@@ -19,7 +19,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
 
     internal MaterialSet(int id) => Id = id;
 
-    public static MaterialSet Empty => default;
+    public static MaterialSet None => default;
 
     /// <summary>
     /// The number of the list in the run, which a file never holds; 0 for the empty set.

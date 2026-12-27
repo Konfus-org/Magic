@@ -64,7 +64,7 @@ public sealed class Assets : Disposable
     // The .meta settings of a file that has none.
     private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
 
-    // Held only to swap Index, Loads and Types: never across a wait, a file read or an importer.
+    // Held only to swap Index, Loads and Parts: never across a wait, a file read or an importer.
     private readonly Lock _gate = new();
 
     // Each asset type that Core and the gems declare, by the name that a .meta gives it.
@@ -160,13 +160,13 @@ public sealed class Assets : Disposable
         set => Volatile.Write(ref field, value);
     } = AssetLoads.Empty;
 
-    // The asset types and what reads, writes and generates from each now. Any thread reads it, and only a holder of
+    // The parts that read, write and generate assets now. Any thread reads it, and only a holder of
     // _gate writes it.
-    private AssetTypes Types
+    private AssetParts Parts
     {
         get => Volatile.Read(ref field);
         set => Volatile.Write(ref field, value);
-    } = AssetTypes.Empty;
+    } = AssetParts.Empty;
 
     // What assets there are now. Any thread reads it, and only a holder of _gate writes it.
     private AssetIndex Index
@@ -204,14 +204,11 @@ public sealed class Assets : Disposable
     public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
     {
-        if (Index.Defaults.TryGetValue(typeof(T).Name, out IndexedFile? found))
-            return new AssetHandle<T>(found.Id);
+        Result<IndexedFile> found = FindDefaultOfType(Index, typeof(T).Name);
+        if (found.Ok)
+            return new AssetHandle<T>(found.Value.Id);
 
-        string folder = typeof(T).Name + "s";
-        _log.Error(
-            $"There is no default {typeof(T).Name}: no {typeof(T).Name} is {folder}/Default or {folder}/Default/Default "
-                + $"under {Folders.Resources}."
-        );
+        _log.Error($"The default {typeof(T).Name} was not found: {found.Error}");
 
         return AssetHandle<T>.None;
     }
@@ -283,7 +280,7 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
     {
         if (asset == AssetHandle<T>.None)
-            return Result.Failure($"No {typeof(T).Name} was asked for: the handle is none.");
+            return Result.Failure($"no {typeof(T).Name} was asked for: the handle is none.");
 
         Made made = await RequestAsync(asset.Id, dependent, typeof(T), RunImportAsync<T>, progress, cancel)
             .ConfigureAwait(false);
@@ -379,9 +376,9 @@ public sealed class Assets : Disposable
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentNullException.ThrowIfNull(file);
 
-        AssetTypes types = Types;
-        if (types.FindExporter(typeof(T), file) is not IAssetExporter<T> exporter)
-            return Result.Failure(types.DescribeMissingPart(typeof(T), file, true));
+        AssetParts parts = Parts;
+        if (parts.FindExporter(typeof(T), file) is not IAssetExporter<T> exporter)
+            return Result.Failure(parts.DescribeMissingPart(typeof(T), file, isExporter: true));
 
         Result<ReadOnlyMemory<byte>> bytes = await exporter
             .ExportAsync(asset, includesDefaults, progress, cancel)
@@ -389,7 +386,7 @@ public sealed class Assets : Disposable
         if (!bytes.Ok)
             return Result.Failure(bytes.Error);
 
-        return await _files.WriteAsync(file, bytes.Value, cancel).ConfigureAwait(false);
+        return await _files.WriteBytesAsync(file, bytes.Value, cancel).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -543,27 +540,25 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// Call it on the game thread.
     /// </remarks>
-    public Result<IndexedFile> FindDefaultOf(string file)
+    public Result<IndexedFile> FindDefault(string file)
     {
         AssetIndex index = Index;
-        if (GetTypeOf(index, file) is not { } type)
+        if (FindTypeByExtension(index, file) is not { } type)
         {
             return Result.Failure(
                 $"no asset of this run has the extension of {file}, so the type of a new asset in it is not known."
             );
         }
 
-        return index.Defaults.TryGetValue(type, out IndexedFile? found)
-            ? Result.Success(found)
-            : Result.Failure($"there is no default {type}: no {type} is {type}s/Default under {Folders.Resources}.");
+        return FindDefaultOfType(index, type);
     }
 
     /// <summary>
     /// Writes a <c>.meta</c> for <paramref name="file"/>, and indexes the asset directories again.
     /// </summary>
     /// <remarks>
-    /// Call it on the game thread. The <c>.meta</c> gets the next free id of the folder, the type of the other files
-    /// with the same extension, and <paramref name="settings"/>. A file that has a <c>.meta</c> keeps it, and then
+    /// Call it on the game thread. The <c>.meta</c> gets the next free id of the asset directory, the type of the other
+    /// files with the same extension, and <paramref name="settings"/>. A file that has a <c>.meta</c> keeps it, and then
     /// settings are an error.
     /// </remarks>
     public Result<IndexedFile> CreateSidecar(string file, JsonObject settings)
@@ -588,7 +583,7 @@ public sealed class Assets : Disposable
             return held.Ok ? held : Result.Failure($"{sidecar} is not a sidecar, so {file} is no asset: {held.Error}");
         }
 
-        if (GetTypeOf(index, file) is not { } type)
+        if (FindTypeByExtension(index, file) is not { } type)
         {
             return Result.Failure(
                 $"no asset of this run has the extension of {file}, so its type is not known; give the file an "
@@ -606,7 +601,7 @@ public sealed class Assets : Disposable
             meta[key] = value?.DeepClone();
         }
 
-        Result written = _files.Write(sidecar, meta.ToJsonString(_json.Indented));
+        Result written = _files.WriteText(sidecar, meta.ToJsonString(_json.Indented));
         if (!written.Ok)
             return Result.Failure($"{sidecar} was not written: {written.Error}");
 
@@ -661,7 +656,7 @@ public sealed class Assets : Disposable
         }
 
         _log.Info(
-            $"Assets indexed: {folder} as {root}. {index.ById.Count} assets under {index.Directories.Length} folders."
+            $"Indexed {folder} as {root}: the run has {index.ById.Count} assets in {index.Directories.Length} asset directories."
         );
     }
 
@@ -693,14 +688,14 @@ public sealed class Assets : Disposable
     {
         lock (_gate)
         {
-            Types = Types with { IsWaitingForGems = true };
+            Parts = Parts with { IsWaitingForGems = true };
         }
 
         return new Subscription(() =>
         {
             lock (_gate)
             {
-                Types = Types with { IsWaitingForGems = false };
+                Parts = Parts with { IsWaitingForGems = false };
                 Loads = StartWanted(Index, Loads);
             }
         });
@@ -728,16 +723,16 @@ public sealed class Assets : Disposable
         AssetGenerator? other;
         lock (_gate)
         {
-            other = Types.Generators.FirstOrDefault(added.ClashesWith);
+            other = Parts.Generators.FirstOrDefault(added.HasClashWith);
             if (other is null)
-                Types = Types with { Generators = Types.Generators.Add(added) };
+                Parts = Parts with { Generators = Parts.Generators.Add(added) };
         }
 
         if (other is not null)
         {
             _log.Error(
-                $"{GemName.Of(generator.GetType())} makes {typeof(TMade).Name}s from the {typeof(T).Name}s tagged "
-                    + $"\"{generator.Tag}\", which {GemName.Of(other.Generator.GetType())} makes already, so it does not."
+                $"{GemName.Get(generator.GetType())} makes {typeof(TMade).Name}s from the {typeof(T).Name}s tagged "
+                    + $"\"{generator.Tag}\", which {GemName.Get(other.Generator.GetType())} makes already, so it does not."
             );
 
             return new Subscription(static () => { });
@@ -747,7 +742,7 @@ public sealed class Assets : Disposable
         {
             lock (_gate)
             {
-                Types = Types with { Generators = Types.Generators.Remove(added) };
+                Parts = Parts with { Generators = Parts.Generators.Remove(added) };
             }
         });
     }
@@ -761,20 +756,22 @@ public sealed class Assets : Disposable
     /// asset asked for as the type, before anything read its file, starts now.
     /// </remarks>
     internal Subscription RegisterImporter<T>(IAssetImporter<T> importer)
-        where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), importer.Extensions, importer, false));
+        where T : IAsset<T> =>
+        RegisterPart(new AssetFilePart(typeof(T), importer.Extensions, importer, IsExporter: false));
 
     /// <summary>
     /// Makes <paramref name="exporter"/> write the files of <typeparamref name="T"/> that end in its extensions, until
     /// the subscription is disposed when its gem ends.
     /// </summary>
     internal Subscription RegisterExporter<T>(IAssetExporter<T> exporter)
-        where T : IAsset<T> => RegisterPart(new AssetPart(typeof(T), exporter.Extensions, exporter, true));
+        where T : IAsset<T> =>
+        RegisterPart(new AssetFilePart(typeof(T), exporter.Extensions, exporter, IsExporter: true));
 
     /// <summary>
     /// Whether a part that is made reads <typeparamref name="T"/>'s files.
     /// </summary>
     internal bool CanImport<T>()
-        where T : IAsset<T> => Types.Parts.Any(static part => part.Type == typeof(T) && !part.Writes);
+        where T : IAsset<T> => Parts.FileParts.Any(static part => part.Type == typeof(T) && !part.IsExporter);
 
     /// <summary>
     /// Cancels each load that is still awaited or asked for later.
@@ -800,8 +797,13 @@ public sealed class Assets : Disposable
         WaitForWrites();
     }
 
+    private static Result<IndexedFile> FindDefaultOfType(AssetIndex index, string type) =>
+        index.Defaults.TryGetValue(type, out IndexedFile? found)
+            ? Result.Success(found)
+            : Result.Failure($"no {type} is {type}s/Default or {type}s/Default/Default under {Folders.Resources}.");
+
     // The type of the indexed assets that have the extension of file.
-    private static string? GetTypeOf(AssetIndex index, string file) =>
+    private static string? FindTypeByExtension(AssetIndex index, string file) =>
         index
             .ById.Values.FirstOrDefault(asset =>
                 string.Equals(
@@ -854,10 +856,10 @@ public sealed class Assets : Disposable
 
     // No part reads the file of asset id yet, and a part that is not made yet may. A generated asset has no file of its
     // own to read.
-    private static bool WaitsForGem(AssetIndex index, AssetTypes types, ulong id, Type type) =>
-        types.IsWaitingForGems
+    private static bool IsWaitingForGem(AssetIndex index, AssetParts parts, ulong id, Type type) =>
+        parts.IsWaitingForGems
         && index.ById.TryGetValue(id, out IndexedFile? file)
-        && types.FindImporter(type, file.Path) is null;
+        && parts.FindImporter(type, file.Path) is null;
 
     private void RecordPhase(long start, string type, string phase) =>
         _metrics.AssetLoadDurations.RecordSince(
@@ -909,7 +911,7 @@ public sealed class Assets : Disposable
     {
         string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
         if (importer is not IAssetImporter<T> reader)
-            return Fail(notAsset + Types.DescribeMissingPart(typeof(T), file.Path, false));
+            return Fail(notAsset + Parts.DescribeMissingPart(typeof(T), file.Path, isExporter: false));
 
         string typeName = typeof(T).Name;
         int importerVersion = reader.Version;
@@ -919,7 +921,7 @@ public sealed class Assets : Disposable
 
         // The version of a file that did not change is known without reading it.
         long start = _metrics.AssetLoadDurations.Start();
-        SourceVersions.Lookup lookup = _versions.Find(file.File, file.Settings, importerVersion);
+        SourceVersions.Lookup lookup = _versions.LookUp(file.File, file.Settings, importerVersion);
         RecordPhase(start, typeName, "version_lookup");
         byte[]? bytes = null;
         if (lookup.Version is not { } version)
@@ -940,7 +942,7 @@ public sealed class Assets : Disposable
             return Fail(notAsset + import.Error);
 
         // What was made of the file before, by its id and version, when its importer has a format for the cache.
-        Result<T> imported = await ReadCachedOrMakeAsync(
+        Result<T> imported = await ReadCachedOrCreateAsync(
                 id,
                 version,
                 reader as IAssetCacheFormat<T>,
@@ -1023,7 +1025,7 @@ public sealed class Assets : Disposable
             long start = _metrics.AssetIndexDurations.Start();
             AssetIndex before = Index;
             AssetIndex now = AssetIndex.Create(
-                [.. before.Directories.Select(directory => directory.Refresh(_files, _json, _log, touched))],
+                [.. before.Directories.Select(directory => directory.Refresh(_files, _json, touched, _log))],
                 Folders.Resources,
                 _log
             );
@@ -1033,7 +1035,7 @@ public sealed class Assets : Disposable
                 now = KeepGenerated(now);
                 AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
                 HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
-                changed.UnionWith(loads.GetListersOf(touched));
+                changed.UnionWith(loads.GetListers(touched));
                 HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
                 foreach (ulong id in reload)
                 {
@@ -1088,7 +1090,7 @@ public sealed class Assets : Disposable
 
         foreach (string asset in unloaded)
         {
-            _log.Verbose($"Asset unloaded: {asset}.");
+            _log.Verbose($"Unloaded {asset}.");
         }
 
         foreach (AssetChanged change in changes)
@@ -1102,25 +1104,25 @@ public sealed class Assets : Disposable
 
     // Adds part, unless another part takes one of its files already, until the subscription is disposed. Each asset
     // that waited for an importer of its file starts.
-    private Subscription RegisterPart(AssetPart part)
+    private Subscription RegisterPart(AssetFilePart part)
     {
-        AssetPart? other;
+        AssetFilePart? other;
         lock (_gate)
         {
-            other = Types.Parts.FirstOrDefault(part.ClashesWith);
+            other = Parts.FileParts.FirstOrDefault(part.HasClashWith);
             if (other is null)
             {
-                Types = Types with { Parts = Types.Parts.Add(part) };
+                Parts = Parts with { FileParts = Parts.FileParts.Add(part) };
                 Loads = StartWanted(Index, Loads);
             }
         }
 
         if (other is not null)
         {
-            string verb = part.Writes ? "writes" : "reads";
+            string verb = part.IsExporter ? "writes" : "reads";
             _log.Error(
-                $"{GemName.Of(part.Part.GetType())} {verb} {part.Type.Name}s that end in "
-                    + $"{string.Join(", ", part.Extensions)}, and {GemName.Of(other.Part.GetType())} {verb} one of them "
+                $"{GemName.Get(part.Part.GetType())} {verb} {part.Type.Name}s that end in "
+                    + $"{string.Join(", ", part.Extensions)}, and {GemName.Get(other.Part.GetType())} {verb} one of them "
                     + "already, so it does not."
             );
 
@@ -1131,7 +1133,7 @@ public sealed class Assets : Disposable
         {
             lock (_gate)
             {
-                Types = Types with { Parts = Types.Parts.Remove(part) };
+                Parts = Parts with { FileParts = Parts.FileParts.Remove(part) };
             }
         });
     }
@@ -1141,7 +1143,7 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
         where TMade : IAsset<TMade> =>
         tag.Length == 0 || source.Tags.Contains(tag)
-            ? Types
+            ? Parts
                 .Generators.Select(held => held.Tag == tag ? held.Generator as IAssetGenerator<T, TMade> : null)
                 .FirstOrDefault(generator => generator is not null)
             : null;
@@ -1166,8 +1168,8 @@ public sealed class Assets : Disposable
         // A file that no importer reads as a T has no version.
         return
             Index.ById.TryGetValue(asset.Id, out IndexedFile? file)
-            && Types.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader
-            ? _versions.Find(file.File, file.Settings, reader.Version).Version
+            && Parts.FindImporter(typeof(T), file.Path) is IAssetImporter<T> reader
+            ? _versions.LookUp(file.File, file.Settings, reader.Version).Version
             : null;
     }
 
@@ -1226,19 +1228,19 @@ public sealed class Assets : Disposable
             .ContinueWith(static _ => { }, TaskScheduler.Default)
             .Wait(TimeSpan.FromSeconds(5));
 
-    // What the cache holds of asset id at version in format; else what make gives, which goes to the cache as the
-    // caller goes on. With no format, it is what make gives.
-    private async Task<Result<T>> ReadCachedOrMakeAsync<T>(
+    // What the cache holds of asset id at version in format; else what create gives, which goes to the cache as the
+    // caller goes on. With no format, it is what create gives.
+    private async Task<Result<T>> ReadCachedOrCreateAsync<T>(
         ulong id,
         ulong version,
         IAssetCacheFormat<T>? format,
         string type,
-        Func<Task<Result<T>>> make,
+        Func<Task<Result<T>>> create,
         CancellationToken cancel
     )
     {
         if (format is null)
-            return await make().ConfigureAwait(false);
+            return await create().ConfigureAwait(false);
 
         long start = _metrics.AssetLoadDurations.Start();
         Result<T> cached = await _assetCache.ReadAsync(id, version, format, cancel).ConfigureAwait(false);
@@ -1246,7 +1248,7 @@ public sealed class Assets : Disposable
         if (cached.Ok)
             return cached;
 
-        Result<T> made = await make().ConfigureAwait(false);
+        Result<T> made = await create().ConfigureAwait(false);
         if (made.Ok)
             KeepWriting(_assetCache.WriteAsync(id, version, made.Value, format, CancellationToken.None));
 
@@ -1267,7 +1269,7 @@ public sealed class Assets : Disposable
         string path = Index.GetName(id);
         string type = typeof(TMade).Name;
         if (Index.FindFile(source.Id) is not { } file || FindGenerator<T, TMade>(file, tag) is not { } generator)
-            return Fail($"{path} is not made: no generator of the tag \"{tag}\" makes a {type} from it.");
+            return Fail($"{path} was not made: no generator of the tag \"{tag}\" makes a {type} from it.");
 
         // It is made from its source, so a change to the source makes it again, also when it is read from the cache.
         lock (_gate)
@@ -1282,17 +1284,17 @@ public sealed class Assets : Disposable
         {
             Made first = await LoadSourceAsync().ConfigureAwait(false);
             if (!first.Value.Ok)
-                return Fail($"{path} is not made: {first.Value.Error}");
+                return Fail($"{path} was not made: {first.Value.Error}");
 
             loaded = first;
             sourceVersion = first.Version;
         }
 
         ulong version = GetGeneratedVersion(sourceVersion, generator.Version);
-        Result<TMade> made = await ReadCachedOrMakeAsync(id, version, generator, type, GenerateAsync, cancel)
+        Result<TMade> made = await ReadCachedOrCreateAsync(id, version, generator, type, GenerateAsync, cancel)
             .ConfigureAwait(false);
         if (!made.Ok)
-            return Fail($"{path} is not made: {made.Error}");
+            return Fail($"{path} was not made: {made.Error}");
 
         await RunGeneratorsAsync(id, version, made.Value, cancel).ConfigureAwait(false);
 
@@ -1348,7 +1350,7 @@ public sealed class Assets : Disposable
         long start = _metrics.AssetLoadDurations.Start();
         Result<byte[]> read = await _files.ReadBytesAsync(file.File, cancel).ConfigureAwait(false);
         if (!read.Ok)
-            return Result.Failure($"{file.Path} could not be read: {read.Error}");
+            return Result.Failure($"{file.Path} was not read: {read.Error}");
 
         RecordPhase(start, type, "read");
 
@@ -1360,7 +1362,7 @@ public sealed class Assets : Disposable
         where T : IAsset<T>
     {
         // They only read the asset, so they run together.
-        IEnumerable<AssetGenerator> generators = Types.Generators.Where(static generator =>
+        IEnumerable<AssetGenerator> generators = Parts.Generators.Where(static generator =>
             generator.Tag.Length == 0 && generator.Source == typeof(T)
         );
         await Task.WhenAll(
@@ -1376,13 +1378,13 @@ public sealed class Assets : Disposable
         CancellationToken cancel
     )
     {
-        AssetTypes types = Types;
+        AssetParts parts = Parts;
         ImmutableArray<ulong> readable =
         [
             .. files
                 .Where(file =>
                     _declared.Find(file.Type) is { Ok: true } type
-                    && types.FindImporter(type.Value.Type, file.Path) is not null
+                    && parts.FindImporter(type.Value.Type, file.Path) is not null
                 )
                 .Select(file => file.Id),
         ];
@@ -1427,7 +1429,7 @@ public sealed class Assets : Disposable
         // Kept as a failed entry, so Reindex reads it, and its asker hears, once a file with the id is added.
         if (index.FindFile(id) is not { } file)
         {
-            Made none = Fail($"No asset has the id {id}.");
+            Made none = Fail($"no asset has the id {id}.");
             AssetEntry failed = new()
             {
                 Type = type,
@@ -1480,7 +1482,7 @@ public sealed class Assets : Disposable
         };
         loads = loads with { Entries = loads.Entries.SetItem(id, entry) };
 
-        return (WaitsForGem(index, Types, id, type) ? loads : StartRead(index, loads, id, entry), waiter.Task);
+        return (IsWaitingForGem(index, Parts, id, type) ? loads : StartRead(index, loads, id, entry), waiter.Task);
     }
 
     // Starts the read of each wanted asset that no longer waits for a gem. Under _gate.
@@ -1488,7 +1490,7 @@ public sealed class Assets : Disposable
     {
         foreach ((ulong id, AssetEntry entry) in loads.Entries)
         {
-            if (entry.Stage == AssetStage.Wanted && !WaitsForGem(index, Types, id, entry.Type))
+            if (entry.Stage == AssetStage.Wanted && !IsWaitingForGem(index, Parts, id, entry.Type))
                 loads = StartRead(index, loads, id, entry);
         }
 
@@ -1501,9 +1503,9 @@ public sealed class Assets : Disposable
     {
         IndexedFile file =
             index.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
-        object? importer = Types.FindImporter(entry.Type, file.Path);
-        CancellationToken stopped = _app.Lifetime;
-        Task.Run(() => ReadFileAsync(id, entry, file, importer, stopped), stopped).FireAndForget(_log);
+        object? importer = Parts.FindImporter(entry.Type, file.Path);
+        CancellationToken cancel = _app.Lifetime;
+        Task.Run(() => ReadFileAsync(id, entry, file, importer, cancel), cancel).FireAndForget(_log);
 
         return loads with
         {
@@ -1532,15 +1534,15 @@ public sealed class Assets : Disposable
         AssetEntry entry,
         IndexedFile file,
         object? importer,
-        CancellationToken stopped
+        CancellationToken cancel
     )
     {
-        _log.Verbose($"Asset loading: {file.Path}.");
-        long started = Stopwatch.GetTimestamp();
+        _log.Verbose($"Loading {file.Path}.");
+        long start = Stopwatch.GetTimestamp();
         Made made;
         try
         {
-            made = await entry.Import(id, file, importer, entry.Progress, stopped).ConfigureAwait(false);
+            made = await entry.Import(id, file, importer, entry.Progress, cancel).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -1553,7 +1555,7 @@ public sealed class Assets : Disposable
             _log.Verbose(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Asset loaded: {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms."
+                    $"Loaded {file.Path}, a {entry.Type.Name}, in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms."
                 )
             );
         }

@@ -60,6 +60,7 @@ public record struct SpotLight : IComponent
     /// <remarks>
     /// Use it for a far light, whose shadows would not show.
     /// </remarks>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 
     public SpotLight() { }

@@ -29,7 +29,7 @@ namespace Magic.Gem;
 internal sealed class Gems : Disposable
 {
     // In the order that they were made.
-    private readonly List<LoadedGem> _loaded = [];
+    private readonly List<StartedGem> _started = [];
 
     private readonly RenderSteps _renderSteps;
 
@@ -67,9 +67,9 @@ internal sealed class Gems : Disposable
         // provides.
         Settings settings = services.Get<Settings>();
         HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
-        LoadedGem core = new(Registration.Core);
-        LoadedGem coreCli = new(Registration.CLI);
-        LoadedGem coreRendering = new(Registration.Rendering);
+        StartedGem core = new(Registration.Core);
+        StartedGem coreCli = new(Registration.CLI);
+        StartedGem coreRendering = new(Registration.Rendering);
         Provide(core);
         Provide(coreCli);
         Provide(coreRendering);
@@ -83,7 +83,7 @@ internal sealed class Gems : Disposable
         // For the query that names the gems of the run.
         services.Add(this);
 
-        List<LoadedGem> gems = [];
+        List<StartedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
         {
             if (FindClash(services, registered) is { } clash)
@@ -93,7 +93,7 @@ internal sealed class Gems : Disposable
                 continue;
             }
 
-            LoadedGem gem = new(registered);
+            StartedGem gem = new(registered);
             Provide(gem);
             gems.Add(gem);
         }
@@ -110,7 +110,7 @@ internal sealed class Gems : Disposable
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
         // constructor finds them. Core's own are there from the start.
-        foreach (LoadedGem gem in gems)
+        foreach (StartedGem gem in gems)
         {
             if (gem.Registered.Resources is { } resources)
                 assets.AddDirectory(resources, gem.Name);
@@ -122,7 +122,7 @@ internal sealed class Gems : Disposable
         // A constructor may load an asset of a type that a part made after it reads.
         Subscription importersWait = assets.ExpectImporters();
         CreateParts(core);
-        foreach (LoadedGem gem in gems)
+        foreach (StartedGem gem in gems)
         {
             CreateParts(gem);
         }
@@ -135,16 +135,16 @@ internal sealed class Gems : Disposable
 
         // The run cannot go on without a part of Core.
         if (core.HasFailed || coreCli.HasFailed || coreRendering.HasFailed)
-            throw new InvalidOperationException("Core was not made, so the run cannot start.");
+            throw new InvalidOperationException("Core was not started, so the run cannot start.");
 
         // The world gets the hooks of each gem that was made. Once every gem renders, a gem that must take what no
         // listed gem makes does not render until a gem that makes it registers, so it holds no domain's loading back
         // either.
         World world = services.Get<World>();
-        world.SaveHooks = [.. _loaded.SelectMany(static gem => gem.SaveHooks)];
+        world.SaveHooks = [.. _started.SelectMany(static gem => gem.SaveHooks)];
         world.LoadingHooks =
         [
-            .. _loaded
+            .. _started
                 .Where(static gem => !gem.Steps.Any(static step => step.Missing is not null))
                 .SelectMany(static gem => gem.LoadingHooks),
         ];
@@ -153,7 +153,7 @@ internal sealed class Gems : Disposable
         _log.DropKeptLines();
 
         // Adds what gem makes to the services: each part, and its settings with their defaults and overrides.
-        void Provide(LoadedGem gem)
+        void Provide(StartedGem gem)
         {
             foreach (ProvidedPart part in gem.Given.Parts)
             {
@@ -178,10 +178,10 @@ internal sealed class Gems : Disposable
 
         // Makes a part when it is first asked for, and gives Core what the part is. A part that cannot be made fails
         // its gem, and the part that asked for it.
-        object CreatePart(LoadedGem gem, ProvidedPart part, Services parts)
+        object CreatePart(StartedGem gem, ProvidedPart part, Services parts)
         {
             if (gem.HasFailed)
-                throw new InvalidOperationException($"it needs {gem.Name}, which was not made.");
+                throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
 
             object made;
             try
@@ -192,7 +192,7 @@ internal sealed class Gems : Disposable
             {
                 Fail(gem, ex);
 
-                throw new InvalidOperationException($"it needs {gem.Name}, which was not made.");
+                throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
             }
 
             Take(gem, made);
@@ -202,7 +202,7 @@ internal sealed class Gems : Disposable
 
         // What Core does with a part, by what the part is. It ends in reverse order when the run ends: what Core took
         // of the part, then the part. A part that is provided as two types is taken one time.
-        void Take(LoadedGem gem, object part)
+        void Take(StartedGem gem, object part)
         {
             if (!taken.Add(part))
                 return;
@@ -240,19 +240,19 @@ internal sealed class Gems : Disposable
 
         // A missing part, a gem it needs that wasn't made, or a part that can't start says why in the message; anything
         // else is a bug in the gem, and its stack says where.
-        void Fail(LoadedGem gem, Exception ex)
+        void Fail(StartedGem gem, Exception ex)
         {
             if (gem.HasFailed)
                 return;
 
             string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
-            _log.Error($"Gem {gem.Name} was not made: {why}");
+            _log.Error($"Gem {gem.Name} was not started: {why}");
             gem.HasFailed = true;
             gem.Components.Dispose();
         }
 
         // Makes each part of gem that no other part asked for yet, and sets up what the gem runs each frame.
-        void CreateParts(LoadedGem gem)
+        void CreateParts(StartedGem gem)
         {
             GemDescription given = gem.Given;
             try
@@ -276,8 +276,8 @@ internal sealed class Gems : Disposable
                     .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(services))
                     .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
                 gem.Steps = [.. given.Steps.Select(step => step(services))];
-                DebugView[] views = [.. given.DebugViews.Select(make => make(services))];
-                Command[] commands = [.. given.Commands.Select(make => make(services))];
+                DebugView[] views = [.. given.DebugViews.Select(create => create(services))];
+                Command[] commands = [.. given.Commands.Select(create => create(services))];
                 Track(_debugViews.Register(gem.Name, views));
                 Track(services.Get<Commands>().Register(gem.Name, commands));
             }
@@ -304,16 +304,16 @@ internal sealed class Gems : Disposable
                 _log.Error($"Gem {gem.Name} renders nothing: {ex.Message}");
             }
 
-            _loaded.Add(gem);
+            _started.Add(gem);
 
             RegisteredGem registered = gem.Registered;
-            string what = registered.Description.Length > 0 ? $": {registered.Description}" : string.Empty;
-            _log.Info($"Gem {gem.Name} {registered.Version.ToString(3)} by {registered.Author} started{what}");
+            string what = registered.Description.Length > 0 ? $": {registered.Description}" : ".";
+            _log.Info($"Started {gem.Name} {registered.Version.ToString(3)} by {registered.Author}{what}");
         }
     }
 
     // Each gem that the run started, in the order that the gems were made. Read it when each gem is made.
-    internal IEnumerable<RegisteredGem> Started => _loaded.Select(static gem => gem.Registered);
+    internal IEnumerable<RegisteredGem> Started => _started.Select(static gem => gem.Registered);
 
     // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
     internal IPlatform? Platform { get; private set; }
@@ -363,7 +363,7 @@ internal sealed class Gems : Disposable
     )]
     private void RunHook(Metrics.Hook hook, in Frame frame)
     {
-        foreach (LoadedGem gem in _loaded)
+        foreach (StartedGem gem in _started)
         {
             if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
                 continue;
@@ -391,7 +391,7 @@ internal sealed class Gems : Disposable
     }
 
     // A gem of the run from its registration to its end.
-    private sealed class LoadedGem(RegisteredGem registered)
+    private sealed class StartedGem(RegisteredGem registered)
     {
         public RegisteredGem Registered => registered;
 

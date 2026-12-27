@@ -35,7 +35,7 @@ public sealed class AssetIndexTests
     public void CreateLeavesOutAFileWithNoSidecar()
     {
         MemoryFileSystem files = new();
-        files.Write("Project/Notes/First.note", string.Empty);
+        files.WriteText("Project/Notes/First.note", string.Empty);
 
         AssetIndex index = CreateIndex(files, new AssetDirectory("Project", "Tests"));
 
@@ -224,7 +224,7 @@ public sealed class AssetIndexTests
     public void ReadSidecarFailsForASidecarThatNamesNoAsset(string sidecar)
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", sidecar);
+        files.WriteText("First.note.meta", sidecar);
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
@@ -241,7 +241,7 @@ public sealed class AssetIndexTests
     public void ReadSidecarKeepsTheOtherKeysAsTheImportSettings()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
@@ -258,7 +258,7 @@ public sealed class AssetIndexTests
     public void ReadSidecarKeepsOnlyTheImportSettings()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
@@ -275,7 +275,7 @@ public sealed class AssetIndexTests
     public void ReadSidecarReadsTheTags()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "tags": ["long", "old"] }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "tags": ["long", "old"] }""");
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
@@ -400,8 +400,8 @@ public sealed class AssetIndexTests
     // Writes an empty file with a sidecar that gives it id and type.
     private static void Write(MemoryFileSystem files, string file, ulong id, string type)
     {
-        files.Write(file, string.Empty);
-        files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+        files.WriteText(file, string.Empty);
+        files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
     }
 
     // The index of what directories hold now.

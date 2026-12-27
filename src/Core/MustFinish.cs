@@ -39,7 +39,7 @@ public sealed class MustFinish : IDisposable
         _app = app;
         Name = name;
         Limit = limit;
-        Started = Stopwatch.GetTimestamp();
+        StartedTimestamp = Stopwatch.GetTimestamp();
         app.StartMustFinish(this);
     }
 
@@ -47,8 +47,8 @@ public sealed class MustFinish : IDisposable
 
     internal TimeSpan Limit { get; }
 
-    // When the scope opened, as a Stopwatch timestamp.
-    internal long Started { get; }
+    // When the scope opened.
+    internal long StartedTimestamp { get; }
 
     public void Dispose()
     {

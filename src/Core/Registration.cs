@@ -190,7 +190,7 @@ internal static class Registration
                     return;
 
                 const string Error = "this run has no GPU provider";
-                log.Error($"The screenshot {asked.Path} could not be saved: {Error}.");
+                log.Error($"The screenshot {asked.Path} was not saved: {Error}.");
                 events.Publish(new ScreenshotFailed(asked.Path, Error));
             }
         };

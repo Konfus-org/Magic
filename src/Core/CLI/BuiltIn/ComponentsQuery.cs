@@ -23,7 +23,7 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    internal static Command CreateCommand(JsonDialect json, ComponentTypes types, Log log) =>
+    public static Command CreateCommand(JsonDialect json, ComponentTypes types, Log log) =>
         new(
             "query components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",

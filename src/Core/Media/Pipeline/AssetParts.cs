@@ -32,9 +32,9 @@ internal sealed record AssetType(Type Type, AssetImportRun Import, AssetExportRu
 
 /// <summary>
 /// A part that reads the files of <paramref name="Type"/> that end in one of <paramref name="Extensions"/>, or writes
-/// them when <paramref name="Writes"/> says so.
+/// them when <paramref name="IsExporter"/> says so.
 /// </summary>
-internal sealed record AssetPart(Type Type, ImmutableArray<string> Extensions, object Part, bool Writes)
+internal sealed record AssetFilePart(Type Type, ImmutableArray<string> Extensions, object Part, bool IsExporter)
 {
     /// <summary>
     /// Whether it reads, or writes, a file of <paramref name="type"/> at <paramref name="path"/>.
@@ -43,17 +43,17 @@ internal sealed record AssetPart(Type Type, ImmutableArray<string> Extensions, o
     /// The extension is matched without case against the end of the path, so <c>.png</c> also matches
     /// <c>.normal.png</c>.
     /// </remarks>
-    public bool Takes(Type type, string path, bool writes) =>
+    public bool CanTake(Type type, string path, bool isExporter) =>
         Type == type
-        && Writes == writes
+        && IsExporter == isExporter
         && Extensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Whether <paramref name="other"/> does the same with a file that this one takes.
     /// </summary>
-    public bool ClashesWith(AssetPart other) =>
+    public bool HasClashWith(AssetFilePart other) =>
         Type == other.Type
-        && Writes == other.Writes
+        && IsExporter == other.IsExporter
         && Extensions.Intersect(other.Extensions, StringComparer.OrdinalIgnoreCase).Any();
 }
 
@@ -66,23 +66,23 @@ internal sealed record AssetGenerator(string Tag, Type Source, Type Made, object
     /// <summary>
     /// Whether <paramref name="other"/> makes the same assets.
     /// </summary>
-    public bool ClashesWith(AssetGenerator other) => Tag == other.Tag && Source == other.Source && Made == other.Made;
+    public bool HasClashWith(AssetGenerator other) => Tag == other.Tag && Source == other.Source && Made == other.Made;
 }
 
 /// <summary>
-/// What reads and writes the asset types that Magic and the gems hold, and what generates assets from them.
+/// The parts of Core and the gems that read and write the files of assets, and that generate assets from others.
 /// </summary>
 /// <remarks>
 /// It is a value: it is replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
-internal sealed record AssetTypes
+internal sealed record AssetParts
 {
-    public static AssetTypes Empty { get; } = new();
+    public static AssetParts Empty { get; } = new();
 
     /// <summary>
     /// The importers and the exporters, each for the files of its type that end in its extensions.
     /// </summary>
-    public ImmutableArray<AssetPart> Parts { get; init; } = [];
+    public ImmutableArray<AssetFilePart> FileParts { get; init; } = [];
 
     /// <summary>
     /// The generators, which make assets from the assets of their type.
@@ -99,28 +99,30 @@ internal sealed record AssetTypes
     /// does.
     /// </summary>
     public object? FindImporter(Type type, string path) =>
-        Parts.FirstOrDefault(part => part.Takes(type, path, false))?.Part;
+        FileParts.FirstOrDefault(part => part.CanTake(type, path, isExporter: false))?.Part;
 
     /// <summary>
     /// The exporter that writes a <paramref name="type"/> to the file at <paramref name="path"/>, or null when none
     /// does.
     /// </summary>
     public object? FindExporter(Type type, string path) =>
-        Parts.FirstOrDefault(part => part.Takes(type, path, true))?.Part;
+        FileParts.FirstOrDefault(part => part.CanTake(type, path, isExporter: true))?.Part;
 
     /// <summary>
     /// Why no part reads, or writes, <paramref name="file"/> as a <paramref name="type"/>: it does not end in an
     /// extension that a part of the type takes, or the type has no part.
     /// </summary>
-    public string DescribeMissingPart(Type type, string file, bool writes)
+    public string DescribeMissingPart(Type type, string file, bool isExporter)
     {
         string[] extensions =
         [
-            .. Parts.Where(part => part.Type == type && part.Writes == writes).SelectMany(part => part.Extensions),
+            .. FileParts
+                .Where(part => part.Type == type && part.IsExporter == isExporter)
+                .SelectMany(part => part.Extensions),
         ];
 
         return extensions.Length == 0
-            ? $"no gem the project lists {(writes ? "writes" : "reads")} {type.Name}s."
+            ? $"no gem that the project lists {(isExporter ? "writes" : "reads")} {type.Name}s."
             : $"a {type.Name}'s file ends in one of {string.Join(", ", extensions)}, not {file}.";
     }
 }

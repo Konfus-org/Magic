@@ -17,7 +17,7 @@ public sealed class ImportCommandTests
     public void ImportCopiesTheFileIntoTheFolderOfTheProject()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, string.Empty);
 
         cli.Enter($"import {Outside}");
 
@@ -28,7 +28,7 @@ public sealed class ImportCommandTests
     public void ImportPrintsThePathOfTheNewAsset()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, string.Empty);
 
         cli.Enter($"import {Outside}");
 
@@ -39,7 +39,7 @@ public sealed class ImportCommandTests
     public void ImportGivesTheNewAssetTheTypeOfTheFilesWithItsExtension()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, string.Empty);
 
         cli.Enter($"import {Outside}");
 
@@ -50,7 +50,7 @@ public sealed class ImportCommandTests
     public void ImportIntoAFolderCopiesTheFileThere()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write(Outside, string.Empty);
+        cli.Run.Files.WriteText(Outside, string.Empty);
 
         cli.Enter($"import {Outside} Trees");
 
@@ -61,7 +61,7 @@ public sealed class ImportCommandTests
     public void ImportOverAnAssetOfThatNameMakesNoAsset()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write("Downloads/Tree.prefab", string.Empty);
+        cli.Run.Files.WriteText("Downloads/Tree.prefab", string.Empty);
 
         cli.Enter("import Downloads/Tree.prefab");
 
@@ -82,7 +82,7 @@ public sealed class ImportCommandTests
     public void ImportWithTheReplaceOptionKeepsTheIdOfTheAsset()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.Write("Downloads/Tree.prefab", string.Empty);
+        cli.Run.Files.WriteText("Downloads/Tree.prefab", string.Empty);
 
         cli.Enter("import Downloads/Tree.prefab --replace");
 
@@ -94,7 +94,7 @@ public sealed class ImportCommandTests
     {
         // The type of a new file is that of the files with its extension.
         using CliRun cli = new([new TestAsset("Bark.png", 1, nameof(Texture))]);
-        cli.Run.Files.Write("Downloads/Oak.png", string.Empty);
+        cli.Run.Files.WriteText("Downloads/Oak.png", string.Empty);
 
         cli.Enter("""import Downloads/Oak.png Textures --meta '{"usage": "mask"}'""");
 

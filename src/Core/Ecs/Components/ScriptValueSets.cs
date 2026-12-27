@@ -42,7 +42,7 @@ public sealed class ScriptValueSets
     /// <summary>
     /// Returns the set of <paramref name="values"/> that a file gives, which the run then holds.
     /// </summary>
-    public ScriptValues Add(ReadOnlySpan<KeyValuePair<string, JsonElement>> values)
+    public ScriptValues AddFromFile(ReadOnlySpan<KeyValuePair<string, JsonElement>> values)
     {
         if (values.IsEmpty)
             return ScriptValues.None;
@@ -66,7 +66,7 @@ public sealed class ScriptValueSets
     /// <remarks>
     /// Put it in a slot with <see cref="ScriptContainer.Keep"/>. A later save frees it once no slot holds it.
     /// </remarks>
-    public ScriptValues AddState(ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
+    public ScriptValues Add(ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
     {
         if (state.IsEmpty)
             return ScriptValues.None;

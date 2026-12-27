@@ -239,7 +239,7 @@ public sealed class WorldTests
     public void AFlushFreesTheStateOfASaveThatNoEntityHolds()
     {
         using TestRun run = CreateSceneRun();
-        ScriptValues state = run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "3")]);
+        ScriptValues state = run.Get<World>().ScriptValueSets.Add([CreateValue("health", "3")]);
 
         Flush(run);
 
@@ -253,7 +253,7 @@ public sealed class WorldTests
         AssetHandle<Script> script = new(ScriptId);
         ScriptContainer scripts = default;
         scripts.Add(script);
-        scripts.Keep(script, run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "4")]));
+        scripts.Keep(script, run.Get<World>().ScriptValueSets.Add([CreateValue("health", "4")]));
         ScriptValues state = scripts[0].Values;
         run.Get<World>().Create([scripts]);
 
@@ -287,7 +287,7 @@ public sealed class WorldTests
         run.UpdateUntil(() => open.IsCompleted);
         Task<Result<byte[]>> saving = world.SaveAsync(CancellationToken.None);
         run.UpdateUntil(() => serializer.IsWriting);
-        ScriptValues state = run.Get<World>().ScriptValueSets.AddState([CreateValue("health", "5")]);
+        ScriptValues state = run.Get<World>().ScriptValueSets.Add([CreateValue("health", "5")]);
 
         Flush(run);
 

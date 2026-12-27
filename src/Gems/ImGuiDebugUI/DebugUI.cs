@@ -195,7 +195,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     public unsafe void BeginWindow(
         string title,
         ref bool isOpen,
-        bool scrollable = false,
+        bool isScrollable = false,
         WindowPosition position = WindowPosition.TopRight
     )
     {
@@ -210,7 +210,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         // keeps a window from its first Begin, so one that it does not know is new.
         byte* name = _text.Add(title);
         float fontSize = ImGui_GetFontSize();
-        float fontSizesWide = scrollable ? ScrollableWindowWidth : FittedWindowWidth;
+        float fontSizesWide = isScrollable ? ScrollableWindowWidth : FittedWindowWidth;
         float width = fontSizesWide * fontSize;
         if (ImGui_FindWindowByName(name) == null)
         {
@@ -233,7 +233,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         }
 
         // A window that fits what is in it needs a least width, as its widgets stretch to the width it has.
-        if (scrollable)
+        if (isScrollable)
         {
             ImGui_SetNextWindowSize(
                 new Vector2(width, ScrollableWindowHeight * fontSize).Im,
@@ -255,7 +255,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
             ImGui_Begin(
                 name,
                 closable,
-                scrollable ? (int)ImGuiWindowFlags_None : (int)ImGuiWindowFlags_AlwaysAutoResize
+                isScrollable ? (int)ImGuiWindowFlags_None : (int)ImGuiWindowFlags_AlwaysAutoResize
             );
         }
     }
@@ -283,10 +283,10 @@ internal sealed class DebugUI : Disposable, IDebugUI
         return ImGui_Button(_text.Add(label));
     }
 
-    public unsafe bool DrawInput(string label, ref string text, string? hint = null, bool focus = false)
+    public unsafe bool DrawInput(string label, ref string text, string? hint = null, bool isFocused = false)
     {
         ThrowIfOutsideFrame();
-        if (focus && ImGui_IsWindowAppearing())
+        if (isFocused && ImGui_IsWindowAppearing())
             ImGui_SetKeyboardFocusHere();
 
         // Text too long for the field is cut, not an error.
@@ -317,10 +317,10 @@ internal sealed class DebugUI : Disposable, IDebugUI
         return isEntered;
     }
 
-    public unsafe bool DrawTextArea(string label, ref string text, int lines, bool focus = false)
+    public unsafe bool DrawTextArea(string label, ref string text, int lines, bool isFocused = false)
     {
         ThrowIfOutsideFrame();
-        if (focus && ImGui_IsWindowAppearing())
+        if (isFocused && ImGui_IsWindowAppearing())
             ImGui_SetKeyboardFocusHere();
 
         // Text too long for the field is cut, not an error.

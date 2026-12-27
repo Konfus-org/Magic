@@ -14,7 +14,7 @@ internal static class FrameClock
     /// The first one has the index 0. The simulation moves by the real time since the last frame, times
     /// <paramref name="timeScale"/>.
     /// </remarks>
-    public static Frame Next(Frame? last, double nowSec, float timeScale)
+    public static Frame Advance(Frame? last, double nowSec, float timeScale)
     {
         Frame before = last ?? default;
         double simDeltaSec = (nowSec - before.AppSec) * timeScale;

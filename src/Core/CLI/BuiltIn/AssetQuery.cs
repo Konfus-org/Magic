@@ -6,7 +6,7 @@ using Magic.Utils;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>query asset</c>: prints the id, the path and the type of an asset, found by its path or by its id.
+/// <c>query asset</c>: prints the id, the path and the type of an asset, found by its path, its id or its name.
 /// </summary>
 /// <remarks>
 /// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
@@ -14,21 +14,21 @@ namespace Magic.CLI.BuiltIn;
 internal static class AssetQuery
 {
     /// <summary>
-    /// <c>query asset</c>, which prints what <see cref="Find"/> gives.
+    /// <c>query asset</c>, which prints what <see cref="Describe(Assets, string?, string?)"/> gives.
     /// </summary>
     public static Command CreateCommand(Assets assets)
     {
         Parameter<string?> path = new(
             "path",
-            "The path of an asset from the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat, or its file's name",
+            "The path, the id or the name of an asset; the path starts with the name of its project, its gem or Magic, as Samples/Materials/Carpet.mat",
             null
         );
         Parameter<string?> id = new("--id", "An asset's id, which gives its path and its type", null);
 
         return new Command(
             "query asset",
-            "Prints the id, the path and the type of an asset, by its path or its id",
-            arguments => Find(assets, arguments.Get(path), arguments.Get(id))
+            "Prints the id, the path and the type of an asset, by its path, its id or its name",
+            arguments => Describe(assets, arguments.Get(path), arguments.Get(id))
         )
         {
             Parameters = [path, id],
@@ -46,10 +46,10 @@ internal static class AssetQuery
             ["type"] = asset.Type,
         };
 
-    private static Result<JsonObject?> Find(Assets assets, string? path, string? id)
+    private static Result<JsonObject?> Describe(Assets assets, string? path, string? id)
     {
         if ((id ?? path) is not { } asked)
-            return Result.Failure("No asset was printed: give an asset's path, or its id as --id 300124.");
+            return Result.Failure("No asset was printed: give the path, the id or the name of an asset.");
 
         Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
 

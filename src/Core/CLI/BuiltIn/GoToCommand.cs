@@ -19,12 +19,16 @@ internal static class GoToCommand
 {
     public static Command CreateCommand(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress)
     {
-        Parameter<string[]> place = new("place", "A position x y z, a domain, or a domain followed by x y z", []);
+        Parameter<string[]> place = new(
+            "place",
+            "A position x y z; the path or the name of a domain, and then x y z in it when wanted; an entity id; or the name of a place",
+            []
+        );
 
         return new Command(
             "go-to",
             "Goes to a position, domain, entity id or named place",
-            (arguments, _) => GoToAsync(assets, world, threads, progress, arguments.Get(place))
+            (arguments, cancel) => GoToAsync(assets, world, threads, progress, arguments.Get(place), cancel)
         )
         {
             Parameters = [place],
@@ -36,14 +40,15 @@ internal static class GoToCommand
         World world,
         Threads threads,
         IProgress<LoadProgress> progress,
-        string[] place
+        string[] place,
+        CancellationToken cancel
     )
     {
         if (place.Length == 3)
         {
             Result<Vector3> position = CommandLookups.ParsePosition(place, NumberStyles.Float);
             if (!position.Ok)
-                return Result.Failure($"go-to: {position.Error}");
+                return Result.Failure($"The player was not moved: {position.Error}");
 
             await threads.Enter(EngineThread.Game);
 
@@ -54,11 +59,12 @@ internal static class GoToCommand
         const NumberStyles Grouped = NumberStyles.Float | NumberStyles.AllowThousands;
         if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1), Grouped) is { Ok: true } there)
         {
-            AssetHandle<Domain> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
-            if (named == AssetHandle<Domain>.None)
-                return Result.Failure($"The player was not moved: there is no domain named {place[0]}.");
+            Result<AssetHandle<Domain>> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
+            if (!named.Ok)
+                return Result.Failure($"The player was not moved: {named.Error}");
 
-            Result<JsonObject?> opened = await OpenDomainAsync(world, progress, named, place[0]).ConfigureAwait(false);
+            Result<JsonObject?> opened = await OpenDomainAsync(world, progress, named.Value, place[0], cancel)
+                .ConfigureAwait(false);
             if (!opened.Ok)
                 return opened;
 
@@ -68,23 +74,26 @@ internal static class GoToCommand
         }
 
         if (place.Length != 1)
-            return Result.Failure("go-to takes x y z, a domain name or id, or a domain followed by x y z.");
+            return Result.Failure(
+                "go-to takes x y z, a domain, a domain followed by x y z, an entity id or the name of a place."
+            );
 
         string asked = place[0];
-        AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, asked);
-        if (domain != AssetHandle<Domain>.None)
-            return await OpenDomainAsync(world, progress, domain, asked).ConfigureAwait(false);
+        bool isNumber = int.TryParse(asked, CultureInfo.InvariantCulture, out int id);
+
+        // A number is the id of an entity here, so a domain with that id does not take its place.
+        Result<AssetHandle<Domain>> domain = CommandLookups.FindAsset<Domain>(assets, asked);
+        if (domain.Ok && !(id > 0 && domain.Value.Id == (ulong)id))
+            return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
 
         // An entity by its id, else by the name of its part.
         ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
-        DomainQuery.Spawned? found = int.TryParse(asked, CultureInfo.InvariantCulture, out int id)
-            ? spawned.FirstOrDefault(item => item.Id == id)
-            : null;
+        DomainQuery.Spawned? found = isNumber ? spawned.FirstOrDefault(item => item.Id == id) : null;
         found ??= spawned.FirstOrDefault(item =>
             item.Placed is { Part.Name: { Length: > 0 } name } && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
         );
         if (found is null)
-            return Result.Failure($"There is no domain, entity or place named {asked}.");
+            return Result.Failure($"The player was not moved: there is no domain, entity or place named {asked}.");
 
         await threads.Enter(EngineThread.Game);
         Transform at = found.Components.OfType<Transform>().FirstOrDefault();
@@ -96,10 +105,11 @@ internal static class GoToCommand
         World world,
         IProgress<LoadProgress> progress,
         AssetHandle<Domain> domain,
-        string name
+        string name,
+        CancellationToken cancel
     )
     {
-        Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
+        Result opened = await world.OpenAsync(domain, progress, cancel).ConfigureAwait(false);
 
         return opened.Ok ? Command.Done : Result.Failure($"{name} did not open: {opened.Error}");
     }

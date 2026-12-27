@@ -19,7 +19,7 @@ internal static class BakeCommand
     /// <summary>
     /// <c>bake</c>, which runs <see cref="BakeAsync"/>.
     /// </summary>
-    public static Command CreateCommand(App app, Assets assets, IProgress<LoadProgress> progress, Log log)
+    public static Command CreateCommand(Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Parameter<string?> path = new(
             "path",
@@ -30,7 +30,7 @@ internal static class BakeCommand
         return new Command(
             "bake",
             "Loads an asset, each asset under a folder, or every asset, so that what importers and generators make is cached",
-            (arguments, _) => BakeAsync(app, assets, progress, arguments.Get(path), log)
+            (arguments, cancel) => BakeAsync(assets, progress, arguments.Get(path), log, cancel)
         )
         {
             Parameters = [path],
@@ -38,19 +38,19 @@ internal static class BakeCommand
     }
 
     private static async Task<Result<JsonObject?>> BakeAsync(
-        App app,
         Assets assets,
         IProgress<LoadProgress> progress,
         string? path,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         Task<Result<ImmutableArray<ulong>>> loading = path is null
-            ? assets.BakeAsync(progress, app.Lifetime)
-            : assets.BakeAsync(path, progress, app.Lifetime);
+            ? assets.BakeAsync(progress, cancel)
+            : assets.BakeAsync(path, progress, cancel);
         Result<ImmutableArray<ulong>> baked = await loading.ConfigureAwait(false);
         if (!baked.Ok)
-            return Result.Failure($"Not every asset baked: {baked.Error}");
+            return Result.Failure($"Not every asset was baked: {baked.Error}");
 
         log.Info($"Baked {baked.Value.Length} assets.");
 

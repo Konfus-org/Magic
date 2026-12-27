@@ -102,9 +102,9 @@ internal sealed class FileSystem : IFileSystem
             return Result.Success(read == bytes.Length ? bytes : bytes[..read]);
         });
 
-    public Result Write(string path, string contents) => Run(() => File.WriteAllText(path, contents));
+    public Result WriteText(string path, string contents) => Run(() => File.WriteAllText(path, contents));
 
-    public async Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
+    public async Task<Result> WriteBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
         string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -195,7 +195,7 @@ internal sealed class FileSystem : IFileSystem
         if (length > Array.MaxLength)
         {
             return Result.Failure(
-                $"The file is {length} bytes, more than the {Array.MaxLength} bytes that one array holds."
+                $"the file is {length} bytes, more than the {Array.MaxLength} bytes that one array holds."
             );
         }
 

@@ -9,7 +9,7 @@ namespace Magic.CLI.BuiltIn;
 
 /// <summary>
 /// <c>open</c>: runs the project at a path and ends the run of any other, or opens a domain of the running project,
-/// by its path or its name, in place of the world.
+/// by its path, its id or its name, in place of the world.
 /// </summary>
 /// <remarks>
 /// For a domain, it holds <c>wait loaded</c> while the domain comes.
@@ -30,13 +30,13 @@ internal static class OpenCommand
     {
         Parameter<string> project = new(
             "project",
-            "The .magic file to run; or the path or the name of a domain of the running project"
+            "The .magic file to run; or the path, the id or the name of a domain of the running project"
         );
 
         return new Command(
             "open",
             "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world",
-            (arguments, _) => OpenAsync(app, files, json, assets, world, progress, arguments.Get(project))
+            (arguments, cancel) => OpenAsync(app, files, json, assets, world, progress, arguments.Get(project), cancel)
         )
         {
             Parameters = [project],
@@ -52,19 +52,20 @@ internal static class OpenCommand
         Assets assets,
         World world,
         IProgress<LoadProgress> progress,
-        string project
+        string project,
+        CancellationToken cancel
     )
     {
-        AssetHandle<Domain> domain = CommandLookups.FindAsset<Domain>(assets, project);
-        if (domain != AssetHandle<Domain>.None)
+        Result<AssetHandle<Domain>> domain = CommandLookups.FindAsset<Domain>(assets, project);
+        if (domain.Ok)
         {
-            Result opened = await world.OpenAsync(domain, progress, CancellationToken.None).ConfigureAwait(false);
+            Result opened = await world.OpenAsync(domain.Value, progress, cancel).ConfigureAwait(false);
 
             return opened.Ok ? Command.Done : Result.Failure($"{project} did not open: {opened.Error}");
         }
 
         if (project.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
-            return Result.Failure($"There is no domain at {project}.");
+            return Result.Failure($"{project} did not open: {domain.Error}");
 
         Result<Project> read = Project.Read(files, json, project);
         if (!read.Ok)

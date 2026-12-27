@@ -198,7 +198,7 @@ internal sealed class ErrorReportWriter(
         {
             Result<byte[]> zip = await CreateZipAsync(contents, note, cancel).ConfigureAwait(false);
             written = zip.Ok
-                ? await files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
+                ? await files.WriteBytesAsync(path, zip.Value, cancel).ConfigureAwait(false)
                 : Result.Failure(zip.Error);
         }
         finally

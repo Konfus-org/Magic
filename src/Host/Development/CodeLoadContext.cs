@@ -103,14 +103,14 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
             LoadNative
         );
 
-    private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"{context.Name} unloaded.");
+    private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"Unloaded {context.Name}.");
 
     private Assembly? Resolve(Result<Assembly> loaded, string what)
     {
         if (loaded.Ok)
             return loaded.Value;
 
-        _log.Error($"{what} could not be loaded: {loaded.Error}");
+        _log.Error($"{what} was not loaded: {loaded.Error}");
 
         return null;
     }

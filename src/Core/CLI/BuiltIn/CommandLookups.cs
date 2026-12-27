@@ -23,12 +23,9 @@ internal static class CommandLookups
         if (FindIndexed(assets, asked) is { } indexed)
             return Result.Success(indexed);
 
-        if (ulong.TryParse(asked, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id))
-            return Result.Failure($"no asset has the id {id}.");
-
         return FindNamed(assets, asked).FirstOrDefault() is { } named
             ? Result.Success(named)
-            : Result.Failure($"no asset is at {asked}, and no asset's file is named that.");
+            : Result.Failure($"no asset has the path, the id or the name {asked}.");
     }
 
     /// <summary>
@@ -54,27 +51,24 @@ internal static class CommandLookups
     }
 
     /// <summary>
-    /// The <typeparamref name="T"/> at <paramref name="pathOrName"/>, or else the first whose file has that name.
+    /// The <typeparamref name="T"/> at the path <paramref name="asked"/>, or the one with that id, or else the first
+    /// whose file has that name; or why there is none.
     /// </summary>
     /// <remarks>
-    /// The name is in any case and without its extension (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>). It is none
-    /// when there is neither.
+    /// The name is in any case and without its extension (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>).
     /// </remarks>
-    public static AssetHandle<T> FindAsset<T>(Assets assets, string pathOrName)
+    public static Result<AssetHandle<T>> FindAsset<T>(Assets assets, string asked)
         where T : IAsset<T>
     {
-        AssetHandle<T> atPath = assets.Find<T>(pathOrName);
-        if (atPath != AssetHandle<T>.None)
-            return atPath;
+        string type = typeof(T).Name;
+        IndexedFile? found =
+            FindIndexed(assets, asked) is { } indexed && indexed.Type == type
+                ? indexed
+                : FindNamed(assets, asked).FirstOrDefault(named => named.Type == type);
 
-        foreach (IndexedFile other in FindNamed(assets, pathOrName))
-        {
-            AssetHandle<T> named = assets.Find<T>(other.Path);
-            if (named != AssetHandle<T>.None)
-                return named;
-        }
-
-        return AssetHandle<T>.None;
+        return found is null
+            ? Result.Failure($"no {type} has the path, the id or the name {asked}.")
+            : Result.Success(new AssetHandle<T>(found.Id));
     }
 
     /// <summary>

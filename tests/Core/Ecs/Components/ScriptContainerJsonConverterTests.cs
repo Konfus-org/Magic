@@ -30,7 +30,7 @@ public sealed class ScriptContainerJsonConverterTests
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
 
-        Assert.False(read.Value[0].Started);
+        Assert.False(read.Value[0].IsStarted);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class ScriptContainerJsonConverterTests
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
 
-        Assert.True(read.Value[0].Started);
+        Assert.True(read.Value[0].IsStarted);
     }
 
     [Fact]
@@ -83,7 +83,10 @@ public sealed class ScriptContainerJsonConverterTests
     {
         (ScriptValueSets sets, JsonDialect json) = CreateDialect();
         ScriptContainer scripts = default;
-        scripts.Add(new AssetHandle<Script>(3), sets.Add([KeyValuePair.Create("speed", JsonElement.Parse("2"))]));
+        scripts.Add(
+            new AssetHandle<Script>(3),
+            sets.AddFromFile([KeyValuePair.Create("speed", JsonElement.Parse("2"))])
+        );
 
         JsonElement written = json.Write(scripts, typeof(ScriptContainer)).Value;
 

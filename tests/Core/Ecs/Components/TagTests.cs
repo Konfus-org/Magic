@@ -11,9 +11,9 @@ public sealed class TagTests
     [Fact]
     public void FromGivesOneTagForOneName()
     {
-        Tag first = Tag.From("door");
+        Tag first = Tag.Create("door");
 
-        Tag second = Tag.From("door");
+        Tag second = Tag.Create("door");
 
         Assert.Equal(first, second);
     }
@@ -21,20 +21,20 @@ public sealed class TagTests
     [Fact]
     public void FromGivesDifferentTagsForDifferentNames()
     {
-        Tag door = Tag.From("door");
+        Tag door = Tag.Create("door");
 
-        Tag window = Tag.From("window");
+        Tag window = Tag.Create("window");
 
         Assert.NotEqual(door, window);
     }
 
     [Fact]
-    public void FromThrowsForAnEmptyName() => Assert.Throws<ArgumentException>(() => Tag.From(string.Empty));
+    public void CreateThrowsForAnEmptyName() => Assert.Throws<ArgumentException>(() => Tag.Create(string.Empty));
 
     [Fact]
     public void ATagMadeFromANameIsValid()
     {
-        Tag door = Tag.From("door");
+        Tag door = Tag.Create("door");
 
         Assert.True(door.IsValid);
     }

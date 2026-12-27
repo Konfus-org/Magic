@@ -57,7 +57,7 @@ public readonly record struct Project
 
         // The user's folder of a project has the project's name, and the user's caches are in the one named Cache.
         if (read.Value.Name.Equals("Cache", StringComparison.OrdinalIgnoreCase))
-            return Result.Failure($"a project cannot have the name {read.Value.Name}");
+            return Result.Failure($"a project cannot have the name {read.Value.Name}.");
 
         return Result.Success(read.Value with { Path = path });
     }

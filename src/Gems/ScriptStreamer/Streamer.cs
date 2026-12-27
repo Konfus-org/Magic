@@ -69,7 +69,7 @@ internal sealed class Streamer(
 
             List<KeyValuePair<string, JsonElement>> state = _state.Read(copy.Script);
             ref ScriptContainer container = ref world.Mutate<ScriptContainer>(entity);
-            container.Keep(script, world.ScriptValueSets.AddState(CollectionsMarshal.AsSpan(state)));
+            container.Keep(script, world.ScriptValueSets.Add(CollectionsMarshal.AsSpan(state)));
 
             // The copy holds what the save just read out of it, so the set that the slot now has is no new values.
             copy.Values = GetValues(in container, script);

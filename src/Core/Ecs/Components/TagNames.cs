@@ -8,7 +8,7 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// <para>
 /// What reads a name from a file, or tags an entity in code, makes the tag here, so that an export and
-/// <c>query domain</c> can write its name. <see cref="Tag.From"/> gives the same tag, for a comparison that needs no
+/// <c>query domain</c> can write its name. <see cref="Tag.Create"/> gives the same tag, for a comparison that needs no
 /// name.
 /// </para>
 /// <para>
@@ -33,7 +33,7 @@ public sealed class TagNames
     /// </summary>
     public Tag Add(string name)
     {
-        Tag tag = Tag.From(name);
+        Tag tag = Tag.Create(name);
         _names[tag.Id] = name;
 
         return tag;

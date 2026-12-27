@@ -60,7 +60,7 @@ public sealed class AssetDirectoryTests
     {
         AssetDirectory directory = new("Work/Project", "Tests");
 
-        bool holds = directory.Holds(file);
+        bool holds = directory.HasFile(file);
 
         Assert.Equal(expected, holds);
     }

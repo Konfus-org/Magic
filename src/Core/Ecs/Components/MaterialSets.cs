@@ -47,7 +47,7 @@ public sealed class MaterialSets
     private volatile int _sweeps;
 
     // Game thread.
-    private long _sweptAt = Stopwatch.GetTimestamp();
+    private long _sweptTimestamp = Stopwatch.GetTimestamp();
 
     // Game thread.
     private int _framesSinceSweep;
@@ -115,7 +115,7 @@ public sealed class MaterialSets
     internal void SweepIfDue(IEcs ecs)
     {
         _framesSinceSweep++;
-        if (_framesSinceSweep < 3 || Stopwatch.GetElapsedTime(_sweptAt) < _sweepInterval || _made.IsEmpty)
+        if (_framesSinceSweep < 3 || Stopwatch.GetElapsedTime(_sweptTimestamp) < _sweepInterval || _made.IsEmpty)
             return;
 
         _held.Clear();
@@ -125,17 +125,17 @@ public sealed class MaterialSets
             last = AddHeld(chunk.First, last);
         }
 
-        Sweep(_held);
+        FreeUnheld(_held);
     }
 
     /// <summary>
     /// Frees the lists made in code that are not in <paramref name="held"/> now, were not at the sweep before, and were
     /// not asked for since.
     /// </summary>
-    internal void Sweep(IReadOnlySet<int> held)
+    internal void FreeUnheld(IReadOnlySet<int> held)
     {
         _framesSinceSweep = 0;
-        _sweptAt = Stopwatch.GetTimestamp();
+        _sweptTimestamp = Stopwatch.GetTimestamp();
         int sweep = ++_sweeps;
         foreach ((int id, Stored stored) in _made)
         {
@@ -178,7 +178,7 @@ public sealed class MaterialSets
     {
         Slots slots = ToSlots(instances);
         if (slots.All.IsEmpty)
-            return MaterialSet.Empty;
+            return MaterialSet.None;
 
         while (true)
         {

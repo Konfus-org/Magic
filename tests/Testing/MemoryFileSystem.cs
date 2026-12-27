@@ -135,9 +135,9 @@ public sealed class MemoryFileSystem : IFileSystem
         Task.FromResult(ReadBytes(path));
 
     /// <inheritdoc/>
-    public Result Write(string path, string contents)
+    public Result WriteText(string path, string contents)
     {
-        Write(path, _utf8.GetBytes(contents));
+        WriteBytes(path, _utf8.GetBytes(contents));
 
         return Result.Success();
     }
@@ -145,16 +145,16 @@ public sealed class MemoryFileSystem : IFileSystem
     /// <summary>
     /// Writes a file of bytes, such as compiled code, with no task to wait for.
     /// </summary>
-    public void Write(string path, byte[] bytes)
+    public void WriteBytes(string path, byte[] bytes)
     {
         string key = Normalize(path);
         ImmutableInterlocked.Update(ref _disk, disk => disk.Write(key, path, bytes));
     }
 
     /// <inheritdoc/>
-    public Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
+    public Task<Result> WriteBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
-        Write(path, bytes.ToArray());
+        WriteBytes(path, bytes.ToArray());
 
         return Task.FromResult(Result.Success());
     }
@@ -197,7 +197,7 @@ public sealed class MemoryFileSystem : IFileSystem
         if (Find(sourceFile) is not { } source)
             return CreateMissing(sourceFile);
 
-        Write(destinationFile, source.Bytes);
+        WriteBytes(destinationFile, source.Bytes);
 
         return Result.Success();
     }

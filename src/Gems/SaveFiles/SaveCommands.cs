@@ -69,7 +69,7 @@ internal static class SaveCommands
         string path = GetPath(project, name);
         Result<byte[]> bytes = await world.SaveAsync(CancellationToken.None).ConfigureAwait(false);
         Result saved = bytes.Ok
-            ? await files.WriteAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
+            ? await files.WriteBytesAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
         if (!saved.Ok)
             return Result.Failure($"The game was not saved as {name}: {saved.Error}");

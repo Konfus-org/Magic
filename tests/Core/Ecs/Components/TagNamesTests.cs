@@ -27,7 +27,7 @@ public sealed class TagNamesTests
 
         Tag door = names.Add("door");
 
-        Assert.Equal(Tag.From("door"), door);
+        Assert.Equal(Tag.Create("door"), door);
     }
 
     [Fact]

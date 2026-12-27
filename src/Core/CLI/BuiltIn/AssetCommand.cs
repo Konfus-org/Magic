@@ -21,7 +21,6 @@ internal static class AssetCommand
     /// <c>new asset</c>, which runs <see cref="CreateAssetAsync"/>.
     /// </summary>
     public static Command CreateCommand(
-        App app,
         IFileSystem files,
         Assets assets,
         Threads threads,
@@ -30,13 +29,13 @@ internal static class AssetCommand
     {
         Parameter<string> file = new(
             "file",
-            "The file to make, in a folder that this run reads assets from, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its folder"
+            "The file to make, under an asset directory of this run, as Materials/Spruce.mat: it gets the values of Magic's default asset of that extension's type and the next id free in its asset directory"
         );
 
         return new Command(
             "new asset",
             "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset",
-            (arguments, _) => CreateAssetAsync(app, files, assets, threads, progress, arguments.Get(file))
+            (arguments, cancel) => CreateAssetAsync(files, assets, threads, progress, arguments.Get(file), cancel)
         )
         {
             Parameters = [file],
@@ -44,12 +43,12 @@ internal static class AssetCommand
     }
 
     private static async Task<Result<JsonObject?>> CreateAssetAsync(
-        App app,
         IFileSystem files,
         Assets assets,
         Threads threads,
         IProgress<LoadProgress> progress,
-        string file
+        string file,
+        CancellationToken cancel
     )
     {
         // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
@@ -62,16 +61,16 @@ internal static class AssetCommand
             );
         }
 
-        Result<IndexedFile> standard = assets.FindDefaultOf(file);
+        Result<IndexedFile> standard = assets.FindDefault(file);
         if (!standard.Ok)
             return Result.Failure($"{file} was not made: {standard.Error}");
 
         Result written = await assets
-            .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, app.Lifetime)
+            .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, cancel)
             .ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
 
-        // The .meta is written on the game thread, where the asset folders are read again.
+        // The .meta is written on the game thread, where the asset directories are read again.
         if (!written.Ok)
             return Result.Failure($"{file} was not made: {written.Error}");
 

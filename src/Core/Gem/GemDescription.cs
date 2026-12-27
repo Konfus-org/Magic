@@ -73,17 +73,17 @@ public sealed class GemDescription
     internal List<Func<Services, DebugView>> DebugViews { get; } = [];
 
     /// <summary>
-    /// Makes a part with <paramref name="make"/>, from what Core and the other gems provide, and provides it as
+    /// Makes a part with <paramref name="create"/>, from what Core and the other gems provide, and provides it as
     /// <typeparamref name="T"/> to the gems and to the calls after it.
     /// </summary>
     /// <remarks>
     /// A part that others use through an interface is provided as the interface:
     /// <c>gem.Provides&lt;IWindow&gt;(static services =&gt; services.Get&lt;Window&gt;())</c>.
     /// </remarks>
-    public GemDescription Provides<T>(Func<Services, T> make)
+    public GemDescription Provides<T>(Func<Services, T> create)
         where T : class
     {
-        Parts.Add(new ProvidedPart(typeof(T), make));
+        Parts.Add(new ProvidedPart(typeof(T), create));
 
         return this;
     }
@@ -216,14 +216,14 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Adds the CLI command that <paramref name="make"/> gives, until the gem ends.
+    /// Adds the CLI command that <paramref name="create"/> gives, until the gem ends.
     /// </summary>
     /// <remarks>
     /// The first command of a name keeps it. The commands of Core come after those of the gems.
     /// </remarks>
-    public GemDescription Command(Func<Services, Command> make)
+    public GemDescription Command(Func<Services, Command> create)
     {
-        Commands.Add(make);
+        Commands.Add(create);
 
         return this;
     }
@@ -372,8 +372,8 @@ public sealed class GemDescription
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();
 
-    private void AddStep<TPart>(Func<TPart, RenderStep> make)
-        where TPart : class => Steps.Add(services => make(services.Get<TPart>()));
+    private void AddStep<TPart>(Func<TPart, RenderStep> create)
+        where TPart : class => Steps.Add(services => create(services.Get<TPart>()));
 
     // A generated JSON type knows the context that it is of.
     private void AddContext(JsonTypeInfo jsonType)

@@ -83,12 +83,9 @@ public sealed class ScriptContainerTests
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
-        scripts.Keep(
-            new AssetHandle<Script>(3),
-            sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
-        );
+        scripts.Keep(new AssetHandle<Script>(3), sets.Add([KeyValuePair.Create("health", JsonElement.Parse("2"))]));
 
-        Assert.True(scripts[0].Started);
+        Assert.True(scripts[0].IsStarted);
     }
 
     [Fact]
@@ -98,10 +95,7 @@ public sealed class ScriptContainerTests
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
-        scripts.Keep(
-            new AssetHandle<Script>(3),
-            sets.AddState([KeyValuePair.Create("health", JsonElement.Parse("2"))])
-        );
+        scripts.Keep(new AssetHandle<Script>(3), sets.Add([KeyValuePair.Create("health", JsonElement.Parse("2"))]));
 
         Assert.Equal("health", Assert.Single(sets.Get(scripts[0].Values)).Key);
     }

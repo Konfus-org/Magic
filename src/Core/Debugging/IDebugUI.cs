@@ -75,7 +75,7 @@ public interface IDebugUI
     /// window from the next frame, but still call this frame's <see cref="EndWindow"/>.
     /// </para>
     /// <para>
-    /// With <paramref name="scrollable"/>, the user sizes the window and it scrolls; otherwise it fits its contents.
+    /// With <paramref name="isScrollable"/>, the user sizes the window and it scrolls; otherwise it fits its contents.
     /// </para>
     /// <para>
     /// A window opens at <paramref name="position"/>. The user can then move it.
@@ -84,7 +84,7 @@ public interface IDebugUI
     void BeginWindow(
         string title,
         ref bool isOpen,
-        bool scrollable = false,
+        bool isScrollable = false,
         WindowPosition position = WindowPosition.TopRight
     );
 
@@ -104,25 +104,25 @@ public interface IDebugUI
     /// Draws a one-line text field that edits <paramref name="text"/>.
     /// </summary>
     /// <remarks>
-    /// With <paramref name="focus"/>, it takes the keyboard when its window appears. Each field keeps the keyboard
+    /// With <paramref name="isFocused"/>, it takes the keyboard when its window appears. Each field keeps the keyboard
     /// after Enter. <paramref name="hint"/> shows grey in the empty field, to say what a field with a hidden label
     /// takes.
     /// </remarks>
     /// <returns>True when Enter was pressed in it.</returns>
-    bool DrawInput(string label, ref string text, string? hint = null, bool focus = false);
+    bool DrawInput(string label, ref string text, string? hint = null, bool isFocused = false);
 
     /// <summary>
     /// Draws a text field of <paramref name="lines"/> lines that edits <paramref name="text"/>, where Enter starts a
     /// new line.
     /// </summary>
     /// <remarks>
-    /// With <paramref name="focus"/>, it takes the keyboard when its window appears. A line wider than the field wraps.
-    /// When the text has more lines than the field shows, a scrollbar appears. With <paramref name="lines"/> 0, the
+    /// With <paramref name="isFocused"/>, it takes the keyboard when its window appears. A line wider than the field
+    /// wraps. When the text has more lines than the field shows, a scrollbar appears. With <paramref name="lines"/> 0, the
     /// field fills the height that is left in its window, less one row for a button under it, and grows as the user
     /// sizes a scrollable window.
     /// </remarks>
     /// <returns>True when the value changed.</returns>
-    bool DrawTextArea(string label, ref string text, int lines, bool focus = false);
+    bool DrawTextArea(string label, ref string text, int lines, bool isFocused = false);
 
     /// <summary>
     /// True when changed.

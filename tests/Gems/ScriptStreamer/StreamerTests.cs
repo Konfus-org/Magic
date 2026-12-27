@@ -49,7 +49,7 @@ public sealed partial class StreamerTests
         Attach(
             run,
             script,
-            run.Get<World>().ScriptValueSets.Add([KeyValuePair.Create("step", JsonElement.Parse("3"))])
+            run.Get<World>().ScriptValueSets.AddFromFile([KeyValuePair.Create("step", JsonElement.Parse("3"))])
         );
 
         Assert.Equal(3, counter.Step);
@@ -209,7 +209,7 @@ public sealed partial class StreamerTests
         scripts.Remove(script);
         scripts.Add(
             script,
-            run.Get<World>().ScriptValueSets.Add([KeyValuePair.Create("step", JsonElement.Parse("7"))])
+            run.Get<World>().ScriptValueSets.AddFromFile([KeyValuePair.Create("step", JsonElement.Parse("7"))])
         );
 
         run.Update(run.CreateNextFrame());

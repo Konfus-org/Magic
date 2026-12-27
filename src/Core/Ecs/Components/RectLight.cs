@@ -31,6 +31,7 @@ public record struct RectLight : IComponent
     /// <summary>
     /// Whether it casts no shadow, so that its light goes through everything at almost no cost to draw.
     /// </summary>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 
     public RectLight() { }

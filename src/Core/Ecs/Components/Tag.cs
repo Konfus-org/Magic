@@ -4,7 +4,7 @@ namespace Magic.Ecs.Components;
 /// A label with no data: a hash of its name, so a compare costs nothing and a file can name a tag no code declares.
 /// </summary>
 /// <remarks>
-/// <see cref="From"/> makes one from a name, the same on each run and machine. <see cref="TagNames"/> has the names of
+/// <see cref="Create"/> makes one from a name, the same on each run and machine. <see cref="TagNames"/> has the names of
 /// the run. An entity holds its tags in a <see cref="Tags"/>.
 /// </remarks>
 public readonly record struct Tag(int Id)
@@ -14,23 +14,23 @@ public readonly record struct Tag(int Id)
     /// <summary>
     /// Where a domain's player goes.
     /// </summary>
-    public static Tag Spawn { get; } = From("spawn");
+    public static Tag Spawn { get; } = Create("spawn");
 
     /// <summary>
     /// The player.
     /// </summary>
-    public static Tag Player { get; } = From("player");
+    public static Tag Player { get; } = Create("player");
 
     /// <summary>
     /// Outlives every domain that replaces the world.
     /// </summary>
-    public static Tag Global { get; } = From("global");
+    public static Tag Global { get; } = Create("global");
 
     /// <summary>
     /// Never moves: what a gem may bake its world position into, such as the split of a large mesh into the tiles of
     /// its domain.
     /// </summary>
-    public static Tag Static { get; } = From("static");
+    public static Tag Static { get; } = Create("static");
 
     public bool IsValid => Id != 0;
 
@@ -42,7 +42,7 @@ public readonly record struct Tag(int Id)
     /// that hashes to 0, <see cref="None"/>, gets 1. Source: RFC 9923, "The FNV Non-Cryptographic Hash Algorithm", 2026
     /// (https://www.rfc-editor.org/rfc/rfc9923.html), which hashes bytes.
     /// </remarks>
-    public static Tag From(string name)
+    public static Tag Create(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 

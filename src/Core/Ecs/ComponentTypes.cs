@@ -37,7 +37,7 @@ public sealed class ComponentTypes
     public Result<ComponentType> Find(Type type) =>
         _named.All.FirstOrDefault(declared => declared.Type == type) is { } found
             ? Result.Success(found)
-            : Result.Failure($"no gem that runs declares the component type {type.Name}.");
+            : Result.Failure($"no gem that the project lists declares the component type {type.Name}.");
 
     /// <summary>
     /// Adds the component types that <paramref name="gem"/> declares, until the subscription is disposed when the gem

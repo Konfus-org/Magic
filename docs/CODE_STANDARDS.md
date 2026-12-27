@@ -173,7 +173,8 @@ things:
 
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
 - The host makes the one `Log`. A class that logs takes it in its constructor, a gem's part from
-  `services.Get<Log>()`, and a static function takes it as its last parameter. No static field or property gives it.
+  `services.Get<Log>()`, and a static function takes it as its last parameter, with only a
+  `CancellationToken` after it. No static field or property gives it.
   When a small function would take it only to say that it failed, return a `Result`, and let the caller log it.
 - Broken content logs with `log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
   worse, logs with `log.Warn`.
@@ -331,7 +332,7 @@ by what the caller does:
 
 ### Naming
 
-- A name reads well as `Class.Member(arguments)`: `FileSystem.ReadText(path)`, `App.Exit()`. Put the action
+- A name reads well as `Class.Member(arguments)`: `FileSystem.ReadLines(path)`, `App.Exit()`. Put the action
   first and the subject second (`ReadDomain`). Name what it acts on, also if the name gets longer. If a name doesn't
   make sense without its summary (`Process()`, `_scratch`), rename it.
 - Each verb means one thing:

@@ -25,7 +25,6 @@ internal static class ImportCommand
     /// <c>import</c>, which runs <see cref="ImportAsync"/>.
     /// </summary>
     public static Command CreateCommand(
-        App app,
         Project project,
         IFileSystem files,
         JsonDialect json,
@@ -57,9 +56,8 @@ internal static class ImportCommand
         return new Command(
             "import",
             "Copies a file into the project as an asset, and prints the id, the path and the type of the asset",
-            (arguments, _) =>
+            (arguments, cancel) =>
                 ImportAsync(
-                    app,
                     project,
                     files,
                     json,
@@ -69,7 +67,8 @@ internal static class ImportCommand
                     arguments.Get(folder),
                     arguments.Get(replace),
                     arguments.Get(meta),
-                    log
+                    log,
+                    cancel
                 )
         )
         {
@@ -78,7 +77,6 @@ internal static class ImportCommand
     }
 
     private static async Task<Result<JsonObject?>> ImportAsync(
-        App app,
         Project project,
         IFileSystem files,
         JsonDialect json,
@@ -88,7 +86,8 @@ internal static class ImportCommand
         string? folder,
         bool replace,
         string? meta,
-        Log log
+        Log log,
+        CancellationToken cancel
     )
     {
         // The import settings that --meta names, and nothing to set when it names none.
@@ -100,17 +99,17 @@ internal static class ImportCommand
 
         // A file in the project gets its .meta where it stands, so the asset keeps the path that other files name. Its
         // path is joined to the project's folder, because a path relative to the terminal's folder names no asset.
-        string directory = IFileSystem.GetParent(project.Path);
-        string under = Path.GetRelativePath(directory, file);
+        string projectFolder = IFileSystem.GetParent(project.Path);
+        string under = Path.GetRelativePath(projectFolder, file);
         bool isInProject = !Path.IsPathRooted(under) && !under.StartsWith("..", StringComparison.Ordinal);
         Result<IndexedFile> made;
         if (isInProject)
-            made = assets.CreateSidecar(IFileSystem.Combine(directory, under), settings.Value);
+            made = assets.CreateSidecar(IFileSystem.Combine(projectFolder, under), settings.Value);
         else
         {
             // The folder under the project takes the copy.
             string copy = IFileSystem.Combine(
-                folder is null ? directory : IFileSystem.Combine(directory, folder),
+                folder is null ? projectFolder : IFileSystem.Combine(projectFolder, folder),
                 Path.GetFileName(file)
             );
             made = replace
@@ -123,7 +122,7 @@ internal static class ImportCommand
 
         // Loads the new asset one time.
         Result<ImmutableArray<ulong>> loaded = await assets
-            .BakeAsync(made.Value.Path, progress, app.Lifetime)
+            .BakeAsync(made.Value.Path, progress, cancel)
             .ConfigureAwait(false);
         if (!loaded.Ok)
             log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");

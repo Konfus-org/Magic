@@ -73,15 +73,15 @@ internal sealed class MetricsSampler : Disposable
             return;
 
         _stop = new CancellationTokenSource();
-        LogAsync(_metrics, _time, _log, category, TimeSpan.FromSeconds(everySec), _stop.Token).FireAndForget(_log);
+        LogAsync(_metrics, _time, category, TimeSpan.FromSeconds(everySec), _log, _stop.Token).FireAndForget(_log);
 
         // Each tick logs what came since the last one, until the log is cancelled.
         static async Task LogAsync(
             Metrics metrics,
             TimeProvider time,
-            Log log,
             string category,
             TimeSpan every,
+            Log log,
             CancellationToken cancel
         )
         {
@@ -89,11 +89,11 @@ internal sealed class MetricsSampler : Disposable
             using PeriodicTimer timer = new(every, time);
             while (await timer.WaitForNextTickAsync(cancel).ConfigureAwait(false))
             {
-                (double seconds, List<string> lines) = sampler.Read(isCleared: true);
+                (double elapsedSec, List<string> lines) = sampler.Read(isCleared: true);
                 log.Info(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Metrics, {category}, over {seconds:0.#} s:\n{string.Join('\n', lines)}"
+                        $"Metrics, {category}, over {elapsedSec:0.#} s:\n{string.Join('\n', lines)}"
                     )
                 );
             }
@@ -119,17 +119,17 @@ internal sealed class MetricsSampler : Disposable
         return sampler.Read(isCleared: true).Lines;
     }
 
-    private static string Describe(string name, in Sum sum, double seconds)
+    private static string Describe(string name, in Sum sum, double elapsedSec)
     {
         string unit = sum.Instrument.Unit ?? string.Empty;
-        string perSecond = string.Create(CultureInfo.InvariantCulture, $"{sum.Count / seconds:0.#}/s");
+        string perSecond = string.Create(CultureInfo.InvariantCulture, $"{sum.Count / elapsedSec:0.#}/s");
 
         return sum.Instrument switch
         {
             Histogram<double> or Histogram<float> or Histogram<long> or Histogram<int> =>
                 $"{name}: {Metrics.Format(sum.Total / sum.Count, unit)}, {perSecond}, p99 {Metrics.Format(GetPercentile(sum, 0.99), unit)}, max {Metrics.Format(sum.Max, unit)}",
             Counter<double> or Counter<float> or Counter<long> or Counter<int> =>
-                $"{name}: {Metrics.Format(sum.Total, unit)}, {Metrics.Format(sum.Total / seconds, unit)}/s",
+                $"{name}: {Metrics.Format(sum.Total, unit)}, {Metrics.Format(sum.Total / elapsedSec, unit)}/s",
             _ => $"{name}: {Metrics.Format(sum.Latest, unit)}",
         };
     }
@@ -213,15 +213,15 @@ internal sealed class MetricsSampler : Disposable
         }
 
         // When isCleared, it then starts from nothing: a measurement is in this read or in the next one, never lost.
-        public (double Seconds, List<string> Lines) Read(bool isCleared)
+        public (double ElapsedSec, List<string> Lines) Read(bool isCleared)
         {
             _listener.RecordObservableInstruments();
             Dictionary<string, Sum> sums;
-            double seconds;
+            double elapsedSec;
             lock (_lock)
             {
                 sums = isCleared ? _sums : [with(_sums)];
-                seconds = Math.Max(_time.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
+                elapsedSec = Math.Max(_time.GetElapsedTime(_sinceTimestamp).TotalSeconds, 1e-6);
                 if (isCleared)
                 {
                     _sums = [];
@@ -230,10 +230,10 @@ internal sealed class MetricsSampler : Disposable
             }
 
             return (
-                seconds,
+                elapsedSec,
                 [
                     .. sums.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                        .Select(pair => Describe(pair.Key, pair.Value, seconds)),
+                        .Select(pair => Describe(pair.Key, pair.Value, elapsedSec)),
                 ]
             );
         }

@@ -969,7 +969,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (isHdr)
         {
             written = await _files
-                .WriteAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
+                .WriteBytesAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
                 .ConfigureAwait(false);
         }
         else

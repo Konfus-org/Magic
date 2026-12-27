@@ -21,7 +21,7 @@ public sealed class ScriptValueSetsTests
     {
         ScriptValueSets sets = new();
 
-        ScriptValues values = sets.Add([]);
+        ScriptValues values = sets.AddFromFile([]);
 
         Assert.Equal(ScriptValues.None, values);
     }
@@ -30,9 +30,9 @@ public sealed class ScriptValueSetsTests
     public void AddGivesOneSetForEqualValues()
     {
         ScriptValueSets sets = new();
-        ScriptValues first = sets.Add([CreateValue("speed", "1")]);
+        ScriptValues first = sets.AddFromFile([CreateValue("speed", "1")]);
 
-        ScriptValues second = sets.Add([CreateValue("speed", "1")]);
+        ScriptValues second = sets.AddFromFile([CreateValue("speed", "1")]);
 
         Assert.Equal(first, second);
     }
@@ -41,9 +41,9 @@ public sealed class ScriptValueSetsTests
     public void AddGivesAnotherSetForOtherValues()
     {
         ScriptValueSets sets = new();
-        ScriptValues first = sets.Add([CreateValue("speed", "1")]);
+        ScriptValues first = sets.AddFromFile([CreateValue("speed", "1")]);
 
-        ScriptValues second = sets.Add([CreateValue("speed", "2")]);
+        ScriptValues second = sets.AddFromFile([CreateValue("speed", "2")]);
 
         Assert.NotEqual(first, second);
     }
@@ -52,7 +52,7 @@ public sealed class ScriptValueSetsTests
     public void GetGivesTheValuesOfTheSet()
     {
         ScriptValueSets sets = new();
-        ScriptValues values = sets.Add([CreateValue("reach", "7")]);
+        ScriptValues values = sets.AddFromFile([CreateValue("reach", "7")]);
 
         ImmutableArray<KeyValuePair<string, JsonElement>> read = sets.Get(values);
 
@@ -65,7 +65,9 @@ public sealed class ScriptValueSetsTests
     {
         ScriptValueSets sets = new();
         JsonDocument document = JsonDocument.Parse("""{ "depth": 9 }""");
-        ScriptValues values = sets.Add([KeyValuePair.Create("depth", document.RootElement.GetProperty("depth"))]);
+        ScriptValues values = sets.AddFromFile([
+            KeyValuePair.Create("depth", document.RootElement.GetProperty("depth")),
+        ]);
 
         document.Dispose();
 
@@ -76,7 +78,7 @@ public sealed class ScriptValueSetsTests
     public void TheStateOfASaveThatNoSlotHoldsIsFreed()
     {
         ScriptValueSets sets = new();
-        ScriptValues state = sets.AddState([CreateValue("health", "3")]);
+        ScriptValues state = sets.Add([CreateValue("health", "3")]);
 
         sets.FreeUnheld(new HashSet<ScriptValues>());
 
@@ -87,7 +89,7 @@ public sealed class ScriptValueSetsTests
     public void TheStateOfASaveThatASlotHoldsStays()
     {
         ScriptValueSets sets = new();
-        ScriptValues state = sets.AddState([CreateValue("health", "4")]);
+        ScriptValues state = sets.Add([CreateValue("health", "4")]);
 
         sets.FreeUnheld(new HashSet<ScriptValues> { state });
 
@@ -98,7 +100,7 @@ public sealed class ScriptValueSetsTests
     public void TheValuesOfAFileStayWhenTheStatesOfTheSavesAreFreed()
     {
         ScriptValueSets sets = new();
-        ScriptValues values = sets.Add([CreateValue("width", "5")]);
+        ScriptValues values = sets.AddFromFile([CreateValue("width", "5")]);
 
         sets.FreeUnheld(new HashSet<ScriptValues>());
 
@@ -109,9 +111,9 @@ public sealed class ScriptValueSetsTests
     public void TwoSavesOfEqualStateGetASetEach()
     {
         ScriptValueSets sets = new();
-        ScriptValues first = sets.AddState([CreateValue("health", "6")]);
+        ScriptValues first = sets.Add([CreateValue("health", "6")]);
 
-        ScriptValues second = sets.AddState([CreateValue("health", "6")]);
+        ScriptValues second = sets.Add([CreateValue("health", "6")]);
 
         Assert.NotEqual(first, second);
     }
@@ -121,7 +123,7 @@ public sealed class ScriptValueSetsTests
     {
         using TestRun first = new();
         using TestRun second = new();
-        ScriptValues values = first.Get<World>().ScriptValueSets.Add([CreateValue("speed", "1")]);
+        ScriptValues values = first.Get<World>().ScriptValueSets.AddFromFile([CreateValue("speed", "1")]);
 
         ImmutableArray<KeyValuePair<string, JsonElement>> held = second.Get<World>().ScriptValueSets.Get(values);
 

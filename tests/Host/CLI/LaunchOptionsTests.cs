@@ -23,7 +23,7 @@ public sealed class LaunchOptionsTests
     public void OpenSetsTheProjectOfTheFile()
     {
         using TestRun run = new();
-        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
         Result read = Read(run, "open", ProjectPath);
 
@@ -35,7 +35,7 @@ public sealed class LaunchOptionsTests
     public void HeadlessMakesTheRunHeadless()
     {
         using TestRun run = new();
-        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
         Read(run, "open", ProjectPath, "--headless");
 
@@ -46,7 +46,7 @@ public sealed class LaunchOptionsTests
     public void NameNamesTheApp()
     {
         using TestRun run = new();
-        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
         Read(run, "open", ProjectPath, "--name", "my run");
 
@@ -57,7 +57,7 @@ public sealed class LaunchOptionsTests
     public void OwnerNamesTheAppThatStartedMagic()
     {
         using TestRun run = new();
-        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+        run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
         Read(run, "open", ProjectPath, "--owner", "Wizard");
 
