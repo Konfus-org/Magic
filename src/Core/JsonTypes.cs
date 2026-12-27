@@ -48,6 +48,7 @@ namespace Magic;
 [JsonSerializable(typeof(ScriptContainer))]
 [JsonSerializable(typeof(Sky))]
 [JsonSerializable(typeof(Sound))]
+[JsonSerializable(typeof(SpawnedPart))]
 [JsonSerializable(typeof(SpotLight))]
 [JsonSerializable(typeof(Tags))]
 [JsonSerializable(typeof(Transform))]

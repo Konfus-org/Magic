@@ -378,6 +378,46 @@ public sealed partial class StreamerTests
         );
     }
 
+    [Theory]
+    [InlineData("""[{ "id": 1, "step": 7 }]""", 7)]
+    [InlineData("""[{ "id": 1 }]""", 0)]
+    public void TheScriptValuesOfThePrefabFileReachTheScriptOfASpawnedEntity(string file, int step)
+    {
+        Counter counter = new();
+        Counter next = new();
+        using TestRun run = CreateWorldRun("[]", counter, next);
+        run.StartWorld();
+        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 }]""");
+        Task spawn = run.Get<World>()
+            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
+        run.UpdateUntil(() => spawn.IsCompleted && counter.Starts > 0);
+        run.WriteAsset<Prefab>("Sign.prefab", 5, file);
+
+        run.UpdateUntil(() => next.Starts > 0);
+
+        Assert.Equal(step, next.StepAtStart);
+    }
+
+    [Fact]
+    public void AScriptOfASpawnedEntityRunsOnWhenAnotherPartOfThePrefabFileChanges()
+    {
+        Counter counter = new();
+        using TestRun run = CreateWorldRun("[]", counter);
+        run.StartWorld();
+        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 }]""");
+        Task spawn = run.Get<World>()
+            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
+        run.UpdateUntil(() => spawn.IsCompleted && counter.Starts > 0);
+        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 } ]""");
+
+        run.UpdateUntil(() =>
+            run.Logged.Messages.Any(static line => line.Contains("spawned entities follow", StringComparison.Ordinal))
+        );
+        run.Update(run.CreateNextFrame());
+
+        Assert.Equal(0, counter.Stops);
+    }
+
     [Fact]
     public void AScriptThatRefusesNewValuesStaysOnItsEntity()
     {

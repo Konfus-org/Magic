@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -761,6 +762,349 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void AChangeOfThePrefabFileChangesTheEntitiesThatTheGameSpawnedFromIt()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HasReopened(run));
+
+        Assert.Equal([8, 28], GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileChangesEachSpawnAtItsOwnPlace()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+        Spawn(run, BushId, height: 40);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([0, 28, 48], GetHeights(run));
+    }
+
+    [Fact]
+    public void ASpawnedEntityStaysTheSameEntityWhenItsPrefabFileChanges()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
+        Open(run);
+        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.True(run.Get<World>().IsAlive(bush));
+    }
+
+    [Fact]
+    public void ASpawnedEntityThatTheGameMovedStaysThereWhenItsPrefabFileChanges()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
+        Open(run);
+        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        run.Get<World>().Mutate<Transform>(bush).Position = new Vector3(0, 70, 0);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([0, 70], GetHeights(run));
+    }
+
+    [Fact]
+    public void AFieldOfThePrefabFileReachesASpawnedEntityWhoseOtherFieldTheGameChanged()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
+        Open(run);
+        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        run.Get<World>().Mutate<Transform>(bush).Scale = new Vector3(2, 2, 2);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Transform at = run.Get<World>().Get<Transform>(bush);
+        Assert.Equal((28, 2), (at.Position.Y, at.Scale.X));
+    }
+
+    [Theory]
+    [InlineData(BushId, "Tests/Bush.prefab", "camera 7", true)]
+    [InlineData(LampId, "Tests/Lamp.prefab", "2", false)]
+    public void ASpawnedEntityTakesTheComponentsOfTheChangedPrefabFile(
+        ulong prefab,
+        string file,
+        string text,
+        bool hasCamera
+    )
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        Spawn(run, prefab, height: 20);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText(file, text);
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal(hasCamera, run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+    }
+
+    [Theory]
+    [InlineData("7", "7 9", new float[] { 27, 29 })]
+    [InlineData("7 9", "7", new float[] { 27 })]
+    public void AChangeOfThePartsOfAPrefabFileReachesWhereItWasSpawned(string before, string after, float[] heights)
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        run.Files.WriteText("Tests/Bush.prefab", before);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", after);
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal(heights, GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileKeepsADestroyedSpawnedEntityAway()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        run.Files.WriteText("Tests/Bush.prefab", "7 9");
+        Open(run);
+        run.Get<World>().Destroy(Spawn(run, BushId, height: 20)[0]);
+        Spawn(run, BushId, height: 40);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8 10");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([30, 48, 50], GetHeights(run));
+    }
+
+    [Fact]
+    public void APrefabFileThatDoesNotReadLeavesTheSpawnedEntities()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "no bush");
+        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+        Flush(run);
+
+        Assert.Equal([27], GetHeights(run));
+    }
+
+    [Fact]
+    public void APrefabFileThatIsDeletedLeavesTheSpawnedEntities()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+
+        run.DeleteAsset("Bush.prefab");
+        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+
+        Assert.Equal([27], GetHeights(run));
+    }
+
+    [Fact]
+    public void APrefabFileThatIsRepairedReachesTheSpawnedEntities()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        Spawn(run, BushId, height: 20);
+        using Subscription watch = WatchAssets(run);
+        run.Files.WriteText("Tests/Bush.prefab", "no bush");
+        run.UpdateUntil(() => run.Logged.Errors.Count > 0);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([28], GetHeights(run));
+    }
+
+    [Fact]
+    public void AChangeOfThePrefabFileOfThePlayerChangesThePlayer()
+    {
+        using TestRun run = CreateTextRun(
+            new TestProject { Player = new AssetHandle<Prefab>(PlayerId) },
+            yard: "5",
+            field: string.Empty
+        );
+        Open(run);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Player.prefab", "40");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([9, 9 + 40], GetHeights(run));
+    }
+
+    [Fact]
+    public void AGlobalSpawnedEntityFollowsItsPrefabFileInTheNextDomain()
+    {
+        using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
+        Open(run);
+        Entity bush = Assert.Single(Spawn(run, BushId, height: 20));
+        run.Get<World>().Mutate<Tags>(bush).Add(Tag.Global);
+        Open(run, new AssetHandle<Domain>(FieldId));
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([28], GetHeights(run));
+    }
+
+    [Fact]
+    public void ASpawnedEntityFollowsItsPrefabFileInTheNextRun()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        Spawn(last, BushId, height: 20);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "7");
+        run.RestartWorld(Result.Success(saved));
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([28], GetHeights(run));
+    }
+
+    [Fact]
+    public void APrefabFileThatChangedBetweenTwoRunsReachesTheSpawnedEntities()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        Spawn(last, BushId, height: 20);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "8 9");
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Equal([28, 29], GetHeights(run));
+    }
+
+    [Fact]
+    public void ARestorePointKeepsWhatTheGameChangedInTheSpawnedEntities()
+    {
+        using TestRun last = CreateJsonRun(bush: "7 9 11");
+        Open(last);
+        ImmutableArray<Entity> bushes = Spawn(last, BushId, height: 20);
+        last.Get<World>().Destroy(bushes[0]);
+        last.Get<World>().Mutate<Transform>(bushes[1]).Position = new Vector3(0, 70, 0);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "7 9 11");
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Equal([31, 70], GetHeights(run));
+    }
+
+    [Fact]
+    public void ASpawnAfterARestoreIsApartFromTheSpawnsOfTheSave()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        Spawn(last, BushId, height: 20);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "7");
+        run.RestartWorld(Result.Success(saved));
+        Spawn(run, BushId, height: 40);
+        using Subscription watch = WatchAssets(run);
+
+        run.Files.WriteText("Tests/Bush.prefab", "8");
+        run.UpdateUntil(() => HaveSpawnedFollowed(run));
+
+        Assert.Equal([28, 48], GetHeights(run));
+    }
+
+    [Fact]
+    public void ARestoreGoesWithoutTheEntitiesOfASpawnedPrefabThatDoesNotLoad()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        Spawn(last, BushId, height: 20);
+        Spawn(last, LampId, height: 20);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "no bush");
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Equal([22], GetHeights(run));
+    }
+
+    [Fact]
+    public void ARestoreLogsTheSpawnedPrefabThatDoesNotLoad()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        Spawn(last, BushId, height: 20);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "no bush");
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Contains("Tests/Bush.prefab", Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARestoreBringsBackACopyThatTheGameMadeOfASpawnedEntity()
+    {
+        using TestRun last = CreateJsonRun(bush: "7");
+        Open(last);
+        World world = last.Get<World>();
+        Entity copy = world.Create(world.GetComponents(Assert.Single(Spawn(last, BushId, height: 20))));
+        world.Mutate<Transform>(copy).Position = new Vector3(0, 70, 0);
+        byte[] saved = Save(last);
+        using TestRun run = CreateJsonRun(bush: "7");
+
+        run.RestartWorld(Result.Success(saved));
+
+        Assert.Equal([27, 70], GetHeights(run));
+    }
+
+    [Fact]
+    public void ASaveHoldsACopyOfASpawnedEntityWhosePrefabIsGone()
+    {
+        Kept kept = new();
+        using TestRun run = CreateSaveRun(kept);
+        Open(run);
+        World world = run.Get<World>();
+        IComponent[] tree = world.GetComponents(Spawn(run, Scene.TreeId, height: 20)[0]);
+        Open(run, new AssetHandle<Domain>(FieldId));
+        world.Create(tree);
+
+        Save(run);
+
+        Assert.Single(kept.Last.Changes.Made);
+    }
+
+    [Fact]
+    public void AChangedPrefabFileIsNoErrorWithoutTheEcs()
+    {
+        using TestRun run = new(Scene.Assets, Scene.Register);
+        run.WriteAsset<Prefab>("Tree.prefab", Scene.TreeId, "changed");
+        int frames = 0;
+
+        run.UpdateUntil(() => frames++ > 50);
+
+        Assert.Empty(run.Logged.Errors);
+    }
+
+    [Fact]
     public void AChangeOfThePrefabFileKeepsADestroyedEntityAway()
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4 1", field: string.Empty);
@@ -957,6 +1301,33 @@ public sealed class WorldTests
             ]
         );
 
+    // A run that saves as JSON, so that the next run reads only what the save holds.
+    private static TestRun CreateJsonRun(string bush)
+    {
+        TestRun run = CreateTextRun(
+            new TestProject { EntryPoint = new AssetHandle<Domain>(Scene.YardId) },
+            yard: string.Empty,
+            field: string.Empty,
+            static gem => gem.Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
+        );
+        run.Files.WriteText("Tests/Bush.prefab", bush);
+
+        return run;
+    }
+
+    // Spawns the prefab at the height, and gives its entities.
+    private static ImmutableArray<Entity> Spawn(TestRun run, ulong prefab, float height) =>
+        Finish(
+            run,
+            run.Get<World>()
+                .SpawnAsync(
+                    new AssetHandle<Prefab>(prefab),
+                    new Transform { Position = new Vector3(0, height, 0) },
+                    null,
+                    CancellationToken.None
+                )
+        ).Value;
+
     // Tells the assets of each file of the project that changes, as a gem that watches the files does.
     private static Subscription WatchAssets(TestRun run)
     {
@@ -967,6 +1338,9 @@ public sealed class WorldTests
 
     private static bool HasReopened(TestRun run) =>
         run.Logged.Messages.Any(static line => line.Contains("again", StringComparison.Ordinal));
+
+    private static bool HaveSpawnedFollowed(TestRun run) =>
+        run.Logged.Messages.Any(static line => line.Contains("spawned entities follow", StringComparison.Ordinal));
 
     // The height of each entity of the world, from the lowest.
     private static ImmutableArray<float> GetHeights(TestRun run) =>
@@ -1064,6 +1438,14 @@ public sealed class WorldTests
         }
 
         public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => Result.Success(_saves[bytes[0]]);
+    }
+
+    private sealed class JsonSaves(JsonDialect json) : ISaveSerializer
+    {
+        public Result<byte[]> Write(SaveData data) =>
+            Result.Success(JsonSerializer.SerializeToUtf8Bytes(data, json.Options));
+
+        public Result<SaveData> Read(ReadOnlySpan<byte> bytes) => json.Read<SaveData>(bytes);
     }
 
     // Keeps whether the flush had ended each time that a domain arrived.
@@ -1170,7 +1552,7 @@ public sealed class WorldTests
     }
 
     // Reads the height of each part of a prefab. The word spawn before the heights tags the parts, and the word camera
-    // gives them a camera.
+    // gives them a camera. A text that starts with the word no fails.
     private sealed class TextPrefabs : IAssetImporter<Prefab>
     {
         public int Version => 1;
@@ -1188,6 +1570,8 @@ public sealed class WorldTests
             ImmutableArray<IComponent> cameras = text.StartsWith("camera", StringComparison.Ordinal)
                 ? [new Camera()]
                 : [];
+            if (text.StartsWith("no", StringComparison.Ordinal))
+                return Task.FromResult<Result<Prefab>>(Result.Failure("a word is no height."));
 
             return Task.FromResult(
                 Result.Success(

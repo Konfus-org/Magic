@@ -5,10 +5,10 @@ namespace Magic.Worlds;
 /// saves its entities.
 /// </summary>
 /// <remarks>
-/// The world saves its entities to a save file, and before a domain that changed opens again. The hook runs on the
-/// game thread just before each, so what it writes is in the save file and in the entities that come again. The saved
-/// state comes back in the components with the entities. A gem whose state is in the components already does not need
-/// the hook.
+/// The world saves its entities to a save file, and before they take what changed in the files of their domain or their
+/// prefab. The hook runs on the game thread just before each, so what it writes is in the save file and in the entities
+/// that come again. The saved state comes back in the components with the entities. A gem whose state is in the
+/// components already does not need the hook.
 /// </remarks>
 public interface IHookIntoWorldSave
 {

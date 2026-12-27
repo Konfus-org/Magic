@@ -12,24 +12,25 @@ using Magic.Utils;
 namespace Magic.Worlds;
 
 /// <summary>
-/// What differs in one entity that a domain placed: the components it has now, and the types that it lost.
+/// What differs in one entity that a prefab made: the components it has now, and the types that it lost.
 /// </summary>
 /// <param name="Set">The components that the entity gained or changed, by type name.</param>
 /// <param name="Removed">The type names of the components that the entity lost.</param>
 public sealed record EntityChange(IReadOnlyDictionary<string, IComponent> Set, ImmutableArray<string> Removed);
 
 /// <summary>
-/// How a world differs from the entities that the files of its domains make, in memory: no JSON is made to find it or
-/// to apply it.
+/// How a world differs from the entities that the files of its domains and its spawned prefabs make, in memory: no JSON
+/// is made to find it or to apply it.
 /// </summary>
 /// <remarks>
-/// The entities that a domain placed are by their key. A component is the same when its type says it is equal, so a
-/// type with an equality that is too strict only adds a value that did not change.
+/// The entities that a domain placed and those that the game spawned from a prefab are the placed entities, by their
+/// key. A spawned entity always differs, as only it says what it was spawned from and where. A component is the same
+/// when its type says it is equal, so a type with an equality that is too strict only adds a value that did not change.
 /// </remarks>
 /// <param name="Changed">The placed entities that the base holds and that differ, by key.</param>
 /// <param name="Added">The placed entities that the base lacks, by key, with all their components.</param>
 /// <param name="Gone">The keys of the placed entities that the base holds and the world lacks.</param>
-/// <param name="Made">The entities without an owner.</param>
+/// <param name="Made">The entities that no prefab made.</param>
 /// <param name="IsPaused">Whether the world is paused.</param>
 /// <param name="TimeScale">How fast the world runs.</param>
 public sealed record WorldChanges(

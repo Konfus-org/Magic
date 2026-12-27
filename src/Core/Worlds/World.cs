@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -35,8 +36,9 @@ internal readonly record struct DomainRead(
 /// </summary>
 /// <remarks>
 /// Each entity call goes to the ECS that a gem gives. Content comes and goes one load at a time. Each entity that a
-/// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. Make entity calls on the
-/// game thread. Make the other calls on any thread.
+/// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. An entity that was spawned
+/// from a prefab follows its file in the same way. Make entity calls on the game thread. Make the other calls on any
+/// thread.
 /// </remarks>
 public sealed class World : Disposable, IEcs, IWorldSettings
 {
@@ -66,6 +68,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Each open domain as it was read, which a save and a reopen compare the entities with. Game thread.
     private readonly Dictionary<AssetHandle<Domain>, DomainRead> _read = [];
 
+    // Each prefab that entities of the world were spawned from, as they took it up last, which a save and a change of
+    // its file compare them with. Work that holds the turn adds on any thread, and a save can read at the same time.
+    private readonly ConcurrentDictionary<AssetHandle<Prefab>, Prefab> _spawnedFrom = [];
+
     private readonly IEcs? _ecs;
 
     private readonly ISaveSerializer? _serializer;
@@ -80,6 +86,9 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // The writes of the saves so far. Each reads the material sets and the script values of the world that it took. Game
     // thread.
     private Task _saving = Task.CompletedTask;
+
+    // The number of the last spawn. Work that holds the turn uses it.
+    private int _lastSpawn;
 
     // Counts the frames of the game thread, for the settle limit. Game thread.
     private uint _frame;
@@ -319,8 +328,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             }
 
             ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
+            ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns = await ReadSpawnsAsync(saved.Changes, cancel)
+                .ConfigureAwait(false);
             ImmutableArray<ImmutableArray<IComponent>> entities = await Task.Run(
-                    () => saved.Changes.ApplyTo(GetPlacedByKey(domains)),
+                    () => saved.Changes.ApplyTo(GetPlacedByKey(domains, spawns)),
                     cancel
                 )
                 .ConfigureAwait(false);
@@ -440,7 +451,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         DomainRead opened = read.Value;
         ImmutableArray<ImmutableArray<IComponent>> placed = GetEntities(opened);
         ImmutableArray<ImmutableArray<IComponent>> player =
-            playerPrefab == AssetHandle<Prefab>.None ? [] : GetPlayer(domain, placed, playerLoaded);
+            playerPrefab == AssetHandle<Prefab>.None ? [] : GetPlayer(domain, playerPrefab, placed, playerLoaded);
         await ReplaceAsync(
                 [.. placed, .. player],
                 loadingScreen,
@@ -461,9 +472,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// Loads <paramref name="prefab"/>, puts it in the world at <paramref name="at"/>, and returns its entities.
     /// </summary>
     /// <remarks>
-    /// The caller destroys the entities. When a domain replaces the world, the entities that are still there go. It
-    /// returns why not when the prefab does not load or no gem gives the ECS. For a single entity, use
-    /// <see cref="Create"/>.
+    /// The caller destroys the entities. When a domain replaces the world, the entities that are still there go. When
+    /// the file of the prefab changes, they take the change, but what the game changed in them stays. An entity whose
+    /// scripts change with the file, or that loses a component, is made again as another entity. It returns why not
+    /// when the prefab does not load or no gem gives the ECS. For a single entity, use <see cref="Create"/>.
     /// </remarks>
     public async Task<Result<ImmutableArray<Entity>>> SpawnAsync(
         AssetHandle<Prefab> prefab,
@@ -479,8 +491,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (!loaded.Ok)
             return Result.Failure(loaded.Error);
 
-        ImmutableArray<ImmutableArray<IComponent>> coming = GetEntities(loaded.Value, at);
+        // The file can change while the spawn waits for its turn, and only what is in the world then follows it.
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        loaded = await _assets.LoadAsync(prefab, null, cancel).ConfigureAwait(false);
+        if (!loaded.Ok)
+            return Result.Failure(loaded.Error);
+
+        ImmutableArray<ImmutableArray<IComponent>> coming = AddSpawn(prefab, loaded.Value, at);
         await _threads.Enter(EngineThread.Game);
 
         return Result.Success(CreateEntities(coming));
@@ -535,7 +552,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<AssetHandle<Domain>> open = Domains;
         ImmutableArray<DomainRead> domains = [.. open.Select(domain => _read[domain])];
 
-        // A copy of each entity's components: the placed by their keys, the others as made.
+        // A copy of each entity's components: the placed and the spawned by their keys, the others as made.
+        HashSet<SpawnedPart> spawned = [];
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> placed = [];
         ImmutableArray<IReadOnlyDictionary<string, IComponent>>.Builder made = ImmutableArray.CreateBuilder<
             IReadOnlyDictionary<string, IComponent>
@@ -545,16 +563,28 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
             if (Has<Owner>(entity))
                 placed[GetKey(Get<Owner>(entity))] = components;
+            // The game can make a copy of a spawned entity, with its components. It is no part of the spawn, and it can
+            // outlive the spawn and its prefab.
+            else if (
+                Has<SpawnedPart>(entity)
+                && _spawnedFrom.ContainsKey(Get<SpawnedPart>(entity).Prefab)
+                && placed.TryAdd(GetKey(Get<SpawnedPart>(entity)), components)
+            )
+                spawned.Add(Get<SpawnedPart>(entity) with { Index = 0 });
             else
                 made.Add(components);
         }
 
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns =
+        [
+            .. spawned.Select(spawn => (spawn, _spawnedFrom[spawn.Prefab])),
+        ];
         ImmutableArray<IReadOnlyDictionary<string, IComponent>> unowned = made.ToImmutable();
         bool isPaused = IsPaused;
         float timeScale = TimeScale;
         Task<Result<byte[]>> saving = Task.Run(() =>
         {
-            WorldChanges changes = WorldChanges.Compare(GetPlacedByKey(domains), placed) with
+            WorldChanges changes = WorldChanges.Compare(GetPlacedByKey(domains, spawns, isForSave: true), placed) with
             {
                 Made = unowned,
                 IsPaused = isPaused,
@@ -613,19 +643,37 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Started.FireAndForget(_log);
     }
 
-    // The entities that the files of the domains place, by their keys.
+    // The entities that the files of the domains and of the spawned prefabs make, by their keys. For a save, a spawned
+    // one goes without its SpawnedPart, so that the save holds the part of each: no file says what the game spawned.
     private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
-        ImmutableArray<DomainRead> domains
+        ImmutableArray<DomainRead> domains,
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns,
+        bool isForSave = false
     )
     {
-        ImmutableArray<IComponent>[] entities = [.. domains.SelectMany(domain => GetEntities(domain))];
+        ImmutableArray<IComponent>[] entities =
+        [
+            .. domains.SelectMany(domain => GetEntities(domain)),
+            .. spawns.SelectMany(static spawned => GetEntities(spawned.Prefab, spawned.Spawn)),
+        ];
         KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] placed = new KeyValuePair<
             string,
             IReadOnlyDictionary<string, IComponent>
         >[entities.Length];
 
-        // GetEntities puts the owner of each entity last.
-        Parallel.For(0, entities.Length, i => placed[i] = new(GetKey((Owner)entities[i][^1]), ToByType(entities[i])));
+        // GetEntities puts the owner or the spawned part of each entity last.
+        Parallel.For(
+            0,
+            entities.Length,
+            i =>
+            {
+                Dictionary<string, IComponent> components = ToByType(entities[i]);
+                if (isForSave)
+                    components.Remove(nameof(SpawnedPart));
+
+                placed[i] = new(GetKey(entities[i][^1]), components);
+            }
+        );
 
         return [with(placed)];
     }
@@ -633,8 +681,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private static Dictionary<string, IComponent> ToByType(IEnumerable<IComponent> components) =>
         components.ToDictionary(component => component.GetType().Name);
 
-    // The key of a placed entity, the same in each run.
+    // The key of a placed or a spawned entity by its Owner or its SpawnedPart, the same in each run.
+    private static string GetKey(IComponent source) =>
+        source is SpawnedPart part ? GetKey(part) : GetKey((Owner)source);
+
     private static string GetKey(Owner owner) => $"{owner.Domain.Id}/{owner.Prefab.Id}/{owner.Index}";
+
+    private static string GetKey(SpawnedPart part) => $"spawn/{part.Spawn}/{part.Index}";
 
     // Each part of the prefab put at the transform at, with its transform in the world: a part before the parts under
     // it. It is the order in which the world spawns the parts, so a part's place in the list is the Owner.Index of the
@@ -663,9 +716,18 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // One entity for each part of the prefab, as PlaceParts orders and places them.
-    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, Transform at) =>
-        ImmutableArray.CreateRange(PlaceParts(prefab, at), ToComponents);
+    // One entity for each part of the prefab of the spawn, as PlaceParts orders and places them, each with its part.
+    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, SpawnedPart spawn) =>
+        [.. PlaceParts(prefab, spawn.At).Select((part, index) => ToComponents(part).Add(spawn with { Index = index }))];
+
+    // Whether an entity with the components now can take the components coming and stay the same entity. Only a new
+    // entity starts its scripts over, and Set takes no component off.
+    private static bool CanTake(IReadOnlyDictionary<string, IComponent> now, Dictionary<string, IComponent> coming) =>
+        now.Keys.All(coming.ContainsKey)
+        && (
+            !now.TryGetValue(nameof(ScriptContainer), out IComponent? scripts)
+            || scripts.Equals(coming[nameof(ScriptContainer)])
+        );
 
     // The components of the entity of a placed part: those of the part, with its transform where it is placed.
     private static ImmutableArray<IComponent> ToComponents(PlacedPart placed) =>
@@ -711,6 +773,81 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 );
             }
         }
+    }
+
+    // A new spawn of the prefab at the transform at: its entities, each with its SpawnedPart. Hold the turn. When
+    // entities of the prefab are in the world already, it is made as they are: if loaded is newer, the change of its
+    // file has yet to reach them, and it reaches this spawn with them.
+    private ImmutableArray<ImmutableArray<IComponent>> AddSpawn(
+        AssetHandle<Prefab> prefab,
+        Prefab loaded,
+        Transform at
+    ) =>
+        GetEntities(
+            _spawnedFrom.GetOrAdd(prefab, loaded),
+            new SpawnedPart
+            {
+                Prefab = prefab,
+                At = at,
+                Spawn = ++_lastSpawn,
+            }
+        );
+
+    // Lets go of each prefab that no entity of the world was spawned from. Game thread.
+    private void DropUnusedSpawnedFrom()
+    {
+        HashSet<AssetHandle<Prefab>> used = [];
+        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        {
+            foreach (ref readonly SpawnedPart part in chunk.First)
+            {
+                used.Add(part.Prefab);
+            }
+        }
+
+        foreach (AssetHandle<Prefab> prefab in _spawnedFrom.Keys.Except(used))
+        {
+            _spawnedFrom.TryRemove(prefab, out _);
+        }
+    }
+
+    // The spawns whose entities the changes hold, each with its prefab. A prefab that does not load is an error, and
+    // its spawns are left out. Hold the turn.
+    private async Task<ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)>> ReadSpawnsAsync(
+        WorldChanges changes,
+        CancellationToken cancel
+    )
+    {
+        HashSet<SpawnedPart> spawns = [];
+        foreach (EntityChange change in changes.Changed.Values)
+        {
+            if (change.Set.TryGetValue(nameof(SpawnedPart), out IComponent? part))
+                spawns.Add((SpawnedPart)part with { Index = 0 });
+        }
+
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)>.Builder read = ImmutableArray.CreateBuilder<(
+            SpawnedPart Spawn,
+            Prefab Prefab
+        )>(spawns.Count);
+        foreach (IGrouping<AssetHandle<Prefab>, SpawnedPart> spawned in spawns.GroupBy(static spawn => spawn.Prefab))
+        {
+            Result<Prefab> loaded = await _assets.LoadAsync(spawned.Key, null, cancel).ConfigureAwait(false);
+            if (!loaded.Ok)
+            {
+                _log.Error($"The save goes without the entities of a spawned prefab: {loaded.Error}");
+
+                continue;
+            }
+
+            Prefab prefab = _spawnedFrom.GetOrAdd(spawned.Key, loaded.Value);
+            foreach (SpawnedPart spawn in spawned)
+            {
+                _lastSpawn = Math.Max(_lastSpawn, spawn.Spawn);
+                read.Add((spawn, prefab));
+            }
+        }
+
+        return read.ToImmutable();
     }
 
     private void RecordPhase(long start, string phase) =>
@@ -943,6 +1080,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             }
 
             CreateEntities(arriving);
+            DropUnusedSpawnedFrom();
             if (time is { } saved)
             {
                 IsPaused = saved.IsPaused;
@@ -1067,10 +1205,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // Opens again each open domain that is or places one of the changed assets.
+    // Gives the changed assets to the entities that were spawned from one, and opens again each open domain that is or
+    // places one.
     private async Task ReopenAsync(HashSet<ulong> changed, CancellationToken cancel)
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (_ecs is null)
+            return;
+
+        DropUnusedSpawnedFrom();
+        foreach (AssetHandle<Prefab> prefab in _spawnedFrom.Keys.Where(prefab => changed.Contains(prefab.Id)))
+        {
+            await FollowAsync(prefab, cancel).ConfigureAwait(false);
+        }
+
         await _threads.Enter(EngineThread.Game);
         foreach (AssetHandle<Domain> open in Domains)
         {
@@ -1099,7 +1248,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         (
             Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasPlaced,
             Dictionary<string, IReadOnlyDictionary<string, IComponent>> filePlaced
-        ) = await Task.Run(() => (GetPlacedByKey([was]), GetPlacedByKey([read.Value])), cancel).ConfigureAwait(false);
+        ) = await Task.Run(() => (GetPlacedByKey([was], []), GetPlacedByKey([read.Value], [])), cancel)
+            .ConfigureAwait(false);
 
         // From here to the end there is no wait, so no frame runs between what is read of the entities and the change
         // of them: a change of the game is in the copy, and an entity that the game destroyed stays destroyed.
@@ -1139,6 +1289,98 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                     owned.Add(chunk.Entities[i]);
             }
         }
+    }
+
+    // Gives the entities that were spawned from the prefab what changed in its file. A field that the game changed keeps
+    // that change.
+    private async Task FollowAsync(AssetHandle<Prefab> prefab, CancellationToken cancel)
+    {
+        // A file that does not read again gives the prefab that loaded before, and the assets log why.
+        Result<Prefab> read = await _assets.LoadAsync(prefab, null, cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (!read.Ok)
+        {
+            _log.Error($"The entities spawned from {_assets.GetPath(prefab)} stay as they are: {read.Error}");
+
+            return;
+        }
+
+        Prefab was = _spawnedFrom[prefab];
+        if (ReferenceEquals(read.Value, was))
+            return;
+
+        HashSet<SpawnedPart> spawns =
+        [
+            .. ListSpawned(prefab).Select(entity => Get<SpawnedPart>(entity) with { Index = 0 }),
+        ];
+
+        // What the files make, on a worker, as when a domain opens again.
+        (
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasMade,
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> fileMakes
+        ) = await Task.Run(
+                () =>
+                    (
+                        GetPlacedByKey([], [.. spawns.Select(spawn => (spawn, was))]),
+                        GetPlacedByKey([], [.. spawns.Select(spawn => (spawn, read.Value))])
+                    ),
+                cancel
+            )
+            .ConfigureAwait(false);
+
+        // From here to the end there is no wait, as when a domain opens again.
+        await _threads.Enter(EngineThread.Game);
+        RunSaveHooks();
+        Dictionary<string, Entity> entities = [];
+        Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
+        foreach (Entity entity in ListSpawned(prefab))
+        {
+            // A copy that the game made of a spawned entity is no part of the spawn, so it stays as it is.
+            string key = GetKey(Get<SpawnedPart>(entity));
+            if (entities.TryAdd(key, entity))
+                now[key] = ToByType(GetComponents(entity));
+        }
+
+        // The game can hold the entities that its spawn returned, so each stays the same entity where it can.
+        List<ImmutableArray<IComponent>> coming = [];
+        foreach (
+            ImmutableArray<IComponent> components in WorldChanges
+                .Compare(wasMade, now)
+                .TakeFrom(wasMade, fileMakes, _json, ScriptValueSets)
+                .ApplyTo(fileMakes)
+        )
+        {
+            Dictionary<string, IComponent> byType = ToByType(components);
+            string key = GetKey(byType[nameof(SpawnedPart)]);
+            if (now.TryGetValue(key, out IReadOnlyDictionary<string, IComponent>? held) && CanTake(held, byType))
+            {
+                Ecs.Set(entities[key], components.AsSpan());
+                entities.Remove(key);
+            }
+            else
+                coming.Add(components);
+        }
+
+        Ecs.DestroyMany([.. entities.Values]);
+        CreateEntities([.. coming]);
+        _spawnedFrom[prefab] = read.Value;
+        _log.Info($"The {now.Count} spawned entities follow the change of {_assets.GetPath(prefab)}.");
+    }
+
+    // Each entity that was spawned from the prefab.
+    private List<Entity> ListSpawned(AssetHandle<Prefab> prefab)
+    {
+        List<Entity> spawned = [];
+        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                if (chunk.First[i].Prefab == prefab)
+                    spawned.Add(chunk.Entities[i]);
+            }
+        }
+
+        return spawned;
     }
 
     // The entities of the loading screen of the project.
@@ -1213,9 +1455,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // The entities of the player. No domain owns them, so they stay when the domain opens again.
+    // The entities of the player, a spawn. No domain owns them, so they stay when the domain opens again.
     private ImmutableArray<ImmutableArray<IComponent>> GetPlayer(
         AssetHandle<Domain> domain,
+        AssetHandle<Prefab> prefab,
         ImmutableArray<ImmutableArray<IComponent>> placed,
         Result<Prefab> loaded
     )
@@ -1237,10 +1480,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         {
             _log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
 
-            return GetEntities(loaded.Value, new Transform());
+            return AddSpawn(prefab, loaded.Value, new Transform());
         }
 
-        return GetEntities(loaded.Value, new Transform { Position = at.Position, Rotation = at.Rotation });
+        return AddSpawn(prefab, loaded.Value, new Transform { Position = at.Position, Rotation = at.Rotation });
     }
 }
 

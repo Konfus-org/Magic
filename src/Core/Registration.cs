@@ -151,6 +151,7 @@ internal static class Registration
             .Component(JsonTypes.Default.ScriptContainer)
             .Component(JsonTypes.Default.Sky)
             .Component(JsonTypes.Default.Sound)
+            .Component(JsonTypes.Default.SpawnedPart)
             .Component(JsonTypes.Default.SpotLight)
             .Component(JsonTypes.Default.Tags)
             .Component(JsonTypes.Default.Transform)

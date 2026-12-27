@@ -140,6 +140,8 @@ Reloads an asset when its file changes on disk, while Magic runs. It is for deve
 folder, and a changed file loads at the next restart.
 
 - It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
+- The entities of an open domain, the entities that the game spawned from a prefab and the player take what changes in
+  their files. What the game changed in them stays.
 - A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
 - Each changed asset gets `AssetChanged`, also one that nothing on the CPU holds, such as a texture that only the GPU
   holds. The GPU loads its textures and materials again by id. A changed shader file compiles again the shaders
@@ -250,7 +252,9 @@ Writes the saves of the game as files, and reads them. Provides `ISaveSerializer
 `save` and `load`.
 
 - A save is the open domains and what the world changed in them: only the components that differ from what the
-  files of the domains make.
+  files of the domains make. For an entity that was spawned from a prefab, it is also the prefab and the place, so
+  the entity follows the file of the prefab after a load too.
+- If the prefab of an entity does not load, a load of the save logs an error and goes without the entity.
 - Without this gem, a restart of the run keeps no world state.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it, so
   a change of the code does not cost the rest of the world.
