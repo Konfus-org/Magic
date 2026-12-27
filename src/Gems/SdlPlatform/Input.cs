@@ -405,9 +405,14 @@ internal sealed class Input : Disposable, IInput
         return states;
     }
 
+    // Removes a device and its controls. SDL can report the end of a device that never came, such as a keyboard that was
+    // unplugged before the input listed what is plugged in.
     private void RemoveDevice(DeviceKind kind, uint id)
     {
         int index = FindIndex(kind, id);
+        if (index < 0)
+            return;
+
         _devices.RemoveAt(index);
         _controls.RemoveAt(index);
     }
