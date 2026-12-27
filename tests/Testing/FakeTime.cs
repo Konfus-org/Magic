@@ -16,6 +16,22 @@ public sealed class FakeTime : TimeProvider
     // The UTC time. It is also the timestamp, which so is never 0, as 0 means "no start" where a time is recorded.
     private long _ticks = MemoryFileSystem.FirstWrite.Ticks;
 
+    /// <summary>
+    /// Whether a timer waits for the clock.
+    /// </summary>
+    /// <remarks>
+    /// Work on another thread makes its timer some time after the test started it. A test waits for this before it
+    /// moves the clock on, so that the timer counts from the time that the test expects.
+    /// </remarks>
+    public bool HasTimer
+    {
+        get
+        {
+            lock (_lock)
+                return _timers.Count > 0;
+        }
+    }
+
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;

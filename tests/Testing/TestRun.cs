@@ -68,6 +68,7 @@ public sealed class TestRun : Disposable
     {
         ArgumentNullException.ThrowIfNull(project);
         Files = project.Files;
+        Files.CreateDirectory(Folders.Resources);
         Files.CreateDirectory(ProjectFolder);
         foreach (TestAsset asset in project.Assets)
         {

@@ -29,6 +29,21 @@ public sealed class MemoryFileSystem : IFileSystem
     // Each watched folder, with what gets the paths that change under it.
     private ImmutableList<(string Folder, Action<string> Changed)> _watches = [];
 
+    // Written by the test, and read on the thread of a write.
+    private volatile bool _isFull;
+
+    /// <summary>
+    /// Whether the disk has no room, so that each write and each new file or folder fails.
+    /// </summary>
+    /// <remarks>
+    /// What is there stays, and can be read and deleted. <see cref="WriteBytes"/> still writes, as it is for the test.
+    /// </remarks>
+    public bool IsFull
+    {
+        get => _isFull;
+        set => _isFull = value;
+    }
+
     /// <summary>
     /// The time of the first write. Each later write is one second after the one before it.
     /// </summary>
@@ -70,6 +85,9 @@ public sealed class MemoryFileSystem : IFileSystem
     /// <inheritdoc/>
     public Result CreateDirectory(string path)
     {
+        if (IsFull && !DirectoryExists(path))
+            return CreateFull(path);
+
         string folder = Normalize(path);
         ImmutableInterlocked.Update(ref _disk, disk => disk with { Folders = disk.Folders.Add(folder) });
         Tell(path);
@@ -149,6 +167,9 @@ public sealed class MemoryFileSystem : IFileSystem
     /// <inheritdoc/>
     public Result WriteText(string path, string contents)
     {
+        if (IsFull)
+            return CreateFull(path);
+
         WriteBytes(path, _utf8.GetBytes(contents));
 
         return Result.Success();
@@ -167,6 +188,9 @@ public sealed class MemoryFileSystem : IFileSystem
     /// <inheritdoc/>
     public Task<Result> WriteBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
+        if (IsFull)
+            return Task.FromResult<Result>(CreateFull(path));
+
         WriteBytes(path, bytes.ToArray());
 
         return Task.FromResult(Result.Success());
@@ -226,6 +250,9 @@ public sealed class MemoryFileSystem : IFileSystem
         if (Find(sourceFile) is not { } source)
             return CreateMissing(sourceFile);
 
+        if (IsFull)
+            return CreateFull(destinationFile);
+
         WriteBytes(destinationFile, source.Bytes);
 
         return Result.Success();
@@ -243,6 +270,9 @@ public sealed class MemoryFileSystem : IFileSystem
         string folder = GetParent(key);
         if (folder.Length > 0 && !DirectoryExists(folder))
             return CreateMissing(folder);
+
+        if (IsFull)
+            return CreateFull(path);
 
         if (!FileExists(path))
             Append(path, []);
@@ -268,6 +298,8 @@ public sealed class MemoryFileSystem : IFileSystem
     }
 
     private static Failure CreateMissing(string path) => Result.Failure($"{path} does not exist.");
+
+    private static Failure CreateFull(string path) => Result.Failure($"{path} was not written: the disk is full.");
 
     private static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/');
 
