@@ -106,7 +106,7 @@ public BakeVaryings BakeImpostorVertex(uint vertex_index : SV_VulkanVertexID)
     return out;
 }
 
-// The surface of the mesh at the fragment, written into the view's tile of the atlases.
+// The surface of the mesh at the pixel, written into the view's tile of the atlases.
 [shader("pixel")]
 public BakeTargets BakeImpostorPixel<TMaterial : IMaterial>(BakeVaryings in, bool is_front : SV_IsFrontFace)
 {

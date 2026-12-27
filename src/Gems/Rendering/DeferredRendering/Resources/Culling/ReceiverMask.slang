@@ -7,7 +7,7 @@
 // depth buffer, and culls with a stencil test while it draws:
 // - The paper's "reversed" shadow test is made from the other side: each pixel of the camera's depth, a surface that
 //   the camera sees, goes into the caster view and sets its texel. It sets the same texels as the paper's test, as both
-//   mark the light-space places of the visible receiver fragments, with no pass over the world's geometry.
+//   mark the light-space places of the visible receiver pixels, with no pass over the world's geometry.
 // - The mask is MASK_SIZE texels on a side for each caster view, and a pyramid of the max of each 2x2 texels over it,
 //   which the culling reads as a hierarchical test of each caster's light-space bounding rectangle, as the paper's
 //   occlusion queries test a node's bounding box against the mask.

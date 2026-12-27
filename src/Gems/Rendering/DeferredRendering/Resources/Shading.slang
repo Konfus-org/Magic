@@ -1,4 +1,4 @@
-// What the renderer's passes that shade a surface read, and the surface of a fragment of a mesh from its material with
+// What the renderer's passes that shade a surface read, and the surface of a pixel of a mesh from its material with
 // the renderer's specular anti-aliasing: a port of parts of Bevy's crates/bevy_pbr/src/prepass/prepass.wesl, Bevy
 // v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Core's Surface/MaterialSurface.slang evaluates the material.
 //
@@ -42,7 +42,7 @@ public ShadingConstants LoadShadingConstants() { return LoadConstants<ShadingCon
 
 public GpuLights LoadLights(ShadingConstants constants) { return LoadConstants<GpuLights>(constants.lights); }
 
-// Evaluates the instance's material at a fragment (EvaluateMaterialSurface in Surface/MaterialSurface.slang), with the
+// Evaluates the instance's material at a pixel (EvaluateMaterialSurface in Surface/MaterialSurface.slang), with the
 // roughness of the geometric specular anti-aliasing.
 public MaterialSurface EvaluateMaterial<TMaterial : IMaterial>(
     GpuView view, WorldConstants world, GpuInstance instance, MeshVaryings in, bool is_front)
