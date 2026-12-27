@@ -45,8 +45,11 @@ public readonly record struct ViewPointEffects
     /// <summary>
     /// Finds the rows of the effect whose struct <paramref name="effect"/> declares.
     /// </summary>
-    /// <returns>The rows. Their count is 0 when the view sees none.</returns>
-    public GpuPointEffects Find(AssetHandle<Shader> effect) => FindRows(effect.Id);
+    /// <returns>
+    /// The rows. Their count is 0 when the view sees none, and for a shader that is no asset.
+    /// </returns>
+    public GpuPointEffects Find(AssetHandle<Shader> effect) =>
+        effect == AssetHandle<Shader>.None ? default : FindRows(effect.Id);
 
     /// <summary>
     /// Finds the rows of the shader whose id is <paramref name="shader"/>, or of <see cref="AmbianceRows"/>.

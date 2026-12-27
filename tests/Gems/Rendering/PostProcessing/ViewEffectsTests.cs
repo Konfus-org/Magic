@@ -76,6 +76,16 @@ public sealed class ViewEffectsTests
         Assert.Equal(0u, found.Count);
     }
 
+    [Fact]
+    public void AnEffectThatIsNoAssetDoesNotFindTheRowsOfTheAmbiances()
+    {
+        ViewPointEffects effects = new(new GpuBuffer(9), [ViewPointEffects.AmbianceRows]);
+
+        GpuPointEffects found = effects.Find(AssetHandle<Shader>.None);
+
+        Assert.Equal(0u, found.Count);
+    }
+
     // The fog with the value 4 in the first row of params, and the rain with the value 5 in the last 4 bytes.
     private static ViewCameraEffects CreateCameraEffects() =>
         new(
