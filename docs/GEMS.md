@@ -252,6 +252,8 @@ Writes the saves of the game as files, and reads them. Provides `ISaveSerializer
 - A save is the open domains and what the world changed in them: only the components that differ from what the
   files of the domains make.
 - Without this gem, a restart of the run keeps no world state.
+- A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it, so
+  a change of the code does not cost the rest of the world.
 - A change of the format is a new version. Old saves do not load.
 
 ### ErrorReport

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text;
 using Magic.Ecs.Components;
 using Magic.Testing;
 using Magic.Worlds;
@@ -109,6 +110,21 @@ public sealed class SaveCommandsTests
         Assert.Equal([1], GetOwnerIndices(cli.Run));
     }
 
+    [Fact]
+    public void LoadPutsBackTheOtherEntitiesOfASaveWithAComponentThatDoesNotFit()
+    {
+        using CliRun cli = CreateRun();
+        World world = cli.Run.Get<World>();
+        world.Create([new Transform(), new Sound()]);
+        cli.Enter("save First");
+        ReplaceInSave(cli, "\"type\":\"Sound\"", "\"type\":\"RemovedType\"");
+        world.Destroy(cli.Run.GetEntities()[0]);
+
+        cli.Enter("load First");
+
+        Assert.Equal(3, cli.Run.GetEntities().Length);
+    }
+
     // A run with the save commands and the yard open: the two entities of its tree.
     private static CliRun CreateRun()
     {
@@ -116,6 +132,13 @@ public sealed class SaveCommandsTests
         cli.Enter("open Yard");
 
         return cli;
+    }
+
+    // Changes the text of the save, as if other code wrote it.
+    private static void ReplaceInSave(CliRun cli, string old, string replacement)
+    {
+        string text = Encoding.UTF8.GetString(cli.Run.Files.ReadBytes(SavePath).Value ?? []);
+        cli.Run.Files.WriteText(SavePath, text.Replace(old, replacement, StringComparison.Ordinal));
     }
 
     // Which of the entities of the tree are in the world, by the place that the files of the yard give each.

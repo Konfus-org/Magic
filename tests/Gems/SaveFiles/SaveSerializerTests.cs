@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
@@ -14,8 +15,14 @@ namespace Magic.SaveFiles.Tests;
 /// <summary>
 /// The serializer writes a save to bytes and reads it back, and refuses bytes that are not a save.
 /// </summary>
+/// <remarks>
+/// A save that other code wrote is text here: its components have the fields and the types that the code had then.
+/// </remarks>
 public sealed class SaveSerializerTests
 {
+    // A component that fits, in the JSON of an entity.
+    private const string Tagged = """ "Tags": { "type": "Tags", "values": [] } """;
+
     [Fact]
     public void ReadGivesTheDomainsThatWereWritten()
     {
@@ -105,6 +112,119 @@ public sealed class SaveSerializerTests
 
         Assert.Contains("format version 2", read.Error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AFieldThatTheSaveLacksReadsWithItsDefault()
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        byte[] bytes = CreateBytes(made: """{ "PointLight": { "type": "PointLight", "values": { "range": 3 } } }""");
+
+        Result<SaveData> read = serializer.Read(bytes);
+
+        Assert.Equal(new PointLight { Range = 3 }, read.Value?.Changes.Made.Single()[nameof(PointLight)]);
+    }
+
+    [Theory]
+    [InlineData("PointLight", """{ "range": 3, "removedField": 1 }""")]
+    [InlineData("PointLight", """{ "range": "retyped" }""")]
+    [InlineData("RemovedType", """{ "range": 3 }""")]
+    public void AComponentThatDoesNotFitLeavesTheOthersOfItsEntity(string type, string values)
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        byte[] bytes = CreateBytes(made: $$"""{ {{CreateMisfit(type, values)}}, {{Tagged}} }""");
+
+        Result<SaveData> read = serializer.Read(bytes);
+
+        Assert.Equal([nameof(Tags)], read.Value?.Changes.Made.Single().Keys ?? []);
+    }
+
+    [Theory]
+    [InlineData("PointLight", """{ "range": 3, "removedField": 1 }""")]
+    [InlineData("PointLight", """{ "range": "retyped" }""")]
+    [InlineData("RemovedType", """{ "range": 3 }""")]
+    public void AComponentThatDoesNotFitLeavesTheOtherEntities(string type, string values)
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        byte[] bytes = CreateBytes(
+            made: $$"""{ {{CreateMisfit(type, values)}} }, { "PointLight": { "type": "PointLight", "values": { "range": 7 } } }"""
+        );
+
+        Result<SaveData> read = serializer.Read(bytes);
+
+        Assert.Equal(new PointLight { Range = 7 }, read.Value?.Changes.Made.Last()[nameof(PointLight)]);
+    }
+
+    [Theory]
+    [InlineData("PointLight", """{ "range": 3, "removedField": 1 }""")]
+    [InlineData("PointLight", """{ "range": "retyped" }""")]
+    [InlineData("RemovedType", """{ "range": 3 }""")]
+    public void AComponentThatDoesNotFitIsOneErrorWithItsNameForAllItsEntities(string type, string values)
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        string misfit = CreateMisfit(type, values);
+        byte[] bytes = CreateBytes(made: $$"""{ {{misfit}} }, { {{misfit}} }""");
+
+        serializer.Read(bytes);
+
+        Assert.Contains(type, Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChangedComponentThatDoesNotFitLeavesTheOtherChangesOfItsEntity()
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        byte[] bytes = CreateBytes(
+            changed: $$"""
+            "Lamp": { "set": { {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} }, "removed": ["Sound"] }
+            """
+        );
+
+        Result<SaveData> read = serializer.Read(bytes);
+
+        Assert.Equal([nameof(Tags)], read.Value?.Changes.Changed["Lamp"].Set.Keys ?? []);
+    }
+
+    [Fact]
+    public void AnAddedComponentThatDoesNotFitLeavesTheOthersOfItsEntity()
+    {
+        using TestRun run = new(Registration.Register);
+        ISaveSerializer serializer = run.Get<ISaveSerializer>();
+        byte[] bytes = CreateBytes(added: $$""" "Lamp": { {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} } """);
+
+        Result<SaveData> read = serializer.Read(bytes);
+
+        Assert.Equal([nameof(Tags)], read.Value?.Changes.Added["Lamp"].Keys ?? []);
+    }
+
+    private static string CreateMisfit(string type, string values) =>
+        $$""" "{{type}}": { "type": "{{type}}", "values": {{values}} } """;
+
+    // A save of format version 1 with the JSON of its entities: those with no owner, and the changed and the added by
+    // their keys.
+    private static byte[] CreateBytes(string made = "", string changed = "", string added = "") =>
+        [
+            .. "MSAV\u0001\0\0\0"u8,
+            .. Encoding.UTF8.GetBytes(
+                $$"""
+                {
+                    "domains": [],
+                    "changes": {
+                        "changed": { {{changed}} },
+                        "added": { {{added}} },
+                        "gone": [],
+                        "made": [{{made}}],
+                        "isPaused": false,
+                        "timeScale": 1
+                    }
+                }
+                """
+            ),
+        ];
 
     private static SaveData Create(
         ImmutableArray<AssetHandle<Domain>> domains,
