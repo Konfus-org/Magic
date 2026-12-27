@@ -25,7 +25,7 @@ public sealed class FramesTests
     {
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
 
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
 
@@ -37,7 +37,7 @@ public sealed class FramesTests
     {
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
         RenderGraph graph = CreateGraph();
         frames.SendFrame(TestGpu.CreateFrame(0), graph, new FrameInput(CreateView(), default));
 
@@ -51,7 +51,7 @@ public sealed class FramesTests
     {
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
         RenderView capture = CreateView() with { CaptureOf = 0 };
 
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(capture, default));
@@ -64,7 +64,7 @@ public sealed class FramesTests
     {
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
         RenderView mirror = CreateView() with { RenderTexture = new GpuTexture(7) };
 
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(mirror, default));
@@ -84,7 +84,7 @@ public sealed class FramesTests
         owner.IsStopping = isStopping;
         owner.FramePipe = pipeName;
         using TestRun run = CreateRun(owner);
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
 
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
 
@@ -97,7 +97,7 @@ public sealed class FramesTests
         using MemoryStream pipe = new();
         AppOwner owner = CreateOwner(pipe);
         using TestRun run = CreateRun(owner);
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
         TaskCompletionSource<Result<ReadOnlyMemory<byte>>> drawn = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -116,7 +116,7 @@ public sealed class FramesTests
     {
         AppOwner owner = CreateOwner(new Closed());
         using TestRun run = CreateRun(owner);
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
 
         frames.SendFrame(TestGpu.CreateFrame(0), CreateGraph(), new FrameInput(CreateView(), default));
 
@@ -128,7 +128,7 @@ public sealed class FramesTests
     {
         using MemoryStream pipe = new();
         using TestRun run = CreateRun(CreateOwner(pipe));
-        using Frames frames = new(run.Get<App>(), run.Get<Log>());
+        using Frames frames = CreateFrames(run);
         Lines lines = new();
         using Subscription sink = run.Get<Log>().Register(lines);
         RenderGraph graph = TestGpu.CreateGraph(
@@ -144,6 +144,14 @@ public sealed class FramesTests
     }
 
     // An owner that takes frames, connected to the pipe.
+    // The owner of each test has its pipe, so the gem connects none.
+    private static Frames CreateFrames(TestRun run) =>
+        new(
+            run.Get<App>(),
+            static (name, _) => Task.FromException<Stream>(new IOException($"No pipe is named {name}.")),
+            run.Get<Log>()
+        );
+
     private static AppOwner CreateOwner(Stream pipe) =>
         new("Editor")
         {

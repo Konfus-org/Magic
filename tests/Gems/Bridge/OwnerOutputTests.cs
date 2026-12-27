@@ -76,7 +76,7 @@ public sealed class OwnerOutputTests
     {
         using TestRun run = new();
         using MemoryStream stream = new();
-        using OwnerOutput output = new(
+        using OwnerOutput output = Create(
             new AppOwner("Editor") { IsReady = true },
             stream,
             TextWriter.Null,
