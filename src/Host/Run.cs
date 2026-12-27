@@ -77,6 +77,7 @@ internal static class Run
             folders,
             natives,
             platform,
+            CodeDependencies.Read,
             project.Gems,
             project.FindCodePath(files, folders),
             log

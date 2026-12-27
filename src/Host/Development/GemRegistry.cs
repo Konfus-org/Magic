@@ -26,6 +26,7 @@ internal static class GemRegistry
         Folders folders,
         NativeLibraries natives,
         NativePlatform platform,
+        Func<string, CodeDependencies> readDependencies,
         ImmutableArray<string> listed,
         string? projectCode,
         Log log
@@ -57,7 +58,7 @@ internal static class GemRegistry
             if (!files.FileExists(path))
                 return Result.Failure($"there is no {path}.");
 
-            code[name] = new CodeLoadContext(path, files, folders, natives, platform, code, log);
+            code[name] = new CodeLoadContext(path, files, folders, natives, platform, readDependencies, code, log);
 
             return Result.Success();
         }

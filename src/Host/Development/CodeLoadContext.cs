@@ -47,7 +47,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
 
     private readonly NativePlatform _platform;
 
-    private readonly AssemblyDependencyResolver _resolver;
+    private readonly CodeDependencies _dependencies;
 
     // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
@@ -60,6 +60,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         Folders folders,
         NativeLibraries natives,
         NativePlatform platform,
+        Func<string, CodeDependencies> readDependencies,
         IReadOnlyDictionary<string, CodeLoadContext> code,
         Log log
     )
@@ -72,7 +73,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         _platform = platform;
         _code = code;
         _log = log;
-        _resolver = new AssemblyDependencyResolver(path);
+        _dependencies = readDependencies(path);
 
         // It takes only the log, so the handler keeps no reference to the code.
         Unloading += context => LogUnloaded(context, log);
@@ -104,15 +105,11 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (IsCarried(assemblyName))
             return null;
 
-        return _resolver.ResolveAssemblyToPath(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
+        return _dependencies.FindAssembly(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
     }
 
     protected override nint LoadUnmanagedDll(string unmanagedDllName) =>
-        _natives.GetOrLoad(
-            unmanagedDllName,
-            name => _resolver.ResolveUnmanagedDllToPath(name) ?? FindCarried(name),
-            LoadNative
-        );
+        _natives.GetOrLoad(unmanagedDllName, name => _dependencies.FindLibrary(name) ?? FindCarried(name), LoadNative);
 
     private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"Unloaded {context.Name}.");
 
