@@ -9,6 +9,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Projects;
 using Magic.Threading;
 using static Magic.ImGuiDebugUI.ImGui;
 using static Magic.ImGuiDebugUI.ImTextureStatus;
@@ -19,36 +20,32 @@ namespace Magic.ImGuiDebugUI;
 /// Draws the debug UI over the window's image, in the overlay layer, so it shows over whatever drew the world.
 /// </summary>
 /// <remarks>
-/// <see cref="Publish"/> copies each frame that ImGui ended on the game thread. <see cref="Render"/> draws the newest
+/// <see cref="Publish"/> copies each frame that ImGui ended on the game thread. <see cref="RenderUI"/> draws the newest
 /// copy on the render thread, the same one again until a newer one comes. It asks the GPU provider for ImGui's
 /// textures every frame while the UI holds them.
 /// </remarks>
-public sealed class Renderer : IRender
+public sealed class Renderer
 {
     private const int MinBufferBytes = 16 * 1024;
 
     private readonly DrawShaders _shaders;
+    private readonly DebugUI _ui;
 
-    /// <summary>
-    /// Each frame ImGui ends, copied for the render thread, and what ImGui asks of its textures, in the order it asks.
-    /// </summary>
+    // Each frame ImGui ends, copied for the render thread, and what ImGui asks of its textures, in the order it asks.
     private readonly Mailbox<DebugUIFrame> _frames = new();
     private readonly Channel<DebugUITextureChange> _textureChanges = Channel.CreateUnbounded<DebugUITextureChange>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    /// <summary>
-    /// By the id the UI gave it, what each of ImGui's textures the UI holds is made to. Render thread.
-    /// </summary>
+    // By the id the UI gave it, what each of ImGui's textures the UI holds is made to. Render thread.
     private readonly Dictionary<ulong, TextureDescription> _textures = [];
 
-    /// <summary>
-    /// The id the last of ImGui's textures was given. Game thread.
-    /// </summary>
+    // The id the last of ImGui's textures was given. Game thread.
     private ulong _lastTextureId;
 
-    internal Renderer(Assets assets)
+    internal Renderer(Assets assets, DebugUI ui)
     {
+        _ui = ui;
         _shaders = new DrawShaders(
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, "ImGuiDebugUI/DrawDebugUI", "DrawDebugUIPixel", ShaderStage.Pixel)
@@ -63,7 +60,7 @@ public sealed class Renderer : IRender
     /// Takes in the texture changes up to the newest frame that ImGui ended, then draws that frame over the window's
     /// image, each draw clipped to its rectangle. Draws nothing while there is no window or nothing to draw.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph)
+    public void RenderUI(in RenderFrame frame, RenderGraph graph)
     {
         if (_frames.TakeNewest() is not { } ui)
             return;
@@ -165,19 +162,19 @@ public sealed class Renderer : IRender
     }
 
     /// <summary>
-    /// Publishes a copy of the frame that ImGui just ended in <paramref name="frame"/> for the render thread, or an empty
-    /// frame while the UI is not <paramref name="shown"/>. Game thread.
+    /// Publishes a copy of the frame that ImGui just ended in <paramref name="frame"/> for the render thread, or an
+    /// empty frame while the UI is not enabled. Game thread.
     /// </summary>
     /// <remarks>
     /// The texture changes go also while the UI is hidden, because ImGui waits for them.
     /// </remarks>
-    internal unsafe void Publish(uint frame, bool shown)
+    internal unsafe void Publish(in Frame frame)
     {
         ImDrawData_t* data = ImGui_GetDrawData();
 
-        // What ImGui asks of its textures, queued for the render thread with the frame, and ImGui told it is done. A new
-        // texture gets an id and a fill, and a changed one a fill again. One that ImGui let go of is dropped once the
-        // frame just ended draws nothing with it.
+        // What ImGui asks of its textures, queued for the render thread with the frame, and ImGui told it is done. A
+        // new texture gets an id and a fill, and a changed one a fill again. One that ImGui let go of is dropped once
+        // the frame just ended draws nothing with it.
         ImVector_ImTextureDataPtr_t* textures = data->Textures;
         for (int i = 0; textures != null && i < textures->Size; i++)
         {
@@ -190,29 +187,25 @@ public sealed class Renderer : IRender
             {
                 byte[] pixels = new ReadOnlySpan<byte>(texture->Pixels, texture->Width * texture->Height * 4).ToArray();
                 _textureChanges.Writer.TryWrite(
-                    new DebugUITextureChange(texture->TexID, frame, texture->Width, texture->Height, pixels)
+                    new DebugUITextureChange(texture->TexID, frame.Index, texture->Width, texture->Height, pixels)
                 );
                 ImTextureData_SetStatus(texture, ImTextureStatus_OK);
             }
             else if (texture->Status == ImTextureStatus_WantDestroy && texture->UnusedFrames > 0)
             {
-                _textureChanges.Writer.TryWrite(new DebugUITextureChange(texture->TexID, frame, 0, 0, null));
+                _textureChanges.Writer.TryWrite(new DebugUITextureChange(texture->TexID, frame.Index, 0, 0, null));
                 ImTextureData_SetTexID(texture, 0);
                 ImTextureData_SetStatus(texture, ImTextureStatus_Destroyed);
             }
         }
 
-        _frames.Back.Copy(shown ? data : null, frame);
+        _frames.Back.Copy(_ui.IsEnabled ? data : null, frame.Index);
         _frames.Publish();
     }
 
-    /// <summary>
-    /// Takes in the texture changes queued up to the UI's frame <paramref name="index"/>: a texture made, filled again
-    /// or destroyed.
-    /// </summary>
-    /// <remarks>
-    /// Later changes wait, because a texture let go of in a later frame can still draw in this one.
-    /// </remarks>
+    // Takes in the texture changes queued up to the UI's frame index: a texture made, filled again
+    // or destroyed.
+    // Later changes wait, because a texture let go of in a later frame can still draw in this one.
     private void TakeTextureChanges(in RenderFrame frame, RenderGraph graph, uint index)
     {
         while (_textureChanges.Reader.TryPeek(out DebugUITextureChange change) && change.Frame <= index)
@@ -227,10 +220,8 @@ public sealed class Renderer : IRender
         }
     }
 
-    /// <summary>
-    /// Asks for the texture at the change's size, under a name of its own, and fills it with <paramref name="pixels"/>.
-    /// </summary>
-    /// <returns>False while the texture is not made, or the ring has no room for the pixels.</returns>
+    // Asks for the texture at the change's size, under a name of its own, and fills it with pixels.
+    // Returns: False while the texture is not made, or the ring has no room for the pixels.
     private bool FillTexture(in RenderFrame frame, RenderGraph graph, in DebugUITextureChange change, byte[] pixels)
     {
         TextureDescription description = new(

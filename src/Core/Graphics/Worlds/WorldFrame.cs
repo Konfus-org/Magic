@@ -112,9 +112,9 @@ public sealed class WorldFrame
     /// <summary>
     /// Fills the frame from the world, whole.
     /// </summary>
-    internal void Fill(World world)
+    internal void Fill(World world, float coverOpacity)
     {
-        CoverOpacity = world.CoverOpacity;
+        CoverOpacity = coverOpacity;
         Domains = world.Domains;
         _cameras.Clear();
         _pointLights.Clear();

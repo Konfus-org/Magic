@@ -156,7 +156,8 @@ internal static class MetricsLog
                 {
                     InstrumentPublished = (instrument, listening) =>
                     {
-                        // The Magic.* meters and .NET's runtime, each instrument with the category as a part of its name.
+                        // The Magic.* meters and .NET's runtime, each instrument with the category as a part of its
+                        // name.
                         string meter = instrument.Meter.Name;
                         bool isOurs = meter.StartsWith("Magic.", StringComparison.Ordinal) || meter == "System.Runtime";
                         if (isOurs && (category == All || instrument.Name.Split('.').Contains(category)))

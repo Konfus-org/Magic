@@ -16,8 +16,8 @@ namespace Magic.Graphics.Gpu;
 /// change nothing that draws the mesh itself. Core bakes the occlusion of the extra vertices as it bakes that of the
 /// mesh's own (<see cref="Vertex.Occlusion"/>). <c>WorldMesh.ExtraVertexCount</c> and <c>WorldMesh.ExtraIndexCount</c>
 /// tell how many a mesh in the pools has. The extra indices can hold levels of detail of the mesh
-/// (<see cref="ExtraGeometry.Levels"/>): each draw group of the mesh gets a draw for each (<c>WorldMesh.LevelCount</c>).
-/// One gem of a project can give them.
+/// (<see cref="ExtraGeometry.Levels"/>): each draw group of the mesh gets a draw for each
+/// (<c>WorldMesh.LevelCount</c>). One gem of a project can give them.
 /// </remarks>
 public interface IExtraGeometry
 {

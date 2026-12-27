@@ -24,15 +24,11 @@ namespace Magic.Graphics.Gpu;
 /// </remarks>
 internal sealed class OcclusionBaker(Assets assets)
 {
-    /// <summary>
-    /// The views along each side of the depth atlas. BNAO's default is 1024 directions; a vertex sees half of them, so
-    /// 256 give each vertex 128, 4 times the rays of a vertex of the bake that came before this one.
-    /// </summary>
+    // The views along each side of the depth atlas. BNAO's default is 1024 directions; a vertex sees half of them, so
+    // 256 give each vertex 128, 4 times the rays of a vertex of the bake that came before this one.
     private const int Sides = 16;
 
-    /// <summary>
-    /// The texels along each side of one view: a needle of a fir is about one texel wide.
-    /// </summary>
+    // The texels along each side of one view: a needle of a fir is about one texel wide.
     private const int ViewTexels = 128;
 
     private const int AtlasTexels = Sides * ViewTexels;
@@ -64,28 +60,20 @@ internal sealed class OcclusionBaker(Assets assets)
         "BakeVertexOcclusion"
     );
 
-    /// <summary>
-    /// The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads
-    /// into the index gets another version, and so is baked again.
-    /// </summary>
+    // The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads
+    // into the index gets another version, and so is baked again.
     private readonly Dictionary<int, uint> _baked = [];
 
-    /// <summary>
-    /// Whether each mesh waits for its occlusion, by the index of the mesh: what <see cref="Bake"/> gives.
-    /// </summary>
+    // Whether each mesh waits for its occlusion, by the index of the mesh: what Bake gives.
     private bool[] _pending = [];
 
-    /// <summary>
-    /// How many meshes of <see cref="_pending"/> the last scan gave, and how many of them wait.
-    /// </summary>
+    // How many meshes of _pending the last scan gave, and how many of them wait.
     private int _count;
 
     private int _pendingCount;
 
-    /// <summary>
-    /// The versions of the meshes and of the instances at the last scan: the list changes only with them, or with a
-    /// bake.
-    /// </summary>
+    // The versions of the meshes and of the instances at the last scan: the list changes only with them, or with a
+    // bake.
     private (int Meshes, uint Instances)? _scannedAt;
 
     /// <summary>
@@ -122,9 +110,7 @@ internal sealed class OcclusionBaker(Assets assets)
         return _pending.AsMemory(0, _count);
     }
 
-    /// <summary>
-    /// Whether <paramref name="mesh"/> gets occlusion and does not have it yet.
-    /// </summary>
+    // Whether mesh gets occlusion and does not have it yet.
     private bool IsPending(in GpuWorld world, int mesh)
     {
         MeshUse use = world.MeshUses.Span[mesh];
@@ -137,9 +123,7 @@ internal sealed class OcclusionBaker(Assets assets)
         return !_baked.TryGetValue(mesh, out uint version) || version != world.MeshList.Span[mesh].Version;
     }
 
-    /// <summary>
-    /// Bakes the first mesh whose occlusion is pending.
-    /// </summary>
+    // Bakes the first mesh whose occlusion is pending.
     private void BakeNext(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         ReadOnlySpan<MeshUse> uses = world.MeshUses.Span;
@@ -161,7 +145,7 @@ internal sealed class OcclusionBaker(Assets assets)
                 continue;
             }
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 return;
 
             WorldMesh loaded = world.MeshList.Span[mesh];
@@ -175,10 +159,8 @@ internal sealed class OcclusionBaker(Assets assets)
         }
     }
 
-    /// <summary>
-    /// Records the bake of one mesh: one draw of the mesh into each view's tile of the depth atlas, then the pass
-    /// that writes the occlusion of each of its vertices.
-    /// </summary>
+    // Records the bake of one mesh: one draw of the mesh into each view's tile of the depth atlas, then the pass
+    // that writes the occlusion of each of its vertices.
     private void BakeMesh(
         in RenderFrame frame,
         RenderGraph graph,

@@ -10,7 +10,7 @@ public static const uint LOCAL_SHADOW_CHANNELS = 4u;
 
 // Whether the light takes a channel of LocalLightVisibility at the point: it casts a shadow, and the point is in its
 // range.
-public bool takes_shadow_channel(GpuLight light, float3 world_position)
+public bool has_shadow_channel(GpuLight light, float3 world_position)
 {
     if ((light.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u)
         return false;

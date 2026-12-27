@@ -5,7 +5,7 @@ namespace Magic.VulkanGraphics;
 /// <summary>
 /// How frames reach the window, and the GPU that draws them.
 /// </summary>
-public sealed class VulkanGraphicsSettings : ISettings
+public sealed class VulkanGraphicsSettings
 {
     /// <summary>
     /// Whether a frame waits for the display to show it, which caps the frame rate at the display's and never tears.
@@ -17,5 +17,6 @@ public sealed class VulkanGraphicsSettings : ISettings
     /// The GPU that draws, by a part of its name as the log gives it, such as RTX or Intel; empty for the fastest. A
     /// name no GPU that can draw has leaves the fastest, with a warning.
     /// </summary>
+    [Restart]
     public string Gpu { get; set; } = string.Empty;
 }

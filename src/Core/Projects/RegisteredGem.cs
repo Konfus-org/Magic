@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Magic.Projects;
 
 /// <summary>
@@ -9,8 +7,7 @@ namespace Magic.Projects;
 /// <param name="Author">Who made it; its name when its project says nothing.</param>
 /// <param name="Description">What it is, in a sentence; empty when its project says nothing.</param>
 /// <param name="Version">Its version; 1.0.0 when its project says nothing.</param>
-/// <param name="Assembly">Its code.</param>
-/// <param name="Definition">What its registration gave.</param>
+/// <param name="Given">What its registration gave.</param>
 /// <param name="References">The listed gems its code references, which it loads after.</param>
 /// <param name="Resources">The folder of its own assets; null when it has none.</param>
 internal sealed record RegisteredGem(
@@ -18,8 +15,7 @@ internal sealed record RegisteredGem(
     string Author,
     string Description,
     Version Version,
-    Assembly Assembly,
-    GemDefinition Definition,
+    GemDescription Given,
     IReadOnlyList<string> References,
     string? Resources
 );

@@ -25,31 +25,21 @@ public sealed class Ecs : Disposable, IEcs
 {
     private readonly ArchWorld _world;
 
-    /// <summary>
-    /// Which thread is the game thread, the only one that may change the world.
-    /// </summary>
+    // Which thread is the game thread, the only one that may change the world.
     private readonly Threads _threads;
 
-    /// <summary>
-    /// One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
-    /// </summary>
+    // One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
     private readonly Dictionary<Type, object> _queryWalks = [];
 
-    /// <summary>
-    /// When each chunk was last written, by archetype then by the chunk's index in it: the version written then, none
-    /// for a chunk never written.
-    /// </summary>
+    // When each chunk was last written, by archetype then by the chunk's index in it: the version written then, none
+    // for a chunk never written.
     private readonly Dictionary<Archetype, List<long>> _written = [];
 
-    /// <summary>
-    /// How many query loops are open: while any is, an entity's components can't change, as that would move it out
-    /// from under their spans.
-    /// </summary>
+    // How many query loops are open: while any is, an entity's components can't change, as that would move it out
+    // from under their spans.
     private int _openLoops;
 
-    /// <summary>
-    /// The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
-    /// </summary>
+    // The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
     private long _version = 1;
 
     internal Ecs(Threads threads)
@@ -342,9 +332,7 @@ public sealed class Ecs : Disposable, IEcs
         where T2 : unmanaged, IComponent =>
         RunParallel(All<T1, T2>.Description, in state, run, static chunk => All<T1, T2>.CutMutable(chunk));
 
-    /// <summary>
-    /// Gets a chunk's live entities as Magic's, because Arch's arrays run past the last entity to the chunk's capacity.
-    /// </summary>
+    // Gets a chunk's live entities as Magic's, because Arch's arrays run past the last entity to the chunk's capacity.
     private static ReadOnlySpan<Entity> GetEntities(Chunk chunk) =>
         MemoryMarshal.Cast<ArchEntity, Entity>(chunk.Entities.AsSpan(0, chunk.Count));
 
@@ -360,14 +348,10 @@ public sealed class Ecs : Disposable, IEcs
         return (Walk<TChunk>)walk;
     }
 
-    /// <summary>
-    /// Runs <paramref name="run"/> over the chunks that <paramref name="description"/> matches, each on a thread of
-    /// the thread pool, and returns once every chunk is done.
-    /// </summary>
-    /// <remarks>
-    /// The chunks are gathered first, because a worker thread may not walk the world. They stay current: a structural
-    /// change throws while the run is open, as it does during a loop.
-    /// </remarks>
+    // Runs run over the chunks that description matches, each on a thread of
+    // the thread pool, and returns once every chunk is done.
+    // The chunks are gathered first, because a worker thread may not walk the world. They stay current: a structural
+    // change throws while the run is open, as it does during a loop.
     private void RunParallel<TState, TChunk>(
         in QueryDescription description,
         in TState state,
@@ -411,18 +395,14 @@ public sealed class Ecs : Disposable, IEcs
     private long GetWritten(Archetype archetype, int chunk) =>
         _written.TryGetValue(archetype, out List<long>? stamps) && chunk < stamps.Count ? stamps[chunk] : 0;
 
-    /// <summary>
-    /// Marks the chunk <paramref name="entity"/> is in as written now.
-    /// </summary>
+    // Marks the chunk entity is in as written now.
     private void Stamp(ArchEntity entity)
     {
         EntityData data = _world.GetEntityData(entity);
         Stamp(data.Archetype, data.Slot.ChunkIndex);
     }
 
-    /// <summary>
-    /// Marks every chunk <paramref name="description"/> matches as written now.
-    /// </summary>
+    // Marks every chunk description matches as written now.
     private void Stamp(in QueryDescription description)
     {
         foreach (Archetype archetype in _world.Query(in description).GetArchetypeIterator())
@@ -463,12 +443,8 @@ public sealed class Ecs : Disposable, IEcs
         );
     }
 
-    /// <summary>
-    /// Throws if the caller cannot change which components an entity has.
-    /// </summary>
-    /// <remarks>
-    /// Only the world's thread can change them, and never while a loop is open.
-    /// </remarks>
+    // Throws if the caller cannot change which components an entity has.
+    // Only the world's thread can change them, and never while a loop is open.
     private void ThrowIfCannotChange()
     {
         ThrowIfNotWorldThread();
@@ -480,9 +456,7 @@ public sealed class Ecs : Disposable, IEcs
         );
     }
 
-    /// <summary>
-    /// The query over every entity, described once, and how a chunk is cut down to its entities.
-    /// </summary>
+    // The query over every entity, described once, and how a chunk is cut down to its entities.
     private static class All
     {
         internal static readonly QueryDescription Description = new();
@@ -490,10 +464,8 @@ public sealed class Ecs : Disposable, IEcs
         internal static EcsChunk Cut(Chunk chunk) => new(GetEntities(chunk));
     }
 
-    /// <summary>
-    /// The query over the entities with a <typeparamref name="T1"/>, described once, and how a chunk is cut down to
-    /// those components.
-    /// </summary>
+    // The query over the entities with a T1, described once, and how a chunk is cut down to
+    // those components.
     private static class All<T1>
         where T1 : unmanaged, IComponent
     {
@@ -505,9 +477,7 @@ public sealed class Ecs : Disposable, IEcs
         internal static EcsMutableChunk<T1> CutMutable(Chunk chunk) => new(GetEntities(chunk), GetColumn<T1>(chunk));
     }
 
-    /// <summary>
-    /// <see cref="All{T1}"/> with both components.
-    /// </summary>
+    // All<T1> with both components.
     private static class All<T1, T2>
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent
@@ -521,13 +491,9 @@ public sealed class Ecs : Disposable, IEcs
             new(GetEntities(chunk), GetColumn<T1>(chunk), GetColumn<T2>(chunk));
     }
 
-    /// <summary>
-    /// A query's walk over its chunks, gathered as a loop starts.
-    /// </summary>
-    /// <remarks>
-    /// The chunks stay current, because nothing can move an entity until the loop ends. Each query has one walk that is
-    /// used again, so a loop allocates nothing. A loop over the same query inside one gets a walk of its own.
-    /// </remarks>
+    // A query's walk over its chunks, gathered as a loop starts.
+    // The chunks stay current, because nothing can move an entity until the loop ends. Each query has one walk that is
+    // used again, so a loop allocates nothing. A loop over the same query inside one gets a walk of its own.
     private sealed class Walk<TChunk>(Ecs ecs, QueryDescription description, Func<Chunk, long, TChunk> cut)
         : IEnumerable<TChunk>,
             IEnumerator<TChunk>
@@ -583,9 +549,7 @@ public sealed class Ecs : Disposable, IEcs
         }
     }
 
-    /// <summary>
-    /// The entities of one bulk create that have the same components.
-    /// </summary>
+    // The entities of one bulk create that have the same components.
     private sealed class Group(ComponentType[] types, Type[] clrTypes)
     {
         public ComponentType[] Types { get; } = types;
@@ -612,14 +576,10 @@ public sealed class Ecs : Disposable, IEcs
         }
     }
 
-    /// <summary>
-    /// The typed work on a component that the ECS holds only as <see cref="IComponent"/>: its ECS type, and a write
-    /// into a column of its type.
-    /// </summary>
-    /// <remarks>
-    /// The type argument comes from the component's declaration, as a published game cannot make a generic type at run
-    /// time. Thus the struct is also measured the same way as the typed calls measure it.
-    /// </remarks>
+    // The typed work on a component that the ECS holds only as IComponent: its ECS type, and a write
+    // into a column of its type.
+    // The type argument comes from the component's declaration, as a published game cannot make a generic type at run
+    // time. Thus the struct is also measured the same way as the typed calls measure it.
     private abstract class Column(ComponentType type)
     {
         private static readonly Dictionary<Type, Column> _columns = [];

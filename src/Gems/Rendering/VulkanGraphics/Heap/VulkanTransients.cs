@@ -38,67 +38,45 @@ internal sealed class VulkanTransients(
     VulkanHeap heap
 ) : Disposable
 {
-    /// <summary>
-    /// The frames in a row that a transient texture can go unasked for before it is destroyed.
-    /// </summary>
+    // The frames in a row that a transient texture can go unasked for before it is destroyed.
     private const int UnusedFrames = 3;
 
-    /// <summary>
-    /// The bytes that a block's size is rounded up to: 1 MiB.
-    /// </summary>
+    // The bytes that a block's size is rounded up to: 1 MiB.
     private const ulong BlockGranularity = 1 << 20;
 
-    /// <summary>
-    /// The frames in a row whose need stays at or below three quarters of the block before the block shrinks to the
-    /// largest need of those frames.
-    /// </summary>
+    // The frames in a row whose need stays at or below three quarters of the block before the block shrinks to the
+    // largest need of those frames.
     private const int ShrinkFrames = 300;
 
     private readonly Dictionary<int, Transient> _named = [];
 
-    /// <summary>
-    /// The transient asked for under each heap id of the current frame.
-    /// </summary>
+    // The transient asked for under each heap id of the current frame.
     private readonly Dictionary<uint, Transient> _byId = [];
 
-    /// <summary>
-    /// The transients that the current frame asked for.
-    /// </summary>
+    // The transients that the current frame asked for.
     private readonly List<Transient> _asked = [];
 
-    /// <summary>
-    /// Each transient that lives, in the order of the placement.
-    /// </summary>
+    // Each transient that lives, in the order of the placement.
     private readonly List<Transient> _placed = [];
 
-    /// <summary>
-    /// The ids of the asked transients that have no memory this frame.
-    /// </summary>
+    // The ids of the asked transients that have no memory this frame.
     private readonly HashSet<uint> _missing = [];
 
     private VulkanMemoryBlock? _block;
 
-    /// <summary>
-    /// The frames in a row whose need stayed at or below three quarters of the block, and the largest need of them.
-    /// </summary>
+    // The frames in a row whose need stayed at or below three quarters of the block, and the largest need of them.
     private (int Frames, ulong Bytes) _small;
 
     private bool _hasLoggedNoMemory;
 
-    /// <summary>
-    /// Whether a transient was made or destroyed, or a held lifetime grew, since the last placement.
-    /// </summary>
+    // Whether a transient was made or destroyed, or a held lifetime grew, since the last placement.
     private bool _isPlacementStale;
 
-    /// <summary>
-    /// The bytes that the last placement needs, and the memory types that suit each of its transients.
-    /// </summary>
+    // The bytes that the last placement needs, and the memory types that suit each of its transients.
     private (ulong Bytes, uint Types) _placement;
 
-    /// <summary>
-    /// The number of the next transient that is made: it breaks the ties of the placement's order, so the order is the
-    /// same in each frame.
-    /// </summary>
+    // The number of the next transient that is made: it breaks the ties of the placement's order, so the order is the
+    // same in each frame.
     private int _nextNumber;
 
     /// <summary>
@@ -255,9 +233,7 @@ internal sealed class VulkanTransients(
 
     private static ulong AlignUp(ulong value, ulong alignment) => (value + alignment - 1) / alignment * alignment;
 
-    /// <summary>
-    /// A texture with no image: a transient's before its frame places it.
-    /// </summary>
+    // A texture with no image: a transient's before its frame places it.
     private static VulkanTexture CreateUnplaced(in TextureDescription description) =>
         new()
         {
@@ -268,14 +244,10 @@ internal sealed class VulkanTransients(
             Accesses = new GpuAccess[description.Levels],
         };
 
-    /// <summary>
-    /// Takes an id of the heap for <paramref name="transient"/>, with no image until it is placed, and reads the memory
-    /// that its image needs.
-    /// </summary>
-    /// <remarks>
-    /// The heap's descriptor of the id is written when the image is placed. Until then no recorded pass uses it, as a
-    /// pass that uses a texture with no memory is left out.
-    /// </remarks>
+    // Takes an id of the heap for transient, with no image until it is placed, and reads the memory
+    // that its image needs.
+    // The heap's descriptor of the id is written when the image is placed. Until then no recorded pass uses it, as a
+    // pass that uses a texture with no memory is left out.
     private Result<uint> Add(Transient transient)
     {
         if (!textures.TryAdd(CreateUnplaced(transient.Description), out uint id))
@@ -286,13 +258,9 @@ internal sealed class VulkanTransients(
         return Result.Success(id);
     }
 
-    /// <summary>
-    /// Sets the first and last batch that use each asked texture, the stages and access of its last batch, and grows
-    /// its held lifetime to hold them.
-    /// </summary>
-    /// <remarks>
-    /// A texture that no pass uses lives in the first batch alone.
-    /// </remarks>
+    // Sets the first and last batch that use each asked texture, the stages and access of its last batch, and grows
+    // its held lifetime to hold them.
+    // A texture that no pass uses lives in the first batch alone.
     private void FindLifetimes(in GpuCommands commands, ReadOnlySpan<Recording> recordings)
     {
         foreach (Transient transient in _asked)
@@ -349,9 +317,7 @@ internal sealed class VulkanTransients(
         }
     }
 
-    /// <summary>
-    /// Places each transient that lives in the block, by its held lifetime, and keeps what the placement needs.
-    /// </summary>
+    // Places each transient that lives in the block, by its held lifetime, and keeps what the placement needs.
     private void PlaceAll()
     {
         // The longest lifetime first, then the biggest: the sand fills the glass around the stones. The number of each
@@ -373,10 +339,8 @@ internal sealed class VulkanTransients(
         _isPlacementStale = false;
     }
 
-    /// <summary>
-    /// The lowest offset, at the texture's alignment, where texture <paramref name="index"/> of the placement overlaps
-    /// no texture placed before it whose lifetime overlaps its own.
-    /// </summary>
+    // The lowest offset, at the texture's alignment, where texture index of the placement overlaps
+    // no texture placed before it whose lifetime overlaps its own.
     private ulong FindOffset(int index)
     {
         Transient transient = _placed[index];
@@ -411,9 +375,7 @@ internal sealed class VulkanTransients(
         return true;
     }
 
-    /// <summary>
-    /// Leaves out of the recording each pass that uses a texture with no memory.
-    /// </summary>
+    // Leaves out of the recording each pass that uses a texture with no memory.
     private void LeaveOutMissing(in GpuCommands commands, Span<Recording> recordings)
     {
         ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
@@ -431,17 +393,13 @@ internal sealed class VulkanTransients(
         }
     }
 
-    /// <summary>
-    /// Whether the block holds <paramref name="bytes"/> in a type of <paramref name="types"/>.
-    /// </summary>
+    // Whether the block holds bytes in a type of types.
     private bool HasBlockFor(ulong bytes, uint types) =>
         _block is not null && _block.Bytes >= bytes && (types & (1u << (int)_block.MemoryType)) != 0;
 
-    /// <summary>
-    /// Counts the frames in a row that need three quarters of the block or less, and after
-    /// <see cref="ShrinkFrames"/> of them makes the block again at the largest need of those frames. True: the block,
-    /// smaller or not, holds the frame.
-    /// </summary>
+    // Counts the frames in a row that need three quarters of the block or less, and after
+    // ShrinkFrames of them makes the block again at the largest need of those frames. True: the block,
+    // smaller or not, holds the frame.
     private bool ShrinkIfLarge(ulong bytes, uint types)
     {
         if (_block is null || bytes > _block.Bytes / 4 * 3)
@@ -479,14 +437,10 @@ internal sealed class VulkanTransients(
         return true;
     }
 
-    /// <summary>
-    /// Makes a block of <paramref name="bytes"/> of a type in <paramref name="types"/>, in place of the block before,
-    /// which cannot hold the frame. False when it gets no memory.
-    /// </summary>
-    /// <remarks>
-    /// The block before is freed first, so that the new one alone has to fit. A frame needs a bigger block while the
-    /// world loads, when the view's size changes, and when a frame needs more than the block that a shrink left.
-    /// </remarks>
+    // Makes a block of bytes of a type in types, in place of the block before,
+    // which cannot hold the frame. False when it gets no memory.
+    // The block before is freed first, so that the new one alone has to fit. A frame needs a bigger block while the
+    // world loads, when the view's size changes, and when a frame needs more than the block that a shrink left.
     private bool TryGrowBlock(ulong bytes, uint types)
     {
         if (types == 0)
@@ -524,10 +478,8 @@ internal sealed class VulkanTransients(
         return true;
     }
 
-    /// <summary>
-    /// Allocates a block of <paramref name="bytes"/> of a type in <paramref name="types"/>, at the largest alignment
-    /// of the placed transients.
-    /// </summary>
+    // Allocates a block of bytes of a type in types, at the largest alignment
+    // of the placed transients.
     private Result<VulkanMemoryBlock> AllocateBlock(ulong bytes, uint types)
     {
         ulong alignment = 1;
@@ -546,10 +498,8 @@ internal sealed class VulkanTransients(
         return allocator.AllocateBlock(requirements, "Transient textures");
     }
 
-    /// <summary>
-    /// Waits for the GPU to be idle, then frees the image of each transient of each frame in flight, which keeps its id
-    /// with no image until its frame places it in the new block.
-    /// </summary>
+    // Waits for the GPU to be idle, then frees the image of each transient of each frame in flight, which keeps its id
+    // with no image until its frame places it in the new block.
     private void WaitAndUnplace()
     {
         device.WaitIdle();
@@ -568,9 +518,7 @@ internal sealed class VulkanTransients(
         }
     }
 
-    /// <summary>
-    /// Logs one time, until a block is made again, that the transient textures get no memory.
-    /// </summary>
+    // Logs one time, until a block is made again, that the transient textures get no memory.
     private void LogNoMemory(string reason)
     {
         if (_hasLoggedNoMemory)
@@ -580,13 +528,9 @@ internal sealed class VulkanTransients(
         _hasLoggedNoMemory = true;
     }
 
-    /// <summary>
-    /// Places the frame's image of <paramref name="transient"/> at its offset in the block, unless it is there already,
-    /// and moves it to no access. False when the texture has no memory this frame.
-    /// </summary>
-    /// <remarks>
-    /// The old image is freed at once: only this frame used it, and its fence has signalled.
-    /// </remarks>
+    // Places the frame's image of transient at its offset in the block, unless it is there already,
+    // and moves it to no access. False when the texture has no memory this frame.
+    // The old image is freed at once: only this frame used it, and its fence has signalled.
     private bool Bind(Transient transient, int frame)
     {
         ulong offset = transient.Offset;
@@ -620,10 +564,8 @@ internal sealed class VulkanTransients(
         return true;
     }
 
-    /// <summary>
-    /// Sets what the first use of <paramref name="transient"/> waits for: the last uses of each asked texture that ends
-    /// before it begins, in memory that it shares.
-    /// </summary>
+    // Sets what the first use of transient waits for: the last uses of each asked texture that ends
+    // before it begins, in memory that it shares.
     private void SetAliasWait(Transient transient, int frame)
     {
         ulong start = transient.Offset;
@@ -644,9 +586,7 @@ internal sealed class VulkanTransients(
             texture.AliasWait = wait;
     }
 
-    /// <summary>
-    /// Puts the image of each frame in flight in <paramref name="trash"/>, with its id.
-    /// </summary>
+    // Puts the image of each frame in flight in trash, with its id.
     private void Destroy(Transient transient, List<Trash> trash)
     {
         _isPlacementStale = true;
@@ -657,10 +597,8 @@ internal sealed class VulkanTransients(
         }
     }
 
-    /// <summary>
-    /// One transient texture: its id and place for each frame in flight, its lifetime in the frame being placed, and
-    /// its held lifetime.
-    /// </summary>
+    // One transient texture: its id and place for each frame in flight, its lifetime in the frame being placed, and
+    // its held lifetime.
     private sealed class Transient(TextureDescription description, int number)
     {
         public TextureDescription Description { get; } = description;

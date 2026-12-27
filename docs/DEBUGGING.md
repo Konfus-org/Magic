@@ -60,7 +60,7 @@ run.
 
 ## RenderDoc capture
 
-The console command `render-doc` writes the next frames to a RenderDoc capture file. It captures only when RenderDoc
+The CLI command `render-doc` writes the next frames to a RenderDoc capture file. It captures only when RenderDoc
 started Magic, on Windows. Magic never loads RenderDoc itself. A headless run presents no frame, so it captures
 nothing.
 
@@ -105,6 +105,16 @@ a few words at a place in the world, lines at the right of the picture, and its 
 - Text in the world shows only within 50 metres of a camera, and not in a render texture.
 - A window does not go in another window. End a window before the next one begins.
 - Without a gem that provides input, you cannot click or type in the UI.
+
+## DebugTools
+
+Shows the debug lines at the right of the picture: the frame rate with the memory, the debug view that shows, and
+the step of a load of the world. It needs a gem that provides `IDebugUI`.
+
+- In the `.magic` file of a project, list it after the gem of the debug UI, so that its lines are the first.
+- In a Debug build, the line of the frame rate shows from the start. In other builds, its key shows it.
+- `query Debug.Tools` gives the key, and `set Debug.Tools.IsCounterShown` shows or hides the line.
+- The frame rate is that of the frames that the render thread draws.
 
 ## Reference views
 

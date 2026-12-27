@@ -162,8 +162,8 @@ internal sealed class SourceVersions : Disposable
         // The dictionary's own ToArray locks it for a consistent copy. A collection expression or LINQ reads Count
         // first and copies after, and throws when a load adds an entry between the two.
         KeyValuePair<string, Entry>[] snapshot = _entries.Value.ToArray();
-        // The dictionary's order changes with the threads that added to it: a sorted record is the same bytes for the same
-        // entries, which lets the comparison below see that nothing changed.
+        // The dictionary's order changes with the threads that added to it: a sorted record is the same bytes for the
+        // same entries, which lets the comparison below see that nothing changed.
         Array.Sort(snapshot, (a, b) => string.CompareOrdinal(a.Key, b.Key));
         using MemoryStream stream = new();
         using (BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true))

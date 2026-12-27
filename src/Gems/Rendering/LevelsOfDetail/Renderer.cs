@@ -36,7 +36,7 @@ namespace Magic.LevelsOfDetail;
 /// The step runs on the render thread, once a frame.
 /// </para>
 /// </remarks>
-public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGeometry
+public sealed class Renderer : Disposable, IExtraGeometry
 {
     private const int MinRowBytes = 1 << 20;
 
@@ -46,8 +46,6 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
 
     private readonly Assets _assets;
 
-    private readonly LevelsPreprocessor _preprocessor = new();
-
     private readonly ConcurrentQueue<(
         AssetHandle<Model> Model,
         int FirstMesh,
@@ -55,38 +53,27 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         Result<ModelLevels> Levels
     )> _loaded = new();
 
-    /// <summary>
-    /// The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
-    /// </summary>
+    // The levels that loaded and wait to go into the rows, with the row of their model's first mesh.
     private readonly Queue<(int FirstMesh, uint Version, ModelLevels Levels)> _waiting = new();
 
-    /// <summary>
-    /// The version of each mesh of the world whose levels this gem holds, by the mesh's index, or 0 for none.
-    /// </summary>
+    // The version of each mesh of the world whose levels this gem holds, by the mesh's index, or 0 for none.
     private readonly List<uint> _versions = [];
 
     private int _meshesVersion = -1;
 
-    /// <summary>
-    /// The <see cref="GpuWorld.MaxLevels"/> rows of each mesh of the world, by the mesh's index, as the GPU has them
-    /// or gets them this frame.
-    /// </summary>
+    // The GpuWorld.MaxLevels rows of each mesh of the world, by the mesh's index, as the GPU has them
+    // or gets them this frame.
     private readonly List<GpuMeshLod> _rows = [];
 
-    /// <summary>
-    /// The ranges of meshes whose rows changed since they were last sent.
-    /// </summary>
+    // The ranges of meshes whose rows changed since they were last sent.
     private readonly List<(int First, int Count)> _changed = [];
 
-    /// <summary>
-    /// Stops the loads of the levels when the gem goes.
-    /// </summary>
+    // Stops the loads of the levels when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
     public Renderer(Assets assets)
     {
         _assets = assets;
-        Track(assets.Register(_preprocessor));
         Track(() =>
         {
             _stop.Cancel();
@@ -94,7 +81,7 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         });
     }
 
-    public MeshLods? Render(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    public MeshLods? RenderLods(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         TakeLoaded();
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
@@ -138,16 +125,12 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         CancellationToken cancel
     )
     {
-        Result<ModelLevels> levels = await _assets
-            .LoadPreprocessedAsync(model, _preprocessor, cancel)
-            .ConfigureAwait(false);
+        Result<ModelLevels> levels = await LoadLevelsAsync(model, cancel).ConfigureAwait(false);
 
         return levels.Ok ? levels.Value.CreateExtraGeometry(loaded) : Result.Failure(levels.Error);
     }
 
-    /// <summary>
-    /// Moves the levels that loaded to <see cref="_waiting"/>. A model whose levels were not made keeps level 0 alone.
-    /// </summary>
+    // Moves the levels that loaded to _waiting. A model whose levels were not made keeps level 0 alone.
     private void TakeLoaded()
     {
         while (
@@ -168,10 +151,8 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         }
     }
 
-    /// <summary>
-    /// Follows the meshes of the world. The rows of each index whose mesh changed are cleared, and a model that came
-    /// starts to load its levels.
-    /// </summary>
+    // Follows the meshes of the world. The rows of each index whose mesh changed are cleared, and a model that came
+    // starts to load its levels.
     private void Follow(ReadOnlySpan<WorldMesh> meshes)
     {
         int count = Math.Max(meshes.Length, _versions.Count);
@@ -210,15 +191,11 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         }
     }
 
-    /// <summary>
-    /// The rows of the mesh at <paramref name="index"/>.
-    /// </summary>
+    // The rows of the mesh at index.
     private Span<GpuMeshLod> GetLevels(int index) =>
         CollectionsMarshal.AsSpan(_rows).Slice(index * GpuWorld.MaxLevels, GpuWorld.MaxLevels);
 
-    /// <summary>
-    /// Marks the rows of the mesh at <paramref name="index"/> to be sent.
-    /// </summary>
+    // Marks the rows of the mesh at index to be sent.
     private void MarkChanged(int index)
     {
         if (_changed.Count > 0 && _changed[^1].First + _changed[^1].Count == index)
@@ -227,9 +204,7 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
             _changed.Add((index, 1));
     }
 
-    /// <summary>
-    /// Marks the rows of each mesh to be sent.
-    /// </summary>
+    // Marks the rows of each mesh to be sent.
     private void MarkAllChanged()
     {
         _changed.Clear();
@@ -237,11 +212,9 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
             _changed.Add((0, _versions.Count));
     }
 
-    /// <summary>
-    /// Adds the levels that wait to their meshes' rows. Level 0 is the mesh's own range of the world's indices, and
-    /// the indices of the other levels follow it there. A mesh takes its levels only when Core placed them all, so
-    /// that its count of levels is the count of draws that Core gives each of its draw groups.
-    /// </summary>
+    // Adds the levels that wait to their meshes' rows. Level 0 is the mesh's own range of the world's indices, and
+    // the indices of the other levels follow it there. A mesh takes its levels only when Core placed them all, so
+    // that its count of levels is the count of draws that Core gives each of its draw groups.
     private void AddLevels(ReadOnlySpan<WorldMesh> meshes)
     {
         while (_waiting.TryDequeue(out (int FirstMesh, uint Version, ModelLevels Levels) next))
@@ -293,10 +266,8 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         }
     }
 
-    /// <summary>
-    /// Sends the rows that changed.
-    /// </summary>
-    /// <returns>False when the upload ring has no room; the rows that were not sent are sent next frame.</returns>
+    // Sends the rows that changed.
+    // Returns: False when the upload ring has no room; the rows that were not sent are sent next frame.
     private bool SendRows(RenderGraph graph, GpuBuffer rows)
     {
         while (_changed.Count > 0)
@@ -317,13 +288,9 @@ public sealed class Renderer : Disposable, IRender<GpuWorld, MeshLods>, IExtraGe
         return true;
     }
 
+    private Task<Result<ModelLevels>> LoadLevelsAsync(AssetHandle<Model> model, CancellationToken cancel) =>
+        _assets.LoadAsync(_assets.GetGenerated<Model, ModelLevels>(model), null, cancel);
+
     private async Task LoadAsync(AssetHandle<Model> model, int firstMesh, uint version) =>
-        _loaded.Enqueue(
-            (
-                model,
-                firstMesh,
-                version,
-                await _assets.LoadPreprocessedAsync(model, _preprocessor, _stop.Token).ConfigureAwait(false)
-            )
-        );
+        _loaded.Enqueue((model, firstMesh, version, await LoadLevelsAsync(model, _stop.Token).ConfigureAwait(false)));
 }

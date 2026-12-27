@@ -509,9 +509,8 @@ try {
 
             # Screenshot.ps1 runs in a process of its own, so that what the run prints is kept in a file. Magic stops
             # at the first error it logs, such as a shader that does not compile, and the run stops with it: a picture
-            # drawn with a part left out measures nothing. -WriteSeconds 2: the picture that Screenshot.ps1 takes at
-            # its end belongs to no job. -Settle 0: the run settles after the commands have put the camera at a view,
-            # not before them. The time limit grows with the jobs of the load.
+            # drawn with a part left out measures nothing. -Settle 0: the run settles after the commands have put the
+            # camera at a view, not before them. The time limit grows with the jobs of the load.
             $quoted = ($lines | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
             $runner = Join-Path $here[0].Work 'run.ps1'
             # Not $configure: PowerShell's names ignore case, so it would be the parameter itself.
@@ -521,7 +520,7 @@ try {
                 " -Configure @($asked)"
             } else { '' }
             Set-Content $runner ("& '$(Join-Path $scripts 'Screenshot.ps1')' -Configuration $Configuration " +
-                "-Settle 0 -WriteSeconds 2 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
+                "-Settle 0 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
                 "-Project '$project'$settingsArgument -Commands @($quoted)")
             # When as many loads go as the machine lets, the next load starts as soon as one of them ends, and the
             # jobs of the load that ended are measured while Magic runs the next.

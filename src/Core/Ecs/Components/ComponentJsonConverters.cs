@@ -145,9 +145,18 @@ internal sealed class MaterialOverridesJsonConverter : JsonConverter<MaterialOve
         {
             string name = reader.GetString() ?? throw new JsonException("A material param has no name.");
             reader.Read();
-            overrides[name] =
+            MaterialParam param =
                 JsonSerializer.Deserialize<MaterialParam>(ref reader, options)
                 ?? throw new JsonException($"The material param {name} is null.");
+            try
+            {
+                overrides[name] = param;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                // A name that does not fit, or a param past the limit: the file is wrong, so its read fails.
+                throw new JsonException(ex.Message, ex);
+            }
         }
 
         return overrides;

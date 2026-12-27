@@ -74,10 +74,8 @@ public struct ShadowConstants
     public ArrayRef<GpuShadowLight> lights;
 }
 
-static const float SQRT_2 = 1.4142135623730951;
-
-// Numbers that Bevy v0.20.1 took by trial and error, as its comment says (crates/bevy_pbr/src/render/shadow_sampling.wesl
-// and shadows.wesl; the notice of the gem lists the port).
+// Numbers that Bevy v0.20.1 took by trial and error, as its comment says
+// (crates/bevy_pbr/src/render/shadow_sampling.wesl and shadows.wesl; the notice of the gem lists the port).
 static const float SPOT_SHADOW_TEXEL_SIZE = 0.0134277345;
 static const float POINT_SHADOW_SCALE = 0.003;
 static const float POINT_SHADOW_TEMPORAL_OFFSET_SCALE = 0.5;
@@ -309,7 +307,7 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, GpuLight ligh
 
     // Bevy's extraction scales the normal bias: by the texel size of a cube face at 1 world unit from the light,
     // 2 * tan(PI / 4) / its width, and by sqrt(2) for the worst-case diagonal offset.
-    float shadow_normal_bias = light.shadow_normal_bias * (2.0 / float(maps.faces[0].GetSize(0u).x)) * SQRT_2;
+    float shadow_normal_bias = light.shadow_normal_bias * (2.0 / float(maps.faces[0].GetSize(0u).x)) * Sqrt2;
 
     // The normal bias here is already scaled by the texel size at 1 world unit from the light.
     // The texel size increases proportionally with distance from the light so multiplying by
@@ -355,7 +353,7 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light
 
     // Bevy's extraction scales the normal bias: by the texel size of the map at 1 world unit from the light,
     // 2 * tan(outer angle) / its width, and by sqrt(2) for the worst-case diagonal offset.
-    float shadow_normal_bias = light.shadow_normal_bias * (2.0 * light.spot_light_tan_angle / float(shadow_map.GetSize(0u).x)) * SQRT_2;
+    float shadow_normal_bias = light.shadow_normal_bias * (2.0 * light.spot_light_tan_angle / float(shadow_map.GetSize(0u).x)) * Sqrt2;
 
     // Magic's view matrix z axis is the spot's direction, where Bevy's is the reverse of transform.forward().
     float3 fwd = spot_dir;

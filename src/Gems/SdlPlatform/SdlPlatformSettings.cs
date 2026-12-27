@@ -4,13 +4,13 @@ using Magic.Projects;
 namespace Magic.SdlPlatform;
 
 /// <summary>
-/// The window's settings with the frames' pace and the pause while it has no focus, and the input's settings.
+/// The window's settings, with the frames' pace and the pause while the window has no focus.
 /// </summary>
-public sealed class SdlPlatformSettings : ISettings
+public sealed class SdlPlatformSettings
 {
     /// <summary>
-    /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and windowed
-    /// is a window of its last size.
+    /// How the window shows: fullscreen fills the display without a border, maximized fills it as a window, and
+    /// windowed is a window of its last size.
     /// </summary>
 #if DEBUG
     public WindowMode Mode { get; set; } = WindowMode.Maximized;
@@ -21,6 +21,7 @@ public sealed class SdlPlatformSettings : ISettings
     /// <summary>
     /// The window's size in pixels when it is windowed, until it is resized.
     /// </summary>
+    [Restart]
     public Size WindowedSize { get; set; } = new(1280, 720);
 
     /// <summary>
@@ -35,7 +36,8 @@ public sealed class SdlPlatformSettings : ISettings
     public int Display { get; set; }
 
     /// <summary>
-    /// The most frames a second while the window has the focus; 0 for no cap. Vsync caps them at the display's rate too.
+    /// The most frames a second while the window has the focus; 0 for no cap. Vsync caps them at the display's rate
+    /// too.
     /// </summary>
     public int MaxFrameRate { get; set; }
 
@@ -45,30 +47,10 @@ public sealed class SdlPlatformSettings : ISettings
     public int UnfocusedMaxFrameRate { get; set; }
 
     /// <summary>
-    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back.
+    /// Whether the world pauses while the window doesn't have the focus, and goes on as it gets it back. A world that
+    /// was paused before stays paused.
     /// </summary>
     public bool IsPausedWhenUnfocused { get; set; }
-
-    /// <summary>
-    /// How many times the mouse's motion is multiplied: 2 moves twice as far.
-    /// </summary>
-    public float MouseSensitivity { get; set; } = 1;
-
-    /// <summary>
-    /// Seconds over which the mouse's motion eases in, which steadies a jittery mouse and makes it lag; 0 is raw.
-    /// </summary>
-    public float MouseSmoothing { get; set; }
-
-    /// <summary>
-    /// How far a gamepad's stick moves from its centre before it counts, as a part of its full deflection.
-    /// </summary>
-    public float StickDeadZone { get; set; } = 0.15f;
-
-    /// <summary>
-    /// The power a stick's deflection past its dead zone is raised to: 1 is linear, and more gives finer control near
-    /// the centre and the same speed at full deflection.
-    /// </summary>
-    public float StickCurve { get; set; } = 1;
 }
 
 /// <summary>

@@ -76,14 +76,10 @@ internal static class DeferredDebugViews
         LayerCount,
     ];
 
-    /// <summary>
-    /// The owner of the views, the first part of each key.
-    /// </summary>
+    // The owner of the views, the first part of each key.
     private const string Owner = "DeferredRendering";
 
-    /// <summary>
-    /// A view that the shading draws.
-    /// </summary>
+    // A view that the shading draws.
     private static SurfaceDebugView CreateShaded(string name, uint shaderView, OutputMode? mode, string summary) =>
         new(Owner, name, summary, shaderView, mode);
 }

@@ -6,9 +6,15 @@
     <RootNamespace>Magic</RootNamespace>
     <!-- Magic's version; CI adds the run's number as the patch. -->
     <VersionPrefix>0.1</VersionPrefix>
+    <!-- The development loader finds and loads the gems' code at run time. -->
+    <MagicBansReflection>false</MagicBansReflection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tests make the host's own parts, such as the frame clock. -->
+    <InternalsVisibleTo Include="Host.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />

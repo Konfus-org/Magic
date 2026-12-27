@@ -26,7 +26,7 @@ public sealed class Watcher : Disposable
     // Held for the fields below, which the threads of the watches and the worker share.
     private readonly Lock _gate = new();
 
-    private readonly Dictionary<string, FileSystemWatcher> _watches = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<FileSystemWatcher> _watches = [];
 
     // The full paths that the watches saw change and that are not read yet.
     private ImmutableHashSet<string> _touched = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
@@ -43,39 +43,36 @@ public sealed class Watcher : Disposable
     {
         _assets = assets;
         Track(EndWatches);
-        Track(assets.WatchFolders(Add));
+        foreach (string folder in assets.DirectoryFolders)
+        {
+            Watch(folder);
+        }
     }
 
-    // Watches folder. Failing to is a warning: a change there is not taken in.
-    private void Add(string folder)
+    // Watches folder, from the constructor. Failing to is a warning: a change there is not taken in.
+    private void Watch(string folder)
     {
-        lock (_gate)
+        try
         {
-            if (_isEnded || _watches.ContainsKey(folder))
-                return;
-
-            try
+            FileSystemWatcher watch = new(folder, "*.*")
             {
-                FileSystemWatcher watch = new(folder, "*.*")
-                {
-                    IncludeSubdirectories = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
-                };
-                watch.Created += (_, e) => Touch(e.FullPath);
-                watch.Changed += (_, e) => Touch(e.FullPath);
-                watch.Deleted += (_, e) => Touch(e.FullPath);
-                watch.Renamed += (_, e) =>
-                {
-                    Touch(e.OldFullPath);
-                    Touch(e.FullPath);
-                };
-                watch.EnableRaisingEvents = true;
-                _watches[folder] = watch;
-            }
-            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+            };
+            watch.Created += (_, e) => Touch(e.FullPath);
+            watch.Changed += (_, e) => Touch(e.FullPath);
+            watch.Deleted += (_, e) => Touch(e.FullPath);
+            watch.Renamed += (_, e) =>
             {
-                Log.Warn($"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}");
-            }
+                Touch(e.OldFullPath);
+                Touch(e.FullPath);
+            };
+            watch.EnableRaisingEvents = true;
+            _watches.Add(watch);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Log.Warn($"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}");
         }
     }
 
@@ -141,7 +138,7 @@ public sealed class Watcher : Disposable
         lock (_gate)
         {
             _isEnded = true;
-            foreach (FileSystemWatcher watch in _watches.Values)
+            foreach (FileSystemWatcher watch in _watches)
             {
                 watch.Dispose();
             }

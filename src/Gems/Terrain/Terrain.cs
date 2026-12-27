@@ -21,6 +21,4 @@ public record struct Terrain : IComponent
     /// The chunks that a section spans along x and along z, 1 or more.
     /// </summary>
     public int Chunks;
-
-    public readonly void AddHandles(ISet<ulong> ids) => Source.AddTo(ids);
 }

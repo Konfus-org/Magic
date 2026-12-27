@@ -17,10 +17,8 @@ namespace Magic.SdlPlatform;
 /// </remarks>
 public sealed class Platform : Disposable, IPlatform
 {
-    /// <summary>
-    /// The longest a pump waits for the OS's next event, so what was handed to the platform thread is never kept
-    /// longer.
-    /// </summary>
+    // The longest a pump waits for the OS's next event, so what was handed to the platform thread is never kept
+    // longer.
     private const int PumpWaitMs = 10;
 
     private readonly SdlWindow _sdl;

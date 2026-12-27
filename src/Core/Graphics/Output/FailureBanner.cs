@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Globalization;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Graphics.Api;
@@ -18,41 +17,22 @@ namespace Magic.Graphics.Output;
 /// </summary>
 /// <remarks>
 /// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,
-/// or while its own shaders are not built. Its shader and the font that it imports are in Core's assembly, registered
-/// at their asset paths; a file at that path replaces it. Render thread.
+/// or while its own shaders are not built. Its shader and the font that it imports are in Magic's built-in
+/// <c>Resources/</c>, so a run with no such folder draws no banner. Render thread.
 /// </remarks>
-internal sealed class FailureBanner : Disposable
+internal sealed class FailureBanner
 {
-    /// <summary>
-    /// The asset path of the banner's shader, and the name of the assembly's resource that holds it.
-    /// </summary>
-    private const string ShaderPath = "Magic/Shaders/FailureBanner.slang";
-
-    /// <summary>
-    /// The asset path of the font that the banner's shader and <c>World/Failures.slang</c> import, and the
-    /// name of the assembly's resource that holds it.
-    /// </summary>
-    private const string FontPath = "Magic/Shaders/Core/Font.slang";
-
-    /// <summary>
-    /// The most lines drawn; the last says how many more there are when there are more.
-    /// </summary>
+    // The most lines drawn; the last says how many more there are when there are more.
     private const int MaxLines = 8;
 
-    /// <summary>
-    /// A line's words, <c>FailureBanner.slang</c>'s: the length of the text, then the text, 4 character codes in
-    /// each.
-    /// </summary>
+    // A line's words, FailureBanner.slang's: the length of the text, then the text, 4 character codes in
+    // each.
     private const int LineWords = 32;
 
-    /// <summary>
-    /// A line's height in window pixels: 11 dots of the font, each 2 pixels.
-    /// </summary>
+    // A line's height in window pixels: 11 dots of the font, each 2 pixels.
     private const int LinePixels = 22;
 
-    /// <summary>
-    /// The words of each kind, by its value.
-    /// </summary>
+    // The words of each kind, by its value.
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
     private readonly Resources _gpu;
@@ -61,10 +41,6 @@ internal sealed class FailureBanner : Disposable
     internal FailureBanner(Assets assets, Resources gpu)
     {
         _gpu = gpu;
-
-        // Registered before the shaders below find it by its path.
-        Track(assets.Register(FontPath, new Shader { Text = ReadShader(FontPath) }));
-        Track(assets.Register(ShaderPath, new Shader { Text = ReadShader(ShaderPath) }));
         _shaders = new DrawShaders(
             ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerVertex", ShaderStage.Vertex),
             ShaderEntry.Create(assets, "Magic/FailureBanner", "DrawFailureBannerPixel", ShaderStage.Pixel)
@@ -83,7 +59,7 @@ internal sealed class FailureBanner : Disposable
     /// </remarks>
     internal void Record(RenderGraph graph, in RenderFrame frame)
     {
-        if (_gpu.GetState(_shaders.Vertex, _shaders.Pixel) != GpuState.Ready)
+        if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)
             return;
 
         ReadOnlySpan<(RenderFailure Kind, string What)> failures = frame.Failures;
@@ -129,22 +105,7 @@ internal sealed class FailureBanner : Disposable
             .DrawTriangle(drawn);
     }
 
-    /// <summary>
-    /// Reads the shader at <paramref name="path"/>, as the build put it in the assembly.
-    /// </summary>
-    private static string ReadShader(string path)
-    {
-        using Stream stream =
-            typeof(FailureBanner).Assembly.GetManifestResourceStream(path)
-            ?? throw new InvalidOperationException($"Core's assembly holds no {path}.");
-        using StreamReader reader = new(stream);
-
-        return reader.ReadToEnd();
-    }
-
-    /// <summary>
-    /// Writes "Kind failed: what", as the log writes it, cut short where the line is full.
-    /// </summary>
+    // Writes "Kind failed: what", as the log writes it, cut short where the line is full.
     private static void WriteLine(Span<uint> line, RenderFailure kind, string what)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
@@ -153,9 +114,7 @@ internal sealed class FailureBanner : Disposable
         line[0] = (uint)Write(text, length, what);
     }
 
-    /// <summary>
-    /// Writes "and N more".
-    /// </summary>
+    // Writes "and N more".
     private static void WriteMore(Span<uint> line, int more)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
@@ -164,11 +123,9 @@ internal sealed class FailureBanner : Disposable
         line[0] = (uint)Write(text, length + digits, " more");
     }
 
-    /// <summary>
-    /// Writes <paramref name="part"/>'s character codes from <paramref name="at"/> on, as many as fit and up to its
-    /// first that is not ASCII.
-    /// </summary>
-    /// <returns>Where the text ends.</returns>
+    // Writes part's character codes from at on, as many as fit and up to its
+    // first that is not ASCII.
+    // Returns: Where the text ends.
     private static int Write(Span<byte> text, int at, string part)
     {
         _ = Ascii.FromUtf16(part, text[at..], out int written);

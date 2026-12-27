@@ -23,12 +23,6 @@ public record struct Renderer : IComponent
     /// Whether it casts no shadow: it is drawn, but light goes through it, as through the shade of a lamp.
     /// </summary>
     public bool IsShadowless;
-
-    public readonly void AddHandles(ISet<ulong> ids)
-    {
-        Model.AddTo(ids);
-        Materials.AddHandles(ids);
-    }
 }
 
 /// <summary>
@@ -73,13 +67,5 @@ public struct MaterialSlots : IEquatable<MaterialSlots>
         }
 
         return hash.ToHashCode();
-    }
-
-    internal readonly void AddHandles(ISet<ulong> ids)
-    {
-        foreach (MaterialInstance held in this)
-        {
-            held.AddHandles(ids);
-        }
     }
 }

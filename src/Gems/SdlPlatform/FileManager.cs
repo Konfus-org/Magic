@@ -25,9 +25,7 @@ internal static unsafe partial class FileManager
 
     private const nint InvalidHandle = -1;
 
-    /// <summary>
-    /// The prefix of a path that <c>GetFinalPathNameByHandleW</c> gives, as <c>\\?\C:\...</c>.
-    /// </summary>
+    // The prefix of a path that GetFinalPathNameByHandleW gives, as \\?\C:\....
     private const string LongPathPrefix = @"\\?\";
 
     /// <summary>
@@ -53,10 +51,8 @@ internal static unsafe partial class FileManager
         }
     }
 
-    /// <summary>
-    /// The path that the file system gives for an open handle to <paramref name="path"/>, on Windows;
-    /// <paramref name="path"/> itself when it can not be opened.
-    /// </summary>
+    // The path that the file system gives for an open handle to path, on Windows;
+    // path itself when it can not be opened.
     private static string GetFinalPath(string path)
     {
         nint handle = CreateFileW(path, 0, FileShareAll, 0, OpenExisting, FileFlagBackupSemantics, 0);

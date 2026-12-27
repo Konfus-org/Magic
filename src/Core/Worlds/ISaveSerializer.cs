@@ -22,8 +22,8 @@ public interface ISaveSerializer
     Result<byte[]> Write(SaveData data);
 
     /// <summary>
-    /// <paramref name="bytes"/> as a <see cref="SaveData"/>, or why it is not one: bytes that this serializer did not write,
-    /// or that a version of it that this one does not read wrote.
+    /// <paramref name="bytes"/> as a <see cref="SaveData"/>, or why it is not one: bytes that this serializer did not
+    /// write, or that a version of it that this one does not read wrote.
     /// </summary>
     Result<SaveData> Read(ReadOnlySpan<byte> bytes);
 }

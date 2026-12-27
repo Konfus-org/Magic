@@ -46,9 +46,7 @@ public readonly record struct BufferDescription(
     BufferUsages Usage = BufferUsages.Storage
 )
 {
-    /// <summary>
-    /// The size up to which <see cref="CreateGrowing(ResourceHandle{GpuBuffer}, long, BufferUsages, long)"/> takes the power of two: 8 MiB.
-    /// </summary>
+    // The size up to which CreateGrowing takes the power of two: 8 MiB.
     private const long FineGrowthBytes = 8 << 20;
 
     /// <summary>

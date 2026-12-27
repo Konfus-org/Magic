@@ -1,14 +1,13 @@
 using System.Collections.Immutable;
 using Magic.Debugging;
 using Magic.Graphics.Steps;
-using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Graphics.Output;
 
 /// <summary>
 /// The debug views that the gems registered, and the one that the window shows in place of the finished picture, under
-/// the console path <c>DebugViews</c>.
+/// the CLI path <c>DebugViews</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +20,7 @@ namespace Magic.Graphics.Output;
 /// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
 /// </remarks>
-public sealed class DebugViews : ISettings
+public sealed class DebugViews
 {
     /// <summary>
     /// The key that <see cref="Shown"/> has while no view shows: the finished picture.
@@ -30,9 +29,7 @@ public sealed class DebugViews : ISettings
 
     private readonly Lock _lock = new();
 
-    /// <summary>
-    /// The view that shows; null for the finished picture.
-    /// </summary>
+    // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
 
     internal DebugViews() { }

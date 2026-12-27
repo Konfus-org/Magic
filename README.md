@@ -41,7 +41,9 @@ A project's own code, such as its scripts, is the csproj next to its `.magic` fi
 ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
 When you build a gem that the open project lists, or the project's code, type `restart` into the terminal to run the
-new build. The world stays where it was. An app that owns Magic (`--owner`) sends the text message `restart` instead.
+new build. The world stays where it was.
+
+An editor such as Wizard hosts Magic through the Bridge gem ([Bridge](docs/GEMS.md#bridge)).
 
 [Command Line](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
 
@@ -50,7 +52,7 @@ new build. The world stays where it was. An app that owns Magic (`--owner`) send
 | Folder | Holds |
 | --- | --- |
 | `src/Core/` | The engine: the parts that Magic is made from, and the API that the gems compile against |
-| `src/Host/` | The `Magic` program: the command line, the console commands, and the loop that runs a project |
+| `src/Host/` | The `Magic` program: the command line, the CLI commands, and the loop that runs a project |
 | `src/Gems/` | The gems that come with Magic ([Gems](docs/GEMS.md)) |
 | `samples/` | The samples: one project |
 | `tools/` | The scripts, the templates and the analyzer ([Tools](docs/TOOLS.md)) |

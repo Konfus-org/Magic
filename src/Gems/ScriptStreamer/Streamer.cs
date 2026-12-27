@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -5,55 +6,49 @@ using System.Text.Json;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Events;
 using Magic.Media;
 using Magic.Projects;
 using Magic.Scripting;
+using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.ScriptStreamer;
 
 /// <summary>
-/// Runs a copy of each script that an entity's <see cref="ScriptContainer"/> holds, from the frame after the handle comes until
-/// the handle or the entity goes.
+/// Runs a copy of each script that an entity's <see cref="ScriptContainer"/> holds, from the frame after the handle
+/// comes until the handle or the entity goes.
 /// </summary>
 /// <remarks>
 /// Each <see cref="Update"/> starts the scripts that have no copy, when the world is not loading, and gives each copy
-/// the values of its slot that changed since it took them. The first <see cref="IScriptFactory"/> that makes a copy of
-/// a script makes each copy of it. A script that no factory makes goes to the log one time and stays on its entity.
+/// the values of its slot that changed since it took them. It loads the <see cref="Script"/> and asks it for each
+/// copy. A script that does not load, as when no gem reads its language, goes to the log one time and stays on its
+/// entity. When the file of a script changes, its copies stop, and new copies start from the script as it loads again.
 /// Each hook stops the copies whose entity or handle went. If a copy cannot be made or started, or a hook throws, the
 /// error is logged and the handle is taken off the entity. A behaviour far from the cameras updates less often
 /// (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, Scripts scripts, Services services)
+internal sealed class Streamer(World world, Assets assets, Services services, PacingSettings pacing)
     : Disposable,
         IHookIntoWorldSave
 {
-    /// <summary>
-    /// The state of a copy as JSON, which a save keeps and a copy from a save takes up.
-    /// </summary>
+    // The state of a copy as JSON, which a save keeps and a copy from a save takes up.
     private readonly ScriptState _state = new();
 
-    /// <summary>
-    /// The copies that run, by their entity and script, in the order that they started.
-    /// </summary>
+    // The copies that run, by their entity and script, in the order that they started.
     private readonly OrderedDictionary<(Entity Entity, AssetHandle<Script> Script), Copy> _attached = [];
 
-    /// <summary>
-    /// The slots whose copy is to be started or given the values that changed, found in the query and worked on after
-    /// it, as a start can change the entities.
-    /// </summary>
+    // The slots whose copy is to be started or given the values that changed, found in the query and worked on after
+    // it, as a start can change the entities.
     private readonly List<(Entity Entity, ScriptSlot Slot)> _matching = [];
 
-    /// <summary>
-    /// Where the cameras are, as of this frame's <see cref="Update"/>.
-    /// </summary>
+    // Where the cameras are, as of this frame's Update.
     private readonly List<Vector3> _cameras = [];
 
-    /// <summary>
-    /// The scripts that no factory makes, each logged one time.
-    /// </summary>
-    private readonly HashSet<AssetHandle<Script>> _unmade = [];
+    // Each script that an entity names, once it has loaded or failed to; null while it loads. A load writes it on its
+    // own thread.
+    private readonly ConcurrentDictionary<AssetHandle<Script>, Result<Script>?> _loaded = new();
 
     /// <summary>
     /// Writes the state of each copy that runs into its slot of the entity's <see cref="ScriptContainer"/>, so the save
@@ -77,6 +72,12 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
 
     internal void Update(in Frame frame)
     {
+        foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
+        {
+            if (changed.Type == typeof(Script))
+                Forget(new AssetHandle<Script>(changed.Id));
+        }
+
         if (!world.IsLoading)
             MatchSlots();
 
@@ -116,10 +117,8 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         }
     }
 
-    /// <summary>
-    /// The values that the slot of <paramref name="script"/> holds in <paramref name="container"/>, or none when no
-    /// slot holds it.
-    /// </summary>
+    // The values that the slot of script holds in container, or none when no
+    // slot holds it.
     private static ScriptValues GetValues(in ScriptContainer container, AssetHandle<Script> script)
     {
         foreach (ScriptSlot slot in container)
@@ -131,10 +130,8 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         return ScriptValues.None;
     }
 
-    /// <summary>
-    /// Makes the copies match the slots of the entities: a copy of each script that an entity names and has none of,
-    /// and the values of a slot that changed given to the copy that runs it.
-    /// </summary>
+    // Makes the copies match the slots of the entities: a copy of each script that an entity names and has none of,
+    // and the values of a slot that changed given to the copy that runs it.
     private void MatchSlots()
     {
         _matching.Clear();
@@ -158,7 +155,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
 
             if (_attached.TryGetValue((entity, slot.Script), out Copy? copy))
                 Tune(copy, slot, entity);
-            else if (!_unmade.Contains(slot.Script) && Start(entity, slot) is { } started)
+            else if (Start(entity, slot) is { } started)
             {
                 if (started.Ok)
                     _attached.Add((entity, slot.Script), new Copy(started.Value, slot.Values));
@@ -168,15 +165,13 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         }
     }
 
-    /// <summary>
-    /// Whether the copy of <paramref name="slot"/> runs on <paramref name="entity"/> with the set of values that the
-    /// slot holds now.
-    /// </summary>
+    // Whether the copy of slot runs on entity with the set of values that the
+    // slot holds now.
     private bool IsTakenUp(Entity entity, ScriptSlot slot) =>
         _attached.TryGetValue((entity, slot.Script), out Copy? copy) && slot.Values == copy.Values;
 
     /// <summary>
-    /// Gives <paramref name="copy"/> the values that its slot holds now, so a console line or a file that changed
+    /// Gives <paramref name="copy"/> the values that its slot holds now, so a CLI line or a file that changed
     /// them reaches the script while it runs.
     /// </summary>
     [SuppressMessage(
@@ -201,9 +196,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         copy.Values = slot.Values;
     }
 
-    /// <summary>
-    /// Finds where each <see cref="Camera"/> is.
-    /// </summary>
+    // Finds where each Camera is.
     private void FindCameras()
     {
         _cameras.Clear();
@@ -216,29 +209,27 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         }
     }
 
-    /// <summary>
-    /// Gets the frames between two updates of the behaviour of <paramref name="entity"/>: 1 for a global entity or one
-    /// with no place, else by its distance from the nearest camera.
-    /// </summary>
+    // Gets the frames between two updates of the behaviour of entity: 1 for a global entity or one
+    // with no place, else by its distance from the nearest camera.
     private int GetIntervalFrames(Entity entity)
     {
         bool isGlobal = world.Has<Tags>(entity) && world.Get<Tags>(entity).Has(Tag.Global);
         if (isGlobal || !world.Has<Transform>(entity))
             return 1;
 
-        return Pacing.GetIntervalFrames(world.Get<Transform>(entity).Position, CollectionsMarshal.AsSpan(_cameras));
+        return Pacing.GetIntervalFrames(
+            world.Get<Transform>(entity).Position,
+            CollectionsMarshal.AsSpan(_cameras),
+            pacing
+        );
     }
 
-    /// <summary>
-    /// Whether <paramref name="entity"/> is alive and its <see cref="ScriptContainer"/> holds <paramref name="script"/>.
-    /// </summary>
+    // Whether entity is alive and its ScriptContainer holds script.
     private bool IsNamed(Entity entity, AssetHandle<Script> script) =>
         world.IsAlive(entity) && world.Has<ScriptContainer>(entity) && world.Get<ScriptContainer>(entity).Has(script);
 
-    /// <summary>
-    /// Logs why <paramref name="script"/> failed on <paramref name="entity"/>, and takes its handle off the entity, so it
-    /// is not tried again.
-    /// </summary>
+    // Logs why script failed on entity, and takes its handle off the entity, so it
+    // is not tried again.
     private void TakeOff(Entity entity, AssetHandle<Script> script, string why)
     {
         Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
@@ -246,44 +237,71 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
             world.Mutate<ScriptContainer>(entity).Remove(script);
     }
 
+    // Stops each copy of script and forgets what loaded of it, so the next MatchSlots
+    // starts its copies from the script as it loads now.
+    private void Forget(AssetHandle<Script> script)
+    {
+        _loaded.TryRemove(script, out _);
+        for (int i = _attached.Count - 1; i >= 0; i--)
+        {
+            ((Entity entity, AssetHandle<Script> attached), Copy copy) = _attached.GetAt(i);
+            if (attached != script)
+                continue;
+
+            End(entity, copy.Script);
+            _attached.RemoveAt(i);
+        }
+    }
+
+    // The loaded script; null while it loads, and when it did not load, which the log tells one
+    // time.
+    private Script? FindLoaded(AssetHandle<Script> script)
+    {
+        if (!_loaded.TryGetValue(script, out Result<Script>? loaded))
+        {
+            _loaded[script] = null;
+            LoadAsync(script).FireAndForget();
+        }
+
+        if (loaded is not { } done)
+            return null;
+
+        return done.Ok ? done.Value : null;
+    }
+
+    private async Task LoadAsync(AssetHandle<Script> script)
+    {
+        Result<Script> loaded = await assets.LoadAsync(script, null, CancellationToken.None).ConfigureAwait(false);
+        if (!loaded.Ok)
+            Log.Error($"Script {assets.GetPath(script) ?? script.ToString()} runs nowhere: {loaded.Error}");
+
+        _loaded[script] = loaded;
+    }
+
     /// <summary>
     /// Makes a copy of the script of <paramref name="slot"/> for <paramref name="entity"/>, sets the values of the slot
-    /// on it and starts it, or gives why not; null when no factory makes the script.
+    /// on it and starts it, or gives why not; null while the script loads, and when it did not load.
     /// </summary>
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "Whatever a factory or a script throws as the copy is made or started, the entity goes without it."
+        Justification = "Whatever a script throws as the copy is made or started, the entity goes without it."
     )]
     private Result<IScript>? Start(Entity entity, ScriptSlot slot)
     {
-        if (assets.GetPath(slot.Script) is not { } path)
-            return Result.Failure("no asset has its id.");
+        if (FindLoaded(slot.Script) is not { } script)
+            return null;
 
         try
         {
-            IScript? script = null;
-            foreach (IScriptFactory factory in scripts.Factories)
-            {
-                script = factory.Create(slot.Script, path);
-                if (script is not null)
-                    break;
-            }
+            Result<IScript> made = script.Create();
+            if (!made.Ok)
+                return made;
 
-            if (script is null)
-            {
-                _unmade.Add(slot.Script);
-                Log.Error(
-                    $"Script {path} runs nowhere: no gem that runs makes copies of it. List the gem of its language."
-                );
+            _state.Set(slot.Values, made.Value, entity);
+            made.Value.Start(entity, world, services);
 
-                return null;
-            }
-
-            _state.Set(slot.Values, script, entity);
-            script.Start(entity, world, services);
-
-            return Result.Success(script);
+            return made;
         }
         catch (Exception ex)
         {
@@ -297,8 +315,8 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
     /// </summary>
     /// <remarks>
     /// <see cref="IBehavior.FixedUpdate"/> runs at each step. <see cref="IBehavior.Update"/> and
-    /// <see cref="IBehavior.LateUpdate"/> run only in the frames that the behaviour is due, with the time since its last
-    /// update as the frame's deltas, so it moves as far as it would at each frame.
+    /// <see cref="IBehavior.LateUpdate"/> run only in the frames that the behaviour is due, with the time since its
+    /// last update as the frame's deltas, so it moves as far as it would at each frame.
     /// </remarks>
     [SuppressMessage(
         "Design",
@@ -335,9 +353,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         }
     }
 
-    /// <summary>
-    /// Calls <paramref name="hook"/> on <paramref name="behavior"/>, when it is due in this frame.
-    /// </summary>
+    // Calls hook on behavior, when it is due in this frame.
     private void RunBehavior(Hook hook, Entity entity, Copy copy, IBehavior behavior, in Frame frame)
     {
         // Update works out how often the behaviour is due, and LateUpdate keeps to what Update found.
@@ -364,9 +380,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         }
     }
 
-    /// <summary>
-    /// A hook of <see cref="IBehavior"/>.
-    /// </summary>
+    // A hook of IBehavior.
     private enum Hook : byte
     {
         Update,
@@ -374,9 +388,7 @@ internal sealed class Streamer(World world, Assets assets, Scripts scripts, Serv
         LateUpdate,
     }
 
-    /// <summary>
-    /// A copy of a script that runs on an entity, and how often it updates.
-    /// </summary>
+    // A copy of a script that runs on an entity, and how often it updates.
     private sealed class Copy(IScript script, ScriptValues values)
     {
         public IScript Script { get; } = script;

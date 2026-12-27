@@ -3,15 +3,22 @@ using System.Runtime.CompilerServices;
 namespace Magic.Threading;
 
 /// <summary>
-/// What <see cref="Threads.Enter"/> awaits.
+/// What <see cref="Threads.Enter"/> and <see cref="Threads.EnterNext"/> await. With <paramref name="IsNext"/>, the
+/// flow waits for the next pump of the thread, also when it is on the thread.
 /// </summary>
-public readonly record struct ThreadEntry(Threads Threads, EngineThread Thread) : INotifyCompletion
+public readonly record struct ThreadEntry(Threads Threads, EngineThread Thread, bool IsNext = false) : INotifyCompletion
 {
-    public bool IsCompleted => Threads.IsCurrent(Thread);
+    public bool IsCompleted => !IsNext && Threads.IsCurrent(Thread);
 
     public ThreadEntry GetAwaiter() => this;
 
     public void GetResult() { }
 
-    public void OnCompleted(Action continuation) => Threads.Post(Thread, continuation);
+    public void OnCompleted(Action continuation)
+    {
+        if (IsNext)
+            Threads.PostNext(Thread, continuation);
+        else
+            Threads.Post(Thread, continuation);
+    }
 }

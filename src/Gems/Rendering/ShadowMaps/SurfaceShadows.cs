@@ -21,9 +21,7 @@ internal sealed class SurfaceShadows(Assets assets)
         "WriteSurfaceShadows"
     );
 
-    /// <summary>
-    /// The indices of the lights that cast a shadow, kept so that a frame makes no new list.
-    /// </summary>
+    // The indices of the lights that cast a shadow, kept so that a frame makes no new list.
     private readonly List<uint> _shadowed = [];
 
     /// <summary>
@@ -73,10 +71,8 @@ internal sealed class SurfaceShadows(Assets assets)
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    /// <summary>
-    /// Collects the indices of the world's lights that cast a shadow into <see cref="_shadowed"/>, in the order of the
-    /// world's lights: the points, the spots, then the rects. It returns how many of them are points.
-    /// </summary>
+    // Collects the indices of the world's lights that cast a shadow into _shadowed, in the order of the
+    // world's lights: the points, the spots, then the rects. It returns how many of them are points.
     private int CollectShadowed(ReadOnlySpan<GpuLight> lights)
     {
         _shadowed.Clear();

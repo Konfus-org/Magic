@@ -70,9 +70,17 @@ public interface IGraphicsApi
     /// Whether <paramref name="shader"/> is built for this GPU. The first ask starts to compile it.
     /// </summary>
     /// <remarks>
-    /// A compute entry is built into its pipeline; a vertex or pixel entry is compiled.
+    /// A compute entry is built into its pipeline; a vertex or pixel entry is compiled. While a shader is built again
+    /// after <see cref="Reload"/>, it is <see cref="GpuState.Reloading"/>.
     /// </remarks>
     GpuState GetState(in ShaderEntry shader);
+
+    /// <summary>
+    /// Builds again what was built from the asset with the id <paramref name="asset"/>, as its file changed: each
+    /// shader whose module or type argument it is. What was built before stays in use until the new one is ready, and
+    /// when the new one fails. An asset that nothing was built from changes nothing.
+    /// </summary>
+    void Reload(ulong asset);
 
     /// <summary>
     /// Whether <see cref="Present"/> leaves <paramref name="pass"/> out because its shaders or its pipeline are not

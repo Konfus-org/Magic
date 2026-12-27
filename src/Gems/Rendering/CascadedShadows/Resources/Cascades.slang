@@ -30,8 +30,6 @@ public static const uint MAX_CASCADES_PER_LIGHT = 4u;
 // of the cascades (SetupCascades) and the shading read it.
 public static const float CASCADES_OVERLAP_PROPORTION = 0.2;
 
-static const float SQRT_2 = 1.4142135623730951;
-
 // The heap id of the constants of the cascades.
 public struct CascadesRef
 {
@@ -125,7 +123,7 @@ float sample_directional_cascade(
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.
-    float3 normal_offset = light.shadow_normal_bias * SQRT_2 * cascade.texel_size * surface_normal.xyz;
+    float3 normal_offset = light.shadow_normal_bias * Sqrt2 * cascade.texel_size * surface_normal.xyz;
     float3 depth_offset = light.shadow_depth_bias * light.direction_to_light.xyz;
     float4 offset_position = float4(frag_position.xyz + normal_offset + depth_offset, frag_position.w);
 

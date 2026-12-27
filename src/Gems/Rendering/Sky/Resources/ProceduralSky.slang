@@ -9,8 +9,8 @@
 //   Godot's exposure uniform, the material's energyMultiplier.
 // - The sky darkens with the light that lights the world: luminance_multiplier also holds the part of the full sun's
 //   light that the world's directional light gives (Renderer.cs). Godot's sky has no day and night of its own.
-// - One light, LIGHT0: the directional light that lights the world, when it is the sun or the moon. LIGHT1 to LIGHT3 are
-//   not ported, as Magic's sky has one such light.
+// - One light, LIGHT0: the directional light that lights the world, when it is the sun or the moon. LIGHT1 to LIGHT3
+//   are not ported, as Magic's sky has one such light.
 // - The disc is the light's disc in its luminance: its illuminance over the solid angle of the disc. light0_size is the
 //   half angle of the disc, so the disc's solid angle matches the light. Godot compares the angle with the full angular
 //   diameter, and draws the disc in the light's energy, as the halo is.

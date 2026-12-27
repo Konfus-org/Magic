@@ -1,9 +1,12 @@
 namespace Magic.Debugging;
 
 /// <summary>
-/// Gets each line logged, from any thread, one line at a time. A gem's part that has it gets the lines while the gem
-/// runs.
+/// Gets each line logged, from any thread, one line at a time. A gem's part that has it gets each line of its run.
 /// </summary>
+/// <remarks>
+/// Core ends such a part after each other part of the run, so that it gets what they log as they end. The other parts
+/// are gone when it ends.
+/// </remarks>
 public interface ILogSink
 {
     void Write(in Log.Entry line);

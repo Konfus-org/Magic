@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The samples' code, beside their .magic file: a gem of the project, as it holds an IGem (docs/GEMS.md, A project's
-       code is a gem). Its Run is Magic opening the samples headless. -->
+  <!-- The samples' code, beside their .magic file: a gem of the project, as it holds a Registration (docs/GEMS.md, A
+       project's code is a gem). Its Run is Magic opening the samples headless. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
     <Description>The samples' scripts and the day that the console holds.</Description>

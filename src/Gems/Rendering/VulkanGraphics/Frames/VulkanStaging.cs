@@ -118,9 +118,7 @@ internal sealed unsafe class VulkanStaging
         return Result.Success(new Ring(id, buffer));
     }
 
-    /// <summary>
-    /// A ring: its buffer, the buffer's id, and where the next upload starts.
-    /// </summary>
+    // A ring: its buffer, the buffer's id, and where the next upload starts.
     private sealed class Ring(uint id, VulkanBuffer buffer)
     {
         public uint Id { get; } = id;

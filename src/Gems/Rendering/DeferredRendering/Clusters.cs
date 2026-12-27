@@ -36,9 +36,7 @@ internal sealed class Clusters
 
     private static readonly Vector2 _halfNegativeY = new(0.5f, -0.5f);
 
-    /// <summary>
-    /// Bevy's view space from Magic's: z turned around.
-    /// </summary>
+    // Bevy's view space from Magic's: z turned around.
     private static readonly Matrix4x4 _flipZ = Matrix4x4.CreateScale(1, 1, -1);
 
     private HalfSpace[] _xPlanes = [];
@@ -49,32 +47,24 @@ internal sealed class Clusters
 
     private Sphere[] _clusterAabbSpheres = [];
 
-    /// <summary>
-    /// Whether each cluster has its bounding sphere in <see cref="_clusterAabbSpheres"/> this frame.
-    /// </summary>
+    // Whether each cluster has its bounding sphere in _clusterAabbSpheres this frame.
     private bool[] _hasClusterAabbSphere = [];
 
     private (uint Points, uint Spots, uint Rects)[] _counts = [];
 
-    /// <summary>
-    /// The lights in the view's frustum, in their order, with what the z slices need of each.
-    /// </summary>
+    // The lights in the view's frustum, in their order, with what the z slices need of each.
     private LightBounds[] _lightBounds = [];
 
     private int _lightBoundCount;
 
-    /// <summary>
-    /// The pairs of a cluster and a light of each z slice, the first of <see cref="_slicePairCounts"/>, in the order
-    /// added: each cluster's lights come in the order of the lights, the point lights first, then the spot lights,
-    /// then the rect lights.
-    /// </summary>
+    // The pairs of a cluster and a light of each z slice, the first of _slicePairCounts, in the order
+    // added: each cluster's lights come in the order of the lights, the point lights first, then the spot lights,
+    // then the rect lights.
     private (int Cluster, int Light)[][] _slicePairs = [];
 
     private int[] _slicePairCounts = [];
 
-    /// <summary>
-    /// The next index of each cluster's list in <see cref="Write"/>.
-    /// </summary>
+    // The next index of each cluster's list in Write.
     private int[] _nextIndex = [];
 
     private float? _lastFrameFarthestZ;
@@ -409,11 +399,9 @@ internal sealed class Clusters
         return UInt3.Min(new UInt3(x, y, zSlice), clusterDimensions - new UInt3(1, 1, 1));
     }
 
-    /// <summary>
-    /// Calculate bounds for the clusterable object using a view space aabb.
-    /// </summary>
-    /// <returns>A `(Vec3, Vec3)` containing minimum and maximum with `X` and `Y` in normalized device coordinates with
-    /// range `[-1, 1]` and `Z` in view space, with range `[-inf, -f32::MIN_POSITIVE]`.</returns>
+    // Calculate bounds for the clusterable object using a view space aabb.
+    // Returns: A `(Vec3, Vec3)` containing minimum and maximum with `X` and `Y` in normalized device coordinates with
+    // range `[-1, 1]` and `Z` in view space, with range `[-inf, -f32::MIN_POSITIVE]`.
     private static (Vector3 Min, Vector3 Max) ClusterSpaceClusterableObjectAabb(
         Matrix4x4 viewFromWorld,
         Matrix4x4 clipFromView,
@@ -740,9 +728,7 @@ internal sealed class Clusters
         Array.Clear(_hasClusterAabbSphere, 0, clusterCount);
     }
 
-    /// <summary>
-    /// Bevy's HalfSpace: a plane as its normal and its distance, which is <c>normal_d</c>.
-    /// </summary>
+    // Bevy's HalfSpace: a plane as its normal and its distance, which is normal_d.
     private readonly record struct HalfSpace(Vector4 NormalD);
 
     private readonly record struct Sphere(Vector3 Center, float Radius);

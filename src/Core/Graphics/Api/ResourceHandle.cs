@@ -53,10 +53,8 @@ internal static class ResourceNames
 {
     private static readonly ValueIds<string> _names = new();
 
-    /// <summary>
-    /// The ID of each resource of a view after the first, by the resource's ID and the view, made once, so a frame
-    /// formats no text.
-    /// </summary>
+    // The ID of each resource of a view after the first, by the resource's ID and the view, made once, so a frame
+    // formats no text.
     private static readonly ConcurrentDictionary<(int Id, int View), int> _ofViews = [];
 
     public static int GetId(string name) => _names.GetId(name);

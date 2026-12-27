@@ -7,6 +7,4 @@ namespace Magic.Media;
 public sealed class Icon : IAsset<Icon>
 {
     public required AssetHandle<Texture> Image { get; init; }
-
-    public void AddHandles(ISet<ulong> ids) => Image.AddTo(ids);
 }

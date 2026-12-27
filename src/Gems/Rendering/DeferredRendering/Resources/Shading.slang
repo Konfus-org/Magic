@@ -5,7 +5,6 @@ module "DeferredRendering/Shading";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import Magic.Material.IMaterial;
-import Magic.Surface.Surface;
 import Magic.Surface.MaterialSurface;
 import Magic.View.View;
 import Magic.World.World;

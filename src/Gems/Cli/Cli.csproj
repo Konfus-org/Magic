@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/Cli/Cli.dll when a project lists Cli. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>The CLI: the commands that a person types, pipes in or an editor sends, such as query and set.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+    <!-- The namespace of the command line types of Core, which the commands of the gem add to. -->
+    <RootNamespace>Magic.CommandLine</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The digest of query domain. -->
+    <PackageReference Include="System.IO.Hashing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its log and its commands. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+  </ItemGroup>
+</Project>

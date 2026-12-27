@@ -75,9 +75,7 @@ internal sealed unsafe class VulkanReadbacks
         }
     }
 
-    /// <summary>
-    /// A promise of a buffer's bytes once frame <paramref name="Serial"/> is done.
-    /// </summary>
+    // A promise of a buffer's bytes once frame Serial is done.
     private readonly record struct Readback(
         TaskCompletionSource<Result<ReadOnlyMemory<byte>>> Promise,
         VulkanBuffer Buffer,

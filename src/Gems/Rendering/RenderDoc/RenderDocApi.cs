@@ -14,9 +14,7 @@ namespace Magic.RenderDoc;
 /// </remarks>
 internal sealed unsafe partial class RenderDocApi
 {
-    /// <summary>
-    /// <c>eRENDERDOC_API_Version_1_1_2</c>, the oldest version that has every call used here.
-    /// </summary>
+    // eRENDERDOC_API_Version_1_1_2, the oldest version that has every call used here.
     private const int ApiVersion = 10102;
 
     private const int SetCaptureFilePathTemplateSlot = 11;

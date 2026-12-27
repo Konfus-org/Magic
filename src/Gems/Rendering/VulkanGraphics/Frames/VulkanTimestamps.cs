@@ -138,10 +138,8 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         _written.Clear();
     }
 
-    /// <summary>
-    /// Makes the pool hold <paramref name="needed"/> timestamps, at least twice what it held, unless it holds them
-    /// already. False when the pool cannot be made, which is logged one time.
-    /// </summary>
+    // Makes the pool hold needed timestamps, at least twice what it held, unless it holds them
+    // already. False when the pool cannot be made, which is logged one time.
     private bool TryHold(uint needed)
     {
         if (needed <= _capacity)

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Magic.Files;
 
 namespace Magic.Debugging;
 
@@ -12,6 +13,9 @@ namespace Magic.Debugging;
 /// </summary>
 public static class Assert
 {
+    // The time at the start of the name of a crash file, so that the names sort by age.
+    private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
+
     private static int _crashing;
 
     /// <summary>
@@ -55,8 +59,9 @@ public static class Assert
     /// is disposed.
     /// </summary>
     /// <remarks>
-    /// The crash file is Logs/&lt;time&gt;.crash beside Magic, with the message, the calling stack and the path of the
-    /// log file, which holds the lines logged before. The terminal shows its path. An attached debugger breaks first.
+    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the calling stack and
+    /// the id of the process, which finds the log of the run when a gem writes one. The terminal shows its path. If the
+    /// file cannot be written, the same text goes to standard error. An attached debugger breaks first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -91,23 +96,23 @@ public static class Assert
             .Append(")\n")
             .Append(new StackTrace(1, true).ToString());
 
-        if (Log.FilePath is { } logPath)
-            text.Append("\nLog: ").Append(logPath).Append('\n');
+        text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
 
         // Log.Critical has already written the message to the terminal.
         string path = Path.Join(
-            LogFile.Folder,
-            DateTime.Now.ToString(LogFile.TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+            Folders.Crashes,
+            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
         try
         {
-            Directory.CreateDirectory(LogFile.Folder);
+            Directory.CreateDirectory(Folders.Crashes);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
+            Console.Error.WriteLine(text);
         }
 
         // A developer debugging any build stops here, at the crash, before the process ends. With no debugger

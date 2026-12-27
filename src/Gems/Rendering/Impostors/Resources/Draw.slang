@@ -46,7 +46,6 @@ import Magic.World.World;
 import Magic.Shading.Mesh;
 import DeferredRendering.Shading;
 import DeferredRendering.GBuffer;
-import Impostors.Octahedral;
 
 // The impostor row of a mesh: the twin of GpuImpostor in GpuImpostor.cs. A mesh whose frame_texels is 0 has no
 // impostor.

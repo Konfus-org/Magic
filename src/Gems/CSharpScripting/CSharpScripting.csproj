@@ -9,7 +9,10 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its IGem and its World. -->
+    <InternalsVisibleTo Include="CSharpScripting.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its World. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
     <!-- The gem that runs the copies, which loads with this one. Its code is not used here. -->
     <ProjectReference

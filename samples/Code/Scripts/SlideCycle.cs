@@ -33,8 +33,8 @@ public sealed class SlideCycle : IBehavior
     public float SlideSec { get; set; } = 1.5f;
 
     /// <summary>
-    /// Where the entity was when it first started: where it is closed. A save keeps it, as the entity is anywhere on its
-    /// slide then; null until the first start.
+    /// Where the entity was when it first started: where it is closed. A save keeps it, as the entity is anywhere on
+    /// its slide then; null until the first start.
     /// </summary>
     [JsonInclude]
     private Vector3? Closed { get; set; }

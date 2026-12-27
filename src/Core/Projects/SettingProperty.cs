@@ -1,6 +1,6 @@
-using System.Linq;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
+using Magic.Utils;
 
 namespace Magic.Projects;
 
@@ -11,26 +11,31 @@ public sealed class SettingProperty
 {
     private readonly App _app;
     private readonly object _owner;
+
+    // Settings of the same type with the default values; null for a part that its gem makes, which has none.
+    private readonly object? _defaults;
+
     private readonly JsonPropertyInfo _member;
 
-    internal SettingProperty(App app, object owner, JsonPropertyInfo member, SettingsKeys keys, bool isSaved)
+    internal SettingProperty(App app, object owner, object? defaults, JsonPropertyInfo member, string category)
     {
         _app = app;
         _owner = owner;
+        _defaults = defaults;
         _member = member;
-        Category = keys.Categories.GetValueOrDefault(member.Name, keys.Category);
-        Key = $"{Category}.{member.Name}";
-        IsSaved = isSaved;
-        RequiresRestart = keys.Restart.Contains(member.Name, StringComparer.Ordinal);
+        Category = category;
+        Key = $"{category}.{member.Name}";
+        IsSaved = defaults is not null && !Has<NotSavedAttribute>(member);
+        RequiresRestart = Has<RestartAttribute>(member);
     }
 
     /// <summary>
-    /// The category and the name, as <c>Rendering.Resolution</c>: what the console and <c>--configure</c> call it.
+    /// The category and the name, as <c>Rendering.Resolution</c>: what the CLI and <c>--configure</c> call it.
     /// </summary>
     public string Key { get; }
 
     /// <summary>
-    /// The category of its <see cref="SettingsKeys"/>, or the one that the keys give the property.
+    /// The category that the gem's registration gives its settings, as <c>Rendering.Shadows</c>.
     /// </summary>
     public string Category { get; }
 
@@ -39,8 +44,8 @@ public sealed class SettingProperty
     public Type Type => _member.PropertyType;
 
     /// <summary>
-    /// False for a property in <see cref="SettingsKeys.NotSaved"/>, and for each property of a part that its gem
-    /// makes, such as the window: those only last while the process runs.
+    /// False for a property with <see cref="NotSavedAttribute"/>, and for each property of a part that its gem makes,
+    /// such as the window: those only last while the process runs.
     /// </summary>
     public bool IsSaved { get; }
 
@@ -50,7 +55,7 @@ public sealed class SettingProperty
     public bool IsReadOnly => _member.Set is null;
 
     /// <summary>
-    /// Whether the gem reads the property only when it is made (<see cref="SettingsKeys.Restart"/>).
+    /// Whether the gem reads the property only when it is made (<see cref="RestartAttribute"/>).
     /// </summary>
     public bool RequiresRestart { get; }
 
@@ -62,13 +67,13 @@ public sealed class SettingProperty
     /// <exception cref="InvalidOperationException">If the property <see cref="IsReadOnly"/>.</exception>
     public object? Value
     {
-        get => Read(_owner);
+        get => _member.Get?.Invoke(_owner);
         set
         {
             if (_member.Set is not { } write)
                 throw new InvalidOperationException($"{Key} is read-only.");
 
-            object? old = Read(_owner);
+            object? old = Value;
             write(_owner, value);
             if (!RequiresRestart || Equals(old, value))
                 return;
@@ -88,6 +93,10 @@ public sealed class SettingProperty
     // Whether JSON's null is a value of the property, as its nullable annotation says.
     internal bool CanBeNull => _member.IsSetNullable;
 
+    internal bool HasDefault => _defaults is not null;
+
+    internal object? Default => _defaults is null ? null : _member.Get?.Invoke(_defaults);
+
     // A Release build, which a player runs, does not restart under the player.
     private static bool RestartsOnChange =>
 #if RELEASE
@@ -96,9 +105,45 @@ public sealed class SettingProperty
         true;
 #endif
 
-    // The property of other settings of the same type, such as the defaults.
-    internal object? Read(object settings) => _member.Get?.Invoke(settings);
+    /// <summary>
+    /// Sets the value from <paramref name="words"/>, the text of a value as the CLI takes it, or returns why not.
+    /// </summary>
+    public Result Set(ReadOnlySpan<string> words)
+    {
+        if (IsReadOnly)
+            return Result.Failure($"{Key} is read-only.");
+
+        Result<object> parsed = ValueText.Parse(Type, words);
+        if (!parsed.Ok)
+            return Result.Failure($"{Key} takes a {Type.Name}: {parsed.Error}");
+
+        Value = parsed.Value;
+
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Puts the property back at the default of its class, or returns why not. A part that its gem makes has no
+    /// default.
+    /// </summary>
+    public Result Reset()
+    {
+        if (IsReadOnly)
+            return Result.Failure($"{Key} is read-only.");
+
+        if (!HasDefault)
+            return Result.Failure($"{Key} has no default: its gem makes it and sets it.");
+
+        Value = Default;
+
+        return Result.Success();
+    }
 
     // For the start of a gem: it does not restart the run.
     internal void Load(object? value) => _member.Set?.Invoke(_owner, value);
+
+    // The contract that .NET generates keeps the attributes of each property.
+    private static bool Has<TAttribute>(JsonPropertyInfo member)
+        where TAttribute : Attribute =>
+        member.AttributeProvider?.IsDefined(typeof(TAttribute), inherit: false) ?? false;
 }

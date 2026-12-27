@@ -42,17 +42,13 @@ internal sealed unsafe class VulkanDevice : Disposable
 
     private const string SurfaceCapabilities2Extension = "VK_KHR_get_surface_capabilities2";
 
-    /// <summary>
-    /// The Vulkan loader's variables for which drivers it loads: the ones it leaves out, by their manifests' names, and
-    /// the only ones it loads.
-    /// </summary>
+    // The Vulkan loader's variables for which drivers it loads: the ones it leaves out, by their manifests' names, and
+    // the only ones it loads.
     private const string DisabledDriversVariable = "VK_LOADER_DRIVERS_DISABLE";
 
     private const string SelectedDriversVariable = "VK_LOADER_DRIVERS_SELECT";
 
-    /// <summary>
-    /// Dozen's manifests, such as <c>dzn_icd.x64.json</c>.
-    /// </summary>
+    // Dozen's manifests, such as dzn_icd.x64.json.
     private const string DozenDrivers = "*dzn*";
 
     private bool _isLossReported;
@@ -368,13 +364,9 @@ internal sealed unsafe class VulkanDevice : Disposable
             _ => "other",
         };
 
-    /// <summary>
-    /// The first limit of update-after-bind descriptors that is below what the heap's one set holds, with both
-    /// numbers; null when the GPU holds the heap.
-    /// </summary>
-    /// <remarks>
-    /// Each array of the set reaches every stage, so a stage holds as many descriptors as the set.
-    /// </remarks>
+    // The first limit of update-after-bind descriptors that is below what the heap's one set holds, with both
+    // numbers; null when the GPU holds the heap.
+    // Each array of the set reaches every stage, so a stage holds as many descriptors as the set.
     private static string? FindLowHeapLimit(in VkPhysicalDeviceVulkan12Properties limits)
     {
         const uint Resources = VulkanHeap.Buffers + VulkanHeap.SampledImages + VulkanHeap.StorageImages;
@@ -718,9 +710,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         return bytes;
     }
 
-    /// <summary>
-    /// Whether <paramref name="device"/> has the feature of <c>VK_EXT_device_fault</c>.
-    /// </summary>
+    // Whether device has the feature of VK_EXT_device_fault.
     private bool HasFaultFeature(VkPhysicalDevice device)
     {
         VkPhysicalDeviceFaultFeaturesEXT fault = new();
@@ -730,10 +720,8 @@ internal sealed unsafe class VulkanDevice : Disposable
         return fault.deviceFault;
     }
 
-    /// <summary>
-    /// What the driver knows of the loss of the device: its description, the addresses of the fault and the vendor's
-    /// codes (<c>vkGetDeviceFaultInfoEXT</c>).
-    /// </summary>
+    // What the driver knows of the loss of the device: its description, the addresses of the fault and the vendor's
+    // codes (vkGetDeviceFaultInfoEXT).
     private string DescribeFault()
     {
         if (!HasDeviceFault)
@@ -869,9 +857,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         return device;
     }
 
-    /// <summary>
-    /// A GPU that could be used, with what was read of it.
-    /// </summary>
+    // A GPU that could be used, with what was read of it.
     private readonly record struct Pick
     {
         public required VkPhysicalDevice Device { get; init; }

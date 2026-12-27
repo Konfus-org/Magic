@@ -1,0 +1,74 @@
+using System.CommandLine;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Magic.CommandLine;
+
+namespace Magic.Debugging;
+
+/// <summary>
+/// <c>query stats [category]</c>: prints what the meters measure over the next second.
+/// </summary>
+/// <remarks>
+/// With a category, such as gpu, it prints only each instrument whose name has the category in it. With
+/// <c>--every</c>, it logs the values each so many seconds instead, and 0 stops that log.
+/// </remarks>
+internal static class StatsQuery
+{
+    // How long one print measures for, so rates have something to be rates of.
+    private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
+
+    public static async Task<JsonObject?> DescribeAsync(string category, double? every)
+    {
+        if (every < 0)
+        {
+            Log.Error($"--every takes a number of seconds, 0 to stop, not {every}.");
+
+            return null;
+        }
+
+        if (every is { } seconds)
+        {
+            MetricsLog.Start(category, seconds);
+
+            return null;
+        }
+
+        // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
+        List<string> stats = await MetricsLog
+            .SampleAsync(category, _sampleTime, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        return new JsonObject
+        {
+            ["category"] = category,
+            ["seconds"] = _sampleTime.TotalSeconds,
+            ["stats"] = new JsonArray([.. stats.Select(line => JsonValue.Create(line))]),
+        };
+    }
+
+    /// <summary>
+    /// <c>query stats</c>, which prints what <see cref="DescribeAsync"/> gives.
+    /// </summary>
+    internal static CliQuery Create()
+    {
+        Argument<string> category = new("category")
+        {
+            Description = "A part of the instruments' names, such as gpu; all when left out",
+            Arity = ArgumentArity.ZeroOrOne,
+            DefaultValueFactory = _ => MetricsLog.All,
+        };
+        Option<double?> every = new("--every")
+        {
+            Description = "Log it every so many seconds, in place of one print; 0 stops the log",
+        };
+        return new CliQuery(
+            "stats",
+            "Prints what the meters measure over a second, or a category of it",
+            (parsed, _) => DescribeAsync(parsed.GetRequiredValue(category), parsed.GetValue(every))
+        )
+        {
+            category,
+            every,
+        };
+    }
+}

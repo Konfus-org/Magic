@@ -38,9 +38,6 @@ namespace Magic.CascadedShadows;
 /// </para>
 /// </remarks>
 public sealed class Renderer
-    : IRender<CascadeInputs, CasterViews>,
-        IRender<CascadeDrawInputs, DrawnCascades>,
-        IRenderFrom<SunShadowInputs>
 {
     /// <summary>
     /// The cascades of the sun's shadow, as many as Bevy's <c>MAX_CASCADES_PER_LIGHT</c>, which
@@ -71,69 +68,49 @@ public sealed class Renderer
         OutputMode.RawValue
     );
 
-    /// <summary>
-    /// The pass that fits each cascade to its samples reads each pixel of the depth at this step, in each direction:
-    /// the twin of <c>PARTITION_PIXEL_STEP</c> in SetupCascades.slang.
-    /// </summary>
+    // The pass that fits each cascade to its samples reads each pixel of the depth at this step, in each direction:
+    // the twin of PARTITION_PIXEL_STEP in SetupCascades.slang.
     private const int DepthPixelStep = 2;
 
-    /// <summary>
-    /// Texels along an edge of each far cascade's map, from <see cref="FirstFarCascade"/> on. A far cascade covers so
-    /// much ground that a large map adds texels where the eye cannot see them.
-    /// </summary>
+    // Texels along an edge of each far cascade's map, from FirstFarCascade on. A far cascade covers so
+    // much ground that a large map adds texels where the eye cannot see them.
     private const int FarCascadeShadowMapSize = 512;
 
-    /// <summary>
-    /// The first cascade, from 0, that has a map of <see cref="FarCascadeShadowMapSize"/>.
-    /// </summary>
+    // The first cascade, from 0, that has a map of FarCascadeShadowMapSize.
     private const int FirstFarCascade = 2;
 
-    /// <summary>
-    /// How many times more texels an edge of the first cascade's map has than
-    /// <see cref="CascadedShadowsSettings.DirectionalMapSize"/>. The first cascade holds the surfaces nearest the
-    /// camera, where a texel of the map covers the most pixels: with the setting's texels, the edge of a sun patch on
-    /// a floor near the camera showed the texels as a comb of steps.
-    /// </summary>
+    // How many times more texels an edge of the first cascade's map has than
+    // CascadedShadowsSettings.DirectionalMapSize. The first cascade holds the surfaces nearest the
+    // camera, where a texel of the map covers the most pixels: with the setting's texels, the edge of a sun patch on
+    // a floor near the camera showed the texels as a comb of steps.
     private const int FirstCascadeMapGrowth = 2;
 
-    /// <summary>
-    /// The first cascade, from 0, whose map the camera's view keeps across frames: the far cascades. A kept map draws
-    /// again in its turn, every other frame, and at once when it does not cover its view's fit of this frame or the sun
-    /// turned (<c>KeepSunMaps</c> in <c>CascadedShadows/SetupCascades.slang</c>). The maps of the first cascades follow
-    /// the camera in each frame, as the shadows near the camera need.
-    /// </summary>
+    // The first cascade, from 0, whose map the camera's view keeps across frames: the far cascades. A kept map draws
+    // again in its turn, every other frame, and at once when it does not cover its view's fit of this frame or the sun
+    // turned (KeepSunMaps in CascadedShadows/SetupCascades.slang). The maps of the first cascades follow
+    // the camera in each frame, as the shadows near the camera need.
     private const int FirstKeptSunView = FirstFarCascade;
 
     private const int KeptSunViewCount = CascadeCount - FirstKeptSunView;
 
-    /// <summary>
-    /// How many times wider than its view's fit a kept map is, so that it covers the fit while the camera moves. Its
-    /// map has as many times more texels along an edge, so that its texels keep their size.
-    /// The margin is Pesce's idea ("add a bit of space", the source of <c>KEPT_MAP_TURN</c>); its size is Magic's own.
-    /// </summary>
+    // How many times wider than its view's fit a kept map is, so that it covers the fit while the camera moves. Its
+    // map has as many times more texels along an edge, so that its texels keep their size.
+    // The margin is Pesce's idea ("add a bit of space", the source of KEPT_MAP_TURN); its size is Magic's own.
     private const float KeptMapGrowth = 1.25f;
 
-    /// <summary>
-    /// The bytes of the fit of one kept map, the twin of <c>KeptFit</c> in <c>CascadedShadows/SetupCascades.slang</c>.
-    /// </summary>
+    // The bytes of the fit of one kept map, the twin of KeptFit in CascadedShadows/SetupCascades.slang.
     private const int KeptFitBytes = 48;
 
-    /// <summary>
-    /// The bytes of the fit of one view of the sun in this frame, the twin of <c>SunViewFit</c> in
-    /// <c>CascadedShadows/SetupCascades.slang</c>.
-    /// </summary>
+    // The bytes of the fit of one view of the sun in this frame, the twin of SunViewFit in
+    // CascadedShadows/SetupCascades.slang.
     private const int SunViewFitBytes = 32;
 
-    /// <summary>
-    /// The bytes of the clears of the kept maps: the arguments of the one draw that clears a map, then a count of 0 or
-    /// 1 for each kept map.
-    /// </summary>
+    // The bytes of the clears of the kept maps: the arguments of the one draw that clears a map, then a count of 0 or
+    // 1 for each kept map.
     private const int KeptClearBytes = 16 + (KeptSunViewCount * sizeof(uint));
 
-    /// <summary>
-    /// The matrix, the frustum and the texel size of each cascade for the culling: all zero, as the GPU writes the
-    /// cascades' own (<see cref="CasterViews.GpuViews"/>). Never written.
-    /// </summary>
+    // The matrix, the frustum and the texel size of each cascade for the culling: all zero, as the GPU writes the
+    // cascades' own (CasterViews.GpuViews). Never written.
     private static readonly Matrix4x4[] _noMatrices = new Matrix4x4[CascadeCount];
 
     private static readonly GpuFrustum[] _noFrustums = new GpuFrustum[CascadeCount];
@@ -159,17 +136,13 @@ public sealed class Renderer
 
     private readonly ShaderEntry _keepSunMaps;
 
-    /// <summary>
-    /// The shaders that clear a kept map of the sun in a frame that draws it: a triangle over the whole map at the far
-    /// depth, 0.
-    /// </summary>
+    // The shaders that clear a kept map of the sun in a frame that draws it: a triangle over the whole map at the far
+    // depth, 0.
     private readonly DrawShaders _clearKeptMap;
 
     private readonly SunShadows _sunShadows;
 
-    /// <summary>
-    /// What each view holds of its cascades this frame, by its index.
-    /// </summary>
+    // What each view holds of its cascades this frame, by its index.
     private readonly List<ViewCascades> _views = [];
 
     internal Renderer(CascadedShadowsSettings settings, Assets assets)
@@ -191,7 +164,7 @@ public sealed class Renderer
     /// The views step: the cascades of the sun for the view, as the first views that cast shadows. With no sun, or
     /// before the passes that fit them are ready, there are none.
     /// </summary>
-    public CasterViews? Render(in RenderFrame frame, RenderGraph graph, in CascadeInputs input)
+    public CasterViews? RenderCascadeViews(in RenderFrame frame, RenderGraph graph, in CascadeInputs input)
     {
         while (_views.Count <= frame.View)
         {
@@ -227,7 +200,7 @@ public sealed class Renderer
     /// <summary>
     /// The draw step: each cascade's casters into its map, and the constants that the surfaces step reads.
     /// </summary>
-    public DrawnCascades? Render(in RenderFrame frame, RenderGraph graph, in CascadeDrawInputs input)
+    public DrawnCascades? RenderCascades(in RenderFrame frame, RenderGraph graph, in CascadeDrawInputs input)
     {
         ViewCascades cascades = _views[frame.View];
         int count = cascades.FittedCount;
@@ -272,12 +245,10 @@ public sealed class Renderer
     /// The surfaces step: the sun's shadow, when its maps are drawn, at each surface of the view, into the image that
     /// the shading reads.
     /// </summary>
-    public void Render(in RenderFrame frame, RenderGraph graph, in SunShadowInputs input) =>
+    public void RenderSunShadow(in RenderFrame frame, RenderGraph graph, in SunShadowInputs input) =>
         _sunShadows.Draw(frame, graph, input, _settings.ScreenSpace);
 
-    /// <summary>
-    /// The resource of each cascade, named as <paramref name="prefix"/> and the index of the cascade.
-    /// </summary>
+    // The resource of each cascade, named as prefix and the index of the cascade.
     private static ResourceHandle<T>[] CreateIds<T>(string prefix)
         where T : struct
     {
@@ -290,26 +261,22 @@ public sealed class Renderer
         return ids;
     }
 
-    /// <summary>
-    /// The buffer of the view row of the <paramref name="index"/>th cascade of the step's view. The passes that fit a
-    /// cascade write it, and the cascade's map draws with it.
-    /// </summary>
+    // The buffer of the view row of the indexth cascade of the step's view. The passes that fit a
+    // cascade write it, and the cascade's map draws with it.
     private static GpuBuffer GetViewRow(in RenderFrame frame, RenderGraph graph, int index) =>
         graph.GetBuffer(frame, new BufferDescription(_viewRows[index], Unsafe.SizeOf<GpuView>()));
 
-    /// <summary>
-    /// The cascades of the sun for the view, which the GPU makes in <see cref="CullStage.LightViewSetup"/>: the static
-    /// split of Bevy's <c>calculate_cascade_bounds</c>, then each cascade fitted to the samples of this frame's whole
-    /// prepass that it holds, as the tight partition bounds of Sample Distribution Shadow Maps. The culling,
-    /// the maps and the surfaces step read what it writes in the same frame, so a sudden move of the camera finds
-    /// every surface in a cascade. Before its passes are ready, the sun has no cascades and casts no shadow. The
-    /// camera's view keeps the maps from <see cref="FirstKeptSunView"/> on across frames
-    /// (<see cref="AddKeptSunMaps"/>). A capture view has its own cascades, fitted to its own depth, and keeps no map:
-    /// the camera's cascades hold only the surfaces that the camera sees. It has as many cascades as the camera, as
-    /// each view of Bevy has (<c>build_directional_light_cascades</c>, <c>crates/bevy_light/src/cascade.rs</c>, Bevy
-    /// v0.20.1): with one cascade, a face of a probe that saw far out of a window had texels of more than a metre, and
-    /// the biases of that size put a floor above its roof, into the sun.
-    /// </summary>
+    // The cascades of the sun for the view, which the GPU makes in CullStage.LightViewSetup: the static
+    // split of Bevy's calculate_cascade_bounds, then each cascade fitted to the samples of this frame's whole
+    // prepass that it holds, as the tight partition bounds of Sample Distribution Shadow Maps. The culling,
+    // the maps and the surfaces step read what it writes in the same frame, so a sudden move of the camera finds
+    // every surface in a cascade. Before its passes are ready, the sun has no cascades and casts no shadow. The
+    // camera's view keeps the maps from FirstKeptSunView on across frames
+    // (AddKeptSunMaps). A capture view has its own cascades, fitted to its own depth, and keeps no map:
+    // the camera's cascades hold only the surfaces that the camera sees. It has as many cascades as the camera, as
+    // each view of Bevy has (build_directional_light_cascades, crates/bevy_light/src/cascade.rs, Bevy
+    // v0.20.1): with one cascade, a face of a probe that saw far out of a window had texels of more than a metre, and
+    // the biases of that size put a floor above its roof, into the sun.
     private void AddCascades(
         in RenderFrame frame,
         RenderGraph graph,
@@ -428,12 +395,10 @@ public sealed class Renderer
         }
     }
 
-    /// <summary>
-    /// The buffers and the maps of the camera's kept maps of the sun, into <paramref name="row"/>. A map that lacks
-    /// what it was drawn with, such as a new one, draws again in this frame, and so does each map when the fits that
-    /// they were drawn with are lost. <paramref name="hasProxies"/> tells whether the culling of this frame has the
-    /// proxies of the meshes, which the maps draw with.
-    /// </summary>
+    // The buffers and the maps of the camera's kept maps of the sun, into row. A map that lacks
+    // what it was drawn with, such as a new one, draws again in this frame, and so does each map when the fits that
+    // they were drawn with are lost. hasProxies tells whether the culling of this frame has the
+    // proxies of the meshes, which the maps draw with.
     private void AddKeptSunMaps(
         in RenderFrame frame,
         RenderGraph graph,
@@ -472,20 +437,16 @@ public sealed class Renderer
         }
     }
 
-    /// <summary>
-    /// The texels along an edge of the map of the <paramref name="index"/>th cascade. A kept map is
-    /// <see cref="KeptMapGrowth"/> times larger. The first cascade of a capture view has the setting's texels, without
-    /// the first cascade's growth: that growth is for the floor near the camera, and the picture of a capture view is
-    /// small.
-    /// </summary>
+    // The texels along an edge of the map of the indexth cascade. A kept map is
+    // KeptMapGrowth times larger. The first cascade of a capture view has the setting's texels, without
+    // the first cascade's growth: that growth is for the floor near the camera, and the picture of a capture view is
+    // small.
     private int GetSunMapSize(int index, bool isCapture, bool isKept) =>
         isCapture ? GetCascadeSize(Math.Max(index, 1))
         : isKept ? (int)(GetCascadeSize(index) * KeptMapGrowth)
         : GetCascadeSize(index);
 
-    /// <summary>
-    /// The texels along an edge of the map of the <paramref name="index"/>th cascade.
-    /// </summary>
+    // The texels along an edge of the map of the indexth cascade.
     private int GetCascadeSize(int index) =>
         index switch
         {
@@ -494,12 +455,10 @@ public sealed class Renderer
             _ => FarCascadeShadowMapSize,
         };
 
-    /// <summary>
-    /// Draws the casters that the culling kept for the <paramref name="index"/>th cascade into its map, with
-    /// <see cref="CasterDepth"/> and the view row that the GPU wrote (<see cref="AddCascades"/>). A kept map carries
-    /// from frame to frame, and is cleared only in a frame that draws it.
-    /// </summary>
-    /// <returns>False when the step stops, because an ask of the step failed.</returns>
+    // Draws the casters that the culling kept for the indexth cascade into its map, with
+    // CasterDepth and the view row that the GPU wrote (AddCascades). A kept map carries
+    // from frame to frame, and is cleared only in a frame that draws it.
+    // Returns: False when the step stops, because an ask of the step failed.
     private bool TryDrawCascade(
         in RenderFrame frame,
         RenderGraph graph,
@@ -568,14 +527,10 @@ public sealed class Renderer
         return true;
     }
 
-    /// <summary>
-    /// One cascade: the texels along an edge of its map, and whether it is a kept map. Its matrices are on the GPU.
-    /// </summary>
+    // One cascade: the texels along an edge of its map, and whether it is a kept map. Its matrices are on the GPU.
     private readonly record struct CascadeView(int Size, bool IsKept);
 
-    /// <summary>
-    /// What a view holds of its cascades this frame, kept across frames so that a frame allocates nothing.
-    /// </summary>
+    // What a view holds of its cascades this frame, kept across frames so that a frame allocates nothing.
     private sealed class ViewCascades
     {
         /// <summary>

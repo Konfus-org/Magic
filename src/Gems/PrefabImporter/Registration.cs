@@ -1,0 +1,12 @@
+using Magic.Media;
+using Magic.Projects;
+
+namespace Magic.PrefabImporter;
+
+public static class Registration
+{
+    public static void Register(GemDescription gem) =>
+        gem.Json(Contracts.Default)
+            .Provides(static services => new Importer(services.Get<Assets>()))
+            .Provides(static services => new Exporter(services.Get<Assets>()));
+}

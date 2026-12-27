@@ -22,7 +22,7 @@ namespace Magic.Files;
 /// </para>
 /// <para>
 /// It reads and writes only the types of the JSON contexts that .NET generates: Core's, and the one of each gem that
-/// runs (<see cref="Projects.GemBuilder.Json"/>). A type of no context fails, as no type is read by reflection.
+/// runs (<see cref="Projects.GemDescription.Json"/>). A type of no context fails, as no type is read by reflection.
 /// </para>
 /// </remarks>
 public static class Json
@@ -30,22 +30,25 @@ public static class Json
     private static readonly Lock _gate = new();
 
     // Core's first, then each gem's in the order that the gems registered.
-    private static ImmutableArray<JsonSerializerContext> _contexts = [CoreJson.Default];
+    private static ImmutableArray<JsonSerializerContext> _contexts = [.. Registration.Core.Given.Contexts];
 
     // Made again each time a context comes or goes, as the options keep the contract of each type that they read. So
     // no options outlive the load context of a gem.
     private static volatile Dialect _dialect = new(_contexts);
 
     /// <summary>
-    /// The dialect, for .NET's serializer itself: <c>JsonSerializer.Deserialize(json, Json.Options.GetTypeInfo(type))</c>.
+    /// The dialect, for .NET's serializer itself:
+    /// <c>JsonSerializer.Deserialize(json, Json.Options.GetTypeInfo(type))</c>.
     /// </summary>
     /// <remarks>
     /// It cannot be changed, and it is a new instance when a gem starts or ends, so get it for each use.
     /// </remarks>
     public static JsonSerializerOptions Options => _dialect.Options;
 
-    // For a file that a person reads and edits.
-    internal static JsonSerializerOptions Indented => _dialect.Indented;
+    /// <summary>
+    /// <see cref="Options"/> with indents, for a file or a text that a person reads and edits.
+    /// </summary>
+    public static JsonSerializerOptions Indented => _dialect.Indented;
 
     private static JsonSerializerOptions WithoutDefaults => _dialect.WithoutDefaults;
 
@@ -102,15 +105,15 @@ public static class Json
     /// <remarks>
     /// Without <paramref name="includesDefaults"/>, it is what a person writes in a file: at each depth, a member that
     /// holds what a new instance of its own type holds is left out, so <see cref="Read(JsonElement, Type)"/> makes the
-    /// same value from it. A type that cannot be made without values keeps every member, and a required member is always
-    /// written.
+    /// same value from it. A type that cannot be made without values keeps every member, and a required member is
+    /// always written.
     /// </remarks>
     public static Result<JsonElement> Write(object value, Type type, bool includesDefaults) =>
         Write(value, type, includesDefaults ? Options : WithoutDefaults);
 
     /// <summary>
     /// The contract of <paramref name="type"/> with each member by its name in C#, for code that reads and writes the
-    /// members of a value by name, such as the settings store, the console and a script's save. It fails for a type of
+    /// members of a value by name, such as the settings store, the CLI and a script's save. It fails for a type of
     /// no context.
     /// </summary>
     public static Result<JsonTypeInfo> FindContract(Type type)
@@ -126,13 +129,16 @@ public static class Json
     }
 
     /// <summary>
-    /// Reads and writes the types of <paramref name="context"/> until the subscription ends.
+    /// Reads and writes the types of <paramref name="contexts"/> until the subscription ends.
     /// </summary>
-    internal static Subscription Register(JsonSerializerContext context)
+    /// <remarks>
+    /// Each call builds the dialect again, so register the contexts of a run in one call.
+    /// </remarks>
+    internal static Subscription Register(ImmutableArray<JsonSerializerContext> contexts)
     {
         lock (_gate)
         {
-            _contexts = _contexts.Add(context);
+            _contexts = _contexts.AddRange(contexts);
             _dialect = new Dialect(_contexts);
         }
 
@@ -140,7 +146,7 @@ public static class Json
         {
             lock (_gate)
             {
-                _contexts = _contexts.Remove(context);
+                _contexts = _contexts.RemoveRange(contexts);
                 _dialect = new Dialect(_contexts);
             }
         });
@@ -194,9 +200,7 @@ public static class Json
     private static Result<T> ToResult<T>(T? value) =>
         value is null ? Result.Failure("it is null.") : Result.Success(value);
 
-    /// <summary>
-    /// The options of the dialect over one list of contexts.
-    /// </summary>
+    // The options of the dialect over one list of contexts.
     private sealed class Dialect
     {
         public Dialect(ImmutableArray<JsonSerializerContext> contexts)
@@ -239,7 +243,7 @@ public static class Json
         public JsonSerializerOptions Members { get; }
 
         // The generator lists the properties of a type from a compiled library by name, not in the order that the type
-        // declares them, so a size has its height first. The console reads and writes the parts of a value in contract
+        // declares them, so a size has its height first. The CLI reads and writes the parts of a value in contract
         // order, as "2560 1440" for a width and a height.
         private static void OrderAsDeclared(JsonTypeInfo contract)
         {

@@ -7,15 +7,18 @@ using Magic.Files;
 namespace Magic.Utils;
 
 /// <summary>
-/// A value as the console types it: JSON, or bare words for text, a choice, the parts of a value or a list.
+/// A value as the CLI types it: JSON, or bare words for text, a choice, the parts of a value or a list.
 /// </summary>
 /// <remarks>
 /// Text or a choice is one bare word. A value with several parts is one word per part, in their order (<c>1 2 3</c>
 /// for a position, <c>2560 1440</c> for a size). A list is one word per element (<c>Bloom Exposure</c>).
 /// </remarks>
-internal static class ValueText
+public static class ValueText
 {
-    // Reads the words as one value, or as one word for each part of a value that has several parts.
+    /// <summary>
+    /// Reads <paramref name="words"/> as one <paramref name="type"/>, or as one word for each part of a value that has
+    /// several parts; or tells why they are not one.
+    /// </summary>
     public static Result<object> Parse(Type type, ReadOnlySpan<string> words)
     {
         if (words.IsEmpty)
@@ -55,7 +58,10 @@ internal static class ValueText
         return Result.Success(made);
     }
 
-    // A JSON object, array or string stays one word. Other text splits at its spaces.
+    /// <summary>
+    /// The words of <paramref name="text"/>: a JSON object, array or string stays one word, and other text splits at
+    /// its spaces.
+    /// </summary>
     public static string[] Split(string text)
     {
         string trimmed = text.Trim();
@@ -65,7 +71,10 @@ internal static class ValueText
         return trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    // Writes the value as Parse reads it: one word for each part of a value that has several parts, else JSON.
+    /// <summary>
+    /// Writes <paramref name="value"/> as <see cref="Parse"/> reads it: one word for each part of a value that has
+    /// several parts, else JSON.
+    /// </summary>
     public static string Format(object value)
     {
         JsonPropertyInfo[] parts = Json.FindContract(value.GetType()) is { Ok: true } contract
@@ -123,7 +132,7 @@ internal static class ValueText
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    // The parts of a value, in the order that the console types them: the members of its contract that can be read
+    // The parts of a value, in the order that the CLI types them: the members of its contract that can be read
     // and written, by their order in the contract.
     private static JsonPropertyInfo[] GetParts(JsonTypeInfo contract) =>
         contract.Kind == JsonTypeInfoKind.Object

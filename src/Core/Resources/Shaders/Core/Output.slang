@@ -71,7 +71,9 @@ public struct OutputConstants
     public uint isDithered;
     // How many colours of the palette the picture can show; 0 for each colour.
     public uint paletteCount;
-    public uint padding;
+    // How far the threshold of a pixel moves its colour before the palette is read: the step between the colours of
+    // the palette.
+    public float paletteStep;
     // The colours of the palette, each encoded for the screen.
     public float4 palette[64];
 }
@@ -110,9 +112,7 @@ float3 ApplyStyle(float3 color, float2 position, OutputConstants constants)
         return DecodeSrgb(floor(encoded * levels + threshold) / levels);
     }
 
-    // PROTO: a third of the range, about the step between the colours of a small palette. The step of the palette
-    // that is set is not worked out.
-    float3 moved = encoded + (threshold - 0.5) / 3.0;
+    float3 moved = encoded + (threshold - 0.5) * constants.paletteStep;
     float3 nearest = constants.palette[0].rgb;
     float nearest_distance = 1e9;
     [ForceUnroll]

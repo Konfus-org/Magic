@@ -5,11 +5,6 @@
 // Changes from the source:
 // - Only the base layer, no lightmaps, contact shadows, irradiance volumes or fog, which Magic's materials and worlds
 //   do not have.
-// - The diffuse transmission lights the back of a surface by the directional light, the sky and the ambient light, not
-//   by the point, spot and rect lights: the LocalLightVisibility image holds the shadows of those lights for the
-//   front alone. Its second
-//   lobe moves back along the normal of the normal map, as the G-buffer holds no other. The light of the sky through it
-//   is scaled by the part that the EnvironmentVisibility image lets through.
 // - A rect light takes its shadow from the LocalLightVisibility image, as a point light does. Bevy's rect light has no
 //   shadow, so this is Magic's own.
 // - The sky's diffuse light is scaled by how much of the sky the point sees.
@@ -17,16 +12,21 @@
 //   Where the box of a reflection probe holds the point, the specular light gives way to the probe's
 //   (get_probe_specular).
 // - The view, the lights and the features are passed in, as Magic reads them from the heap.
+// - apply_pbr_lighting keeps the light that a surface reflects. The light that goes through a surface is in a module
+//   for each kind: get_diffuse_transmitted_light of DiffuseTransmission.slang, for a leaf, has the parts of Bevy's
+//   STANDARD_MATERIAL_DIFFUSE_TRANSMISSION, and apply_specular_transmission of Transmission.slang, for glass, has the
+//   parts of its specular transmission. The reflection probes are in ReflectionProbes.slang.
 module "DeferredRendering/PbrFunctions";
 import Magic.Core.Heap;
 import Magic.Core.Math;
-import Magic.Core.Pass;
 import Magic.Surface.MaterialSurface;
 import Magic.View.View;
 import DeferredRendering.Lights;
 import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
 import DeferredRendering.LightVisibility;
+import DeferredRendering.ReflectionProbes;
+import DeferredRendering.DiffuseTransmission;
 import DeferredRendering.Transmission;
 
 // Bevy's PbrInput, without the fields of the features that are not ported.
@@ -71,27 +71,6 @@ public struct LightingFeatures
     public uint reflection_probes;
 }
 
-// The twin of GpuReflectionProbe in ReflectionProbes.cs: a probe's place, boxes and light.
-public struct GpuReflectionProbe
-{
-    // The point that the cube was drawn from.
-    public float3 centre;
-    // The constants of the probe's filtered light (EnvironmentLight.slang).
-    public uint environment;
-    // The turn of the probe's boxes in the world, as a quaternion.
-    public float4 rotation;
-    // Half the metres of the box that the probe lights, along each of its axes.
-    public float3 half_size;
-    // The part of the box, along each axis, over which the probe's light fades to none at the faces (Bevy's falloff).
-    public float3 falloff;
-    // Half the metres of the box that a reflection shows the cube on (Bevy's parallax_correction_bounds).
-    public float3 reflected_half_size;
-}
-
-// The twin of GpuReflectionProbes.MaxCount in ReflectionProbes.cs: the rows of a view's GpuReflectionProbes, nearest
-// the camera first. The first probe whose environment is 0 ends the list.
-static const uint MAX_REFLECTION_PROBES = 8u;
-
 public float3 calculate_view(GpuView view, float4 world_position, bool is_orthographic)
 {
     float3 V;
@@ -125,114 +104,6 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
 // (https://en.wikipedia.org/wiki/Gray_card).
 static const float MEAN_ALBEDO = 0.18;
 
-// Bevy's FLOAT_MAX, which takes the place of infinity for a time that is ruled out: the largest 32-bit float, with the
-// digits that the compiler takes as one.
-static const float FLOAT_MAX = 3.4028234e+38;
-
-// Bevy's light_probe_iterator_next of crates/bevy_pbr/src/light_probe.wesl (v0.20.1, MIT or Apache-2.0, used under
-// MIT), the part that gives a probe's weight at a point: 1 inside the probe's box, with a linear ramp to 0 at each
-// face over the falloff part of the box's size. A weight of 0 is a point that the probe does not light.
-//
-// Changes from the source:
-// - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe. Here the probe has its
-//   centre, its rotation and its half size in metres, and they take the point into that cube.
-float get_probe_weight(GpuReflectionProbe probe, float3 world_position)
-{
-    float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
-    float3 probe_space_pos =
-        quat_rotate(light_from_world, world_position - probe.centre) / (2.0 * probe.half_size);
-    // Avoid division by zero.
-    float3 falloff = max(probe.falloff, float3(0.0001));
-    // Calculate the per-axis weight by doing a linear ramp from 0.0 at the inside of the falloff region to 1.0 at the
-    // outside of the falloff region.
-    float3 axis_weights = saturate((1.0 - 2.0 * abs(probe_space_pos)) / (2.0 * falloff));
-    // The actual weight is the minimum of all the per-axis weights.
-    return min(min(axis_weights.x, axis_weights.y), axis_weights.z);
-}
-
-// Bevy's compute_cubemap_sample_dir of crates/bevy_pbr/src/light_probe/environment_map.wesl (v0.20.1, MIT or
-// Apache-2.0, used under MIT), its parallax-corrected branch: the direction in which to read a probe's cube for the
-// reflection world_ray_direction from world_ray_origin. The reflection meets the probe's box, and the cube is read
-// towards that point, so a smooth surface shows the faces of the box in their place.
-//
-// Changes from the source:
-// - Bevy's light probe space is a cube of 1 by 1 by 1 that a matrix scales to the probe, with the bounds as a part of
-//   it. Here the space is in metres: the probe's centre and rotation take the place of light_from_world, and
-//   reflected_half_size is the bounds.
-// - Magic draws the cube along the world's axes, not the probe's, so the direction turns back into the world. Bevy's
-//   view_rotation and its negated z are left out, as in EnvironmentLight.slang.
-//
-// The direction is not a unit vector: its length is the metres from the probe's centre to the point on the box.
-float3 compute_cubemap_sample_dir(float3 world_ray_origin, float3 world_ray_direction, GpuReflectionProbe probe)
-{
-    // Compute the direction of the ray bouncing off the surface, in light probe space.
-    float4 light_from_world = float4(-probe.rotation.xyz, probe.rotation.w);
-    float3 ray_origin = quat_rotate(light_from_world, world_ray_origin - probe.centre);
-    float3 ray_direction = quat_rotate(light_from_world, world_ray_direction);
-
-    // Solve for the intersection of that ray with each side of the box.
-    float3 t0 = (-probe.reflected_half_size - ray_origin) / ray_direction;
-    float3 t1 = (probe.reflected_half_size - ray_origin) / ray_direction;
-
-    // We're shooting the rays forward, so we need to rule out negative time values. So, if t is negative, make it a
-    // large value so that we won't choose it below.
-    t0 = select(t0 >= float3(0.0), t0, float3(FLOAT_MAX));
-    t1 = select(t1 >= float3(0.0), t1, float3(FLOAT_MAX));
-
-    // Choose the minimum valid time value to find the intersection of the first box face.
-    float3 t_min = min(t0, t1);
-    float t = min(min(t_min.x, t_min.y), t_min.z);
-
-    // Compute the sample direction.
-    return quat_rotate(probe.rotation, ray_origin + ray_direction * t);
-}
-
-// The specular light of the reflection probes whose boxes hold P, over `behind`, the specular light that a surface
-// takes where no probe reaches. A probe gives no diffuse light: it informs reflections only. Each probe has the weight
-// of get_probe_weight. The sum is that of compute_radiances of Bevy's light_probe/environment_map.wesl (v0.20.1):
-// where the weights of the probes sum to more than 1, they are scaled to 1; what they leave of 1 goes to `behind`,
-// which takes the place of Bevy's environment map of the view.
-//
-// The map is read in the direction of compute_cubemap_sample_dir, moved towards R by the roughness: Listing F.2 of
-// Lagarde and de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0" (SIGGRAPH 2014 course notes, Appendix
-// F, "Local light probe evaluation"), the line `localR = lerp(localR, MainR, linearRoughness)`. Section 4.9.3 gives
-// the reason: the cube is filtered from the probe's centre, so the corrected direction makes sharp steps on a rough
-// surface. As in the listing, the corrected direction has its length in metres in the lerp, and R is a unit vector.
-// The distance based roughness of the same listing is not taken.
-float3 get_probe_specular(uint id, LightingInput input, float3 irradiance_N, float3 behind)
-{
-    // Each probe is read as a row on its own, so the compiler keeps no array of the probes.
-    ArrayRef<GpuReflectionProbe> probes = { id };
-    float3 P = input.P;
-    float3 R = input.layers[LAYER_BASE].R;
-    float3 specular = float3(0.0);
-    float total = 0.0;
-    for (uint i = 0u; i < MAX_REFLECTION_PROBES; i++)
-    {
-        GpuReflectionProbe probe = probes[i];
-        if (probe.environment == 0u)
-            break;
-
-        float weight = get_probe_weight(probe, P);
-        if (weight == 0.0)
-            continue;
-
-        LightingInput corrected = input;
-        float3 local_R = compute_cubemap_sample_dir(P, R, probe);
-        // Limit artifacts introduce with high roughness
-        local_R = lerp(local_R, R, input.layers[LAYER_BASE].perceptual_roughness);
-        corrected.layers[LAYER_BASE].R = normalize(local_R);
-        EnvironmentMapRef environment = { probe.environment };
-        specular += environment_map_light(environment, corrected, irradiance_N).specular * weight;
-        total += weight;
-    }
-
-    if (total > 1.0)
-        return specular / total;
-
-    return specular + behind * (1.0 - total);
-}
-
 // The light that a point or spot light gives a white surface around a point, as point_light gives it with a normal
 // towards the light and Burley's 1 / pi, half of it for the surfaces that face away: what the room light fill takes of
 // the lamp there.
@@ -249,27 +120,6 @@ public struct Ambient
 {
     public float3 color;
     public float3 floor;
-}
-
-// The ProbeWeight debug view: the part of a fragment's specular light that the reflection probes give, from 0 to 1,
-// which is the sum of the weights of get_probe_specular.
-public float get_probe_weight(LightingFeatures features, PbrInput in)
-{
-    if (features.reflection_probes == 0u)
-        return 0.0;
-
-    ArrayRef<GpuReflectionProbe> probes = { features.reflection_probes };
-    float total = 0.0;
-    for (uint i = 0u; i < MAX_REFLECTION_PROBES; i++)
-    {
-        GpuReflectionProbe probe = probes[i];
-        if (probe.environment == 0u)
-            break;
-
-        total += get_probe_weight(probe, in.world_position.xyz);
-    }
-
-    return saturate(total);
 }
 
 // The ambient light at a fragment, and its floor: the world's ambiance, moved towards those of its images by their
@@ -334,13 +184,9 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float metallic = in.material.metallic;
     float perceptual_roughness = in.material.perceptual_roughness;
     float roughness = perceptualRoughnessToRoughness(perceptual_roughness);
-    float ior = in.material.ior;
-    float thickness = in.material.thickness;
     float3 reflectance = in.material.reflectance;
     float diffuse_transmission = in.material.diffuse_transmission;
     float specular_transmission = in.material.specular_transmission;
-
-    float3 specular_transmissive_color = specular_transmission * in.material.base_color.rgb;
 
     float3 diffuse_occlusion = in.diffuse_occlusion;
 
@@ -351,21 +197,12 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // Diffuse strength is inversely related to metallicity, specular and diffuse transmission
     float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * (1.0 - diffuse_transmission);
 
-    // Diffuse transmissive strength is inversely related to metallicity and specular transmission, but directly related to diffuse transmission
-    float3 diffuse_transmissive_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * diffuse_transmission;
-
-    // Calculate the world position of the second Lambertian lobe used for diffuse transmission, by subtracting material thickness
-    float4 diffuse_transmissive_lobe_world_position = in.world_position - float4(in.N, 0.0) * thickness;
-
     // Remapping [0,1] reflectance to F0
     // See https://google.github.io/filament/Filament.md.html#materialsystem/parameterization/remapping
     float3 F0 = calculate_F0(output_color.rgb, metallic, reflectance);
     float2 F_ab = F_AB(perceptual_roughness, NdotV);
 
     float3 direct_light = float3(0.0);
-
-    // Transmitted Light (Specular and Diffuse)
-    float3 transmitted_light = float3(0.0);
 
     // Pack all the values into a structure.
     LightingInput lighting_input;
@@ -381,21 +218,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     lighting_input.F0_dielectric = calculate_F0_dielectric(reflectance);
     lighting_input.F0_metallic = output_color.rgb;
     lighting_input.F_ab = F_ab;
-
-    // And do the same for transmissive if we need to.
-    LightingInput transmissive_lighting_input;
-    transmissive_lighting_input.layers[LAYER_BASE].NdotV = 1.0;
-    transmissive_lighting_input.layers[LAYER_BASE].N = -in.N;
-    transmissive_lighting_input.layers[LAYER_BASE].R = float3(0.0);
-    transmissive_lighting_input.layers[LAYER_BASE].perceptual_roughness = 1.0;
-    transmissive_lighting_input.layers[LAYER_BASE].roughness = 1.0;
-    transmissive_lighting_input.P = diffuse_transmissive_lobe_world_position.xyz;
-    transmissive_lighting_input.V = -in.V;
-    transmissive_lighting_input.diffuse_color = diffuse_transmissive_color;
-    transmissive_lighting_input.metallic = 0.0;
-    transmissive_lighting_input.F0_dielectric = float3(0.0);
-    transmissive_lighting_input.F0_metallic = float3(0.0);
-    transmissive_lighting_input.F_ab = float2(0.1);
 
     float view_z = view.position_world_to_view(in.world_position.xyz).z;
     uint cluster_index = lights.view_fragment_cluster_index(in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
@@ -420,7 +242,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         uint light_id = lights.get_clusterable_object_id(i);
         GpuLight light = lights.clustered_lights[light_id];
 
-        uint channel = takes_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = has_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
         float3 lamp = get_fill_lamp(light, in.world_position.xyz);
         lamps += lamp;
@@ -447,7 +269,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
         // Magic: the shadow of the rect light, by the rule of the point and spot lights above. The rect lights come
         // after them in the world's lights, so the count of the channels runs on.
-        uint channel = takes_shadow_channel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = has_shadow_channel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float3 light_contrib = rect_light(
             light, lighting_input, enable_diffuse, lights.area_light_luts, lights.area_light_luts_sampler);
         if (!any(light_contrib > 0.0))
@@ -459,29 +281,13 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
     // The directional light (direct): the world has one at most (MAX_DIRECTIONAL_LIGHTS). Its shadow, of its map, is
     // the DirectionalVisibility image.
+    float directional_visibility = 1.0;
     if (lights.n_directional_lights > 0u)
     {
-        float directional_visibility = features.directional_visibility.Load(pixel, in.layer).r;
+        directional_visibility = features.directional_visibility.Load(pixel, in.layer).r;
         float3 light_contrib = directional_light(lights.directional_lights[0], lighting_input, true);
         if (any(light_contrib > 0.0))
             direct_light += light_contrib * directional_visibility;
-
-        // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
-        // world position, inverted normal and view vectors, and the following simplified
-        // values for a fully diffuse transmitted light contribution approximation:
-        //
-        // roughness = 1.0;
-        // NdotV = 1.0;
-        // R = vec3<f32>(0.0) // doesn't really matter
-        // F_ab = vec2<f32>(0.1)
-        // F0 = vec3<f32>(0.0)
-        // Magic: the image holds the transmitted shadow where the surface faces away from the light
-        // (CascadedShadows/SunShadows.slang).
-        if (diffuse_transmission > 0.0)
-        {
-            float3 transmitted_light_contrib = directional_light(lights.directional_lights[0], transmissive_lighting_input, true);
-            transmitted_light += transmitted_light_contrib * directional_visibility;
-        }
     }
 
     // Ambient light (indirect)
@@ -538,17 +344,6 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float3 ambient_diffuse = diffuse_ambient * ambient.color * diffuse_occlusion;
     indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color * diffuse_occlusion;
 
-    // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
-    // world position, inverted normal and view vectors, and the following simplified
-    // values for a fully diffuse transmitted light contribution approximation:
-    //
-    // perceptual_roughness = 1.0;
-    // NdotV = 1.0;
-    // F0 = vec3<f32>(0.0)
-    // diffuse_occlusion = vec3<f32>(1.0)
-    // Magic: ambient_light with F0 of 0 gives its diffuse part alone.
-    transmitted_light += EnvBRDFApprox(diffuse_transmissive_color, F_AB(1.0, 1.0)) * ambient.color;
-
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
     // colour times the floor's light. As the Source engine's env_ambient_light, it lifts only what is darker than it.
     // The ambient occlusion dims the floor too, so corners and contacts show where the floor is all the light there is.
@@ -556,70 +351,51 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     indirect_light += indirect_diffuse
         + max(diffuse_color * ambient.floor * diffuse_occlusion - indirect_diffuse - ambient_diffuse, float3(0.0));
 
-    // we'll use the specular component of the transmitted environment light in the call to
-    // `specular_transmissive_light()` below
-    float3 specular_transmitted_environment_light = float3(0.0);
-    if (specular_transmission > 0.0 || diffuse_transmission > 0.0)
-    {
-        // NOTE: We use the diffuse transmissive color, inverted normal and view vectors, and the following simplified
-        // values for the transmitted environment light, so that the environment map is sampled for the exit side.
-        float3 T = -normalize(in.V + refract(in.V, -in.N, 1.0 / ior) * thickness);
-
-        LightingInput transmissive_environment_light_input;
-        transmissive_environment_light_input.diffuse_color = float3(1.0);
-        transmissive_environment_light_input.layers[LAYER_BASE].NdotV = 1.0;
-        transmissive_environment_light_input.P = in.world_position.xyz;
-        transmissive_environment_light_input.layers[LAYER_BASE].N = -in.N;
-        transmissive_environment_light_input.V = in.V;
-        transmissive_environment_light_input.layers[LAYER_BASE].R = T;
-        transmissive_environment_light_input.layers[LAYER_BASE].perceptual_roughness = perceptual_roughness;
-        transmissive_environment_light_input.layers[LAYER_BASE].roughness = roughness;
-        transmissive_environment_light_input.metallic = 0.0;
-        transmissive_environment_light_input.F0_dielectric = float3(1.0);
-        transmissive_environment_light_input.F0_metallic = float3(0.0);
-        transmissive_environment_light_input.F_ab = float2(0.1);
-
-        EnvironmentMapLight transmitted_environment_light = environment_map_light(features.environment, transmissive_environment_light_input, -in.N);
-        // Magic: the sky light that reaches the back of a leaf goes through the same crown as the light that reaches
-        // its front, so it takes the same diffuse occlusion as the reflected sky light. Bevy leaves it unoccluded.
-        transmitted_light += transmitted_environment_light.diffuse * diffuse_transmissive_color
-            * environment_visibility.b * diffuse_occlusion;
-        specular_transmitted_environment_light = transmitted_environment_light.specular * specular_transmissive_color * environment_visibility.b;
-    }
-
     float3 emissive_light = emissive.rgb * output_color.a;
 
     // We need to divide the emissive light by the exposure, since Bevy's emissive is in nits.
     emissive_light = emissive_light * lerp(1.0, view.exposure, emissive.a);
 
-    // Total light
+    // Transmitted light: through a leaf (DiffuseTransmission.slang), then through glass (Transmission.slang). Both
+    // read the light of the sky on the exit side.
+    EnvironmentMapLight transmitted_environment_light;
+    transmitted_environment_light.diffuse = float3(0.0);
+    transmitted_environment_light.specular = float3(0.0);
+    if (specular_transmission > 0.0 || diffuse_transmission > 0.0)
+    {
+        transmitted_environment_light = get_transmitted_environment_light(
+            features.environment, in.material, in.world_position, in.N, in.V);
+    }
+
+    float3 transmitted_light = get_diffuse_transmitted_light(
+        lights,
+        in.material,
+        in.world_position,
+        in.N,
+        in.V,
+        directional_visibility,
+        ambient.color,
+        transmitted_environment_light.diffuse,
+        environment_visibility.b,
+        diffuse_occlusion);
     if (specular_transmission > 0.0)
     {
-        transmitted_light += specular_transmissive_light(
+        transmitted_light = apply_specular_transmission(
             view,
             features.transmission,
+            in.material,
             in.world_position,
             in.frag_coord.xyz,
             view_z,
             in.N,
             in.V,
             F0,
-            ior,
-            thickness,
-            perceptual_roughness,
-            specular_transmissive_color,
-            specular_transmitted_environment_light);
-
-        if ((in.material.flags & STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT) != 0u && in.material.attenuation_distance != 0.0)
-        {
-            // We reuse the `atmospheric_fog()` function here, as it's fundamentally equivalent to the attenuation
-            // that takes place inside the material volume, and will allow us to eventually hook up subsurface
-            // scattering more easily
-            float3 transmittance = pow(in.material.attenuation_color.rgb, float3(thickness / in.material.attenuation_distance));
-            transmitted_light *= transmittance;
-        }
+            transmitted_environment_light.specular,
+            environment_visibility.b,
+            transmitted_light);
     }
 
+    // Total light
     output_color = float4(view.exposure * (transmitted_light + direct_light + indirect_light) + emissive_light, output_color.a);
     return output_color;
 }

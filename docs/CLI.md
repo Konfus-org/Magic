@@ -1,13 +1,14 @@
 # Command Line
 
-Magic takes commands on its command line and from the terminal while it runs. `Magic --help` lists the commands and
-the options of the command line, and `help` in a run lists the commands of the run. This doc gives only what the
-help does not.
+Magic's command line opens a project (`open`) or makes one from a template (`new`), with the options that set how
+it runs. In a run, the Cli gem runs the commands that come from the terminal, when the project lists it
+([Cli](GEMS.md#cli)). `Magic --help` lists the options of the command line, and `help` in a run lists the
+commands of the run. This doc gives only what the help does not.
 
 ## Supported Commands and Options
 
-A typed command is the same as a command on the command line. A typed option can omit the `--` at its start. The CLI
-runs one command at a time, so a command after a load or a bake runs when that work ended.
+The CLI runs one command at a time, so a command after a load or a bake runs when that work ended. The options of
+the command line, such as `--headless`, apply to the process: a run does not take them.
 
 ### Entities and assets
 
@@ -22,8 +23,8 @@ runs one command at a time, so a command after a load or a bake runs when that w
 - `import` gives a file its `.meta`, with the next free id in the folder that it goes in. Thus the ids of a project,
   of a gem and of Magic stay apart. A file that has a `.meta` keeps its id.
 - `flush` forgets what the renderers keep from the frames before, and frees the memory that the run does not use.
-- `open <path>` and `headless false` restart the run. `restart` restarts it on the code that is built now, and keeps
-  the world.
+- `open <path>` restarts the run on that project. `restart` restarts it on the code that is built now, and keeps the
+  world.
 
 ### Settings
 
@@ -35,7 +36,7 @@ runs one command at a time, so a command after a load or a bake runs when that w
 - At launch, `--configure` sets settings over the saved values, as in
   `--configure Window.Mode=windowed Rendering.Resolution="1280 720"`.
 - A part that a gem makes, such as the window, can give its properties a path too
-  ([Console commands](GEMS.md#console-commands)). Magic does not save these values.
+  ([CLI commands](GEMS.md#cli-commands)). Magic does not save these values.
 
 ### Queries
 
@@ -54,9 +55,9 @@ not the asset files.
 
 - Standard output holds only the result of a command. The log, the progress bars and the prompt go to standard
   error, so a pipe never mixes the two.
-- The console shows only the warnings and the errors of the log. The log file of the run holds each line, and
-  `query log` prints its path.
+- The terminal shows only the warnings and the errors of the log. When the project lists the FileLog gem, the log file
+  holds each line, and `query log` prints its path.
 - The prompt appears after the startup load ends.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.
-- After a crash, Magic writes a crash file beside its logs.
+- After a crash, Magic writes a crash file in `Crashes/` beside the executable.

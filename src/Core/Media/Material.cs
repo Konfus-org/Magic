@@ -149,15 +149,6 @@ public sealed class Material : IAsset<Material>
     /// Its values change, never the dictionary, so the renderer sees each change.
     /// </remarks>
     public MaterialParamDictionary Params { get; init; } = [];
-
-    public void AddHandles(ISet<ulong> ids)
-    {
-        Shader.AddTo(ids);
-        foreach (MaterialParam param in Params.Values)
-        {
-            param.AddHandles(ids);
-        }
-    }
 }
 
 /// <summary>
@@ -239,12 +230,4 @@ public sealed record MaterialParam
         };
 
     public static implicit operator MaterialParam(AssetHandle<Texture> texture) => new() { Texture = texture };
-
-    // The texture, render texture and curve that it names.
-    internal void AddHandles(ISet<ulong> ids)
-    {
-        Texture.AddTo(ids);
-        RenderTexture.AddTo(ids);
-        Curve.AddTo(ids);
-    }
 }

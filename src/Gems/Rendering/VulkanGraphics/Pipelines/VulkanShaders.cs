@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
@@ -67,7 +68,8 @@ internal sealed class VulkanShaders : Disposable
 
     /// <summary>
     /// The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
-    /// leaves its passes out for the frames that it takes.
+    /// leaves its passes out for the frames that it takes. It is reloading while it compiles again, and what compiled
+    /// before stays in use.
     /// </summary>
     public GpuState GetState(in ShaderEntry entry)
     {
@@ -77,10 +79,10 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Gets the shader after it is built; null while it compiles or after it failed.
+    /// Gets the shader after it is built; null while it compiles for the first time or after it failed.
     /// </summary>
     public VulkanShader? Get(in ShaderEntry entry) =>
-        GetOrStart(entry) is { State: GpuState.Ready } shader ? shader : null;
+        GetOrStart(entry) is { State: GpuState.Ready or GpuState.Reloading } shader ? shader : null;
 
     /// <summary>
     /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and starts to build
@@ -105,21 +107,41 @@ internal sealed class VulkanShaders : Disposable
         if (!Unsafe.IsNullRef(ref kept))
         {
             kept.Timestamp = _frameTimestamp;
+            if (!kept.IsStale)
+                return kept.Pipeline;
+
+            // A shader of the pipeline compiled again: the pipeline is built again, and the old one draws meanwhile.
+            kept.IsStale = false;
+            BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, true).FireAndForget();
 
             return kept.Pipeline;
         }
 
-        Span<GpuFormat> formats = stackalloc GpuFormat[targets.ColorCount];
-        for (int i = 0; i < formats.Length; i++)
-        {
-            formats[i] = GetFormat(targets.ColorAt(i));
-        }
-
         GetOrStart(shaders.Pixel).BuildingPipelines++;
-        _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp);
-        BuildDrawAsync((shaders, colors, depth), vertex, pixel, formats.ToArray(), depth).FireAndForget();
+        _drawPipelines[(shaders, colors, depth)] = new Asked(null, _frameTimestamp, false);
+        BuildDrawAsync((shaders, colors, depth), vertex, pixel, GetFormats(targets), depth, false).FireAndForget();
 
         return null;
+    }
+
+    /// <summary>
+    /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="module"/>, as
+    /// its file changed. Each stays in use as it is until its new build lands, then the draw pipelines built from it
+    /// are built again.
+    /// </summary>
+    public void Reload(ulong module)
+    {
+        foreach ((ShaderEntry entry, VulkanShader shader) in _shaders)
+        {
+            if (entry.Module.Id != module && !entry.TypeArguments.Any(argument => argument.Module.Id == module))
+                continue;
+
+            shader.Compiles++;
+            if (shader.State == GpuState.Ready)
+                shader.State = GpuState.Reloading;
+
+            CompileAsync(entry, shader).FireAndForget();
+        }
     }
 
     /// <summary>
@@ -140,8 +162,7 @@ internal sealed class VulkanShaders : Disposable
             if (entry.Pipeline is not { } removed)
                 continue;
 
-            _pipelines.Remove(removed);
-            _frames.Current.Trash.Add(new(0, removed));
+            Trash(removed);
             destroyed++;
         }
 
@@ -149,13 +170,15 @@ internal sealed class VulkanShaders : Disposable
             Log.Info($"Destroyed {destroyed} pipelines unasked for {UnusedSec} s; {_pipelines.Count} live.");
     }
 
-    // Builds a draw pipeline on a worker, and keeps it on the render thread.
+    // Builds a draw pipeline on a worker, and keeps it on the render thread. A rebuild leaves the pipeline before it in
+    // use when it fails.
     private async Task BuildDrawAsync(
         (DrawShaders Shaders, ulong Colors, GpuFormat Depth) key,
         CompiledShader vertex,
         CompiledShader pixel,
         GpuFormat[] colorFormats,
-        GpuFormat depth
+        GpuFormat depth,
+        bool isRebuild
     )
     {
         CancellationToken stopping = _stopping.Token;
@@ -175,7 +198,18 @@ internal sealed class VulkanShaders : Disposable
             return;
 
         VulkanShader pixelShader = GetOrStart(key.Shaders.Pixel);
-        pixelShader.BuildingPipelines--;
+        if (!isRebuild)
+            pixelShader.BuildingPipelines--;
+
+        if (!made.Ok && isRebuild)
+        {
+            Log.Error(
+                $"The pipeline of {key.Shaders.Pixel.Name} did not build again, so the one before stays in use: {made.Error}"
+            );
+
+            return;
+        }
+
         // A gem asks its shaders' state, not its pipeline's: the pixel shader is failed, so the gem tells the graph.
         if (!made.Ok)
         {
@@ -189,14 +223,27 @@ internal sealed class VulkanShaders : Disposable
             // No pass asked for it in the time that it took.
             if (made.Ok)
             {
-                _pipelines.Remove(made.Value);
-                _frames.Current.Trash.Add(new(0, made.Value));
+                Trash(made.Value);
             }
 
             return;
         }
 
+        if (made.Ok && kept.Pipeline is { } before)
+            Trash(before);
+
         kept = kept with { Pipeline = made.Ok ? made.Value : null };
+    }
+
+    private GpuFormat[] GetFormats(in GpuRenderTargets targets)
+    {
+        GpuFormat[] formats = new GpuFormat[targets.ColorCount];
+        for (int i = 0; i < formats.Length; i++)
+        {
+            formats[i] = GetFormat(targets.ColorAt(i));
+        }
+
+        return formats;
     }
 
     private GpuFormat GetFormat(in GpuTarget target) =>
@@ -217,6 +264,7 @@ internal sealed class VulkanShaders : Disposable
     private async Task CompileAsync(ShaderEntry entry, VulkanShader shader)
     {
         CancellationToken stopping = _stopping.Token;
+        int compile = shader.Compiles;
 
         // On a worker from the start: a compile runs inline up to its first wait, and its first ask is on the render
         // thread.
@@ -234,12 +282,41 @@ internal sealed class VulkanShaders : Disposable
         if (stopping.IsCancellationRequested)
             return;
 
-        Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
-        if (built.Ok)
+        // A compile that a newer one replaced is dropped: it read the files before they changed.
+        if (compile != shader.Compiles)
             return;
 
-        Log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
-        shader.State = GpuState.Failed;
+        bool isAgain = shader.State == GpuState.Reloading;
+        Result built = compiled.Ok ? Build(entry, compiled.Value, shader) : Result.Failure(compiled.Error);
+        if (!built.Ok && isAgain)
+        {
+            Log.Error($"{entry.Name} did not compile again, so what compiled before stays in use: {built.Error}");
+            shader.State = GpuState.Ready;
+
+            return;
+        }
+
+        if (!built.Ok)
+        {
+            Log.Error($"The passes that run {entry.Name} are left out: {built.Error}");
+            shader.State = GpuState.Failed;
+
+            return;
+        }
+
+        // A draw pipeline built from the shader before is built again, and draws until the new one is there.
+        foreach ((DrawShaders Shaders, ulong Colors, GpuFormat Depth) key in _drawPipelines.Keys)
+        {
+            if (key.Shaders.Vertex == entry || key.Shaders.Pixel == entry)
+                CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key).IsStale = true;
+        }
+    }
+
+    // Destroys a pipeline once the frames that use it are done.
+    private void Trash(VulkanPipeline pipeline)
+    {
+        _pipelines.Remove(pipeline);
+        _frames.Current.Trash.Add(new(0, pipeline));
     }
 
     // Keeps the compiled shader, and builds the pipeline of a compute shader.
@@ -260,6 +337,9 @@ internal sealed class VulkanShaders : Disposable
         if (!pipeline.Ok)
             return Result.Failure(pipeline.Error);
 
+        if (shader.Pipeline is { } before)
+            Trash(before);
+
         shader.Pipeline = pipeline.Value;
         shader.GroupSize = (compiled.GroupSizeX, compiled.GroupSizeY, compiled.GroupSizeZ);
         shader.State = GpuState.Ready;
@@ -267,8 +347,7 @@ internal sealed class VulkanShaders : Disposable
         return Result.Success();
     }
 
-    /// <summary>
-    /// A pipeline, and when a frame last asked for it, in <see cref="Stopwatch"/> ticks.
-    /// </summary>
-    private record struct Asked(VulkanPipeline? Pipeline, long Timestamp);
+    // A draw pipeline, the time of the last ask for it in Stopwatch ticks, and whether a shader of it
+    // compiled again since it was built.
+    private record struct Asked(VulkanPipeline? Pipeline, long Timestamp, bool IsStale);
 }

@@ -70,9 +70,9 @@ if ($Project.Count -eq 0) {
 }
 $screenshots = @()
 
-# Starts every project headless at once, each waiting for its world before it types exit, then waits
-# for each to end. Each run's output goes to a file, which is printed only when that run fails. A run still going after
-# -Seconds is killed.
+# Starts every project headless at once, each waiting for its world and for a frame of it with each shader built
+# before it types exit, then waits for each to end. Each run's output goes to a file, which is printed only when that
+# run fails. A run still going after -Seconds is killed.
 function Invoke-Headless {
     # The runs validate their Vulkan calls: the loader must find the layer.
     Set-ValidationLayerPath
@@ -84,7 +84,7 @@ function Invoke-Headless {
     $runs = New-Object System.Collections.Generic.List[object]
     $code = 0
     try {
-        Set-Content -Path $commands -Value @('wait loaded', 'exit')
+        Set-Content -Path $commands -Value @('wait loaded', 'wait drawn', 'exit')
         Set-CrashDump $magic
         foreach ($one in $Project) {
             $projectPath = if ([System.IO.Path]::IsPathRooted($one)) { $one } else { Join-Path $root $one }

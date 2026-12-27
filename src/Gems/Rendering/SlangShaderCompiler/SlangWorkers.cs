@@ -14,46 +14,32 @@ namespace Magic.SlangShaderCompiler;
 /// </remarks>
 internal sealed class SlangWorkers : Disposable
 {
-    /// <summary>
-    /// How long the compiler stays started once nothing asks it for anything: long enough to bridge the gaps between a
-    /// cold load's compiles.
-    /// </summary>
+    // How long the compiler stays started once nothing asks it for anything: long enough to bridge the gaps between a
+    // cold load's compiles.
     private const int IdleMs = 10_000;
 
-    /// <summary>
-    /// How many compiles and reflections run at the same time, each on its own <see cref="SlangWorker"/>: at most
-    /// half of the processor's threads, and at most <see cref="SlangShaderCompilerSettings.MaxCompilers"/>.
-    /// </summary>
+    // How many compiles and reflections run at the same time, each on its own SlangWorker: at most
+    // half of the processor's threads, and at most SlangShaderCompilerSettings.MaxCompilers.
     private readonly int _workerCount;
 
-    /// <summary>
-    /// One slot for each worker that can run: work holds one while it uses a worker.
-    /// </summary>
+    // One slot for each worker that can run: work holds one while it uses a worker.
     private readonly SemaphoreSlim _slots;
 
-    /// <summary>
-    /// The workers that no work uses now. Work that finds none makes one, which its slot in <see cref="_slots"/>
-    /// allows.
-    /// </summary>
+    // The workers that no work uses now. Work that finds none makes one, which its slot in _slots
+    // allows.
     private readonly ConcurrentStack<SlangWorker> _free = new();
 
     private readonly Meter _meter = new("Magic.Gems.SlangShaderCompiler");
 
-    /// <summary>
-    /// The seconds of each phase of a shader's load, tagged with the phase: compile, reflect or lock_wait.
-    /// </summary>
+    // The seconds of each phase of a shader's load, tagged with the phase: compile, reflect or lock_wait.
     private readonly Histogram<double> _loadDuration;
 
-    /// <summary>
-    /// The run's <see cref="App.Lifetime"/>, which ends before the gem is disposed, so work that still waits for its
-    /// turn gives up.
-    /// </summary>
+    // The run's App.Lifetime, which ends before the gem is disposed, so work that still waits for its
+    // turn gives up.
     private readonly CancellationToken _lifetime;
 
-    /// <summary>
-    /// Releases the workers <see cref="IdleMs"/> after the last work. Each piece of work starts it again, as a
-    /// debounce.
-    /// </summary>
+    // Releases the workers IdleMs after the last work. Each piece of work starts it again, as a
+    // debounce.
     private readonly Timer _idle;
 
     public SlangWorkers(int maxWorkers, CancellationToken lifetime)
@@ -142,9 +128,7 @@ internal sealed class SlangWorkers : Disposable
             cancel
         );
 
-    /// <summary>
-    /// Releases the workers when every slot is free. Work that holds a slot starts the timer again as it ends.
-    /// </summary>
+    // Releases the workers when every slot is free. Work that holds a slot starts the timer again as it ends.
     private void ReleaseWhenIdle()
     {
         int taken = 0;
@@ -159,12 +143,8 @@ internal sealed class SlangWorkers : Disposable
             _slots.Release(taken);
     }
 
-    /// <summary>
-    /// Stops the free workers and gives their memory back. The next work starts one again.
-    /// </summary>
-    /// <remarks>
-    /// Call it only while holding every slot of <see cref="_slots"/>.
-    /// </remarks>
+    // Stops the free workers and gives their memory back. The next work starts one again.
+    // Call it only while holding every slot of _slots.
     private void ReleaseFree()
     {
         while (_free.TryPop(out SlangWorker? worker))

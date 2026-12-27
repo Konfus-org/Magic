@@ -29,13 +29,13 @@ SOFTWARE.
 The other modules in `Resources/` are ports of parts of Bevy v0.20.1, under the MIT licence
 above:
 
-- `PbrLighting`, `PbrFunctions`, `Transmission`, `Shading`, `Depth`, `GBuffer` and `Layers` port `crates/bevy_pbr`
+- `PbrLighting`, `PbrFunctions`, `DiffuseTransmission`, `ReflectionProbes`, `Transmission`, `Shading`, `Depth`, `GBuffer` and `Layers` port `crates/bevy_pbr`
   (`render/pbr*.wesl`, `deferred/functions.wesl`, `render/mesh*.wesl`, `prepass/`, `transmission/` and
   `pbr_material.rs`) and `crates/bevy_render/src/maths.wesl`. `PbrFunctions` also holds
   `compute_cubemap_sample_dir` of `light_probe/environment_map.wesl`, the parallax correction of a reflection probe,
   and the weight of a probe at a point from `light_probe_iterator_next` of `crates/bevy_pbr/src/light_probe.wesl`
   (`get_probe_weight`): 1 inside the probe's box, with a ramp to 0 at its faces over the falloff.
-- `get_probe_specular` of `PbrFunctions` moves the direction of the read of a probe's cube from the box towards the
+- `get_probe_specular` of `ReflectionProbes` moves the direction of the read of a probe's cube from the box towards the
   reflection by the roughness. It is one line of Listing F.2, "Box local light probe evaluation code", of Lagarde and
   de Rousiers, "Moving Frostbite to Physically Based Rendering 3.0", SIGGRAPH 2014 course notes, version 3.2
   (https://seblagarde.wordpress.com/wp-content/uploads/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf):

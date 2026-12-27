@@ -6,7 +6,7 @@ path; with -Domains, then opens each of them in turn and takes one of each.
 .DESCRIPTION
 Magic runs with --fail-on-error, with --name for -Name, and with these console lines piped in: wait loaded and wait drawn, which hold until the world has loaded and its
 first frame is drawn, however long its shaders take to compile, a wait of -Settle frames for what fades in to settle, any -Commands, a short wait for them, then
-screenshot and a wait for it to be written; then, for each of -Domains, open, which holds until that domain has replaced
+screenshot, which holds until its file is written; then, for each of -Domains, open, which holds until that domain has replaced
 the world, the same waits, and screenshot; then exit. The log is shown as it comes; the script's only output is the
 screenshots' paths, one a line in the order they were taken, then the window's captures with -Window, so a caller can
 keep them: $png = tools/Scripts/Screenshot.ps1. What a line of -Commands gives back that is no screenshot, such as the
@@ -24,9 +24,9 @@ light to settle. Frames, not seconds: a GPU that other runs share draws fewer fr
 several times the longest history of a gem (14 to 18 frames) and of a light change (15 to 31). -Seconds is the time
 limit.
 
-.PARAMETER WriteSeconds
-How many seconds the run waits after each screenshot of its own, for the worker that writes the picture. 10 when not
-given. A caller that only needs the pictures of its own -Commands gives fewer.
+.PARAMETER WindowSeconds
+With -Window, how many seconds the run waits after each screenshot of its own, so that the window still shows the
+picture when the script captures it. 10 when not given.
 
 .PARAMETER Seconds
 The longest the run may last for each world it loads, in seconds: a ceiling, not a wait. A run that has not loaded
@@ -93,7 +93,7 @@ param(
     [ValidateRange(0, [int]::MaxValue)]
     [int] $Settle = 120,
     [ValidateRange(1, [int]::MaxValue)]
-    [int] $WriteSeconds = 10,
+    [int] $WindowSeconds = 10,
     [ValidateRange(1, [int]::MaxValue)]
     [int] $Seconds = 600,
     [string] $Project = 'samples/Samples.magic',
@@ -134,12 +134,12 @@ $magic = Get-MagicPath $Configuration
 $projectPath = Resolve-ProjectFile $Project $root
 Set-CrashDump $magic
 
-# A screenshot is written by a worker, which takes seconds for a window-sized picture, so the run waits seconds after
-# each, not frames, before it goes on or quits.
-$lines = @('wait loaded', 'wait drawn', "wait $Settle") + $Commands +
-    @('wait 60', 'screenshot', "wait ${WriteSeconds}s")
+# The screenshot line ends when its file is written, so the line after it can follow at once. Only the capture of the
+# window needs time: the window must still show the picture when the script captures it.
+$shot = @('screenshot') + $(if ($Window) { @("wait ${WindowSeconds}s") } else { @() })
+$lines = @('wait loaded', 'wait drawn', "wait $Settle") + $Commands + @('wait 60') + $shot
 foreach ($domain in $Domains) {
-    $lines += @("open $domain", "wait $Settle", 'screenshot', "wait ${WriteSeconds}s")
+    $lines += @("open $domain", "wait $Settle") + $shot
 }
 $lines += 'exit'
 $arguments = @('open', "`"$projectPath`"")

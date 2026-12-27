@@ -99,9 +99,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         return operation;
     }
 
-    /// <summary>
-    /// The types that the rule needs, from the compilation. Each but IDisposable can be missing.
-    /// </summary>
+    // The types that the rule needs, from the compilation. Each but IDisposable can be missing.
     private sealed class KnownTypes(
         INamedTypeSymbol disposable,
         INamedTypeSymbol? asyncDisposable,
@@ -139,9 +137,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             || type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, @interface));
     }
 
-    /// <summary>
-    /// Where a class makes the object of a field, and whether it is in the field's initializer.
-    /// </summary>
+    // Where a class makes the object of a field, and whether it is in the field's initializer.
     private sealed class Creation(Location location, bool inInitializer)
     {
         public Location Location { get; } = location;
@@ -149,9 +145,7 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
         public bool InInitializer { get; } = inInitializer;
     }
 
-    /// <summary>
-    /// What one class makes, disposes and calls, gathered from its operations, then reported at its end.
-    /// </summary>
+    // What one class makes, disposes and calls, gathered from its operations, then reported at its end.
     private sealed class TypeState(INamedTypeSymbol type, KnownTypes types)
     {
         private readonly object _gate = new();
@@ -315,10 +309,8 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             values.Add(value);
         }
 
-        /// <summary>
-        /// Records that <paramref name="field"/> is the class's own when <paramref name="value"/> makes a new object,
-        /// and that it is tracked when the value is <c>Track(new ...)</c>.
-        /// </summary>
+        // Records that field is the class's own when value makes a new object,
+        // and that it is tracked when the value is Track(new ...).
         private void OnValue(ISymbol field, IOperation value, bool inInitializer)
         {
             value = Unwrap(value) ?? value;
@@ -342,10 +334,8 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        /// <summary>
-        /// Records a method group passed to <c>Track</c>: <c>Track(_field.Dispose)</c> tracks the field, and
-        /// <c>Track(Close)</c> makes a method of the class a callback.
-        /// </summary>
+        // Records a method group passed to Track: Track(_field.Dispose) tracks the field, and
+        // Track(Close) makes a method of the class a callback.
         private void OnTrackedMethod(IMethodReferenceOperation reference)
         {
             IMethodSymbol method = reference.Method;
@@ -410,10 +400,8 @@ public sealed class DisposeOwnedFieldsAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        /// <summary>
-        /// Gets the value that a Dispose call disposes: the instance, through <c>?.</c> and
-        /// <c>Interlocked.Exchange(ref field, ...)</c>.
-        /// </summary>
+        // Gets the value that a Dispose call disposes: the instance, through ?. and
+        // Interlocked.Exchange(ref field, ...).
         private IOperation? DisposedValue(IInvocationOperation invocation)
         {
             IOperation? instance = Unwrap(invocation.Instance);

@@ -10,16 +10,12 @@ namespace Magic.ScriptStreamer;
 /// </summary>
 internal static class Pacing
 {
-    // PROTO: hard-coded until a slice decides what a project tunes here.
-    private const float FullRateMetres = 64;
-    private const int MaxIntervalFrames = 32;
-
     /// <summary>
     /// Gets the frames between two updates of a behaviour at <paramref name="position"/>: 1 within
-    /// <see cref="FullRateMetres"/> of the nearest of <paramref name="cameras"/>, n at n times that distance, up to
-    /// <see cref="MaxIntervalFrames"/>. It is 1 when there is no camera.
+    /// <see cref="PacingSettings.FullRateMetres"/> of the nearest of <paramref name="cameras"/>, n at n times that
+    /// distance, up to <see cref="PacingSettings.MaxIntervalFrames"/>. It is 1 when there is no camera.
     /// </summary>
-    public static int GetIntervalFrames(Vector3 position, ReadOnlySpan<Vector3> cameras)
+    public static int GetIntervalFrames(Vector3 position, ReadOnlySpan<Vector3> cameras, PacingSettings settings)
     {
         if (cameras.IsEmpty)
             return 1;
@@ -30,7 +26,8 @@ internal static class Pacing
             nearest = MathF.Min(nearest, Vector3.DistanceSquared(position, camera));
         }
 
-        return (int)Math.Clamp(MathF.Ceiling(MathF.Sqrt(nearest) / FullRateMetres), 1, MaxIntervalFrames);
+        return (int)
+            Math.Clamp(MathF.Ceiling(MathF.Sqrt(nearest) / settings.FullRateMetres), 1, settings.MaxIntervalFrames);
     }
 
     /// <summary>

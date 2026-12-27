@@ -52,7 +52,8 @@ public sealed class Glide : IBehavior
         if (_world is null)
             return;
 
-        // A paused world, no speed, or a glide that is over leaves the entity unchanged, so its renderer uploads nothing.
+        // A paused world, no speed, or a glide that is over leaves the entity unchanged, so its renderer uploads
+        // nothing.
         bool isOver = Seconds > 0 && MovedSec >= Seconds;
         if (frame.SimDeltaSec <= 0 || (MetresPerSec == 0 && ForwardMetresPerSec == 0) || isOver)
             return;

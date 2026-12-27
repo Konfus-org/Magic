@@ -1,0 +1,84 @@
+using Magic.CommandLine;
+using Magic.Projects;
+using Magic.Testing;
+using Magic.Utils;
+using Xunit;
+
+namespace Magic.Host.Tests.CommandLine;
+
+/// <summary>
+/// The command line of the process: <c>open</c> sets the project, each option applies before its command, and a
+/// line with no command or with an unknown option does not apply.
+/// </summary>
+public sealed class ConfigTests
+{
+    private const string ProjectPath = "Game/Game.magic";
+
+    [Fact]
+    public void OpenSetsTheProjectOfTheFile()
+    {
+        using TestRun run = new();
+        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Result read = Read(run, "open", ProjectPath);
+
+        Assert.True(read.Ok);
+        Assert.Equal(ProjectPath, run.Get<App>().Project?.Path);
+    }
+
+    [Fact]
+    public void HeadlessMakesTheRunHeadless()
+    {
+        using TestRun run = new();
+        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--headless");
+
+        Assert.True(run.Get<App>().IsHeadless);
+    }
+
+    [Fact]
+    public void NameNamesTheApp()
+    {
+        using TestRun run = new();
+        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--name", "my run");
+
+        Assert.Equal("my run", run.Get<App>().Name);
+    }
+
+    [Fact]
+    public void OwnerNamesTheAppThatStartedMagic()
+    {
+        using TestRun run = new();
+        run.Files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+
+        Read(run, "open", ProjectPath, "--owner", "Wizard");
+
+        Assert.Equal("Wizard", run.Get<App>().Owner?.Name);
+    }
+
+    [Fact]
+    public void ALineWithNoCommandDoesNotApply()
+    {
+        using TestRun run = new();
+
+        Result read = Read(run, "--headless");
+
+        Assert.False(read.Ok);
+    }
+
+    [Fact]
+    public void AnUnknownOptionDoesNotApply()
+    {
+        using TestRun run = new();
+
+        Result read = Read(run, "open", ProjectPath, "--no-such-option");
+
+        Assert.False(read.Ok);
+    }
+
+    private static Result Read(TestRun run, params string[] commandLine) =>
+        Config.Read(commandLine, run.Get<App>(), run.Get<Settings>(), run.Files);
+}

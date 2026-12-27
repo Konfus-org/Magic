@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
@@ -30,23 +32,17 @@ namespace Magic.PostProcessing;
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer : IRender<PostInputs, Picture>
+public sealed class Renderer : Disposable
 {
     private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
 
-    /// <summary>
-    /// The frames between two reads of a view's exposure for the middle grey stat.
-    /// </summary>
+    // The frames between two reads of a view's exposure for the middle grey stat.
     private const uint MiddleGreyFrames = 16;
 
-    /// <summary>
-    /// The stage of the gem's passes: after the renderer's resolve, and before Core's output.
-    /// </summary>
+    // The stage of the gem's passes: after the renderer's resolve, and before Core's output.
     private static readonly RenderStage _stage = new(170);
 
-    /// <summary>
-    /// The modules of the camera effects that set the bloom and the eye's adaptation.
-    /// </summary>
+    // The modules of the camera effects that set the bloom and the eye's adaptation.
     private readonly AssetHandle<Shader> _bloomEffect;
 
     private readonly AssetHandle<Shader> _autoExposureEffect;
@@ -65,42 +61,30 @@ public sealed class Renderer : IRender<PostInputs, Picture>
 
     private readonly ShaderEntry _tonemap;
 
-    /// <summary>
-    /// The module of the pass that runs a pixel effect.
-    /// </summary>
+    // The module of the pass that runs a pixel effect.
     private readonly AssetHandle<Shader> _pixelEffect;
 
-    /// <summary>
-    /// The entry of the pixel effect pass for each effect's struct, and the line of the failure banner for an effect
-    /// whose shader did not build.
-    /// </summary>
+    // The entry of the pixel effect pass for each effect's struct, and the line of the failure banner for an effect
+    // whose shader did not build.
     private readonly Dictionary<ShaderTypeArgument, (ShaderEntry Entry, string Failure)> _pixelEffectEntries = [];
 
-    /// <summary>
-    /// The rows of the pixel effect passes of the view in work.
-    /// </summary>
+    // The rows of the pixel effect passes of the view in work.
     private readonly List<PixelEffectConstants> _pixelEffectRows = [];
 
-    /// <summary>
-    /// The entry of each row of <see cref="_pixelEffectRows"/>.
-    /// </summary>
+    // The entry of each row of _pixelEffectRows.
     private readonly List<ShaderEntry> _pixelEffectPasses = [];
 
-    /// <summary>
-    /// What the gem holds for the middle grey stat of each view, by the view's index.
-    /// </summary>
+    // What the gem holds for the middle grey stat of each view, by the view's index.
     private readonly List<ViewExposure> _exposures = [];
 
-    /// <summary>
-    /// The 3D look-up table of the tonemap, as Bevy's <c>TonemappingLuts</c> hold it. The tonemap reads it at the
-    /// log-encoded colour and gets the colour for the display, linear.
-    /// </summary>
+    // The 3D look-up table of the tonemap, as Bevy's TonemappingLuts hold it. The tonemap reads it at the
+    // log-encoded colour and gets the colour for the display, linear.
     private readonly GpuLookupTable _lut;
 
-    /// <summary>
-    /// The light in nits that the adaptation of each view shows as middle grey, as last read back, by the view's index.
-    /// </summary>
+    // The light in nits that the adaptation of each view shows as middle grey, as last read back, by the view's index.
     private readonly ConcurrentDictionary<int, double> _middleGreys = [];
+
+    private readonly Meter _meter = new("Magic.Gems.PostProcessing");
 
     internal Renderer(Assets assets, GpuMaterials materials)
     {
@@ -120,15 +104,22 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             PostProcessingResources.TonemappingLut,
             "The tonemap's LUT did not load"
         );
+
+        // A view has no value before its first read.
+        _meter.CreateObservableGauge(
+            "magic.gems.post_processing.middle_grey",
+            () =>
+                _middleGreys.Select(view => new Measurement<double>(
+                    view.Value,
+                    new KeyValuePair<string, object?>("magic.gems.post_processing.view", $"view {view.Key}")
+                )),
+            "nit",
+            "The light that the eye adaptation of each view shows as middle grey."
+        );
+        Track(_meter);
     }
 
-    /// <summary>
-    /// The light in nits that the eye adaptation of each view shows as middle grey, as last read back, by the view's
-    /// index. A view has none before its first read. Any thread.
-    /// </summary>
-    internal IEnumerable<KeyValuePair<int, double>> MiddleGreys => _middleGreys;
-
-    public Picture? Render(in RenderFrame frame, RenderGraph graph, in PostInputs input)
+    public Picture? RenderEffects(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {
         // Until the LUT and the shaders are ready, Core's output shows the lit picture. A capture view keeps its light,
         // which the gem that asked for it reads.
@@ -160,8 +151,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         // A display picture that another gem made stays: a debug view of data shows as it is, so the bloom and the
         // tonemap do not run. The eye still adapts, so the exposure is right when the debug view ends.
         bool isTonemapped = input.Picture.Display is null;
-        bool hasExposure = exposureState == GpuState.Ready;
-        bool hasBloom = bloomState == GpuState.Ready && isTonemapped;
+        bool hasExposure = exposureState.IsUsable;
+        bool hasBloom = bloomState.IsUsable && isTonemapped;
         CameraView camera = input.View;
         RenderView view = camera.View;
         int index = view.Index;
@@ -393,11 +384,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         };
     }
 
-    /// <summary>
-    /// The values <paramref name="defaults"/>, each moved towards the value of the camera effect
-    /// <paramref name="effect"/> by its weight at the camera of <paramref name="camera"/>. <typeparamref name="T"/>
-    /// holds only floats.
-    /// </summary>
+    // The values defaults, each moved towards the value of the camera effect
+    // effect by its weight at the camera of camera. T
+    // holds only floats.
     private static T Blend<T>(CameraView camera, AssetHandle<Shader> effect, T defaults)
         where T : unmanaged
     {
@@ -417,11 +406,9 @@ public sealed class Renderer : IRender<PostInputs, Picture>
     private static Size GetLevelSize(Size size, int level) =>
         new(Math.Max(size.Width >> level, 1), Math.Max(size.Height >> level, 1));
 
-    /// <summary>
-    /// Gets the values of the camera effect <paramref name="effect"/> where no volume sets them: the initializers of
-    /// its struct, as <see cref="GpuMaterials.GetDefaultParams"/> reads them. False while they load, or when the
-    /// shader failed.
-    /// </summary>
+    // Gets the values of the camera effect effect where no volume sets them: the initializers of
+    // its struct, as GpuMaterials.GetDefaultParams reads them. False while they load, or when the
+    // shader failed.
     private bool TryGetDefaults<T>(in RenderFrame frame, AssetHandle<Shader> effect, out T defaults)
         where T : unmanaged
     {
@@ -430,7 +417,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         if (state == GpuState.Loading)
             return false;
 
-        if (state == GpuState.Ready && bytes.Length >= Unsafe.SizeOf<T>())
+        if (state.IsUsable && bytes.Length >= Unsafe.SizeOf<T>())
         {
             defaults = MemoryMarshal.Read<T>(bytes);
 
@@ -442,12 +429,10 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         return false;
     }
 
-    /// <summary>
-    /// Records a pass for each pixel effect of <paramref name="camera"/>, each on the picture that the one before
-    /// wrote. <paramref name="picture"/> is the picture that the first pass reads, and then the last picture: the
-    /// same one when the view has no effect. An effect whose shader is not built is left out.
-    /// </summary>
-    /// <returns>False when the step stops, because an ask of the step failed.</returns>
+    // Records a pass for each pixel effect of camera, each on the picture that the one before
+    // wrote. picture is the picture that the first pass reads, and then the last picture: the
+    // same one when the view has no effect. An effect whose shader is not built is left out.
+    // Returns: False when the step stops, because an ask of the step failed.
     private bool TryRecordPixelEffects(
         RenderGraph graph,
         in RenderFrame frame,
@@ -483,7 +468,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
             if (state == GpuState.Failed)
                 frame.Fail(RenderFailure.Shader, pass.Failure, "its shader did not build.");
 
-            if (state != GpuState.Ready)
+            if (!state.IsUsable)
                 continue;
 
             _pixelEffectPasses.Add(pass.Entry);
@@ -544,10 +529,8 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         return true;
     }
 
-    /// <summary>
-    /// Reads the exposure of the view <paramref name="view"/> in stops back, and keeps the light that it shows as
-    /// middle grey: 0.18 after the camera's exposure and those stops.
-    /// </summary>
+    // Reads the exposure of the view view in stops back, and keeps the light that it shows as
+    // middle grey: 0.18 after the camera's exposure and those stops.
     private async Task ReadMiddleGreyAsync(
         RenderGraph graph,
         GpuBuffer exposure,
@@ -573,9 +556,7 @@ public sealed class Renderer : IRender<PostInputs, Picture>
         }
     }
 
-    /// <summary>
-    /// What the gem holds for the middle grey stat of one view: the state of the reads of its exposure.
-    /// </summary>
+    // What the gem holds for the middle grey stat of one view: the state of the reads of its exposure.
     private sealed class ViewExposure
     {
         /// <summary>

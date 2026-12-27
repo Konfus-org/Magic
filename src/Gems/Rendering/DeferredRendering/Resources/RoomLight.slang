@@ -27,8 +27,8 @@ float3 load_sample(RoomLightConstants constants, uint2 thread, uint x, uint y, f
     return max(constants.picture.Load(uint2(at * size), 0u).rgb, float3(0.0));
 }
 
-// Adds the sums of the cells of the half of thread `index`, 0 the top and 1 the bottom.
-float3 sum_half(uint index)
+// The sum of the cells of the half of thread `index`, 0 the top and 1 the bottom.
+float3 get_half_sum(uint index)
 {
     float3 sum = float3(0.0);
     for (uint cell = 0u; cell < HALF_CELLS; cell++)
@@ -61,6 +61,6 @@ public void MeasureRoomLight(uint3 thread : SV_GroupThreadID, uint index : SV_Gr
         return;
 
     StorageRef room = { constants.room, 0u };
-    float3 light = sum_half(index) / float(HALF_CELLS * SAMPLES * SAMPLES) * constants.nits_per_unit;
+    float3 light = get_half_sum(index) / float(HALF_CELLS * SAMPLES * SAMPLES) * constants.nits_per_unit;
     room.Store(uint2(index, 0u), float4(light, 1.0));
 }

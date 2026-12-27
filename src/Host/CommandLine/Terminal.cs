@@ -18,7 +18,7 @@ namespace Magic.CommandLine;
     "RS0030:Do not use banned APIs",
     Justification = "The one place that writes to the console and reads from it."
 )]
-internal static class Terminal
+internal sealed class Terminal : ITerminal, IProgress<LoadProgress>, ILogSink
 {
     private const string Prompt = "(∩^o^)⊃━☆ ";
 
@@ -29,32 +29,68 @@ internal static class Terminal
     private const string ClearLine = "\e[2K\r";
 
     // Guards what a person sees: the typed line, and the writes to standard error that draw it again.
-    private static readonly Lock _screen = new();
+    private readonly Lock _screen = new();
 
     // Drawn again after the prompt, below each line that is written meanwhile.
-    private static readonly StringBuilder _typing = new();
+    private readonly StringBuilder _typing = new();
 
-    private static readonly Lazy<ChannelReader<string>> _typed = new(StartReading);
+    // The lines for the CLI, and the owner's messages. The reader of the standard input gives its lines to the one
+    // that IsOwned picks.
+    private readonly Channel<string> _lines = Channel.CreateUnbounded<string>(new() { SingleReader = true });
+
+    private readonly Channel<string> _ownerMessages = Channel.CreateUnbounded<string>(
+        new() { SingleReader = true, SingleWriter = true }
+    );
+
+    private int _isReading;
 
     /// <summary>
     /// Draws a command's progress as a bar of stars on the status line, each report over the last.
     /// </summary>
-    public static IProgress<LoadProgress> Progress { get; } = new Bar();
+    public IProgress<LoadProgress> Progress => this;
 
     /// <summary>
-    /// The lines that a person typed or that were piped in. The first use starts the reader and greets a person.
+    /// Whether an owner holds the standard input and output (<see cref="App.Owner"/>). The terminal then reads no lines
+    /// and writes the results to standard error.
     /// </summary>
-    public static ChannelReader<string> Typed => _typed.Value;
+    public bool IsOwned { get; set; }
+
+    /// <summary>
+    /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/>
+    /// gave. The first use starts the reader and greets a person.
+    /// </summary>
+    public ChannelReader<string> Lines
+    {
+        get
+        {
+            StartReading();
+
+            return _lines.Reader;
+        }
+    }
+
+    /// <summary>
+    /// The lines of the input while an owner holds it. The first use starts the reader.
+    /// </summary>
+    public ChannelReader<string> OwnerMessages
+    {
+        get
+        {
+            StartReading();
+
+            return _ownerMessages.Reader;
+        }
+    }
 
     /// <summary>
     /// Shows the warnings and the errors of the log in the terminal until the subscription is disposed.
     /// </summary>
-    public static Subscription Start()
+    public Subscription Start()
     {
         // UTF-8 shows the stars, not question marks.
         Console.OutputEncoding = Encoding.UTF8;
 
-        return Log.Register(new LogLines());
+        return Log.Register(this);
     }
 
     /// <summary>
@@ -63,8 +99,15 @@ internal static class Terminal
     /// <remarks>
     /// When a person is typing, the prompt and the typed line are drawn again below it.
     /// </remarks>
-    public static void WriteResult(string line)
+    public void WriteResult(string line)
     {
+        if (IsOwned)
+        {
+            Console.Error.WriteLine(line);
+
+            return;
+        }
+
         if (Console.IsErrorRedirected)
         {
             Console.Out.WriteLine(line);
@@ -80,9 +123,27 @@ internal static class Terminal
         }
     }
 
-    private static ChannelReader<string> StartReading()
+    /// <summary>
+    /// Gives <paramref name="line"/> to <see cref="Lines"/>, as a typed line comes.
+    /// </summary>
+    public void Enter(string line) => _lines.Writer.TryWrite(line);
+
+    private static string Colorize(Log.Level level, string text) =>
+        level switch
+        {
+            Log.Level.Verbose => $"\e[90m{text}\e[0m", // gray
+            Log.Level.Info => text,
+            Log.Level.Warn => $"\e[33m{text}\e[0m", // yellow
+            Log.Level.Error => $"\e[31m{text}\e[0m", // red
+            Log.Level.Critical => $"\e[1;97;41m{text}\e[0m", // bold white on red
+            _ => text,
+        };
+
+    private void StartReading()
     {
-        Channel<string> lines = Channel.CreateUnbounded<string>(new() { SingleReader = true, SingleWriter = true });
+        if (Interlocked.Exchange(ref _isReading, 1) == 1)
+            return;
+
         // The greeting goes over the last status that a load left.
         if (!Console.IsInputRedirected)
         {
@@ -90,14 +151,13 @@ internal static class Terminal
                 Console.Error.Write($"{ClearLine}Welcome to the magic CLI, type 'help' for commands.\n{Prompt}");
         }
 
-        Thread reader = new(() => ReadTyped(lines.Writer)) { IsBackground = true, Name = "CLI Reader" };
+        ChannelWriter<string> lines = IsOwned ? _ownerMessages.Writer : _lines.Writer;
+        Thread reader = new(() => ReadTyped(lines)) { IsBackground = true, Name = "CLI Reader" };
         reader.Start();
-
-        return lines.Reader;
     }
 
     // It reads and echoes the keys of a person one by one, so that it can draw the typed line again.
-    private static void ReadTyped(ChannelWriter<string> lines)
+    private void ReadTyped(ChannelWriter<string> lines)
     {
         if (Console.IsInputRedirected)
         {
@@ -135,58 +195,41 @@ internal static class Terminal
         }
     }
 
-    private static string GetPromptLine() =>
-        _typed.IsValueCreated && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
-
-    private static string Colorize(Log.Level level, string text) =>
-        level switch
-        {
-            Log.Level.Verbose => $"\e[90m{text}\e[0m", // gray
-            Log.Level.Info => text,
-            Log.Level.Warn => $"\e[33m{text}\e[0m", // yellow
-            Log.Level.Error => $"\e[31m{text}\e[0m", // red
-            Log.Level.Critical => $"\e[1;97;41m{text}\e[0m", // bold white on red
-            _ => text,
-        };
+    private string GetPromptLine() =>
+        Volatile.Read(ref _isReading) == 1 && !Console.IsInputRedirected ? $"{Prompt}{_typing}" : string.Empty;
 
     // Draws, for example: [✩₊˚.⋆☾⋆⁺₊✧        ] Loading Models 3 of 9. A step that has no count shows as its text alone.
-    private sealed class Bar : IProgress<LoadProgress>
+    void IProgress<LoadProgress>.Report(LoadProgress value)
     {
-        public void Report(LoadProgress value)
+        if (Console.IsErrorRedirected)
+            return;
+
+        string status = value.Work;
+        if (value.Total > 0)
         {
-            if (Console.IsErrorRedirected)
-                return;
-
-            string status = value.Work;
-            if (value.Total > 0)
-            {
-                int width = FullBar.Length;
-                int filled = Math.Clamp(width * value.Done / value.Total, 0, width);
-                status = $"[{FullBar[..filled].PadRight(width)}] {value.Work} {value.Done} of {value.Total}";
-            }
-
-            // On the line of the cursor, over the last status.
-            lock (_screen)
-                Console.Error.Write($"{ClearLine}{status}");
+            int width = FullBar.Length;
+            int filled = Math.Clamp(width * value.Done / value.Total, 0, width);
+            status = $"[{FullBar[..filled].PadRight(width)}] {value.Work} {value.Done} of {value.Total}";
         }
+
+        // On the line of the cursor, over the last status.
+        lock (_screen)
+            Console.Error.Write($"{ClearLine}{status}");
     }
 
     // The terminal shows only the warnings and the errors: the log file holds each line.
-    private sealed class LogLines : ILogSink
+    void ILogSink.Write(in Log.Entry line)
     {
-        public void Write(in Log.Entry line)
-        {
-            if (line.Level < Log.Level.Warn)
-                return;
+        if (line.Level < Log.Level.Warn)
+            return;
 
-            string text = line.ToString();
-            if (Console.IsErrorRedirected)
-                Console.Error.WriteLine(text);
-            else
-            {
-                lock (_screen)
-                    Console.Error.Write($"{ClearLine}{Colorize(line.Level, text)}\n{GetPromptLine()}");
-            }
+        string text = line.ToString();
+        if (Console.IsErrorRedirected)
+            Console.Error.WriteLine(text);
+        else
+        {
+            lock (_screen)
+                Console.Error.Write($"{ClearLine}{Colorize(line.Level, text)}\n{GetPromptLine()}");
         }
     }
 }

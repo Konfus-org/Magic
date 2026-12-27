@@ -58,10 +58,12 @@
 
   <!-- Assets: a part's own are its Resources/ folder (MagicResources). A release copies them beside its assembly, their
        Markdown files and any project file left behind; any other build copies nothing and records the folder in the
-       assembly (Magic.Resources), so assets are read where they are written, and an edit reaches a running engine
-       without a build. -->
+       code (MagicResourcesPath: BuildInfo.Resources for Core, the gem entry for a gem), so assets are read where they
+       are written, and an edit reaches a running engine without a build. -->
   <PropertyGroup>
     <MagicResources>$(MSBuildProjectDirectory)/Resources</MagicResources>
+    <MagicResourcesPath Condition="'$(Configuration)' != 'Release'"
+      >$([System.IO.Path]::GetFullPath('$(MagicResources)'))</MagicResourcesPath>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
@@ -71,10 +73,6 @@
       LinkBase="Resources"
       CopyToOutputDirectory="PreserveNewest"
     />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)' != 'Release'">
-    <AssemblyMetadata Include="Magic.Resources" Value="$([System.IO.Path]::GetFullPath('$(MagicResources)'))" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -116,11 +114,6 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Visible="false" />
   </ItemGroup>
 
-  <!-- Core and the gems state what they add in plain code, so that a linked AOT program can hold them: the APIs that
-       find, make or call code at run time are banned there. The development loader is the one exception. -->
-  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/Core')) Or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/Gems/'))">
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Reflection.txt" Visible="false" />
-  </ItemGroup>
 
   <!-- The house rules (tools/Analyzers) run in every other project, as an analyzer rather than a reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Magic.Analyzers'">

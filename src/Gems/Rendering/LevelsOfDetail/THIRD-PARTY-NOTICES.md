@@ -1,7 +1,7 @@
 # Third-party notices
 
 The gem calls meshoptimizer (https://github.com/zeux/meshoptimizer, tag `v1.3`). The build gets it from source and
-builds it as a shared library (`LevelsOfDetail.csproj`). The chain of levels in `LevelsPreprocessor.cs` follows the
+builds it as a shared library (`LevelsOfDetail.csproj`). The chain of levels in `LevelsGenerator.cs` follows the
 sections "Basic simplification" and "Advanced simplification" of meshoptimizer's `README.md`. meshoptimizer is under
 this licence:
 
@@ -31,7 +31,7 @@ SOFTWARE.
 
 ## Stochastic pruning
 
-The pruned levels and the area test of `LevelsPreprocessor.cs` follow Cook, Halstead, Planck and Ryu, "Stochastic
+The pruned levels and the area test of `LevelsGenerator.cs` follow Cook, Halstead, Planck and Ryu, "Stochastic
 Simplification of Aggregate Detail", SIGGRAPH 2007. Magic copies no code. Changes from the paper:
 
 - Each pruned level keeps half the small parts of the level before, in a fixed random order, where the paper prunes a

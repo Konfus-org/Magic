@@ -21,9 +21,7 @@ namespace Magic.PrefabImporter;
 /// </remarks>
 public sealed class Importer : IAssetImporter<Prefab>
 {
-    /// <summary>
-    /// A file with at least this many top entities reads them in parallel.
-    /// </summary>
+    // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
 
     private const int ProgressSteps = 20;
@@ -123,14 +121,10 @@ public sealed class Importer : IAssetImporter<Prefab>
         return string.Empty;
     }
 
-    /// <summary>
-    /// Reads the part that <paramref name="entity"/> is: its components, its tags, and the parts under it.
-    /// </summary>
-    /// <remarks>
-    /// The prefabs that it places are loaded, in <paramref name="placed"/>, and their parts come first. A component
-    /// that no code declares, or whose values do not fit it, logs an error, and the part goes without it. A placed
-    /// prefab that does not load fails the file.
-    /// </remarks>
+    // Reads the part that entity is: its components, its tags, and the parts under it.
+    // The prefabs that it places are loaded, in placed, and their parts come first. A component
+    // that no code declares, or whose values do not fit it, logs an error, and the part goes without it. A placed
+    // prefab that does not load fails the file.
     private static Result<PrefabPart> ReadPart(
         PrefabFileEntity entity,
         AssetFile file,

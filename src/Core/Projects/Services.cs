@@ -1,11 +1,10 @@
 namespace Magic.Projects;
 
 /// <summary>
-/// What Core and the gems provide, by type, for a gem's <see cref="GemBuilder.EntryPoint{T}"/> to take.
+/// What Core and the gems provide, by type, for a gem's parts to take (<see cref="GemDescription.Provides{T}"/>).
 /// </summary>
 /// <remarks>
-/// A gem's part is reached when it is first asked for. The gem that provides it is made then, before the gem that asks,
-/// so the gems are made in the order of what they take. Game thread.
+/// A part is made when it is first asked for, so the parts are made in the order of what they take. Game thread.
 /// </remarks>
 public sealed class Services
 {
@@ -17,7 +16,7 @@ public sealed class Services
     /// The <typeparamref name="T"/> that Core or a gem provides.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// If nothing provides it, if its gem was not made, or if it needs the gem that asks for it.
+    /// If nothing provides it, if it was not made, or if it needs the part that asks for it.
     /// </exception>
     public T Get<T>()
         where T : class =>
@@ -30,7 +29,7 @@ public sealed class Services
     /// The <typeparamref name="T"/> that Core or a gem provides, or null when nothing provides it.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// If its gem was not made, or if it needs the gem that asks for it.
+    /// If it was not made, or if it needs the part that asks for it.
     /// </exception>
     public T? Find<T>()
         where T : class => (T?)Find(typeof(T));
@@ -60,11 +59,6 @@ public sealed class Services
         if (entry.Value is { } value)
             return value;
 
-        // The gem's own settings are made while it is made; its parts are reached only once it is.
-        entry.MakeOwner?.Invoke();
-        if (entry.Value is { } made)
-            return made;
-
         if (entry.Create is null || entry.IsMaking)
             throw new InvalidOperationException($"it needs {FormatName(type)}, which needs it: a cycle.");
 
@@ -81,22 +75,16 @@ public sealed class Services
         return entry.Value;
     }
 
+    // What outlives a run, which the host adds before the parts of the run.
     internal void Add<T>(T value)
         where T : class => _entries.Add(typeof(T), new Entry("Core") { Value = value });
 
-    // Made at its first ask.
-    internal void Add<T>(Func<Services, T> create)
-        where T : class => _entries.Add(typeof(T), new Entry("Core") { Create = create });
-
-    // A gem's entry: makeOwner makes the gem, and create, when given, makes the value once the gem is being made.
-    internal void Add(Type type, string owner, Action makeOwner, Func<Services, object>? create) =>
-        _entries.Add(type, new Entry(owner) { MakeOwner = makeOwner, Create = create });
+    // A part or the settings of Core or of a gem, made at the first ask.
+    internal void Add(Type type, string owner, Func<Services, object> create) =>
+        _entries.Add(type, new Entry(owner) { Create = create });
 
     // Who provides type: Core, or a gem by its name. Null when nothing does.
     internal string? FindOwner(Type type) => _entries.GetValueOrDefault(type)?.Owner;
-
-    // A gem's part, set when the gem is made.
-    internal void Set(Type type, object value) => _entries[type].Value = value;
 
     private sealed class Entry(string owner)
     {
@@ -105,8 +93,6 @@ public sealed class Services
         public object? Value { get; set; }
 
         public Func<Services, object>? Create { get; init; }
-
-        public Action? MakeOwner { get; init; }
 
         public bool IsMaking { get; set; }
     }

@@ -83,9 +83,9 @@ float3 UnpackRgb9e5(uint p)
     return float3(p & 511u, (p >> 9u) & 511u, (p >> 18u) & 511u) * scale;
 }
 
-// The octahedral encoding of a unit normal in two 12-bit parts, as UnpackNormal of DeferredRendering/Layers.slang reads
+// The octahedral encoding of a unit normal in two 12-bit parts, as DecodeNormal of DeferredRendering/Layers.slang reads
 // it.
-uint PackNormal(float3 n)
+uint EncodeNormal(float3 n)
 {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     float2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * select(n.xy >= 0.0, 1.0, -1.0);
@@ -115,7 +115,7 @@ void PackRow(float depth, MaterialSurface surface, uint mesh_flags, out uint4 fi
     first = uint4(
         asuint(depth),
         PackUnorm4(float4(EncodeGamma(material.base_color.rgb), material.base_color.a)),
-        PackNormal(surface.N) | (ior << 24u),
+        EncodeNormal(surface.N) | (ior << 24u),
         PackUnorm4(float4(material.perceptual_roughness, material.metallic, material.reflectance.r, 0.0))
             | (flags << 24u));
     second = uint3(
@@ -154,7 +154,7 @@ MaterialSurface LoadLayerRow(TransparencyConstants list, uint head, out float de
         surface.material.flags |= STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT;
     // A glass's occlusion is not in the row.
     surface.occlusion = 1.0;
-    surface.N = UnpackNormal(first.z);
+    surface.N = DecodeNormal(first.z);
     return surface;
 }
 
@@ -319,7 +319,7 @@ public float4 DrawLayerTileVertex(uint vertex_index : SV_VertexID, uint instance
     uint2 corner = (GetTileCoordinates(list, tile) + CORNERS[vertex_index]) * TILE_SIZE;
     // Clip space as DrawFullscreenVertex in Core/Output.slang has it: y is up, so the top of the view is 1.
     float2 uv = min(float2(corner), float2(list.width, list.height)) / float2(list.width, list.height);
-    return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return float4(uv_to_ndc(uv), 0.0, 1.0);
 }
 
 // Lights one layer of each pixel of a touched tile and composes it over the picture behind it, which the pass reads as

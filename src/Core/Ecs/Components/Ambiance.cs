@@ -11,8 +11,8 @@ namespace Magic.Ecs.Components;
 /// <remarks>
 /// <para>
 /// The ambient occlusion darkens the light and the floor. The floor is <see cref="Share"/> nits for each lux that the
-/// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. By day it follows the sun,
-/// and at night the moon, so a night stays dark. A room that the sun lights only through its door and its windows
+/// world's light gives the ground, clamped from <see cref="Floor"/> to <see cref="Ceiling"/>. By day it follows the
+/// sun, and at night the moon, so a night stays dark. A room that the sun lights only through its door and its windows
 /// takes a small share. Where volumes overlap, each moves the values towards its own by its weight, in order of
 /// <see cref="Volume.Priority"/>.
 /// </para>

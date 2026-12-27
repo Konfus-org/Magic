@@ -14,10 +14,8 @@ namespace Magic.DeferredRendering;
 /// </remarks>
 internal sealed class TargetLists
 {
-    /// <summary>
-    /// The frames after which a list that no pass asked for is dropped: the twin of <c>UnusedFrames</c> in Core's
-    /// <c>Resources</c>.
-    /// </summary>
+    // The frames after which a list that no pass asked for is dropped: the twin of UnusedFrames in Core's
+    // Resources.
     private const uint UnusedFrames = 3;
 
     private readonly List<(ImmutableArray<GpuTarget> Targets, uint Frame)> _lists = [];

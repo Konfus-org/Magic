@@ -27,24 +27,17 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
-    private readonly Sections _generator = new();
+    // The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
+    private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
-    /// <summary>
-    /// The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
-    /// </summary>
-    private readonly Dictionary<SectionKey, Section> _sections = [];
-
-    /// <summary>
-    /// Stops the loads when the gem goes.
-    /// </summary>
+    // Stops the loads when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
-    public SectionLoader(Assets assets, World world, Threads threads)
+    internal SectionLoader(Assets assets, World world, Threads threads)
     {
         _assets = assets;
         _world = world;
         _threads = threads;
-        Track(assets.Register(_generator));
         Track(() =>
         {
             _stop.Cancel();
@@ -121,12 +114,12 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
             float size = domain.Size * span;
             string name = Sections.GetName(size, chunk.X / span, chunk.Z / span);
-            AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, _generator.Tag, name);
+            AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, Sections.TerrainTag, name);
             if (full == AssetHandle<Model>.None)
             {
                 Log.Error(
                     $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
-                        + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {_generator.Tag} in its .meta, so it "
+                        + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {Sections.TerrainTag} in its .meta, so it "
                         + "draws no terrain."
                 );
 
@@ -135,7 +128,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
             lock (_sections)
             {
-                _sections[key] = new Section(full, size);
+                _sections[key] = full;
             }
         }
     }
@@ -156,9 +149,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         }
     }
 
-    /// <summary>
-    /// The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
-    /// </summary>
+    // The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
     private static (Terrain Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
     {
         Terrain? terrain = null;
@@ -174,9 +165,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         return terrain is { } found && owner is { } by ? (found, by) : null;
     }
 
-    /// <summary>
-    /// Gives each terrain entity the full model of its section, and returns the models. Game thread.
-    /// </summary>
+    // Gives each terrain entity the full model of its section, and returns the models. Game thread.
     private HashSet<AssetHandle<Model>> Assign()
     {
         HashSet<AssetHandle<Model>> models = [];
@@ -190,16 +179,16 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                     continue;
 
                 Owner owner = _world.Get<Owner>(entity);
-                Section section;
+                AssetHandle<Model> section;
                 lock (_sections)
                 {
                     if (!_sections.TryGetValue(new SectionKey(owner.Domain, owner.Prefab, chunk.First[i]), out section))
                         continue;
                 }
 
-                models.Add(section.Full);
-                if (chunk.Second[i].Model != section.Full)
-                    changes.Add((entity, chunk.Second[i] with { Model = section.Full }));
+                models.Add(section);
+                if (chunk.Second[i].Model != section)
+                    changes.Add((entity, chunk.Second[i] with { Model = section }));
             }
         }
 
@@ -211,13 +200,6 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         return models;
     }
 
-    /// <summary>
-    /// A terrain in one chunk of a domain: which section it draws.
-    /// </summary>
+    // A terrain in one chunk of a domain: which section it draws.
     private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
-
-    /// <summary>
-    /// The section of a terrain entity, and the metres of its sides.
-    /// </summary>
-    private readonly record struct Section(AssetHandle<Model> Full, float Size);
 }

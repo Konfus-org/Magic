@@ -22,8 +22,8 @@ namespace Magic.SdlTextureImporter;
 /// </summary>
 /// <remarks>
 /// Each mip level is half the one above, made with SDL's linear scaling. A texture with an alpha cutoff keeps the
-/// coverage of its cut-out in each level (<see cref="Texture.AlphaCutoff"/>). Every level is packed into BC7 blocks
-/// unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
+/// coverage of its cut-out in each level (<see cref="TextureImport.AlphaCutoff"/>). Every level is packed into BC7
+/// blocks unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
 /// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
 /// any worker, several at once.
 /// </remarks>
@@ -39,13 +39,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     private const int BlockTexels = 4;
     private const int BlockBytes = 16;
 
-    /// <summary>
-    /// What the BC7 encoder is told for every block: the error of each channel weighs the same, as most textures are
-    /// data.
-    /// </summary>
-    /// <remarks>
-    /// It is made once, with the tables that the encoder needs before its first block.
-    /// </remarks>
+    // What the BC7 encoder is told for every block: the error of each channel weighs the same, as most textures are
+    // data.
+    // It is made once, with the tables that the encoder needs before its first block.
     private static readonly bc7enc_compress_block_params _blockOptions = CreateBlockOptions();
 
     internal Importer() { }
@@ -56,7 +52,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
     /// Raised when the bytes written change shape, or the levels are encoded otherwise.
     /// </summary>
     /// <remarks>
-    /// It is the version of both the import and the cache, so a raise also makes dirty what preprocessors made of the
+    /// It is the version of both the import and the cache, so a raise also makes dirty what generators made of the
     /// textures.
     /// </remarks>
     public int Version => 4;
@@ -72,12 +68,13 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         Span<byte> header = bytes.GetSpan(HeaderBytes);
         BinaryPrimitives.WriteInt32LittleEndian(header, (int)value.Format);
         BinaryPrimitives.WriteInt32LittleEndian(header[4..], value.Levels.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(header[8..], value.Size);
-        header[12] = (byte)value.Usage;
-        header[13] = (byte)value.Filter;
-        header[14] = (byte)value.Wrap;
-        header[15] = (byte)((value.HasMipmaps ? 1 : 0) | (value.IsCompressed ? 2 : 0));
-        BinaryPrimitives.WriteSingleLittleEndian(header[16..], value.AlphaCutoff);
+        TextureImport import = value.Import;
+        BinaryPrimitives.WriteInt32LittleEndian(header[8..], import.Size);
+        header[12] = (byte)import.Usage;
+        header[13] = (byte)import.Filter;
+        header[14] = (byte)import.Wrap;
+        header[15] = (byte)((import.HasMipmaps ? 1 : 0) | (import.IsCompressed ? 2 : 0));
+        BinaryPrimitives.WriteSingleLittleEndian(header[16..], import.AlphaCutoff);
         bytes.Advance(HeaderBytes);
         bytes.Write(MemoryMarshal.AsBytes(value.Levels.AsSpan()));
         bytes.Write(value.Pixels.Span);
@@ -105,31 +102,31 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 Format = (TextureFormat)BinaryPrimitives.ReadInt32LittleEndian(header),
                 Pixels = bytes[..pixelBytes].ToArray(),
                 Levels = levels,
-                Size = BinaryPrimitives.ReadInt32LittleEndian(header[8..]),
-                Usage = (TextureUsage)header[12],
-                Filter = (TextureFilter)header[13],
-                Wrap = (TextureWrap)header[14],
-                HasMipmaps = (header[15] & 1) != 0,
-                IsCompressed = (header[15] & 2) != 0,
-                AlphaCutoff = BinaryPrimitives.ReadSingleLittleEndian(header[16..]),
+                Import = new TextureImport
+                {
+                    Size = BinaryPrimitives.ReadInt32LittleEndian(header[8..]),
+                    Usage = (TextureUsage)header[12],
+                    Filter = (TextureFilter)header[13],
+                    Wrap = (TextureWrap)header[14],
+                    HasMipmaps = (header[15] & 1) != 0,
+                    IsCompressed = (header[15] & 2) != 0,
+                    AlphaCutoff = BinaryPrimitives.ReadSingleLittleEndian(header[16..]),
+                },
             }
         );
     }
 
-    /// <summary>
-    /// Imports the image in <paramref name="file"/> as a texture, with its mip levels in one array when its
-    /// <c>.meta</c> asks.
-    /// </summary>
-    /// <remarks>
-    /// Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
-    /// shares.
-    /// </remarks>
+    // Imports the image in file as a texture, with its mip levels in one array when its
+    // .meta asks.
+    // Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
+    // shares.
     private static Result<Texture> Import(in AssetFile file)
     {
-        int size = file.Metadata.Get<int>(nameof(Texture.Size));
-        bool hasMipmaps = file.Metadata.Get<bool>(nameof(Texture.HasMipmaps));
-        bool isCompressed = file.Metadata.Get<bool>(nameof(Texture.IsCompressed));
-        TextureUsage usage = file.Metadata.Get<TextureUsage>(nameof(Texture.Usage));
+        TextureImport import = file.Import<TextureImport>();
+        int size = import.Size;
+        bool hasMipmaps = import.HasMipmaps;
+        bool isCompressed = import.IsCompressed;
+        TextureUsage usage = import.Usage;
 
         // Decoded from the file's bytes, an .svg drawn `size` pixels wide (0: its own size).
         SDL_Surface* decoded;
@@ -180,7 +177,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
 
         // With an alpha cutoff, each level keeps the coverage of the full size (ScaleAlphaToCoverage).
-        float alphaCutoff = file.Metadata.Get<float>(nameof(Texture.AlphaCutoff));
+        float alphaCutoff = import.AlphaCutoff;
         float coverage = alphaCutoff > 0 && count > 1 ? AlphaTestCoverage(surface, alphaCutoff) : 0;
 
         // Each level is scaled from the one above. An uncompressed level is copied at once. The surfaces of a
@@ -244,21 +241,13 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 },
                 Pixels = pixels,
                 Levels = levels,
-                Usage = usage,
-                HasMipmaps = hasMipmaps,
-                IsCompressed = isCompressed,
-                Filter = file.Metadata.Get<TextureFilter>(nameof(Texture.Filter)),
-                Wrap = file.Metadata.Get<TextureWrap>(nameof(Texture.Wrap)),
-                Size = size,
-                AlphaCutoff = alphaCutoff,
+                Import = import,
             }
         );
     }
 
-    /// <summary>
-    /// Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no loop of their own.
-    /// A block past a level's edge repeats its last texels.
-    /// </summary>
+    // Packs the rows of blocks of every level in one loop, not one loop for each level, so that small levels cost no
+    // loop of their own. A block past a level's edge repeats its last texels.
     private static void EncodeBlocks(SDL_Surface*[] surfaces, ImmutableArray<TextureLevel> levels, byte[] pixels)
     {
         // The rows of block of each level, counted from the first level's.
@@ -311,15 +300,11 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// The part of an RGBA8 level whose alpha, times <paramref name="alphaScale"/>, is over
-    /// <paramref name="alphaRef"/>, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
-    /// Tools' <c>FloatImage::alphaTestCoverage</c>.
-    /// </summary>
-    /// <remarks>
-    /// A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
-    /// does.
-    /// </remarks>
+    // The part of an RGBA8 level whose alpha, times alphaScale, is over
+    // alphaRef, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
+    // Tools' FloatImage::alphaTestCoverage.
+    // A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
+    // does.
     private static float AlphaTestCoverage(SDL_Surface* surface, float alphaRef, float alphaScale = 1)
     {
         int w = surface->w;
@@ -375,11 +360,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         return coverage / ((w - 1) * (h - 1));
     }
 
-    /// <summary>
-    /// Scales the alpha of an RGBA8 level so that <see cref="AlphaTestCoverage"/> is as near as it gets to
-    /// <paramref name="desiredCoverage"/>, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
-    /// Tools' <c>FloatImage::scaleAlphaToCoverage</c>.
-    /// </summary>
+    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to
+    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
+    // Tools' FloatImage::scaleAlphaToCoverage.
     private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
     {
         float minAlphaScale = 0.0f;
@@ -418,9 +401,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// The alpha of one texel of an RGBA8 level, from 0 to 1, times <paramref name="scale"/> and clamped to 1.
-    /// </summary>
+    // The alpha of one texel of an RGBA8 level, from 0 to 1, times scale and clamped to 1.
     private static float GetAlpha(byte* pixels, int pitch, int x, int y, float scale) =>
         Math.Clamp(pixels[(y * pitch) + (x * TexelBytes) + 3] / 255f * scale, 0f, 1f);
 
@@ -433,9 +414,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    /// <summary>
-    /// How many blocks cover <paramref name="texels"/> texels along one side.
-    /// </summary>
+    // How many blocks cover texels texels along one side.
     private static int GetBlocks(int texels) => (texels + BlockTexels - 1) / BlockTexels;
 
     private static bc7enc_compress_block_params CreateBlockOptions()

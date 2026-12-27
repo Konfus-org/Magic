@@ -11,15 +11,11 @@ namespace Magic.Ecs.Components;
 /// </remarks>
 public readonly record struct Tag(int Id)
 {
-    /// <summary>
-    /// The name of each tag that <see cref="From"/> made in this run, by its id. The tag itself stays a hash, so an
-    /// entity's tags keep their size.
-    /// </summary>
-    /// <remarks>
-    /// Every tag of a prefab and of a command goes through <see cref="From"/>, so the names of the world are here. A
-    /// tag that only a saved world holds has no name. It holds ids and text alone, so the code of a gem unloads with
-    /// its names still here.
-    /// </remarks>
+    // The name of each tag that From made in this run, by its id. The tag itself stays a hash, so an
+    // entity's tags keep their size.
+    // Every tag of a prefab and of a command goes through From, so the names of the world are here. A
+    // tag that only a saved world holds has no name. It holds ids and text alone, so the code of a gem unloads with
+    // its names still here.
     private static readonly ConcurrentDictionary<int, string> _names = [];
 
     public static Tag None => default;
@@ -40,8 +36,8 @@ public readonly record struct Tag(int Id)
     public static Tag Global { get; } = From("global");
 
     /// <summary>
-    /// Never moves: what a gem may bake its world position into, such as the split of a large mesh into the tiles of its
-    /// domain.
+    /// Never moves: what a gem may bake its world position into, such as the split of a large mesh into the tiles of
+    /// its domain.
     /// </summary>
     public static Tag Static { get; } = From("static");
 

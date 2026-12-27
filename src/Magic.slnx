@@ -15,6 +15,7 @@
     <Project Path="Gems/ArchEcs/ArchEcs.csproj" />
     <Project Path="Gems/AssetWatcher/AssetWatcher.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
+    <Project Path="Gems/DebugTools/DebugTools.csproj" />
     <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
     <Project Path="Gems/SaveFiles/SaveFiles.csproj" />
@@ -26,6 +27,10 @@
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
+    <Project Path="Gems/Bridge/Bridge.csproj" />
+    <Project Path="Gems/Cli/Cli.csproj" />
+    <Project Path="Gems/DebuggerLog/DebuggerLog.csproj" />
+    <Project Path="Gems/FileLog/FileLog.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
@@ -56,7 +61,14 @@
     <File Path="../docs/TOOLS.md" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="../tests/Magic.Core.Tests/Magic.Core.Tests.csproj" />
+    <Project Path="../tests/Core/Core.Tests.csproj" />
+    <Project Path="../tests/Gems/ArchEcs/ArchEcs.Tests.csproj" />
+    <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
+    <Project Path="../tests/Gems/Cli/Cli.Tests.csproj" />
+    <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
+    <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
+    <Project Path="../tests/Host/Host.Tests.csproj" />
+    <Project Path="../tests/Testing/Testing.csproj" />
   </Folder>
   <Folder Name="/Samples/">
     <File Path="../samples/Samples.magic" />

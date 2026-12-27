@@ -99,8 +99,8 @@ internal sealed unsafe class SdlWindow : Disposable
             ),
         };
 
-        // macOS draws through a Metal layer, which the window must be opened for; elsewhere the OS's window is enough. The
-        // window opens centred on its display, as one already fullscreen or maximized can't be moved there.
+        // macOS draws through a Metal layer, which the window must be opened for; elsewhere the OS's window is enough.
+        // The window opens centred on its display, as one already fullscreen or maximized can't be moved there.
         ulong flags =
             mode
             | (settings.IsResizable ? SDL_WINDOW_RESIZABLE : 0)
@@ -206,9 +206,7 @@ internal sealed unsafe class SdlWindow : Disposable
         Volatile.Write(ref DisplayScale, SDL_GetWindowDisplayScale(Pointer));
     }
 
-    /// <summary>
-    /// Sets the named number in <paramref name="properties"/>.
-    /// </summary>
+    // Sets the named number in properties.
     private static void SetNumber(uint properties, ReadOnlySpan<byte> name, long value)
     {
         fixed (byte* key = name)

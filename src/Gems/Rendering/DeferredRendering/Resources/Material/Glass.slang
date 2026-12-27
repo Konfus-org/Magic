@@ -23,10 +23,7 @@ public struct Glass : IMaterial
 
     public SurfaceOutputs Evaluate(SurfaceInputs inputs)
     {
-        float4 base = color;
-        if (colorMap.id != 0u)
-            base *= colorMap.SampleGrad(colorMapSampler, inputs.uv, inputs.uvDdx, inputs.uvDdy);
-
+        float4 base = color * inputs.SampleFactor(colorMap, colorMapSampler);
         float3 normal = inputs.SampleNormal(normalMap, normalMapSampler);
 
         SurfaceOutputs surface;

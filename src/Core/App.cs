@@ -49,7 +49,7 @@ public sealed class App : Disposable
     /// </summary>
     /// <remarks>
     /// The gem that provides the window reads it as it makes the window, and shows nothing else.
-    /// <c>set Window.Title</c> in the console renames a window that is already open.
+    /// <c>set Window.Title</c> in the CLI renames a window that is already open.
     /// </remarks>
     public string Name
     {
@@ -81,9 +81,9 @@ public sealed class App : Disposable
     /// The window that the run draws into, or null when the run is headless.
     /// </summary>
     /// <remarks>
-    /// The gem that provides the window owns it. The window is valid only while the run lasts. It is set as soon as that
-    /// gem is made, so a gem that reads it in its constructor takes an <see cref="IWindow"/>? too, which makes it after
-    /// the gem that provides the window.
+    /// The gem that provides the window owns it. The window is valid only while the run lasts. It is set as soon as
+    /// that gem is made, so a gem that reads it in its constructor takes an <see cref="IWindow"/>? too, which makes it
+    /// after the gem that provides the window.
     /// </remarks>
     public IWindow? Window { get; internal set; }
 
@@ -129,6 +129,16 @@ public sealed class App : Disposable
     internal IPlatform? Platform { get; set; }
 
     /// <summary>
+    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
+    /// disposed and nothing is saved.
+    /// </summary>
+    public static void ExitNow(string asker)
+    {
+        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        Environment.Exit(0);
+    }
+
+    /// <summary>
     /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one
     /// ends or passes its time limit.
     /// </summary>
@@ -148,6 +158,15 @@ public sealed class App : Disposable
         }
 
         ContinueExit();
+    }
+
+    /// <summary>
+    /// Ends the run. Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// </summary>
+    public void Restart()
+    {
+        lock (_lifetimeLock)
+            _lifetime.Cancel();
     }
 
     // A MustFinish starts: an exit waits for it.
@@ -170,13 +189,6 @@ public sealed class App : Disposable
         }
 
         ContinueExit();
-    }
-
-    // Ends the run. Magic then runs the project again from the start.
-    internal void Restart()
-    {
-        lock (_lifetimeLock)
-            _lifetime.Cancel();
     }
 
     // Gives the next run a new Lifetime. It is already cancelled if the process exits.
@@ -226,10 +238,3 @@ public sealed class App : Disposable
         _exiting.Cancel();
     }
 }
-
-/// <summary>
-/// The app that started Magic and keeps it running, for example an editor. Magic exits when the owner stops sending.
-/// </summary>
-/// <param name="Name">The name of the owner, which the log shows.</param>
-/// <param name="Port">The port on this computer that the owner listens on. A gem can connect to it.</param>
-public sealed record AppOwner(string Name, int Port);

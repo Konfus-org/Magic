@@ -28,15 +28,11 @@ public sealed class CasterDepth(Assets assets)
 
     private readonly List<IndirectRange> _proxyRanges = [];
 
-    /// <summary>
-    /// Whether the depth shader of each batch of the world failed, by the index of the batch, as
-    /// <see cref="FindFailedShaders"/> found it.
-    /// </summary>
+    // Whether the depth shader of each batch of the world failed, by the index of the batch, as
+    // FindFailedShaders found it.
     private readonly List<bool> _isFailed = [];
 
-    /// <summary>
-    /// Whether the depth shaders of the proxies failed, as <see cref="FindFailedShaders"/> found it.
-    /// </summary>
+    // Whether the depth shaders of the proxies failed, as FindFailedShaders found it.
     private bool _isProxyFailed;
 
     /// <summary>
@@ -61,8 +57,8 @@ public sealed class CasterDepth(Assets assets)
         new(id, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
 
     /// <summary>
-    /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that it
-    /// casts no shadow, and whether the depth shaders of the proxies of <paramref name="draws"/> failed.
+    /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that
+    /// it casts no shadow, and whether the depth shaders of the proxies of <paramref name="draws"/> failed.
     /// </summary>
     /// <remarks>
     /// A shader that failed does not build again. <see cref="Draw"/> records no pass for it, so that a map that
@@ -202,14 +198,12 @@ public sealed class CasterDepth(Assets assets)
     private static bool IsFailed(RenderGraph graph, in DrawShaders shaders) =>
         graph.GetState(shaders.Vertex, shaders.Pixel) == GpuState.Failed;
 
-    /// <summary>
-    /// The shaders of a batch's depth draws: Bevy's shadow pipeline, which culls as the material's prepass does. Only
-    /// a masked batch evaluates its material, to cut out its shadow; the others share one pixel stage that does
-    /// nothing. A view of the sun clamps its depth, as Bevy's <c>UNCLIPPED_DEPTH_ORTHO</c> where the GPU has it, so
-    /// that what is nearer to the light than a view's near plane still casts. Bevy's emulation clamps each vertex,
-    /// and the depth inside a large triangle then runs behind it: a roof's ridge in front of the near plane fell
-    /// behind the logs under its eave, and the sun lit them through it.
-    /// </summary>
+    // The shaders of a batch's depth draws: Bevy's shadow pipeline, which culls as the material's prepass does. Only
+    // a masked batch evaluates its material, to cut out its shadow; the others share one pixel stage that does
+    // nothing. A view of the sun clamps its depth, as Bevy's UNCLIPPED_DEPTH_ORTHO where the GPU has it, so
+    // that what is nearer to the light than a view's near plane still casts. Bevy's emulation clamps each vertex,
+    // and the depth inside a large triangle then runs behind it: a roof's ridge in front of the near plane fell
+    // behind the logs under its eave, and the sun lit them through it.
     private DrawShaders GetShaders(in DrawBatch batch, bool isDepthClamped) =>
         _shaders.Get(batch, batch.IsDoubleSided ? CullMode.None : CullMode.Back, isDepthClamped);
 }

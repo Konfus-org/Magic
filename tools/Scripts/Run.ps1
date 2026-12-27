@@ -5,7 +5,7 @@ its time limit. Agents start Magic only through this script and the scripts that
 
 .DESCRIPTION
 Magic opens the project with --name, the worktree's branch (or its folder and short commit on a detached HEAD), when
-it has a window, so the window shows whose run it is. Then it reads the console lines of -Commands. End -Commands with
+it has a window, so the window shows whose run it is. Then it reads the CLI lines of -Commands. End -Commands with
 exit to end the run. Without exit, a run with a window goes on until the user closes it. A run still going after -Seconds is killed.
 A run still going when the script fails or is stopped is killed too. With -Headless, the run has no
 window and exits 2 at the first error logged. The log is shown as it comes, and the script's output is what Magic
@@ -31,6 +31,10 @@ The longest the run may last, in seconds: a ceiling, not a wait. A run still goi
 Settings that the run starts with, as `Category.Member=value`, such as `Rendering.Validation.Sync=true`. Magic gets them
 with `--configure`.
 
+.PARAMETER Verbosity
+The lowest level that the log prints: Verbose, Info, Warn, Error or Critical. Left out, the log prints from Info. Magic
+gets it with `--verbosity`.
+
 .PARAMETER Display
 The display that the window opens on, by its place in SDL's list of displays, where the main display is first. The
 default, 1, is the display after the main one, so that the run does not cover the user's work. With one display, the
@@ -54,6 +58,8 @@ param(
     [string[]] $Commands = @(),
     [switch] $Headless,
     [string[]] $Configure = @(),
+    [ValidateSet('Verbose', 'Info', 'Warn', 'Error', 'Critical')]
+    [string] $Verbosity,
     [ValidateRange(1, [int]::MaxValue)]
     [int] $Seconds = 600,
     [ValidateRange(0, [int]::MaxValue)]
@@ -93,6 +99,7 @@ if ($Headless) {
     $Configure += "Window.Display=$Display"
     $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 }
+if ($Verbosity) { $arguments += @('--verbosity', $Verbosity) }
 if ($Configure.Count -gt 0) { $arguments += @('--configure') + ($Configure | ForEach-Object { "`"$_`"" }) }
 
 # Magic runs with its console lines, its output and its log in files, so a run still going after -Seconds can be

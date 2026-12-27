@@ -26,7 +26,7 @@ internal enum AssetStage : byte
 }
 
 /// <summary>
-/// Imports asset <paramref name="id"/> as its type, with <paramref name="importer"/>, or with Core when there is none.
+/// Imports asset <paramref name="id"/> as its type, with <paramref name="importer"/>; with none, the import fails.
 /// </summary>
 /// <remarks>
 /// A load of the type runs it on a worker thread.
@@ -47,6 +47,16 @@ internal delegate Task<Made> AssetImportRun(
 /// handles.
 /// </remarks>
 internal readonly record struct Made(Result<object> Value, ulong Version, ImmutableArray<ulong> Handles = default);
+
+/// <summary>
+/// One asset that another depends on.
+/// </summary>
+/// <param name="Id">The id of the asset that is depended on.</param>
+/// <param name="IsMadeFrom">
+/// True when the importer of the other loaded it, so the other is made again when it is. False when the other only
+/// holds a handle to it: each side then loads on its own.
+/// </param>
+internal readonly record struct AssetDependency(ulong Id, bool IsMadeFrom);
 
 /// <summary>
 /// What a load of an asset made, held weakly so the GC frees it when nothing else holds it, with its version.
@@ -79,10 +89,10 @@ internal sealed record AssetEntry
     public string Error { get; init; } = string.Empty;
 
     /// <summary>
-    /// The ids of what its importer loaded as it was made last, or has so far as it is made now: when one of them is
-    /// made again, so is it.
+    /// What it depends on, each one time: what its importer loaded as it was made last, or has so far as it is made
+    /// now, and the handles that it held when it was made last.
     /// </summary>
-    public ImmutableArray<ulong> MadeFrom { get; init; } = [];
+    public ImmutableArray<AssetDependency> DependsOn { get; init; } = [];
 
     /// <summary>
     /// The folders its importer listed as it was made last, or has so far as it is made now: when one of them changes,
@@ -101,9 +111,15 @@ internal sealed record AssetEntry
     public IProgress<LoadProgress>? Progress { get; init; }
 
     /// <summary>
-    /// The callers waiting for its load to land.
+    /// What the callers that wait for its load to land get; null when none waits.
     /// </summary>
-    public ImmutableArray<TaskCompletionSource<Made>> Waiting { get; init; } = [];
+    public TaskCompletionSource<Made>? Landing { get; init; }
+
+    /// <summary>
+    /// The ids of what it is made from: when one of them is made again, so is it.
+    /// </summary>
+    public IEnumerable<ulong> MadeFrom =>
+        DependsOn.Where(static each => each.IsMadeFrom).Select(static each => each.Id);
 
     /// <summary>
     /// What it made last, while something holds it; null when it failed, or what it made was let go.
@@ -124,10 +140,10 @@ internal sealed record AssetEntry
 }
 
 /// <summary>
-/// What has been asked for and made, and the assets registered from memory.
+/// What has been asked for and made.
 /// </summary>
 /// <remarks>
-/// <see cref="AssetDatabase"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
+/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
 /// value: it is replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
 internal sealed record AssetLoads
@@ -137,31 +153,40 @@ internal sealed record AssetLoads
     public ImmutableDictionary<ulong, AssetEntry> Entries { get; init; } = [];
 
     /// <summary>
-    /// The assets registered from memory, by their id, with the path they are found at when no file has it.
-    /// </summary>
-    public ImmutableDictionary<ulong, (string Path, object Asset)> Registered { get; init; } = [];
-
-    /// <summary>
     /// Whether asset <paramref name="id"/> was made from <paramref name="other"/>, however far down.
     /// </summary>
     public bool IsMadeFrom(ulong id, ulong other) =>
-        AssetDatabase
-            .Walk([id], one => Entries.TryGetValue(one, out AssetEntry? entry) ? entry.MadeFrom : [])
-            .Contains(other);
+        Walk([id], one => Entries.TryGetValue(one, out AssetEntry? entry) ? entry.MadeFrom : []).Contains(other);
+
+    /// <summary>
+    /// What asset <paramref name="id"/> depends on, as far as is known, however far down: what it is made from and
+    /// what it holds a handle to.
+    /// </summary>
+    public HashSet<ulong> GetDependencies(ulong id) =>
+        Walk(
+            [id],
+            one => Entries.TryGetValue(one, out AssetEntry? entry) ? entry.DependsOn.Select(static each => each.Id) : []
+        );
 
     /// <summary>
     /// These loads with asset <paramref name="id"/> made from <paramref name="source"/>, so that a change to the source
     /// makes it again; the same loads when it has no entry or already has the source.
     /// </summary>
-    public AssetLoads AddMadeFrom(ulong id, ulong source)
-    {
-        if (!Entries.TryGetValue(id, out AssetEntry? entry) || entry.MadeFrom.Contains(source))
-            return this;
+    public AssetLoads AddMadeFrom(ulong id, ulong source) => Add(id, new AssetDependency(source, true));
 
-        return this with
+    /// <summary>
+    /// These loads with asset <paramref name="id"/> holding a handle to each of <paramref name="handles"/>. One that
+    /// it is made from stays so.
+    /// </summary>
+    public AssetLoads AddHandles(ulong id, ImmutableArray<ulong> handles)
+    {
+        AssetLoads loads = this;
+        foreach (ulong handle in handles)
         {
-            Entries = Entries.SetItem(id, entry with { MadeFrom = entry.MadeFrom.Add(source) }),
-        };
+            loads = loads.Add(id, new AssetDependency(handle, false));
+        }
+
+        return loads;
     }
 
     /// <summary>
@@ -173,7 +198,7 @@ internal sealed record AssetLoads
             .SelectMany(pair => pair.Value.MadeFrom, (pair, source) => (Source: source, Id: pair.Key))
             .ToLookup(made => made.Source, made => made.Id);
 
-        return AssetDatabase.Walk(changed, id => madeInto[id]);
+        return Walk(changed, id => madeInto[id]);
     }
 
     /// <summary>
@@ -194,5 +219,39 @@ internal sealed record AssetLoads
                 }
             }
         }
+    }
+
+    // What is reached from start through neighbours, however far, each one time.
+    private static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbours)
+    {
+        HashSet<ulong> found = [];
+        Stack<ulong> next = new(start);
+        while (next.TryPop(out ulong id))
+        {
+            foreach (ulong neighbour in neighbours(id))
+            {
+                if (found.Add(neighbour))
+                    next.Push(neighbour);
+            }
+        }
+
+        return found;
+    }
+
+    // These loads with asset id depending on added; the same loads when it has no entry, or depends on it already. A
+    // "made from" takes the place of a handle to the same asset, and never the other way.
+    private AssetLoads Add(ulong id, AssetDependency added)
+    {
+        if (!Entries.TryGetValue(id, out AssetEntry? entry))
+            return this;
+
+        AssetDependency handle = added with { IsMadeFrom = false };
+        if (entry.DependsOn.Contains(added) || entry.DependsOn.Contains(added with { IsMadeFrom = true }))
+            return this;
+
+        return this with
+        {
+            Entries = Entries.SetItem(id, entry with { DependsOn = entry.DependsOn.Remove(handle).Add(added) }),
+        };
     }
 }

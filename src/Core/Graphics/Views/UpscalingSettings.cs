@@ -1,5 +1,4 @@
 using System.Drawing;
-using Magic.Projects;
 
 namespace Magic.Graphics.Views;
 
@@ -7,7 +6,7 @@ namespace Magic.Graphics.Views;
 /// How the picture gets larger than the size that the world draws at (<see cref="ViewSettings.Resolution"/>), which
 /// the renderer reads. Game thread.
 /// </summary>
-public sealed class UpscalingSettings : ISettings
+public sealed class UpscalingSettings
 {
     /// <summary>
     /// Whether the picture is larger than the size that the world draws at. Off, the picture has that size. The window

@@ -203,14 +203,6 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
         }
     }
 
-    internal void AddHandles(ISet<ulong> ids)
-    {
-        foreach (MaterialInstance instance in All)
-        {
-            instance.AddHandles(ids);
-        }
-    }
-
     private static Slots ToSlots(ReadOnlySpan<MaterialInstance> instances)
     {
         int count = instances.Length;

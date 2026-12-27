@@ -22,9 +22,7 @@ public sealed class ScreenText : ILogSink
 
     internal static readonly Color Error = new(1, 0, 0);
 
-    /// <summary>
-    /// Seconds a logged line stays when its log call gives none.
-    /// </summary>
+    // Seconds a logged line stays when its log call gives none.
     private const double LineSec = 5;
 
     private static readonly Color _warning = new(1, 0.376f, 0);
@@ -35,9 +33,7 @@ public sealed class ScreenText : ILogSink
 
     private readonly ConcurrentQueue<Log.Entry> _logged = new();
 
-    /// <summary>
-    /// The logged lines that show, in the order they first came. Game thread.
-    /// </summary>
+    // The logged lines that show, in the order they first came. Game thread.
     private readonly List<LoggedLine> _shown = [];
 
     internal ScreenText() { }
@@ -97,10 +93,8 @@ public sealed class ScreenText : ILogSink
             lines.Add(shown.Line);
     }
 
-    /// <summary>
-    /// A logged line as it shows: a warning or an error between <c>!!!</c>s in its colour, and information with how
-    /// often it came.
-    /// </summary>
+    // A logged line as it shows: a warning or an error between !!!s in its colour, and information with how
+    // often it came.
     private static TextLine ToTextLine(string message, Log.Level level, int count)
     {
         if (level >= Log.Level.Warn)
@@ -111,9 +105,7 @@ public sealed class ScreenText : ILogSink
             : new TextLine(message, White);
     }
 
-    /// <summary>
-    /// The place of the shown line with <paramref name="message"/>, or -1.
-    /// </summary>
+    // The place of the shown line with message, or -1.
     private int IndexOf(string message)
     {
         for (int i = 0; i < _shown.Count; i++)
@@ -125,9 +117,7 @@ public sealed class ScreenText : ILogSink
         return -1;
     }
 
-    /// <summary>
-    /// A logged line that shows, with its text as it shows, made when it came.
-    /// </summary>
+    // A logged line that shows, with its text as it shows, made when it came.
     private readonly record struct LoggedLine(string Message, TextLine Line, int Count, double ExpiresSec);
 }
 

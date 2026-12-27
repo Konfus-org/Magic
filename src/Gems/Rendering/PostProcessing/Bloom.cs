@@ -20,10 +20,8 @@ namespace Magic.PostProcessing;
 /// </summary>
 internal static class Bloom
 {
-    /// <summary>
-    /// The height in texels of the bloom's largest level, Bevy's <c>max_mip_dimension</c>. Its width keeps the
-    /// picture's shape.
-    /// </summary>
+    // The height in texels of the bloom's largest level, Bevy's max_mip_dimension. Its width keeps the
+    // picture's shape.
     private const int MaxMipDimension = 512;
 
     /// <summary>

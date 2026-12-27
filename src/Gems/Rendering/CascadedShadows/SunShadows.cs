@@ -80,10 +80,8 @@ internal sealed class SunShadows(Assets assets)
             DrawCascades(graph, gbuffer, buffer, drawn.Constants);
     }
 
-    /// <summary>
-    /// Records the <c>CascadedShadows.Cascades</c> debug view: the colour of the sun's cascade at each opaque surface,
-    /// over the base colour that the shading draws for the view.
-    /// </summary>
+    // Records the CascadedShadows.Cascades debug view: the colour of the sun's cascade at each opaque surface,
+    // over the base colour that the shading draws for the view.
     private void DrawCascades(RenderGraph graph, in GBuffer gbuffer, GpuBuffer constants, GpuBuffer maps)
     {
         RenderView view = gbuffer.View;

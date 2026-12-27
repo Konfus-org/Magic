@@ -1,68 +1,35 @@
-using Magic.Debugging;
+using System.Linq;
+using Magic.Projects;
 using Magic.Utils;
 
 namespace Magic.Scripting;
 
 /// <summary>
-/// The script classes and the script factories that the gems of the run registered, for the gem that runs scripts.
+/// The script classes that the gems of the run registered, for the gem of their language.
 /// </summary>
 /// <remarks>
 /// Each is kept while its gem runs, and goes when the gem ends. Game thread.
 /// </remarks>
 public sealed class Scripts
 {
-    /// <summary>
-    /// What makes a copy of each script class, by the name of the class, which is that of its file.
-    /// </summary>
-    private readonly Dictionary<string, Func<IScript>> _classes = [with(StringComparer.Ordinal)];
-
-    private readonly List<IScriptFactory> _factories = [];
+    private readonly Named<Func<IScript>> _classes = new("script class");
 
     /// <summary>
-    /// The factories, in the order of their gems.
+    /// Makes a copy of the script class named <paramref name="name"/>, which is the name of its file, or says why
+    /// there is not one class of that name.
     /// </summary>
-    public IReadOnlyList<IScriptFactory> Factories => _factories;
-
-    /// <summary>
-    /// Makes a copy of the script class named <paramref name="name"/>; null when no gem registers one.
-    /// </summary>
-    public IScript? Make(string name) => _classes.TryGetValue(name, out Func<IScript>? make) ? make() : null;
-
-    /// <summary>
-    /// Adds the script classes of <paramref name="gem"/> until the result is disposed. A second class of a name is an
-    /// error, and the first one stays.
-    /// </summary>
-    internal Subscription Add(string gem, IReadOnlyList<ScriptClass> classes)
+    public Result<IScript> Make(string name)
     {
-        List<string> added = [];
-        foreach (ScriptClass script in classes)
-        {
-            if (_classes.TryAdd(script.Name, script.Make))
-                added.Add(script.Name);
-            else
-                Log.Error(
-                    $"Gem {gem} registers a second script class named {script.Name}. A file of that name runs the first."
-                );
-        }
+        Result<Func<IScript>> make = _classes.Find(name);
 
-        return new Subscription(() =>
-        {
-            foreach (string name in added)
-            {
-                _classes.Remove(name);
-            }
-        });
+        return make.Ok ? Result.Success(make.Value()) : Result.Failure(make.Error);
     }
 
     /// <summary>
-    /// Adds <paramref name="factory"/> after the others until the result is disposed.
+    /// Registers the script classes of <paramref name="gem"/> until the result is disposed.
     /// </summary>
-    internal Subscription Add(IScriptFactory factory)
-    {
-        _factories.Add(factory);
-
-        return new Subscription(() => _factories.Remove(factory));
-    }
+    internal Subscription Register(string gem, IReadOnlyList<ScriptClass> classes) =>
+        _classes.Register(gem, classes.Select(script => (script.Name, script.Make)));
 }
 
 /// <summary>

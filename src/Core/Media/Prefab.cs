@@ -15,14 +15,6 @@ public sealed class Prefab : IAsset<Prefab>
 {
     public required ImmutableArray<PrefabPart> Parts { get; init; }
 
-    public void AddHandles(ISet<ulong> ids)
-    {
-        foreach (PrefabPart part in Parts)
-        {
-            part.AddHandles(ids);
-        }
-    }
-
     /// <summary>
     /// Each part of the prefab put at <paramref name="at"/>, with its transform in the world: a part before the parts
     /// under it.
@@ -89,19 +81,4 @@ public sealed class PrefabPart
     public AssetHandle<Prefab> Placed { get; init; }
 
     public ImmutableArray<PrefabPart> Children { get; init; } = [];
-
-    // Its components', the prefab's that it places, and its children's.
-    internal void AddHandles(ISet<ulong> ids)
-    {
-        foreach (IComponent component in Components)
-        {
-            component.AddHandles(ids);
-        }
-
-        Placed.AddTo(ids);
-        foreach (PrefabPart child in Children)
-        {
-            child.AddHandles(ids);
-        }
-    }
 }
