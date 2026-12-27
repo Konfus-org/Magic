@@ -64,8 +64,9 @@ public sealed class WatcherTests
 
         run.Time.Advance(TimeSpan.FromMilliseconds(100));
 
-        // With no new wait, no timer comes again.
+        // With no new wait, no timer comes again. One more frame takes what a reload before it told.
         run.UpdateUntil(() => run.Time.HasTimer);
+        run.Update(run.CreateNextFrame());
         Assert.Empty(changed);
     }
 

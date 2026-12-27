@@ -17,7 +17,7 @@ namespace Magic.ErrorReport.Tests;
 
 /// <summary>
 /// A run with the parts of the gem, whose renderer writes each screenshot that is asked for as the key of the view that
-/// shows.
+/// it draws. As the real one, it is a frame behind the game.
 /// </summary>
 /// <remarks>
 /// A capture waits on the clock of the run. While it waits, each frame moves the clock on, so that it never waits for
@@ -28,6 +28,9 @@ internal sealed class ReportRun : Disposable
     public const string LogPath = "Logs/Test.log";
 
     private readonly CliRun _cli;
+
+    // The view that showed in the frame before, which the renderer still draws: null before the first frame.
+    private string? _drawnView;
 
     public ReportRun(ImmutableArray<TestAsset> assets = default, bool hasUI = true, string? logPath = null)
     {
@@ -159,7 +162,7 @@ internal sealed class ReportRun : Disposable
 
     public ZipArchive OpenZip(string path) => new(new MemoryStream(Run.Files.ReadBytes(path).Value ?? []));
 
-    // The renderer: it writes the view that shows for each screenshot. The clock moves only while the capture waits for
+    // The renderer: it writes the view that it draws for each screenshot. The clock moves only while the capture waits for
     // it, so the capture cannot run out of time before the screenshot is there.
     private void Draw(in Frame frame)
     {
@@ -168,11 +171,13 @@ internal sealed class ReportRun : Disposable
 
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            Run.Files.WriteText(asked.Path, DebugViews.Shown);
+            Run.Files.WriteText(asked.Path, _drawnView ?? DebugViews.Shown);
         }
 
+        _drawnView = DebugViews.Shown;
+
         if (Run.Time.HasTimer)
-            Run.Time.Advance(TimeSpan.FromSeconds(1));
+            Run.Time.Advance(TimeSpan.FromMilliseconds(50));
     }
 
     /// <summary>
