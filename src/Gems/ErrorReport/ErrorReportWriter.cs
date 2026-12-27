@@ -27,7 +27,7 @@ namespace Magic.ErrorReport;
 /// </summary>
 /// <remarks>
 /// A report is <c>Error_&lt;domain&gt;_&lt;x&gt;_&lt;y&gt;_&lt;z&gt;_&lt;time&gt;.zip</c> in the setting's folder, or
-/// in <c>Magic/Bug Reports</c> in the user's local application data. Its <c>report.json</c> holds the project, the
+/// in <c>Magic/Error Reports</c> in the user's local application data. Its <c>report.json</c> holds the project, the
 /// domains, the player's transform, the gems, the directional lights, each setting of each part that runs
 /// (<c>Day.Hour</c> and <c>Window.Title</c> among them) and the OS. The log in the zip names the GPU, its driver and
 /// the API.
@@ -65,7 +65,7 @@ internal sealed class ErrorReportWriter(
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder = settings.Folder.Length > 0 ? settings.Folder : Folders.RelativeToUser("Bug Reports");
+        string folder = settings.Folder.Length > 0 ? settings.Folder : Folders.RelativeToUser("Error Reports");
         Transform? player = world.FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =

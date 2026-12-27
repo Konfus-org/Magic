@@ -13,7 +13,7 @@ public sealed class ErrorReportSettings
     public Control Key { get; set; } = Control.KeyF8;
 
     /// <summary>
-    /// The folder that the reports go in; empty for <c>Magic/Bug Reports</c> in the user's local application data.
+    /// The folder that the reports go in; empty for <c>Magic/Error Reports</c> in the user's local application data.
     /// </summary>
     public string Folder { get; set; } = string.Empty;
 

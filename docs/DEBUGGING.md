@@ -113,7 +113,7 @@ the step of a load of the world. It needs a gem that provides `IDebugUI`.
 
 - In the `.magic` file of a project, list it after the gem of the debug UI, so that its lines are the first.
 - The line of the frame rate does not show from the start. Its key shows it.
-- `query Debug.Tools` gives the key, and `set Debug.Tools.IsCounterShown` shows or hides the line.
+- `query Debug.Tools` gives the key, and `set Debug.Tools.IsFrameRateShown` shows or hides the line.
 - The frame rate is that of the frames that the render thread draws.
 
 ## Reference views

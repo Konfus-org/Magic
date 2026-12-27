@@ -12,7 +12,7 @@ namespace Magic.DebugTools;
 /// of the world does.
 /// </summary>
 /// <remarks>
-/// The key of <see cref="DebugToolsSettings.CounterKey"/> shows and hides the line of the frame rate. Without input, no
+/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. Without input, no
 /// key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
 /// </remarks>
 internal sealed class DebugLines(
@@ -32,7 +32,7 @@ internal sealed class DebugLines(
 
     private long _collectedTimestamp;
 
-    private string _counterLine = string.Empty;
+    private string _frameRateLine = string.Empty;
 
     // The key of the debug view that _debugViewLine names, so the line is made one time for each view.
     private string _debugView = DebugViews.Final;
@@ -54,14 +54,14 @@ internal sealed class DebugLines(
     /// </remarks>
     internal void Report()
     {
-        if (ui.IsEnabled && input is not null && input[settings.CounterKey].WasPressed)
-            settings.IsCounterShown = !settings.IsCounterShown;
+        if (ui.IsEnabled && input is not null && input[settings.FrameRateKey].WasPressed)
+            settings.IsFrameRateShown = !settings.IsFrameRateShown;
 
-        if (!ui.IsEnabled || !settings.IsCounterShown)
+        if (!ui.IsEnabled || !settings.IsFrameRateShown)
         {
             _meter?.Dispose();
             _meter = null;
-            _counterLine = string.Empty;
+            _frameRateLine = string.Empty;
         }
         else if (_meter is null)
         {
@@ -71,14 +71,14 @@ internal sealed class DebugLines(
         else if (Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)
         {
             _collectedTimestamp = Stopwatch.GetTimestamp();
-            _counterLine = _meter.ReadLine();
+            _frameRateLine = _meter.ReadLine();
         }
 
         if (!ui.IsEnabled)
             return;
 
-        if (_counterLine.Length > 0)
-            ui.DrawText(_counterLine);
+        if (_frameRateLine.Length > 0)
+            ui.DrawText(_frameRateLine);
 
         string debugView = debugViews.Shown;
         if (debugView != DebugViews.Final)

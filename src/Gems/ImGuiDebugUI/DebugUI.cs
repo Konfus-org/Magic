@@ -516,7 +516,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the
         // font by FontScaleMain itself, and its spacing only by ScaleAllSizes.
         ImGuiStyle_t* style = ImGui_GetStyle();
-        float scale = _settings.UiScale > 0 ? _settings.UiScale : (_app.Window?.DisplayScale ?? 1);
+        float scale = _settings.UIScale > 0 ? _settings.UIScale : (_app.Window?.DisplayScale ?? 1);
         if (style->FontScaleMain != scale || style->FontSizeBase != FontSize)
         {
             *style = _style;

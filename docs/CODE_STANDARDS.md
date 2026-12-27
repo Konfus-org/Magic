@@ -373,7 +373,7 @@ All code runs on Windows, Linux and macOS.
   differ only by case.
 - **Disk.** All disk access goes through `IFileSystem`, never `File` or `Directory`. Only the `Debugging` folder of
   Core is exempt. Engine output goes next to Magic in a folder for each kind (`Logs`, `Screenshots`), never a temp,
-  home or AppData path. The exceptions are the cache, the error reports under `Magic/Bug Reports`, and the settings
+  home or AppData path. The exceptions are the cache, the error reports under `Magic/Error Reports`, and the settings
   and saves of each project under `Magic/<project>` in the user's local application data. Treat a file watch event
   as "something changed here": collect the events in one place and check what exists.
 - **Text.** Write files and generated shader source with `\n`, never `Environment.NewLine`, as UTF-8 without a BOM.

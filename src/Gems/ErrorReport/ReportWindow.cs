@@ -27,9 +27,9 @@ internal sealed class ReportWindow(
     Log log
 ) : Disposable
 {
-    private const string WaitNotice = "Please wait, capturing bug...";
+    private const string WaitNotice = "Please wait while Magic captures the error report...";
 
-    private readonly CancellationTokenSource _cancel = new();
+    private readonly CancellationTokenSource _stop = new();
 
     private Step _step;
 
@@ -81,7 +81,7 @@ internal sealed class ReportWindow(
     /// <summary>
     /// Opens the window on the key, draws it while it asks, and shows the notice while the capture runs.
     /// </summary>
-    public void Update()
+    internal void Update()
     {
         if (_step == Step.Closed && ui is { IsEnabled: true } && input is not null && input[settings.Key].WasPressed)
             OpenAsync(null).FireAndForget(log);
@@ -132,16 +132,16 @@ internal sealed class ReportWindow(
 
     protected override void OnDispose()
     {
-        _cancel.Cancel();
+        _stop.Cancel();
 
         // The gem's end cuts off an open report: the input and the world go back as they were.
         if (_step != Step.Closed)
         {
-            _report.TrySetCanceled(_cancel.Token);
+            _report.TrySetCanceled(_stop.Token);
             Close();
         }
 
-        _cancel.Dispose();
+        _stop.Dispose();
     }
 
     private void Ask(IDebugUI shown)
@@ -178,7 +178,7 @@ internal sealed class ReportWindow(
         // The capture and the zip take a few seconds. A minute also lets a few screenshots wait their 15 s and fail,
         // and a close does not wait longer than a user does.
         using MustFinish finish = new(app, "the error report", TimeSpan.FromMinutes(1));
-        _capture = writer.CaptureAsync(_cancel.Token);
+        _capture = writer.CaptureAsync(_stop.Token);
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)
         {
@@ -187,7 +187,7 @@ internal sealed class ReportWindow(
             return;
         }
 
-        await writer.WriteAsync(captured.Value, note, _cancel.Token).ConfigureAwait(false);
+        await writer.WriteAsync(captured.Value, note, _stop.Token).ConfigureAwait(false);
     }
 
     private void Close()
