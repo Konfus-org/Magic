@@ -110,6 +110,30 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
+    public void GoToWithANumberOpensTheDomainWithThatIdWhenNoEntityHasIt()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+
+        cli.Enter($"go-to {Scene.YardId}");
+
+        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+    }
+
+    [Fact]
+    public void GoToWithANumberOpensNoDomainWhenAnEntityHasThatId()
+    {
+        using CliRun cli = new(Scene.Assets, Scene.Register);
+        World world = cli.Run.Get<World>();
+        CreatePlayer(world);
+        Entity[] others = [world.Create([new Transform()]), world.Create([new Transform()])];
+        Assert.Contains(others, other => (ulong)other.Id == Scene.YardId);
+
+        cli.Enter($"go-to {Scene.YardId}");
+
+        Assert.Empty(world.Domains);
+    }
+
+    [Fact]
     public void GoToMovesThePlayerToThePartOfThatName()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
