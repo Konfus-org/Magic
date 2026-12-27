@@ -255,6 +255,45 @@ public sealed class VulkanShadersTests
         Assert.Equal(GpuState.Failed, bench.Shaders.GetState(draw.Pixel));
     }
 
+    [Fact]
+    public void TheLastOfTwoQuickEditsDraws()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline before = bench.BuildFirst(draw);
+        CompiledShader first = bench.Edit(draw.Pixel);
+        bench.Pipelines.Hold(first);
+        bench.Get(draw);
+        CompiledShader last = bench.Edit(draw.Pixel);
+        bench.Run.UpdateUntil(() => bench.Get(draw) != before);
+
+        // The build of the first edit ends after that of the last one, and one of the two is destroyed.
+        bench.Pipelines.ReleaseAll();
+        bench.Run.UpdateUntil(() => bench.Destroyed.Count == 2);
+
+        Assert.Same(last, bench.Pipelines.GetShader(bench.Get(draw)));
+    }
+
+    [Theory]
+    [InlineData(ShaderStage.Vertex)]
+    [InlineData(ShaderStage.Pixel)]
+    public void AnOldBuildThatFailsLeavesTheRepairedShaderReady(ShaderStage repaired)
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        CompiledShader vertex = bench.Compile(draw.Vertex);
+        CompiledShader pixel = bench.Compile(draw.Pixel);
+        bench.Pipelines.Refused.TryAdd(repaired == ShaderStage.Vertex ? vertex : pixel, true);
+        bench.Pipelines.Hold(pixel);
+        bench.Get(draw);
+        bench.Edit(repaired == ShaderStage.Vertex ? draw.Vertex : draw.Pixel);
+
+        bench.Pipelines.ReleaseAll();
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) != GpuState.Loading);
+
+        Assert.Equal(GpuState.Ready, bench.Shaders.GetState(draw.Pixel));
+    }
+
     private static ShaderEntry CreateEntry(string name, ulong module, ShaderStage stage) =>
         new()
         {

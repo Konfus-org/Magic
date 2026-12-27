@@ -245,6 +245,16 @@ internal sealed class VulkanShaders : Disposable
         if (!isRebuild)
             pixelShader.BuildingPipelineCount--;
 
+        // A build from a shader that compiled again since is dropped: the newer build can have ended before it. The
+        // compile made the pipeline stale, so the next ask builds it.
+        if (GetOrStart(key.Shaders.Vertex).Compiled != vertex || pixelShader.Compiled != pixel)
+        {
+            if (created.Ok)
+                _destroy(created.Value);
+
+            return;
+        }
+
         if (!created.Ok && isRebuild)
         {
             _log.Error(
@@ -259,22 +269,23 @@ internal sealed class VulkanShaders : Disposable
         {
             _log.Error($"The passes that draw with {key.Shaders.Pixel.Name} are left out: {created.Error}");
             pixelShader.FailedVertices.Add(key.Shaders.Vertex);
+
+            return;
         }
 
         ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
         if (Unsafe.IsNullRef(ref kept))
         {
             // No pass asked for it in the time that it took.
-            if (created.Ok)
-                _destroy(created.Value);
+            _destroy(created.Value);
 
             return;
         }
 
-        if (created.Ok && kept.Pipeline is { } before)
+        if (kept.Pipeline is { } before)
             _destroy(before);
 
-        kept = kept with { Pipeline = created.Ok ? created.Value : null };
+        kept.Pipeline = created.Value;
     }
 
     // Waits until no build uses the device or adds a pipeline, as the owner frees both next. A wait at a boundary: the
