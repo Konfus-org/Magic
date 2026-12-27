@@ -229,8 +229,7 @@ public sealed class GemDescription
     }
 
     /// <summary>
-    /// Adds the debug view that <paramref name="view"/> gives to the views that the user can show, for the rest of
-    /// the run.
+    /// Adds the debug view that <paramref name="view"/> gives to the views that the user can show, until the gem ends.
     /// </summary>
     public GemDescription DebugView(Func<Services, DebugView> view)
     {

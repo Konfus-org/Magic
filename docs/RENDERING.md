@@ -132,7 +132,7 @@ picture alone.
 
 ## Debug views
 
-Each gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name`.
+Each gem gives the debug views of its own data with `gem.DebugView`, each as `Owner.Name`.
 `query DebugViews.All` lists them. `set DebugViews.Shown <key>` shows one in place of the picture, and `Final` shows
 the finished frame.
 

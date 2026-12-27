@@ -276,12 +276,9 @@ internal sealed class Gems : Disposable
                     .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(services))
                     .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
                 gem.Steps = [.. given.Steps.Select(step => step(services))];
-                foreach (Func<Services, DebugView> view in given.DebugViews)
-                {
-                    Track(_debugViews.Register(view(services)));
-                }
-
+                DebugView[] views = [.. given.DebugViews.Select(make => make(services))];
                 Command[] commands = [.. given.Commands.Select(make => make(services))];
+                Track(_debugViews.Register(gem.Name, views));
                 Track(services.Get<Commands>().Register(gem.Name, commands));
             }
             catch (Exception ex)

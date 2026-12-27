@@ -16,7 +16,7 @@ public sealed class DebugViewsTests
     {
         DebugViews views = new(new Log());
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
 
         views.Shown = depth.Key;
 
@@ -28,7 +28,7 @@ public sealed class DebugViewsTests
     {
         DebugViews views = new(new Log());
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         views.Shown = "Tests.Absent";
@@ -41,7 +41,7 @@ public sealed class DebugViewsTests
     {
         DebugViews views = new(new Log());
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         views.Shown = DebugViews.Final;
@@ -53,18 +53,22 @@ public sealed class DebugViewsTests
     public void ASecondViewWithTheSameKeyIsRefused()
     {
         DebugViews views = new(new Log());
-        using Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        using Subscription first = views.Register("Shed", [depth]);
 
-        Assert.Throws<InvalidOperationException>(() =>
-            views.Register(new DebugView("Tests", "Depth", "Another view of the depth"))
+        using Subscription second = views.Register(
+            "Barn",
+            [new DebugView("Tests", "Depth", "Another view of the depth")]
         );
+
+        Assert.Equal([depth], views.All);
     }
 
     [Fact]
     public void AViewThatItsGemTakesAwayIsNotListed()
     {
         DebugViews views = new(new Log());
-        Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+        Subscription registered = views.Register("Tests", [new DebugView("Tests", "Depth", "The depth of the output")]);
 
         registered.Dispose();
 
@@ -76,7 +80,7 @@ public sealed class DebugViewsTests
     {
         DebugViews views = new(new Log());
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        Subscription registered = views.Register(depth);
+        Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         registered.Dispose();

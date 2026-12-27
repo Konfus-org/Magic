@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using Magic.Debugging;
 using Magic.Graphics.Steps;
 using Magic.Utils;
@@ -28,7 +29,7 @@ public sealed class DebugViews
     public const string Final = "Final";
 
     // Each change puts a new array here in one step, so a reader on any thread sees a whole one.
-    private ImmutableArray<DebugView> _all = [];
+    private ImmutableArray<Registered> _registered = [];
 
     // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
@@ -40,7 +41,7 @@ public sealed class DebugViews
     /// <summary>
     /// Each registered view, in the order of registration.
     /// </summary>
-    public ImmutableArray<DebugView> All => _all;
+    public ImmutableArray<DebugView> All => [.. _registered.Select(static registered => registered.View)];
 
     /// <summary>
     /// The key of the view that shows, or <see cref="Final"/> while none does.
@@ -60,9 +61,9 @@ public sealed class DebugViews
                 return;
             }
 
-            if (Find(_all, value) is { } view)
+            if (Find(value) is { } found)
             {
-                _shown = view;
+                _shown = found.View;
 
                 return;
             }
@@ -80,41 +81,43 @@ public sealed class DebugViews
     internal DebugView? ShownView => _shown;
 
     /// <summary>
-    /// Adds <paramref name="view"/> to the views until the subscription ends.
+    /// Adds the debug views that <paramref name="gem"/> gives, until the subscription is disposed when the gem ends.
     /// </summary>
     /// <remarks>
-    /// Call it as the gem is made. It throws when a view with the same key is registered. When the view ends while it
-    /// shows, the finished picture shows again.
+    /// The first view of a key keeps it, and another one is an error. When a view ends while it shows, the finished
+    /// picture shows again. Call it on the game thread.
     /// </remarks>
-    public Subscription Register(DebugView view)
+    internal Subscription Register(string gem, IEnumerable<DebugView> views)
     {
-        ImmutableInterlocked.Update(ref _all, Add, view);
-
-        return new Subscription(() => Unregister(view));
-    }
-
-    private static ImmutableArray<DebugView> Add(ImmutableArray<DebugView> views, DebugView view)
-    {
-        if (Find(views, view.Key) is not null)
-            throw new InvalidOperationException($"A debug view with the key {view.Key} is already registered.");
-
-        return views.Add(view);
-    }
-
-    private static DebugView? Find(ImmutableArray<DebugView> views, string key)
-    {
+        List<Registered> added = [];
         foreach (DebugView view in views)
         {
-            if (view.Key == key)
-                return view;
+            if (Find(view.Key) is { } first)
+            {
+                _log.Error(
+                    $"The debug view {view.Key} of {gem} was not added: more than one debug view is named {view.Key}: they are of {first.Gem} and {gem}."
+                );
+
+                continue;
+            }
+
+            Registered registered = new(gem, view);
+            _registered = _registered.Add(registered);
+            added.Add(registered);
         }
 
-        return null;
+        return new Subscription(() =>
+        {
+            _registered = _registered.RemoveRange(added);
+            foreach (Registered registered in added)
+            {
+                Interlocked.CompareExchange(ref _shown, null, registered.View);
+            }
+        });
     }
 
-    private void Unregister(DebugView view)
-    {
-        ImmutableInterlocked.Update(ref _all, static (views, gone) => views.Remove(gone), view);
-        Interlocked.CompareExchange(ref _shown, null, view);
-    }
+    private Registered? Find(string key) => _registered.FirstOrDefault(registered => registered.View.Key == key);
+
+    // A view, and the gem that gave it.
+    private sealed record Registered(string Gem, DebugView View);
 }
