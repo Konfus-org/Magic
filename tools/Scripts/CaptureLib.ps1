@@ -245,17 +245,17 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         $commands.Add((Get-RotationCommand $Pose.rotation))
         Add-Wait 'angle'
     }
-    $commands.Add('set DebugViews.Shown DeferredRendering.IndirectDiffuse')
+    $commands.Add('set Debug.Views.Shown DeferredRendering.IndirectDiffuse')
     $commands.Add("wait $($waits.term)")
     Add-Frames $frames.term 'indirect'
     foreach ($term in 'Albedo', 'Normal') {
-        $commands.Add("set DebugViews.Shown DeferredRendering.$term")
+        $commands.Add("set Debug.Views.Shown DeferredRendering.$term")
         $commands.Add("wait $($waits.term)")
         $commands.Add('screenshot')
         $commands.Add('wait 2')
         $pictures.Add($term.ToLowerInvariant())
     }
-    $commands.Add('set DebugViews.Shown Final')
+    $commands.Add('set Debug.Views.Shown Final')
     $commands.Add("wait $($waits.term)")
 
     if ($Tier -eq 'Full') {

@@ -78,7 +78,7 @@ and whatever covers the window on the screen. Needs Windows; elsewhere the scrip
 tools/Scripts/Screenshot.ps1
 
 .EXAMPLE
-tools/Scripts/Screenshot.ps1 -Commands 'set DebugViews.Shown DeferredRendering.Normal'
+tools/Scripts/Screenshot.ps1 -Commands 'set Debug.Views.Shown DeferredRendering.Normal'
 
 .EXAMPLE
 tools/Scripts/Screenshot.ps1 -Project samples/Samples.magic

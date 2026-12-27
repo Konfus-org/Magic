@@ -170,7 +170,7 @@ internal static class Registration
             .Settings(JsonTypes.Default.UpscalingSettings, "Rendering.Upscaling")
             .Settings(JsonTypes.Default.OutputSettings, "Rendering.Output", static log => new OutputSettings(log))
             .Settings(JsonTypes.Default.TextureSettings, "Rendering.Textures", static log => new TextureSettings(log))
-            .Settings(static services => services.Get<DebugViews>(), JsonTypes.Default.DebugViews, "DebugViews")
+            .Settings(static services => services.Get<DebugViews>(), JsonTypes.Default.DebugViews, "Debug.Views")
             .Settings(static services => services.Get<World>(), JsonTypes.Default.IWorldSettings, "World")
             .Update(RefuseScreenshots);
 

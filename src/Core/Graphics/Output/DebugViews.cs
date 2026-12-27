@@ -16,8 +16,8 @@ namespace Magic.Graphics.Output;
 /// that shows from <see cref="RenderFrame.DebugView"/> and draws it when it is one of its own.
 /// </para>
 /// <para>
-/// <c>query DebugViews.All</c> lists the views, and <c>set DebugViews.Shown Output.Depth</c> shows one;
-/// <c>set DebugViews.Shown Final</c> shows the finished picture again. The view is state of the run and is not saved.
+/// <c>query Debug.Views.All</c> lists the views, and <c>set Debug.Views.Shown Output.Depth</c> shows one;
+/// <c>set Debug.Views.Shown Final</c> shows the finished picture again. The view is state of the run and is not saved.
 /// The game thread writes it, and the render thread reads it at the start of each frame.
 /// </para>
 /// </remarks>
@@ -68,7 +68,7 @@ public sealed class DebugViews
                 return;
             }
 
-            _log.Error($"No debug view has the key {value}. query DebugViews.All lists the keys.");
+            _log.Error($"No debug view has the key {value}. query Debug.Views.All lists the keys.");
         }
     }
 
