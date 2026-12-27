@@ -1,7 +1,6 @@
-using System.Diagnostics;
-using System.IO;
 using System.Threading.Channels;
 using Magic.Debugging;
+using Magic.Files;
 using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
@@ -23,10 +22,9 @@ internal sealed class Watcher : Disposable
 
     private readonly Assets _assets;
 
-    private readonly Log _log;
+    private readonly TimeProvider _time;
 
-    // Only the constructor and the end of the watcher use it.
-    private readonly List<FileSystemWatcher> _watches = [];
+    private readonly Log _log;
 
     // What the threads of the watches saw change and that is not read yet.
     private readonly Channel<Change> _changes = Channel.CreateUnbounded<Change>(
@@ -35,13 +33,22 @@ internal sealed class Watcher : Disposable
 
     private readonly CancellationTokenSource _stop = new();
 
-    internal Watcher(Assets assets, Log log)
+    internal Watcher(Assets assets, IFileSystem files, TimeProvider time, Log log)
     {
         _assets = assets;
+        _time = time;
         _log = log;
         foreach (string folder in assets.DirectoryFolders)
         {
-            Watch(folder);
+            Result<Subscription> watch = files.Watch(folder, Touch);
+            if (watch.Ok)
+                Track(watch.Value);
+            else
+            {
+                log.Warn(
+                    $"The assets under {folder} are not watched, so a change there is not taken in: {watch.Error}"
+                );
+            }
         }
 
         ReadOnceSettledAsync(_stop.Token).FireAndForget(_log);
@@ -51,40 +58,9 @@ internal sealed class Watcher : Disposable
     {
         _stop.Cancel();
         _stop.Dispose();
-        foreach (FileSystemWatcher watch in _watches)
-        {
-            watch.Dispose();
-        }
     }
 
-    // Watches folder, from the constructor. Failing to is a warning: a change there is not taken in.
-    private void Watch(string folder)
-    {
-        try
-        {
-            FileSystemWatcher watch = new(folder, "*.*")
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
-            };
-            _watches.Add(watch);
-            watch.Created += (_, change) => Touch(change.FullPath);
-            watch.Changed += (_, change) => Touch(change.FullPath);
-            watch.Deleted += (_, change) => Touch(change.FullPath);
-            watch.Renamed += (_, change) =>
-            {
-                Touch(change.OldFullPath);
-                Touch(change.FullPath);
-            };
-            watch.EnableRaisingEvents = true;
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            _log.Warn($"The assets under {folder} are not watched, so a change there is not taken in: {ex.Message}");
-        }
-    }
-
-    private void Touch(string fullPath) => _changes.Writer.TryWrite(new Change(fullPath, Stopwatch.GetTimestamp()));
+    private void Touch(string fullPath) => _changes.Writer.TryWrite(new Change(fullPath, _time.GetTimestamp()));
 
     // Gives the changed paths to the assets once the watches see no change for _settleTime, again and again until the
     // watcher ends.
@@ -100,11 +76,11 @@ internal sealed class Watcher : Disposable
                 while (_changes.Reader.TryRead(out Change change))
                 {
                     touched.Add(change.FullPath);
-                    left = _settleTime - Stopwatch.GetElapsedTime(change.Timestamp);
+                    left = _settleTime - _time.GetElapsedTime(change.Timestamp);
                 }
 
                 if (left > TimeSpan.Zero)
-                    await Task.Delay(left, cancel).ConfigureAwait(false);
+                    await Task.Delay(left, _time, cancel).ConfigureAwait(false);
             } while (left > TimeSpan.Zero);
 
             // A task of its own, so that a reload that throws is logged and the next changes are still read.
@@ -114,6 +90,6 @@ internal sealed class Watcher : Disposable
         }
     }
 
-    // A full path that a watch saw change, and when (Stopwatch.GetTimestamp).
+    // A full path that a watch saw change, and when (TimeProvider.GetTimestamp).
     private readonly record struct Change(string FullPath, long Timestamp);
 }

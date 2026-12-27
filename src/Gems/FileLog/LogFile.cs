@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -46,23 +44,21 @@ public sealed class LogFile : Disposable, ILogSink
     // A stack trace in a message has the line ends of the OS, and the file has one kind.
     public void Write(in Log.Entry line) => _writer?.WriteLine(line.ToString().ReplaceLineEndings("\n"));
 
-    // Without a file that it can write, it logs a warning, and the run goes on with no log file.
-    [SuppressMessage(
-        "ApiDesign",
-        "RS0030:Do not use banned APIs",
-        Justification = "The file system has no file that stays open, and a log line must be on disk as it is logged."
-    )]
+    /// <summary>
+    /// Opens the log file at <paramref name="path"/> to write on in it, and deletes the oldest files beside it when it
+    /// is new.
+    /// </summary>
+    /// <remarks>
+    /// Without a file that it can write, it logs a warning, and the run goes on with no log file.
+    /// </remarks>
     [SuppressMessage(
         "Reliability",
         "CA2000:Dispose objects before losing scope",
         Justification = "The log file that it returns disposes the writer."
     )]
-    internal static LogFile Open(IFileSystem files, Folders folders, Log log)
+    internal static LogFile Open(IFileSystem files, string path, Log log)
     {
-        string folder = folders.RelativeToInstall("Logs");
-        using Process self = Process.GetCurrentProcess();
-        string started = self.StartTime.ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
-        string path = IFileSystem.Combine(folder, $"{started}_{Environment.ProcessId}.log");
+        string folder = IFileSystem.GetParent(path);
         Result made = files.CreateDirectory(folder);
         if (!made.Ok)
             return CreateWithoutFile(path, made.Error, log);
@@ -70,17 +66,11 @@ public sealed class LogFile : Disposable, ILogSink
         if (!files.FileExists(path))
             DeleteOldest(files, folder, log);
 
-        try
-        {
-            // Another process can read the file while this one writes it.
-            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+        Result<Stream> opened = files.OpenForAppend(path);
 
-            return new LogFile(path, new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return CreateWithoutFile(path, ex.Message, log);
-        }
+        return opened.Ok
+            ? new LogFile(path, new StreamWriter(opened.Value) { AutoFlush = true, NewLine = "\n" })
+            : CreateWithoutFile(path, opened.Error, log);
     }
 
     /// <summary>
