@@ -60,7 +60,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly Log _log;
 
-    private readonly JsonDialect _json;
+    private readonly JsonFormat _json;
 
     // Held while work on the world runs, so that the work runs in turn.
     private readonly SemaphoreSlim _turn;
@@ -101,7 +101,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Metrics metrics,
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
-        JsonDialect json,
+        JsonFormat json,
         IEcs? ecs,
         ISaveSerializer? serializer,
         TimeProvider time,

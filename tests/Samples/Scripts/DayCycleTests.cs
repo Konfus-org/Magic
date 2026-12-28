@@ -146,13 +146,13 @@ public sealed class DayCycleTests
     [Fact]
     public void ASaveKeepsThePathOfTheSun()
     {
-        using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
+        using TestRun run = new(FakeEcs.Register, Registration.Register);
         World world = run.Get<World>();
         Entity sun = world.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day());
         cycle.Start(sun, world);
 
-        JsonElement saved = Saves.Write(run.Get<JsonDialect>(), cycle);
+        JsonElement saved = Saves.Write(run.Get<JsonFormat>(), cycle);
 
         Assert.Subset(
             saved.EnumerateObject().Select(member => member.Name).ToHashSet(),

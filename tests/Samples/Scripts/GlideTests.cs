@@ -91,7 +91,7 @@ public sealed class GlideTests
         Entity entity = world.Create([new Transform()]);
         Glide saved = new() { MetresPerSec = 2, Seconds = 3 };
         saved.Update(run.CreateNextFrame(deltaSec: 2), entity, world);
-        Glide copy = Saves.Copy(run.Get<JsonDialect>(), saved);
+        Glide copy = Saves.Copy(run.Get<JsonFormat>(), saved);
 
         copy.Update(run.CreateNextFrame(deltaSec: 2), entity, world);
 

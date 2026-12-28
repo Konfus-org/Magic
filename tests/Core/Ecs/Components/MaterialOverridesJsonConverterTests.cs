@@ -16,7 +16,7 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void OverridesAreReadAsTheyWereWritten()
     {
-        JsonDialect json = JsonDialect.Core;
+        JsonFormat json = JsonFormat.Core;
         MaterialOverrides overrides = default;
         overrides["tint"] = new MaterialParam { X = 2 };
         JsonElement written = json.Write(overrides, typeof(MaterialOverrides)).Value;
@@ -29,10 +29,10 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForANameThatDoesNotFit()
     {
-        JsonDialect dialect = JsonDialect.Core;
+        JsonFormat format = JsonFormat.Core;
         JsonElement json = JsonElement.Parse("""{ "a_name_of_17_char": {} }""");
 
-        Result<object> read = dialect.Read(json, typeof(MaterialOverrides));
+        Result<object> read = format.Read(json, typeof(MaterialOverrides));
 
         Assert.False(read.Ok);
     }
@@ -40,13 +40,13 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForMoreParamsThanTheCapacity()
     {
-        JsonDialect dialect = JsonDialect.Core;
+        JsonFormat format = JsonFormat.Core;
         IEnumerable<string> names = Enumerable
             .Range(0, MaterialOverrides.Capacity + 1)
             .Select(i => $"\"param{i}\": {{}}");
         JsonElement json = JsonElement.Parse($"{{ {string.Join(',', names)} }}");
 
-        Result<object> read = dialect.Read(json, typeof(MaterialOverrides));
+        Result<object> read = format.Read(json, typeof(MaterialOverrides));
 
         Assert.False(read.Ok);
     }
@@ -54,7 +54,7 @@ public sealed class MaterialOverridesJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnObject()
     {
-        JsonDialect json = JsonDialect.Core;
+        JsonFormat json = JsonFormat.Core;
 
         Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialOverrides));
 

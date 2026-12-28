@@ -10,9 +10,9 @@ namespace Magic.Media.Pipeline;
 /// <summary>
 /// Reads and writes the files of an asset type whose file is its class as JSON, such as a material.
 /// </summary>
-/// <param name="json">The dialect of the run.</param>
+/// <param name="json">The format of the run.</param>
 /// <param name="extension">The extension of the type's files, such as <c>.mat</c>.</param>
-internal sealed class JsonAssetFile<T>(JsonDialect json, string extension) : IAssetImporter<T>, IAssetExporter<T>
+internal sealed class JsonAssetFile<T>(JsonFormat json, string extension) : IAssetImporter<T>, IAssetExporter<T>
     where T : IAsset<T>
 {
     public int Version => 0;

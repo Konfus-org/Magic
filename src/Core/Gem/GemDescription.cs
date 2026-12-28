@@ -310,7 +310,7 @@ public sealed class GemDescription
     {
         AddContext(jsonType);
         PartSettings.Add(
-            (services, store) => store.Register(services.Get<JsonDialect>(), part(services), jsonType, category)
+            (services, store) => store.Register(services.Get<JsonFormat>(), part(services), jsonType, category)
         );
 
         return this;
@@ -409,5 +409,5 @@ internal sealed record ProvidedPart(Type Type, Func<Services, object> Create);
 /// </summary>
 internal sealed record StoredSettings(
     Type Type,
-    Func<Settings, JsonDialect, (object Settings, Subscription Registered)> Register
+    Func<Settings, JsonFormat, (object Settings, Subscription Registered)> Register
 );

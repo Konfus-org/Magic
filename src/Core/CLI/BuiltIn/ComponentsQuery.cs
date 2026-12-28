@@ -23,14 +23,14 @@ internal static class ComponentsQuery
     /// <summary>
     /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static Command CreateCommand(JsonDialect json, ComponentTypes types, Log log) =>
+    public static Command CreateCommand(JsonFormat json, ComponentTypes types, Log log) =>
         new(
             "query components",
             "Prints each component type that the run knows, and the material types, with each field's name, type and default value",
             _ => Result.Success<JsonObject?>(Describe(json, types, log))
         );
 
-    private static JsonObject Describe(JsonDialect json, ComponentTypes types, Log log) =>
+    private static JsonObject Describe(JsonFormat json, ComponentTypes types, Log log) =>
         new()
         {
             ["components"] = DescribeTypes(json, types.All.Select(component => component.Type), log),
@@ -38,7 +38,7 @@ internal static class ComponentsQuery
         };
 
     // Each type of types: its name, and each field that a file can set.
-    private static JsonArray DescribeTypes(JsonDialect json, IEnumerable<Type> types, Log log)
+    private static JsonArray DescribeTypes(JsonFormat json, IEnumerable<Type> types, Log log)
     {
         JsonArray described = [];
         foreach (Type type in types)

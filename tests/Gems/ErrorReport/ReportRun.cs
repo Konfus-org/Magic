@@ -53,7 +53,7 @@ internal sealed class ReportRun : Disposable
                     services.Get<Settings>(),
                     services.Get<IFileSystem>(),
                     services.Get<Folders>(),
-                    services.Get<JsonDialect>(),
+                    services.Get<JsonFormat>(),
                     services.Get<EventCoordinator>(),
                     services.Get<DebugViews>(),
                     FileManager,

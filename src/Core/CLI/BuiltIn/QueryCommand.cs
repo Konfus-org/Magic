@@ -33,7 +33,7 @@ internal static class QueryCommand
     public static Command CreateCommand(
         Settings settings,
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         World world,
         Threads threads,
@@ -134,7 +134,7 @@ internal static class QueryCommand
     /// </summary>
     public static Result WriteAnswer(
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         string file,
         JsonObject answer,
         string what,

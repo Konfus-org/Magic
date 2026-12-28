@@ -37,7 +37,7 @@ internal sealed class ErrorReportWriter(
     Settings allSettings,
     IFileSystem files,
     Folders folders,
-    JsonDialect json,
+    JsonFormat json,
     EventCoordinator events,
     DebugViews debugViews,
     IPlatform? platform,

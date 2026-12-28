@@ -26,7 +26,7 @@ namespace Magic.CLI.BuiltIn;
 internal sealed class SetCommand(
     App app,
     Settings settings,
-    JsonDialect json,
+    JsonFormat json,
     Assets assets,
     World world,
     Threads threads,

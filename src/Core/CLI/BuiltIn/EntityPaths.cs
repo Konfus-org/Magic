@@ -28,7 +28,7 @@ internal static class EntityPaths
     /// The value at <paramref name="path"/> on each entity it names, each as the entity's id and the value in JSON, or
     /// why there is none.
     /// </summary>
-    public static Result<JsonArray> Read(IEcs ecs, JsonDialect json, string path)
+    public static Result<JsonArray> Read(IEcs ecs, JsonFormat json, string path)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
         if (!found.Ok)
@@ -60,7 +60,7 @@ internal static class EntityPaths
     /// A path that names a component and no member of it writes the whole component, as the JSON that
     /// <see cref="Read"/> prints. It returns how many it wrote, or why it wrote none.
     /// </remarks>
-    public static Result<int> Write(IEcs ecs, JsonDialect json, string path, ReadOnlySpan<string> values)
+    public static Result<int> Write(IEcs ecs, JsonFormat json, string path, ReadOnlySpan<string> values)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
         if (!found.Ok)
@@ -100,7 +100,7 @@ internal static class EntityPaths
     /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
     /// </remarks>
     public static Result<(object Value, Type Type)> ReadMembers(
-        JsonDialect json,
+        JsonFormat json,
         object owner,
         Type type,
         ReadOnlySpan<string> members
@@ -134,7 +134,7 @@ internal static class EntityPaths
     /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
     /// </remarks>
     public static Result WriteMembers(
-        JsonDialect json,
+        JsonFormat json,
         object owner,
         Type type,
         ReadOnlySpan<string> members,
@@ -204,7 +204,7 @@ internal static class EntityPaths
 
     // The member of the JSON type of type that name names and that can be read: a public field, or a property
     // with a public getter.
-    private static JsonPropertyInfo? FindMember(JsonDialect json, Type type, string name)
+    private static JsonPropertyInfo? FindMember(JsonFormat json, Type type, string name)
     {
         if (json.FindJsonType(type) is not { Ok: true, Value.Kind: JsonTypeInfoKind.Object } jsonType)
             return null;
@@ -216,7 +216,7 @@ internal static class EntityPaths
     }
 
     // The JSON type of type when it is a dictionary of values by text keys, whose entries a path names by their keys.
-    private static JsonTypeInfo? FindEntries(JsonDialect json, Type type) =>
+    private static JsonTypeInfo? FindEntries(JsonFormat json, Type type) =>
         json.FindJsonType(type) is { Ok: true, Value: { Kind: JsonTypeInfoKind.Dictionary } entries }
         && entries.KeyType == typeof(string)
             ? entries
@@ -234,7 +234,7 @@ internal static class EntityPaths
     // The key is as the asset's file writes it, letter for letter, and a key that the dictionary does not have is
     // added. An entry is written whole, because nothing changes a value such as a param of a material in its place.
     private static Result WriteEntry(
-        JsonDialect json,
+        JsonFormat json,
         object owner,
         JsonTypeInfo entries,
         ReadOnlySpan<string> members,

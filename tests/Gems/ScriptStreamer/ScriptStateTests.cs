@@ -21,7 +21,7 @@ public sealed partial class ScriptStateTests
     public void ReadGivesAMemberThatAFileCanSetByItsNameInAFile()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret { Range = 4 });
 
@@ -32,7 +32,7 @@ public sealed partial class ScriptStateTests
     public void ReadLeavesOutAMemberThatAFileCannotSet()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret());
 
@@ -43,7 +43,7 @@ public sealed partial class ScriptStateTests
     public void ReadLeavesOutAMemberWhoseGetterThrows()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Jammed { Range = 4 });
 
@@ -54,7 +54,7 @@ public sealed partial class ScriptStateTests
     public void ReadGivesNothingForAScriptWithNoJsonType()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Unlisted { Range = 4 });
 
@@ -65,7 +65,7 @@ public sealed partial class ScriptStateTests
     public void SetGivesAMemberTheValueWithItsName()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Turret turret = new();
 
         state.Set(ParseValues("""{ "range": 4 }"""), turret, default);
@@ -77,7 +77,7 @@ public sealed partial class ScriptStateTests
     public void SetFindsAMemberByItsNameInAnyCase()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Turret turret = new();
 
         state.Set(ParseValues("""{ "RANGE": 4 }"""), turret, default);
@@ -89,7 +89,7 @@ public sealed partial class ScriptStateTests
     public void SetSetsTheOtherMembersWhenTheScriptHasNoMemberOfOneName()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Turret turret = new();
 
         state.Set(ParseValues("""{ "armor": 2, "range": 4 }"""), turret, default);
@@ -101,7 +101,7 @@ public sealed partial class ScriptStateTests
     public void SetLeavesAMemberAsItIsWhenItsValueCannotBeRead()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Turret turret = new() { Range = 4 };
 
         state.Set(ParseValues("""{ "range": "far" }"""), turret, default);
@@ -113,7 +113,7 @@ public sealed partial class ScriptStateTests
     public void SetGivesAReferenceNoValueForANull()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Turret turret = new() { Label = "north" };
 
         state.Set(ParseValues("""{ "label": null }"""), turret, default);
@@ -125,7 +125,7 @@ public sealed partial class ScriptStateTests
     public void AValueThatTheScriptHasNoMemberForIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
         state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
@@ -137,7 +137,7 @@ public sealed partial class ScriptStateTests
     public void AValueThatCannotBeReadIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
 
         state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
@@ -149,7 +149,7 @@ public sealed partial class ScriptStateTests
     public void SetGivesAScriptThatTakesAPartTheValuesOfItsMembers()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        ScriptState state = new(run.Get<JsonFormat>(), run.Get<Log>());
         Radar radar = new(run.Get<Log>());
 
         state.Set(ParseValues("""{ "range": 4 }"""), radar, default);

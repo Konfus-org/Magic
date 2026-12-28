@@ -19,7 +19,7 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-internal sealed class Importer(Assets assets, JsonDialect json, ComponentTypes types, TagNames tagNames, Log log)
+internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes types, TagNames tagNames, Log log)
     : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.

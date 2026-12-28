@@ -442,7 +442,7 @@ public sealed class GpuMaterialsTests
         );
 
     // The default row that the GPU writes for a shader whose number after its tint is the gloss.
-    private static byte[] CreateDefaults(float gloss) => MemoryMarshal.AsBytes<float>([0, 0, 0, 0, gloss]).ToArray();
+    private static byte[] CreateDefaults(float gloss) => MemoryMarshal.AsBytes([0, 0, 0, 0, gloss]).ToArray();
 
     // The numbers of the row of the instance.
     private static float[] GetRow(GpuMaterials materials, MaterialInstance instance)
@@ -517,8 +517,8 @@ public sealed class GpuMaterialsTests
         where T : class
     {
         JsonTypeInfo type =
-            run.Get<JsonDialect>().FindJsonType(typeof(T)).Value
-            ?? throw new InvalidOperationException($"The dialect has no {typeof(T).Name}.");
+            run.Get<JsonFormat>().FindJsonType(typeof(T)).Value
+            ?? throw new InvalidOperationException($"The format has no {typeof(T).Name}.");
         Action<object, object?> set =
             type.Properties.Single(member => member.Name == name).Set
             ?? throw new InvalidOperationException($"The member {name} cannot be set.");

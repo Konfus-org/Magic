@@ -20,7 +20,7 @@ internal static class ResetCommand
     /// <summary>
     /// <c>reset</c>, which runs <see cref="Reset"/>.
     /// </summary>
-    public static Command CreateCommand(Settings settings, JsonDialect json, Log log)
+    public static Command CreateCommand(Settings settings, JsonFormat json, Log log)
     {
         Parameter<string> named = new(
             "category-or-key",
@@ -37,7 +37,7 @@ internal static class ResetCommand
         };
     }
 
-    private static Result<JsonObject?> Reset(Settings settings, JsonDialect json, string named, Log log)
+    private static Result<JsonObject?> Reset(Settings settings, JsonFormat json, string named, Log log)
     {
         if (settings.Find(named) is { Ok: true } setting)
         {

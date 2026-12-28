@@ -20,7 +20,7 @@ namespace Magic.PrefabImporter;
 /// brings. A field of a component that holds the default of its type is left out, unless the export asks for the
 /// defaults. A tag that this run has no name for fails the export.
 /// </remarks>
-internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagNames) : IAssetExporter<Prefab>
+internal sealed class Exporter(Assets assets, JsonFormat json, TagNames tagNames) : IAssetExporter<Prefab>
 {
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 

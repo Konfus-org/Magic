@@ -11,7 +11,7 @@ namespace Magic.Setting;
 public sealed class SettingProperty
 {
     private readonly App _app;
-    private readonly JsonDialect _json;
+    private readonly JsonFormat _json;
     private readonly object _owner;
 
     // Settings of the same type with the default values; null for a part that its gem makes, which has none.
@@ -25,7 +25,7 @@ public sealed class SettingProperty
 
     internal SettingProperty(
         App app,
-        JsonDialect json,
+        JsonFormat json,
         object owner,
         object? defaults,
         JsonPropertyInfo member,

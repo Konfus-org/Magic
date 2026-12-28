@@ -886,7 +886,7 @@ public sealed class AssetsTests
             Assets = new Assets(
                 files,
                 folders,
-                new JsonDialect(Registration.Core.Given.Contexts, Handles),
+                new JsonFormat(Registration.Core.Given.Contexts, Handles),
                 Handles,
                 new AssetCache(files, folders, _app, time, log),
                 Events,

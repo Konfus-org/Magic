@@ -17,7 +17,7 @@ public sealed class ComponentJsonConverterTests
     [Fact]
     public void AComponentIsWrittenWithTheNameOfItsType()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         IComponent component = new Transform { Position = new Vector3(1, 2, 3) };
 
         JsonElement written = json.Write(component, typeof(IComponent)).Value;
@@ -28,7 +28,7 @@ public sealed class ComponentJsonConverterTests
     [Fact]
     public void AComponentIsReadAsTheTypeThatItsNameGives()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         IComponent component = new Transform { Position = new Vector3(1, 2, 3) };
         JsonElement written = json.Write(component, typeof(IComponent)).Value;
 
@@ -44,14 +44,14 @@ public sealed class ComponentJsonConverterTests
     [InlineData("""[]""")]
     public void AReadFailsForAValueThatNamesNoComponent(string json)
     {
-        JsonDialect dialect = CreateDialect();
+        JsonFormat format = CreateFormat();
 
-        Result<object> read = dialect.Read(JsonElement.Parse(json), typeof(IComponent));
+        Result<object> read = format.Read(JsonElement.Parse(json), typeof(IComponent));
 
         Assert.False(read.Ok);
     }
 
     // As a run makes it, over Core's own components.
-    private static JsonDialect CreateDialect() =>
+    private static JsonFormat CreateFormat() =>
         new(Registration.Core.Given.Contexts, new HandleRecords(), new ComponentJsonConverter(new ComponentTypes()));
 }

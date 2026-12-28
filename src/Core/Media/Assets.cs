@@ -73,7 +73,7 @@ public sealed class Assets : Disposable
 
     private readonly Folders _folders;
 
-    private readonly JsonDialect _json;
+    private readonly JsonFormat _json;
 
     private readonly Log _log;
 
@@ -110,7 +110,7 @@ public sealed class Assets : Disposable
     internal Assets(
         IFileSystem files,
         Folders folders,
-        JsonDialect json,
+        JsonFormat json,
         HandleRecords handles,
         AssetCache assetCache,
         EventCoordinator events,

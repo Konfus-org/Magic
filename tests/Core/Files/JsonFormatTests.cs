@@ -14,7 +14,7 @@ namespace Magic.Tests.Files;
 /// <summary>
 /// How the files of Magic write their values in JSON.
 /// </summary>
-public sealed class JsonDialectTests
+public sealed class JsonFormatTests
 {
     [Fact]
     public void AFileThatStartsWithAByteOrderMarkIsRead()
@@ -22,7 +22,7 @@ public sealed class JsonDialectTests
         using TestRun run = new();
         byte[] file = [.. Encoding.UTF8.Preamble, .. """{"keys":[{"at":1,"value":2}]}"""u8];
 
-        Result<Curve> read = run.Get<JsonDialect>().Read<Curve>(file);
+        Result<Curve> read = run.Get<JsonFormat>().Read<Curve>(file);
 
         Assert.Equal([new CurveKey(1, 2)], read.Value?.Keys);
     }
@@ -35,7 +35,7 @@ public sealed class JsonDialectTests
     {
         using TestRun run = new();
 
-        Result<Curve> read = run.Get<JsonDialect>().Read<Curve>(Encoding.UTF8.GetBytes(text));
+        Result<Curve> read = run.Get<JsonFormat>().Read<Curve>(Encoding.UTF8.GetBytes(text));
 
         Assert.False(read.Ok);
     }
@@ -46,7 +46,7 @@ public sealed class JsonDialectTests
         using TestRun run = new();
         Camera camera = new() { Near = 0.25f };
 
-        Result<JsonElement> written = run.Get<JsonDialect>().Write(camera, typeof(Camera), includesDefaults: false);
+        Result<JsonElement> written = run.Get<JsonFormat>().Write(camera, typeof(Camera), includesDefaults: false);
 
         Assert.Equal("""{"near":0.25}""", written.Value.GetRawText());
     }
@@ -57,7 +57,7 @@ public sealed class JsonDialectTests
         using TestRun run = new();
         Curve curve = new() { Keys = [] };
 
-        Result<JsonElement> written = run.Get<JsonDialect>().Write(curve, typeof(Curve), includesDefaults: true);
+        Result<JsonElement> written = run.Get<JsonFormat>().Write(curve, typeof(Curve), includesDefaults: true);
 
         Assert.Equal("""{"keys":[]}""", written.Value.GetRawText());
     }
@@ -67,7 +67,7 @@ public sealed class JsonDialectTests
     {
         using TestRun run = new();
 
-        Result<JsonNode?> written = run.Get<JsonDialect>().WriteNode(ScreenSection.TopLeft, typeof(ScreenSection));
+        Result<JsonNode?> written = run.Get<JsonFormat>().WriteNode(ScreenSection.TopLeft, typeof(ScreenSection));
 
         Assert.Equal("top_left", (string?)written.Value);
     }
@@ -77,7 +77,7 @@ public sealed class JsonDialectTests
     {
         using TestRun run = new();
 
-        Result<JsonTypeInfo> found = run.Get<JsonDialect>().FindJsonType(typeof(JsonDialectTests));
+        Result<JsonTypeInfo> found = run.Get<JsonFormat>().FindJsonType(typeof(JsonFormatTests));
 
         Assert.False(found.Ok);
     }

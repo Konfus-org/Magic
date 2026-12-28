@@ -16,7 +16,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void TheOtherKeysOfAScriptAreReadAsItsValues()
     {
-        (ScriptValueSets sets, JsonDialect json) = CreateDialect();
+        (ScriptValueSets sets, JsonFormat json) = CreateFormat();
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
 
@@ -26,7 +26,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AScriptOfAPrefabIsReadAsNotStarted()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "speed": 2 }]"""u8);
 
@@ -36,7 +36,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AScriptThatASaveKeptIsReadAsStarted()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
 
@@ -46,7 +46,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void TheStartedKeyIsNotAValueOfTheScript()
     {
-        (ScriptValueSets sets, JsonDialect json) = CreateDialect();
+        (ScriptValueSets sets, JsonFormat json) = CreateFormat();
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("""[{ "id": 3, "started": true, "health": 1 }]"""u8);
 
@@ -56,7 +56,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AStartedScriptIsWrittenWithTheStartedKey()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
         scripts.Keep(new AssetHandle<Script>(3), ScriptValues.None);
@@ -69,7 +69,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AScriptThatDidNotStartIsWrittenWithNoStartedKey()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
         ScriptContainer scripts = default;
         scripts.Add(new AssetHandle<Script>(3));
 
@@ -81,7 +81,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void TheValuesOfAScriptAreWrittenAsKeysBesideItsId()
     {
-        (ScriptValueSets sets, JsonDialect json) = CreateDialect();
+        (ScriptValueSets sets, JsonFormat json) = CreateFormat();
         ScriptContainer scripts = default;
         scripts.Add(
             new AssetHandle<Script>(3),
@@ -100,9 +100,9 @@ public sealed class ScriptContainerJsonConverterTests
     [InlineData("""[{ "id": 3 }, { "id": 3 }]""")]
     public void AReadFailsForScriptsThatAnEntityCannotHave(string json)
     {
-        (_, JsonDialect dialect) = CreateDialect();
+        (_, JsonFormat format) = CreateFormat();
 
-        Result<object> read = dialect.Read(JsonElement.Parse(json), typeof(ScriptContainer));
+        Result<object> read = format.Read(JsonElement.Parse(json), typeof(ScriptContainer));
 
         Assert.False(read.Ok);
     }
@@ -110,21 +110,21 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.Core;
+        JsonFormat json = JsonFormat.Core;
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("[]"u8);
 
         Assert.False(read.Ok);
     }
 
-    // A new store, and the dialect that reads and writes its sets.
-    private static (ScriptValueSets Sets, JsonDialect Json) CreateDialect()
+    // A new store, and the format that reads and writes its sets.
+    private static (ScriptValueSets Sets, JsonFormat Json) CreateFormat()
     {
         ScriptValueSets sets = new();
 
         return (
             sets,
-            new JsonDialect(
+            new JsonFormat(
                 Registration.Core.Given.Contexts,
                 new HandleRecords(),
                 new ScriptContainerJsonConverter(sets)

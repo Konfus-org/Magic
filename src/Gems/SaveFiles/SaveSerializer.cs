@@ -16,7 +16,7 @@ namespace Magic.SaveFiles;
 /// prefabs make. A file whose header does not say the version that this class reads is refused with the reason. A
 /// component that does not fit its type is left out, and the rest is read.
 /// </remarks>
-internal sealed class SaveSerializer(JsonDialect json, Log log) : ISaveSerializer
+internal sealed class SaveSerializer(JsonFormat json, Log log) : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.

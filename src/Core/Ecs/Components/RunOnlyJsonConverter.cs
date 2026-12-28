@@ -9,7 +9,7 @@ namespace Magic.Ecs.Components;
 /// </summary>
 /// <remarks>
 /// It is a type whose value is only the number of what the run holds, or <see cref="IComponent"/>, whose types the
-/// gems of the run declare. The type names this converter. The <see cref="JsonDialect"/> of a run has the converter
+/// gems of the run declare. The type names this converter. The <see cref="JsonFormat"/> of a run has the converter
 /// that reads and writes it.
 /// </remarks>
 internal sealed class RunOnlyJsonConverter<T> : JsonConverter<T>
@@ -20,5 +20,5 @@ internal sealed class RunOnlyJsonConverter<T> : JsonConverter<T>
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => throw CreateRefusal();
 
     private static NotSupportedException CreateRefusal() =>
-        new($"A {typeof(T).Name} is read and written only with the {nameof(JsonDialect)} that the run provides.");
+        new($"A {typeof(T).Name} is read and written only with the {nameof(JsonFormat)} that the run provides.");
 }

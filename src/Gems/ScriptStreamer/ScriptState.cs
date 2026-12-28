@@ -18,7 +18,7 @@ namespace Magic.ScriptStreamer;
 /// by its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
 /// the log one time. Game thread.
 /// </remarks>
-internal sealed class ScriptState(JsonDialect json, Log log)
+internal sealed class ScriptState(JsonFormat json, Log log)
 {
     // The members that did not go into a save or come back out of one, as Class.member, each logged one time.
     private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];

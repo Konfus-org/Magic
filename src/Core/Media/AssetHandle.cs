@@ -26,7 +26,7 @@ public readonly record struct AssetHandle<T>(ulong Id) : IAssetHandle
 }
 
 /// <summary>
-/// An <see cref="AssetHandle{T}"/> of any type, for code that has only its value, such as the JSON dialect.
+/// An <see cref="AssetHandle{T}"/> of any type, for code that has only its value, such as the JSON format.
 /// </summary>
 internal interface IAssetHandle
 {

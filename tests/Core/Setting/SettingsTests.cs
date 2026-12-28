@@ -26,7 +26,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetByKeyHoldsAcrossARegistration()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -48,7 +48,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetByKeyChangesTheSettingsInPlace()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -68,7 +68,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void ConfigureBeforeAProjectOpensReachesTheGemMadeLater()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -88,7 +88,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetFailsForTextThatIsNotTheValueOfTheProperty()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -104,7 +104,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void TextThatIsNotTheValueOfThePropertyLeavesTheValue()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -125,7 +125,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetRefusesAReadOnlyProperty()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -139,7 +139,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetOfAPropertyThatRequiresARestartRestartsTheRun()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -156,7 +156,7 @@ public sealed partial class SettingsTests
     public async Task SavedSettingsOpenWithTheProject()
     {
         MemoryFileSystem files = new();
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext()) { Project = CreateProject() };
         Settings saving = CreateSettings(app, log, files);
@@ -182,7 +182,7 @@ public sealed partial class SettingsTests
     public async Task ARuntimeOnlyPropertyIsNotSaved()
     {
         MemoryFileSystem files = new();
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext()) { Project = CreateProject() };
         Settings saving = CreateSettings(app, log, files);
@@ -208,7 +208,7 @@ public sealed partial class SettingsTests
     public async Task AValueSetBackToItsDefaultIsNoLongerSaved()
     {
         MemoryFileSystem files = new();
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext()) { Project = CreateProject() };
         Settings saving = CreateSettings(app, log, files);
@@ -247,7 +247,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void ResetGivesAPropertyItsDefault()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -268,7 +268,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void FindGivesThePropertyOfAKeyInAnyCase()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -284,7 +284,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void TheSettingsOfAGemThatEndedAreNotFound()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -298,7 +298,7 @@ public sealed partial class SettingsTests
     [Fact]
     public void ASettingThatAnotherPartHasIsNotRegisteredAgain()
     {
-        JsonDialect json = CreateDialect();
+        JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
         using App app = new(new FakeContext());
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
@@ -318,8 +318,8 @@ public sealed partial class SettingsTests
         Assert.Equal(new Size(640, 480), second.Resolution);
     }
 
-    // The dialect of the run whose gem has the settings: the store writes their values with it.
-    private static JsonDialect CreateDialect() =>
+    // The format of the run whose gem has the settings: the store writes their values with it.
+    private static JsonFormat CreateFormat() =>
         new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
 
     private static Settings CreateSettings(App app, Log log, MemoryFileSystem files) =>

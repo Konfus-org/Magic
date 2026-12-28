@@ -108,7 +108,7 @@ public sealed record WorldChanges(
     internal WorldChanges TakeFrom(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IComponent>> files,
-        JsonDialect json,
+        JsonFormat json,
         ScriptValueSets sets
     )
     {
@@ -206,7 +206,7 @@ public sealed record WorldChanges(
 
     // Sets each field of component that still holds what it has in before to what it has in file. The component is a
     // copy that nothing else holds, in a box that the setters write into.
-    private static IComponent TakeFields(IComponent component, IComponent before, IComponent file, JsonDialect json)
+    private static IComponent TakeFields(IComponent component, IComponent before, IComponent file, JsonFormat json)
     {
         Result<JsonTypeInfo> type = json.FindJsonType(component.GetType());
         foreach (JsonPropertyInfo field in type.Ok ? type.Value.Properties : [])

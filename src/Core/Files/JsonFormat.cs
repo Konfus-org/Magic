@@ -11,7 +11,7 @@ using Magic.Utils;
 namespace Magic.Files;
 
 /// <summary>
-/// The one JSON dialect for each file that the engine reads, which fails loudly on a misspelled or broken file.
+/// The one JSON format for each file that the engine reads, which fails loudly on a misspelled or broken file.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -28,26 +28,26 @@ namespace Magic.Files;
 /// <para>
 /// A run makes its own, from Core's context and the one of each gem that runs
 /// (<see cref="Gem.GemDescription.Json"/>), and the services give it. Take that one. A component such as
-/// <see cref="Ecs.Components.Renderer"/> holds only the number of what the run holds for it, so only the dialect of
+/// <see cref="Ecs.Components.Renderer"/> holds only the number of what the run holds for it, so only the format of
 /// that run reads and writes it.
 /// </para>
 /// </remarks>
-public sealed class JsonDialect
+public sealed class JsonFormat
 {
-    // The dialect without the defaults of each type.
+    // The format without the defaults of each type.
     private readonly JsonSerializerOptions _withoutDefaults;
 
-    // The dialect with each member by its name in C#.
+    // The format with each member by its name in C#.
     private readonly JsonSerializerOptions _members;
 
     /// <summary>
-    /// Makes the dialect of the types of <paramref name="contexts"/>.
+    /// Makes the format of the types of <paramref name="contexts"/>.
     /// </summary>
     /// <remarks>
     /// Each asset handle that it reads goes into <paramref name="handles"/>. Each of <paramref name="converters"/> goes
     /// before the converter that its type names.
     /// </remarks>
-    internal JsonDialect(
+    internal JsonFormat(
         IEnumerable<JsonSerializerContext> contexts,
         HandleRecords handles,
         params ReadOnlySpan<JsonConverter> converters
@@ -97,7 +97,7 @@ public sealed class JsonDialect
     }
 
     /// <summary>
-    /// The dialect, for .NET's serializer itself:
+    /// The format, for .NET's serializer itself:
     /// <c>JsonSerializer.Deserialize(text, json.Options.GetTypeInfo(type))</c>.
     /// </summary>
     /// <remarks>
@@ -111,17 +111,17 @@ public sealed class JsonDialect
     public JsonSerializerOptions Indented { get; }
 
     /// <summary>
-    /// The dialect of Core's own types, for code with no run, such as the read of the project file that says which
+    /// The format of Core's own types, for code with no run, such as the read of the project file that says which
     /// gems run.
     /// </summary>
     /// <remarks>
-    /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the dialect that the
+    /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the format that the
     /// services give.
     /// </remarks>
-    internal static JsonDialect Core { get; } = new(Registration.Core.Given.Contexts, new HandleRecords());
+    internal static JsonFormat Core { get; } = new(Registration.Core.Given.Contexts, new HandleRecords());
 
     /// <summary>
-    /// Reads <paramref name="utf8"/> in the dialect.
+    /// Reads <paramref name="utf8"/> in the format.
     /// </summary>
     /// <remarks>
     /// It skips a byte order mark, which some editors on Windows write.
@@ -156,7 +156,7 @@ public sealed class JsonDialect
     }
 
     /// <summary>
-    /// Writes <paramref name="value"/> in the dialect.
+    /// Writes <paramref name="value"/> in the format.
     /// </summary>
     /// <remarks>
     /// It fails for a type that the serializer does not take, or one that refers to itself.
@@ -164,7 +164,7 @@ public sealed class JsonDialect
     public Result<JsonElement> Write(object? value, Type type) => Write(value, type, Options);
 
     /// <summary>
-    /// Writes <paramref name="value"/> in the dialect, with or without the defaults of its type.
+    /// Writes <paramref name="value"/> in the format, with or without the defaults of its type.
     /// </summary>
     /// <remarks>
     /// Without <paramref name="includesDefaults"/>, it is what a person writes in a file: at each depth, a member that
@@ -244,7 +244,7 @@ public sealed class JsonDialect
 
         foreach (JsonPropertyInfo member in described.Properties)
         {
-            // A member that nothing can set is not read back, so it stays as the dialect has it. A required member
+            // A member that nothing can set is not read back, so it stays as the format has it. A required member
             // stays too, because the reader refuses a file without it.
             if (member.Get is not { } read || member.Set is null || member.IsRequired)
                 continue;

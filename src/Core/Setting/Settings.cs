@@ -48,8 +48,8 @@ public sealed class Settings
 
     private readonly Folders _folders;
 
-    // Core's dialect: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
-    // written with the dialect of the run that made the gem.
+    // Core's format: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
+    // written with the format of the run that made the gem.
 
     // Whether a new value of a setting that requires a restart restarts the run.
     private readonly bool _canRestart;
@@ -117,7 +117,7 @@ public sealed class Settings
         if (saved.Count > 0)
         {
             written = await _files
-                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, JsonDialect.Core.Indented), cancel)
+                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, JsonFormat.Core.Indented), cancel)
                 .ConfigureAwait(false);
         }
         else
@@ -156,9 +156,9 @@ public sealed class Settings
     }
 
     // Settings that the store makes: the defaults, then the overrides, then the values given at launch. The
-    // subscription ends them: their values go back into the table. json is the dialect of the run.
+    // subscription ends them: their values go back into the table. json is the format of the run.
     internal (TSettings Settings, Subscription Registered) Register<TSettings>(
-        JsonDialect json,
+        JsonFormat json,
         JsonTypeInfo<TSettings> jsonType,
         string category,
         Func<Log, TSettings> create
@@ -173,7 +173,7 @@ public sealed class Settings
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
     // properties are those of the JSON type of TSettings, which may be an interface of the part.
     internal Subscription Register<TSettings>(
-        JsonDialect json,
+        JsonFormat json,
         TSettings part,
         JsonTypeInfo<TSettings> jsonType,
         string category
@@ -216,7 +216,7 @@ public sealed class Settings
 
     // Lists the members of the JSON type that can be read, each under its key, and gives them their values.
     private Subscription Register(
-        JsonDialect json,
+        JsonFormat json,
         object part,
         object? defaults,
         JsonTypeInfo jsonType,
@@ -264,7 +264,7 @@ public sealed class Settings
 
     // Gives the property its override and the value given at launch, which wins. An override that cannot be read is
     // left out, with a warning, and goes from the table.
-    private void GiveValue(JsonDialect json, SettingProperty property, Dictionary<string, JsonElement> overrides)
+    private void GiveValue(JsonFormat json, SettingProperty property, Dictionary<string, JsonElement> overrides)
     {
         if (property.IsReadOnly)
             return;
@@ -276,7 +276,7 @@ public sealed class Settings
                 property.Load(read.Value);
             else if (kept.ValueKind == JsonValueKind.Null && property.CanBeNull)
             {
-                // The dialect takes JSON's null as no value, but it is the value of a property that was set to null.
+                // The format takes JSON's null as no value, but it is the value of a property that was set to null.
                 property.Load(null);
             }
             else
@@ -314,7 +314,7 @@ public sealed class Settings
 
         Result<byte[]> bytes = _files.ReadBytes(file);
         Result<Dictionary<string, JsonElement>> read = bytes.Ok
-            ? JsonDialect.Core.Read<Dictionary<string, JsonElement>>(bytes.Value)
+            ? JsonFormat.Core.Read<Dictionary<string, JsonElement>>(bytes.Value)
             : Result.Failure(bytes.Error);
         if (!read.Ok)
         {
@@ -333,7 +333,7 @@ public sealed class Settings
 
     private sealed record Registered(
         Type Part,
-        JsonDialect Json,
+        JsonFormat Json,
         List<SettingProperty> Properties,
         Dictionary<string, JsonElement> Overrides
     );

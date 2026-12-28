@@ -53,7 +53,7 @@ public sealed class FlickerTests
         Flicker saved = new() { Depth = 0 };
         saved.Start(entity, world);
         world.Mutate<PointLight>(entity).Intensity = 40;
-        Flicker copy = Saves.Copy(run.Get<JsonDialect>(), saved);
+        Flicker copy = Saves.Copy(run.Get<JsonFormat>(), saved);
         copy.Start(entity, world);
 
         copy.Update(run.CreateNextFrame() with { SimSec = 0.2 }, entity, world);

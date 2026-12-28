@@ -18,7 +18,7 @@ internal static class SettingsQuery
     /// <summary>
     /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
     /// </summary>
-    public static Command CreateCommand(Settings settings, JsonDialect json)
+    public static Command CreateCommand(Settings settings, JsonFormat json)
     {
         Parameter<string?> named = new(
             "category-or-key",
@@ -36,7 +36,7 @@ internal static class SettingsQuery
         };
     }
 
-    public static JsonObject Describe(Settings settings, JsonDialect json, string? named)
+    public static JsonObject Describe(Settings settings, JsonFormat json, string? named)
     {
         JsonArray rows = [];
         foreach (SettingProperty property in settings.All)

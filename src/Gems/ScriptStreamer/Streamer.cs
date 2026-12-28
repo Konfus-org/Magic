@@ -30,7 +30,7 @@ namespace Magic.ScriptStreamer;
 /// runs there until its file or the values of its slot change, or the next run. A behavior far from the cameras updates
 /// less often (<see cref="Pacing"/>), unless its entity is global. Game thread.
 /// </remarks>
-internal sealed class Streamer(World world, Assets assets, JsonDialect json, PacingSettings pacing, Log log)
+internal sealed class Streamer(World world, Assets assets, JsonFormat json, PacingSettings pacing, Log log)
     : Disposable,
         IHookIntoWorldSave
 {

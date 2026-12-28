@@ -18,7 +18,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void ASetIsReadAsItWasWritten()
     {
-        (MaterialSets sets, JsonDialect json) = CreateDialect();
+        (MaterialSets sets, JsonFormat json) = CreateFormat();
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(40) };
         stone.Overrides["tint"] = new MaterialParam { X = 2 };
         MaterialSet set = sets.Add(stone, new MaterialInstance { Handle = new AssetHandle<Material>(41) });
@@ -32,7 +32,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void ASlotThatSetsNoParamIsWrittenAsItsHandleAlone()
     {
-        (MaterialSets sets, JsonDialect json) = CreateDialect();
+        (MaterialSets sets, JsonFormat json) = CreateFormat();
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(42) };
         JsonElement handle = json.Write(stone.Handle, typeof(AssetHandle<Material>)).Value;
 
@@ -44,7 +44,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void ASlotThatSetsAParamIsWrittenWithItsOverrides()
     {
-        (MaterialSets sets, JsonDialect json) = CreateDialect();
+        (MaterialSets sets, JsonFormat json) = CreateFormat();
         MaterialInstance stone = new() { Handle = new AssetHandle<Material>(43) };
         stone.Overrides["tint"] = new MaterialParam { X = 2 };
 
@@ -56,7 +56,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadFailsForMoreSlotsThanTheCapacity()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
         JsonElement handle = json.Write(new AssetHandle<Material>(44), typeof(AssetHandle<Material>)).Value;
         string slots = string.Join(',', Enumerable.Repeat(handle.GetRawText(), MaterialSet.Capacity + 1));
 
@@ -68,7 +68,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnArray()
     {
-        (_, JsonDialect json) = CreateDialect();
+        (_, JsonFormat json) = CreateFormat();
 
         Result<object> read = json.Read(JsonElement.Parse("5"), typeof(MaterialSet));
 
@@ -78,7 +78,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.Core;
+        JsonFormat json = JsonFormat.Core;
 
         Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialSet));
 
@@ -88,21 +88,21 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AWriteWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.Core;
+        JsonFormat json = JsonFormat.Core;
 
         Result<JsonElement> written = json.Write(new Renderer(), typeof(Renderer));
 
         Assert.False(written.Ok);
     }
 
-    // A new store, and the dialect that reads and writes its sets.
-    private static (MaterialSets Sets, JsonDialect Json) CreateDialect()
+    // A new store, and the format that reads and writes its sets.
+    private static (MaterialSets Sets, JsonFormat Json) CreateFormat()
     {
         MaterialSets sets = new(new FakeTime());
 
         return (
             sets,
-            new JsonDialect(Registration.Core.Given.Contexts, new HandleRecords(), new MaterialSetJsonConverter(sets))
+            new JsonFormat(Registration.Core.Given.Contexts, new HandleRecords(), new MaterialSetJsonConverter(sets))
         );
     }
 }

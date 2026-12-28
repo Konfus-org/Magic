@@ -45,7 +45,7 @@ internal static class SettingPaths
     /// The value of <paramref name="property"/>, or of the member that <paramref name="members"/> name, as JSON, or why
     /// there is none.
     /// </summary>
-    public static Result<JsonNode?> Read(JsonDialect json, SettingProperty property, string[] members)
+    public static Result<JsonNode?> Read(JsonFormat json, SettingProperty property, string[] members)
     {
         object? value = property.Value;
         if (members.Length == 0)
@@ -63,12 +63,7 @@ internal static class SettingPaths
     /// Writes <paramref name="values"/> into <paramref name="property"/>, or into the member that
     /// <paramref name="members"/> name, or returns why not.
     /// </summary>
-    public static Result Write(
-        JsonDialect json,
-        SettingProperty property,
-        string[] members,
-        ReadOnlySpan<string> values
-    )
+    public static Result Write(JsonFormat json, SettingProperty property, string[] members, ReadOnlySpan<string> values)
     {
         if (members.Length == 0)
             return property.Set(values);

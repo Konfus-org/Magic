@@ -27,7 +27,7 @@ internal static class ImportCommand
     public static Command CreateCommand(
         Project project,
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         IProgress<LoadProgress> progress,
         Log log
@@ -79,7 +79,7 @@ internal static class ImportCommand
     private static async Task<Result<JsonObject?>> ImportAsync(
         Project project,
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         IProgress<LoadProgress> progress,
         string file,

@@ -861,9 +861,9 @@ public sealed partial class StreamerTests
                     ))
                     .Provides(static services => new TextImporter<Prefab>(
                         ".prefab",
-                        text => ReadPost(services.Get<JsonDialect>(), text)
+                        text => ReadPost(services.Get<JsonFormat>(), text)
                     ))
-                    .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
+                    .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonFormat>()))
         );
     }
 
@@ -890,7 +890,7 @@ public sealed partial class StreamerTests
     }
 
     // Reads a prefab of one entity, whose scripts are the JSON of the file.
-    private static Result<Prefab> ReadPost(JsonDialect json, string text)
+    private static Result<Prefab> ReadPost(JsonFormat json, string text)
     {
         Result<ScriptContainer> scripts = json.Read<ScriptContainer>(Encoding.UTF8.GetBytes(text));
 

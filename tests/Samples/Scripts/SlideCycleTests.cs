@@ -63,7 +63,7 @@ public sealed class SlideCycleTests
         SlideCycle saved = CreateSlide();
         saved.Start(entity, world);
         saved.Update(run.CreateNextFrame() with { SimSec = 8 }, entity, world);
-        SlideCycle copy = Saves.Copy(run.Get<JsonDialect>(), saved);
+        SlideCycle copy = Saves.Copy(run.Get<JsonFormat>(), saved);
         copy.Start(entity, world);
 
         copy.Update(run.CreateNextFrame() with { SimSec = 1 }, entity, world);

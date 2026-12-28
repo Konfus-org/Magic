@@ -8,7 +8,7 @@ namespace Magic.Media.Pipeline;
 /// </summary>
 /// <remarks>
 /// They are the assets that the asset it makes depends on. Each import starts its own record, which the reads of the
-/// <see cref="JsonDialect"/> and the finds of <see cref="Assets"/> in its flow add to, also on other threads. An import
+/// <see cref="JsonFormat"/> and the finds of <see cref="Assets"/> in its flow add to, also on other threads. An import
 /// that another import waits for records its own. A read outside an import records nothing.
 /// </remarks>
 internal sealed class HandleRecords

@@ -273,15 +273,15 @@ internal sealed class Commands(IFileSystem files, Log log)
         // A person reads the answer of a query, so it is indented. A tool reads each other answer, as one line.
         bool isSubject = command.Name.StartsWith($"{Query} ", StringComparison.Ordinal);
         if (!isSubject && command.Name != Query)
-            return Result.Success(answer.ToJsonString(JsonDialect.Core.Options));
+            return Result.Success(answer.ToJsonString(JsonFormat.Core.Options));
 
         // The query of a path writes its file itself, because its log line says what the file holds.
         if (!isSubject || arguments.Get(QueryCommand.Output) is not { } file)
-            return Result.Success(answer.ToJsonString(JsonDialect.Core.Indented));
+            return Result.Success(answer.ToJsonString(JsonFormat.Core.Indented));
 
         Result written = QueryCommand.WriteAnswer(
             files,
-            JsonDialect.Core,
+            JsonFormat.Core,
             file,
             answer,
             $"The answer of {command.Name} is in",

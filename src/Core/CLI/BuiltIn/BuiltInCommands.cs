@@ -40,7 +40,7 @@ internal static class BuiltInCommands
             .Provides(static services => new SetCommand(
                 services.Get<App>(),
                 services.Get<Settings>(),
-                services.Get<JsonDialect>(),
+                services.Get<JsonFormat>(),
                 services.Get<Assets>(),
                 services.Get<World>(),
                 services.Get<Threads>(),
@@ -53,7 +53,7 @@ internal static class BuiltInCommands
                 QueryCommand.CreateCommand(
                     services.Get<Settings>(),
                     services.Get<IFileSystem>(),
-                    services.Get<JsonDialect>(),
+                    services.Get<JsonFormat>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
@@ -81,7 +81,7 @@ internal static class BuiltInCommands
                 ImportCommand.CreateCommand(
                     GetProject(services),
                     services.Get<IFileSystem>(),
-                    services.Get<JsonDialect>(),
+                    services.Get<JsonFormat>(),
                     services.Get<Assets>(),
                     GetProgress(services),
                     services.Get<Log>()
@@ -92,7 +92,7 @@ internal static class BuiltInCommands
             )
             .Command(static services => services.Get<SetCommand>().CreateCommand())
             .Command(static services =>
-                ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
+                ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonFormat>(), services.Get<Log>())
             )
             .Command(static services => SpawnCommand.CreateCommand(services.Get<Assets>(), services.Get<World>()))
             .Command(static services =>
@@ -124,7 +124,7 @@ internal static class BuiltInCommands
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Folders>(),
-                    services.Get<JsonDialect>(),
+                    services.Get<JsonFormat>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<TagNames>(),
@@ -133,14 +133,14 @@ internal static class BuiltInCommands
             )
             .Command(static services =>
                 ComponentsQuery.CreateCommand(
-                    services.Get<JsonDialect>(),
+                    services.Get<JsonFormat>(),
                     services.Get<ComponentTypes>(),
                     services.Get<Log>()
                 )
             )
             .Command(static services => AssetQuery.CreateCommand(services.Get<Assets>()))
             .Command(static services =>
-                SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>())
+                SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonFormat>())
             )
             .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
             .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>()))

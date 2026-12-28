@@ -15,7 +15,7 @@ namespace Magic.DomainImporter;
 /// Each <c>.chunk</c> file in the folder, named <c>x_y_z</c>, is that chunk, and each <c>.global</c> file is at the
 /// domain's origin. The file holds the domain's settings, such as <c>chunkSize</c>, so <c>{}</c> is enough.
 /// </remarks>
-internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter<Domain>
+internal sealed class Importer(Assets assets, JsonFormat json) : IAssetImporter<Domain>
 {
     public ImmutableArray<string> Extensions { get; } = [".domain"];
 

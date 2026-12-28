@@ -13,14 +13,14 @@ public static class Registration
         gem.Json(JsonTypes.Default)
             .Provides(static services => new Importer(
                 services.Get<Assets>(),
-                services.Get<JsonDialect>(),
+                services.Get<JsonFormat>(),
                 services.Get<ComponentTypes>(),
                 services.Get<TagNames>(),
                 services.Get<Log>()
             ))
             .Provides(static services => new Exporter(
                 services.Get<Assets>(),
-                services.Get<JsonDialect>(),
+                services.Get<JsonFormat>(),
                 services.Get<TagNames>()
             ));
 }

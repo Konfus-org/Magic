@@ -104,7 +104,7 @@ internal sealed class Gems : Disposable
             gems.Add(gem);
         }
 
-        // The JSON dialect of the run reads the types of each gem and never changes, so what it is made from joins the
+        // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
         // services here: after the last gem, and before the first part that reads a file.
         services.Add(new JsonContexts([.. core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)]));
 
@@ -173,7 +173,7 @@ internal sealed class Gems : Disposable
                     gem.Name,
                     parts =>
                     {
-                        (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonDialect>());
+                        (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonFormat>());
                         Track(registered);
 
                         return made;

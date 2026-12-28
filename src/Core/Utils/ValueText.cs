@@ -20,9 +20,9 @@ public static class ValueText
     /// several parts; or tells why they are not one.
     /// </summary>
     /// <remarks>
-    /// <paramref name="json"/> is the dialect of the run, which the services give. A value of a component needs it.
+    /// <paramref name="json"/> is the format of the run, which the services give. A value of a component needs it.
     /// </remarks>
-    public static Result<object> Parse(JsonDialect json, Type type, ReadOnlySpan<string> words)
+    public static Result<object> Parse(JsonFormat json, Type type, ReadOnlySpan<string> words)
     {
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
@@ -78,7 +78,7 @@ public static class ValueText
     /// Writes <paramref name="value"/> as <see cref="Parse"/> reads it: one word for each part of a value that has
     /// several parts, else JSON.
     /// </summary>
-    public static string Format(JsonDialect json, object value)
+    public static string Format(JsonFormat json, object value)
     {
         JsonPropertyInfo[] parts = json.FindJsonType(value.GetType()) is { Ok: true } jsonType
             ? GetParts(jsonType.Value)
@@ -90,7 +90,7 @@ public static class ValueText
     }
 
     // A bare word reads as a JSON string, for text or a choice.
-    private static Result<object> ParseOne(JsonDialect json, Type type, string text)
+    private static Result<object> ParseOne(JsonFormat json, Type type, string text)
     {
         Result<JsonElement> element = json.Read<JsonElement>(Encoding.UTF8.GetBytes(ToJson(text)));
         if (!element.Ok)
@@ -107,7 +107,7 @@ public static class ValueText
         return read;
     }
 
-    private static string FormatOne(JsonDialect json, object? value)
+    private static string FormatOne(JsonFormat json, object? value)
     {
         Result<JsonElement> written = json.Write(value, value?.GetType() ?? typeof(object));
         if (!written.Ok)

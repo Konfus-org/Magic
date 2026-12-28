@@ -13,7 +13,7 @@ internal static class Saves
     /// <summary>
     /// A new copy of <paramref name="script"/> with the values that a save keeps of it.
     /// </summary>
-    public static T Copy<T>(JsonDialect json, T script)
+    public static T Copy<T>(JsonFormat json, T script)
         where T : class, IScript
     {
         Result<object> read = json.Read(Write(json, script), typeof(T));
@@ -24,7 +24,7 @@ internal static class Saves
     /// <summary>
     /// The values that a save keeps of <paramref name="script"/>, as JSON.
     /// </summary>
-    public static JsonElement Write<T>(JsonDialect json, T script)
+    public static JsonElement Write<T>(JsonFormat json, T script)
         where T : class, IScript
     {
         Result<JsonElement> written = json.Write(script, typeof(T));

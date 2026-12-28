@@ -35,7 +35,7 @@ internal static class DomainQuery
         Project project,
         IFileSystem files,
         Folders folders,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         World world,
         TagNames tagNames,
@@ -158,7 +158,7 @@ internal static class DomainQuery
 
     // value as a JSON node of its own, with or without the defaults of its type, or null when JSON cannot hold it,
     // which it logs.
-    private static JsonNode? WriteNode(JsonDialect json, object value, Type type, bool includesDefaults, Log log)
+    private static JsonNode? WriteNode(JsonFormat json, object value, Type type, bool includesDefaults, Log log)
     {
         Result<JsonElement> written = json.Write(value, type, includesDefaults);
         if (!written.Ok)
@@ -198,7 +198,7 @@ internal static class DomainQuery
         Project project,
         IFileSystem files,
         Folders folders,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         World world,
         TagNames tagNames,
@@ -253,7 +253,7 @@ internal static class DomainQuery
         Dictionary<ulong, Material> Used,
         HashSet<ulong> Drawn
     )> DescribeEntitiesAsync(
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         MaterialSets materialSets,
         TagNames tagNames,
@@ -330,7 +330,7 @@ internal static class DomainQuery
     }
 
     // Each component of the entity, by its type's name, with only the fields that differ from the type's defaults.
-    private static JsonObject DescribeComponents(JsonDialect json, Assets assets, Spawned entity, Log log)
+    private static JsonObject DescribeComponents(JsonFormat json, Assets assets, Spawned entity, Log log)
     {
         JsonObject components = [];
         foreach (IComponent component in entity.Components)
@@ -348,7 +348,7 @@ internal static class DomainQuery
 
     // What the prefab holds where the live world holds something else: only the fields that differ, by the type's
     // name. A script that moves a light or an entity shows here as the value it started from.
-    private static JsonObject? DescribeBase(JsonDialect json, Assets assets, Spawned entity, PlacedPart part, Log log)
+    private static JsonObject? DescribeBase(JsonFormat json, Assets assets, Spawned entity, PlacedPart part, Log log)
     {
         JsonObject held = [];
         foreach (IComponent component in part.Part.Components)
@@ -380,7 +380,7 @@ internal static class DomainQuery
     // a param, as the handle of each slot is in the Renderer component already. It reads each material the slots
     // name into used, for the materials block.
     private static async Task<JsonArray> DescribeSlotsAsync(
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         ImmutableArray<MaterialInstance> materials,
         Dictionary<ulong, Material> used,
@@ -425,7 +425,7 @@ internal static class DomainQuery
     // Each material that the world draws with, one time, by its handle: the shader, the transparency, the sides
     // and the params of its shader's struct that it sets.
     private static JsonArray DescribeMaterials(
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         Dictionary<ulong, Material> used,
         Log log
@@ -447,7 +447,7 @@ internal static class DomainQuery
     // space, and the material slot of each of its meshes, in the order that the model holds them. What the importer
     // did to the file's axes, units and texture coordinates is the importer's own, and its gem prints it.
     private static async Task<JsonArray> DescribeModelsAsync(
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         HashSet<ulong> drawn,
         Log log,
@@ -502,7 +502,7 @@ internal static class DomainQuery
 
     // value as JSON with only what differs from the defaults of its type, and each handle in it resolved; null
     // when it holds nothing but defaults.
-    private static JsonNode? WriteResolved(JsonDialect json, Assets assets, object value, Type type, Log log)
+    private static JsonNode? WriteResolved(JsonFormat json, Assets assets, object value, Type type, Log log)
     {
         if (WriteNode(json, value, type, includesDefaults: false, log) is not { } set || set is JsonObject { Count: 0 })
             return null;

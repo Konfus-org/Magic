@@ -95,7 +95,7 @@ internal static class Registration
             .Provides(static services => new Assets(
                 services.Get<IFileSystem>(),
                 services.Get<Folders>(),
-                services.Get<JsonDialect>(),
+                services.Get<JsonFormat>(),
                 services.Get<HandleRecords>(),
                 services.Get<AssetCache>(),
                 services.Get<EventCoordinator>(),
@@ -109,7 +109,7 @@ internal static class Registration
             .Provides(static _ => new TagNames())
             .Provides(static services => new MaterialSets(services.Get<TimeProvider>()))
             .Provides(static _ => new ScriptValueSets())
-            .Provides(static services => new JsonDialect(
+            .Provides(static services => new JsonFormat(
                 services.Get<JsonContexts>().All,
                 services.Get<HandleRecords>(),
                 new ComponentJsonConverter(services.Get<ComponentTypes>()),
@@ -126,7 +126,7 @@ internal static class Registration
                 services.Get<Metrics>(),
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
-                services.Get<JsonDialect>(),
+                services.Get<JsonFormat>(),
                 services.Find<IEcs>(),
                 services.Find<ISaveSerializer>(),
                 services.Get<TimeProvider>(),
@@ -158,17 +158,17 @@ internal static class Registration
             .Component(JsonTypes.Default.Volume)
             .Asset<Audio>()
             .Asset<Curve>()
-            .Provides(static services => new JsonAssetFile<Curve>(services.Get<JsonDialect>(), ".curve"))
+            .Provides(static services => new JsonAssetFile<Curve>(services.Get<JsonFormat>(), ".curve"))
             .Asset<Domain>()
             .Asset<Font>()
             .Asset<Icon>()
-            .Provides(static services => new JsonAssetFile<Icon>(services.Get<JsonDialect>(), ".icon"))
+            .Provides(static services => new JsonAssetFile<Icon>(services.Get<JsonFormat>(), ".icon"))
             .Asset<Material>()
-            .Provides(static services => new JsonAssetFile<Material>(services.Get<JsonDialect>(), ".mat"))
+            .Provides(static services => new JsonAssetFile<Material>(services.Get<JsonFormat>(), ".mat"))
             .Asset<Model>()
             .Asset<Prefab>()
             .Asset<RenderTexture>()
-            .Provides(static services => new JsonAssetFile<RenderTexture>(services.Get<JsonDialect>(), ".rtex"))
+            .Provides(static services => new JsonAssetFile<RenderTexture>(services.Get<JsonFormat>(), ".rtex"))
             .Asset<Script>()
             .Asset<Shader>()
             .Provides(static _ => new ShaderFile())

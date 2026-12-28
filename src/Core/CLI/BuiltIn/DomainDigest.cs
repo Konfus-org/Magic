@@ -38,7 +38,7 @@ internal static class DomainDigest
 {
     public static async Task<JsonObject> DescribeAsync(
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         ImmutableArray<DomainQuery.Spawned> spawned,
         Log log,
@@ -111,7 +111,7 @@ internal static class DomainDigest
 
     private static async Task<JsonObject> DescribeAsync(
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         Assets assets,
         PlacedPart part,
         Dictionary<ulong, string> assetDigests,

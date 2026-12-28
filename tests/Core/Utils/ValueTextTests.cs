@@ -18,7 +18,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        Result<object> read = ValueText.Parse(run.Get<JsonDialect>(), typeof(Transparency), ["masked"]);
+        Result<object> read = ValueText.Parse(run.Get<JsonFormat>(), typeof(Transparency), ["masked"]);
 
         Assert.Equal(Transparency.Masked, read.Value);
     }
@@ -29,7 +29,7 @@ public sealed class ValueTextTests
         using TestRun run = new();
 
         Result<object> read = ValueText.Parse(
-            run.Get<JsonDialect>(),
+            run.Get<JsonFormat>(),
             typeof(ImmutableArray<string>),
             ["door", "window"]
         );
@@ -44,7 +44,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        Result<object> read = ValueText.Parse(run.Get<JsonDialect>(), typeof(Size), words);
+        Result<object> read = ValueText.Parse(run.Get<JsonFormat>(), typeof(Size), words);
 
         Assert.Equal(new Size(2560, 1440), read.Value);
     }
@@ -54,7 +54,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        Result<object> read = ValueText.Parse(run.Get<JsonDialect>(), typeof(Size), ["1", "2", "3"]);
+        Result<object> read = ValueText.Parse(run.Get<JsonFormat>(), typeof(Size), ["1", "2", "3"]);
 
         Assert.Contains("Width, Height", read.Error, StringComparison.Ordinal);
     }
@@ -64,7 +64,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        Result<object> read = ValueText.Parse(run.Get<JsonDialect>(), typeof(Size), []);
+        Result<object> read = ValueText.Parse(run.Get<JsonFormat>(), typeof(Size), []);
 
         Assert.Contains(nameof(Size), read.Error, StringComparison.Ordinal);
     }
@@ -74,7 +74,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        Result<object> read = ValueText.Parse(run.Get<JsonDialect>(), typeof(Transparency), ["9"]);
+        Result<object> read = ValueText.Parse(run.Get<JsonFormat>(), typeof(Transparency), ["9"]);
 
         Assert.Contains(nameof(Transparency.Masked), read.Error, StringComparison.Ordinal);
     }
@@ -84,7 +84,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        string text = ValueText.Format(run.Get<JsonDialect>(), new Size(2560, 1440));
+        string text = ValueText.Format(run.Get<JsonFormat>(), new Size(2560, 1440));
 
         Assert.Equal("2560 1440", text);
     }
@@ -98,7 +98,7 @@ public sealed class ValueTextTests
     {
         using TestRun run = new();
 
-        string text = ValueText.Format(run.Get<JsonDialect>(), value);
+        string text = ValueText.Format(run.Get<JsonFormat>(), value);
 
         Assert.Equal(expected, text);
     }

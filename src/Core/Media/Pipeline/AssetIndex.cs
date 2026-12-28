@@ -259,7 +259,7 @@ internal sealed record AssetIndex
     /// </summary>
     internal static Result<IndexedFile> ReadSidecar(
         IFileSystem files,
-        JsonDialect json,
+        JsonFormat json,
         string sidecar,
         string path,
         string file

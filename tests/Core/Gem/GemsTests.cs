@@ -421,7 +421,7 @@ public sealed partial class GemsTests
     {
         using TestRun run = new(static gem => gem.Json(GemsTestsJson.Default));
 
-        Result<JsonTypeInfo> found = run.Get<JsonDialect>().FindJsonType(type);
+        Result<JsonTypeInfo> found = run.Get<JsonFormat>().FindJsonType(type);
 
         Assert.Equal(isRead, found.Ok);
     }

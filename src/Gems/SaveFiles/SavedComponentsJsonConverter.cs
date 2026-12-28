@@ -15,7 +15,7 @@ namespace Magic.SaveFiles;
 /// component type any more. One such component must not cost the player the rest of the world, so the entity goes
 /// without it, as an entity of a prefab file does. The log gets one error for each type, not one for each entity.
 /// </remarks>
-internal sealed class SavedComponentsJsonConverter(JsonDialect json, Log log)
+internal sealed class SavedComponentsJsonConverter(JsonFormat json, Log log)
     : JsonConverter<IReadOnlyDictionary<string, IComponent>>
 {
     // The types with an error in the log.
@@ -49,5 +49,5 @@ internal sealed class SavedComponentsJsonConverter(JsonDialect json, Log log)
         Utf8JsonWriter writer,
         IReadOnlyDictionary<string, IComponent> value,
         JsonSerializerOptions options
-    ) => throw new NotSupportedException("A save is written with the dialect alone.");
+    ) => throw new NotSupportedException("A save is written with the format alone.");
 }

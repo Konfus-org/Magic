@@ -33,7 +33,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
     /// read in parallel.
     /// </remarks>
-    public AssetDirectory Read(IFileSystem files, JsonDialect json, Log log)
+    public AssetDirectory Read(IFileSystem files, JsonFormat json, Log log)
     {
         Result<IndexedFile[]> read = ReadUnder(files, json, Folder, log);
         if (!read.Ok)
@@ -52,7 +52,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// <remarks>
     /// A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
     /// </remarks>
-    public AssetDirectory Refresh(IFileSystem files, JsonDialect json, IReadOnlySet<string> touched, Log log)
+    public AssetDirectory Refresh(IFileSystem files, JsonFormat json, IReadOnlySet<string> touched, Log log)
     {
         // Most changes are in one directory: each other one stays as it is, with no sort.
         if (!touched.Any(path => FindFile(path) is not null))
@@ -129,7 +129,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
         [.. found.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
 
     // The assets at full on disk now: the file there when a sidecar makes it an asset, or those under the folder there.
-    private IndexedFile[] ReadAt(IFileSystem files, JsonDialect json, string full, Log log)
+    private IndexedFile[] ReadAt(IFileSystem files, JsonFormat json, string full, Log log)
     {
         string sidecar = full + IndexedFile.Sidecar;
         if (files.FileExists(sidecar))
@@ -141,7 +141,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     }
 
     // The assets that the sidecars under folder make, read in parallel, or why the folder could not be listed.
-    private Result<IndexedFile[]> ReadUnder(IFileSystem files, JsonDialect json, string folder, Log log)
+    private Result<IndexedFile[]> ReadUnder(IFileSystem files, JsonFormat json, string folder, Log log)
     {
         Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + IndexedFile.Sidecar, recursive: true);
         if (!sidecars.Ok)
@@ -154,7 +154,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     }
 
     // The file that sidecar makes an asset, or null, with a log, when it is not one.
-    private IndexedFile? ReadOne(IFileSystem files, JsonDialect json, string sidecar, Log log)
+    private IndexedFile? ReadOne(IFileSystem files, JsonFormat json, string sidecar, Log log)
     {
         string file = sidecar[..^IndexedFile.Sidecar.Length];
         string path = GetPath(file);

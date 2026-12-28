@@ -1399,7 +1399,7 @@ public sealed class WorldTests
             new TestProject { EntryPoint = new AssetHandle<Domain>(Scene.YardId) },
             yard: string.Empty,
             field: string.Empty,
-            static gem => gem.Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonDialect>()))
+            static gem => gem.Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonFormat>()))
         );
         run.Files.WriteText("Tests/Bush.prefab", bush);
 
