@@ -22,7 +22,14 @@ internal static class DevContext
             IFileSystem.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic")
         );
 
-        return new AppContext(TimeProvider.System, files, folders, new GemLoader(files, folders), IsDebug);
+        return new AppContext(
+            TimeProvider.System,
+            files,
+            folders,
+            new GemLoader(files, folders),
+            Terminal: null,
+            IsDebug
+        );
     }
 #endif
 }

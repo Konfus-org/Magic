@@ -103,10 +103,9 @@ public sealed class TestRun : Disposable
         _app.Owner = project.Owner;
         _app.Project = opened;
         Track(_app);
-        Track(_app.Log.Register(Logged));
+        Track(_app.Services.Get<Debugging.Log>().Register(Logged));
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
-        _app.StartLifetime();
         _gems = new Gems(_context.Gems, _app.Services);
         Track(_gems);
     }

@@ -1,3 +1,4 @@
+using Magic.Setting;
 using Magic.Testing;
 using Xunit;
 using Log = Magic.Debugging.Log;
@@ -19,24 +20,18 @@ public sealed class CommandLineTests : IDisposable
 
     private readonly Lines _logged = new();
 
-    private readonly App _app;
+    private App? _app;
 
-    public CommandLineTests()
-    {
-        _app = new FakeContext(_files).CreateApp();
-        _app.Log.Register(_logged);
-    }
-
-    public void Dispose() => _app.Dispose();
+    public void Dispose() => _app?.Dispose();
 
     [Fact]
     public void OpenSetsTheProjectOfTheFile()
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath]);
+        App app = Launch("open", ProjectPath);
 
-        Assert.Equal(ProjectPath, _app.Project?.Path);
+        Assert.Equal(ProjectPath, app.Project?.Path);
     }
 
     [Fact]
@@ -44,9 +39,9 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, "--headless"]);
+        App app = Launch("open", ProjectPath, "--headless");
 
-        Assert.True(_app.IsHeadless);
+        Assert.True(app.IsHeadless);
     }
 
     [Fact]
@@ -54,9 +49,9 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, "--name", "my run"]);
+        App app = Launch("open", ProjectPath, "--name", "my run");
 
-        Assert.Equal("my run", _app.Name);
+        Assert.Equal("my run", app.Name);
     }
 
     [Fact]
@@ -64,25 +59,25 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, "--owner", "Wizard"]);
+        App app = Launch("open", ProjectPath, "--owner", "Wizard");
 
-        Assert.Equal("Wizard", _app.Owner?.Name);
+        Assert.Equal("Wizard", app.Owner?.Name);
     }
 
     [Fact]
     public void ALineWithNoCommandDoesNotApply()
     {
-        _app.RunCommandLine(["--headless"]);
+        App app = Launch("--headless");
 
-        Assert.Equal(1, _app.Run());
+        Assert.Equal(1, app.Run());
     }
 
     [Fact]
     public void AnUnknownOptionDoesNotApply()
     {
-        _app.RunCommandLine(["open", ProjectPath, "--no-such-option"]);
+        App app = Launch("open", ProjectPath, "--no-such-option");
 
-        Assert.Equal(1, _app.Run());
+        Assert.Equal(1, app.Run());
     }
 
     [Theory]
@@ -92,9 +87,9 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, option, "warn"]);
+        App app = Launch("open", ProjectPath, option, "warn");
 
-        Assert.Equal(Log.Level.Warn, _app.Log.MinLevel);
+        Assert.Equal(Log.Level.Warn, app.Services.Get<Log>().MinLevel);
     }
 
     [Fact]
@@ -102,19 +97,19 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, "--fail-on-error"]);
+        App app = Launch("open", ProjectPath, "--fail-on-error");
 
-        Assert.True(_app.Log.IsErrorFatal);
+        Assert.True(app.Services.Get<Log>().IsErrorFatal);
     }
 
     [Fact]
     public void ConfigureKeepsEachValueForTheGemThatHasTheSetting()
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
-        _app.RunCommandLine(["open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5"]);
+        App app = Launch("open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5");
 
         // No gem has them here, so the settings say which ones they kept.
-        _app.Settings.ReportUnknownKeys();
+        app.Services.Get<Settings>().ReportUnknownKeys();
 
         Assert.Collection(
             _logged.Errors,
@@ -128,7 +123,7 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.RunCommandLine(["open", ProjectPath, "--configure", "Garden.Soil"]);
+        App app = Launch("open", ProjectPath, "--configure", "Garden.Soil");
 
         Assert.Contains("Garden.Soil", Assert.Single(_logged.Errors), StringComparison.Ordinal);
     }
@@ -136,8 +131,17 @@ public sealed class CommandLineTests : IDisposable
     [Fact]
     public void AProjectThatDoesNotReadIsAnErrorWithItsPath()
     {
-        _app.RunCommandLine(["open", ProjectPath]);
+        App app = Launch("open", ProjectPath);
 
         Assert.Contains(ProjectPath, Assert.Single(_logged.Errors), StringComparison.Ordinal);
+    }
+
+    // The app as the process starts it with a command line. The log keeps its lines for a sink that comes later.
+    private App Launch(params string[] commandLine)
+    {
+        _app = new FakeContext(_files).CreateApp(commandLine);
+        _app.Services.Get<Log>().Register(_logged);
+
+        return _app;
     }
 }

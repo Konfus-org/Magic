@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using System.Globalization;
-using System.Linq;
 using Magic.CLI;
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
@@ -35,68 +32,69 @@ public sealed class App : Disposable
     // How long the platform thread waits between its turns when no platform gem waits on the OS.
     private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
 
-    // Exit cancels it. That also cancels the Lifetime of each run.
-    private readonly CancellationTokenSource _exiting;
+    private readonly IGemLoader _gemLoader;
 
+    private readonly TimeProvider _time;
+
+    private readonly Log _log;
+
+    private readonly Settings _settings;
+
+    private readonly Commands _commands;
+
+    private readonly ITerminal _terminal;
+
+    private readonly AppExit _exit;
+
+    // Canceled when the run ends. Each run gets a new one.
     private CancellationTokenSource _lifetime;
-
-    // What the exit waits for: each open Critical, written whole. With _isExitAsked, under _criticalLock.
-    private ImmutableArray<Critical> _critical = [];
-
-    private readonly Lock _criticalLock = new();
 
     // The owner asks for a restart from its own thread, while the game thread can be making the next run's lifetime.
     private readonly Lock _lifetimeLock = new();
 
-    // True after Exit.
-    private bool _isExitAsked;
-
-    // After Exit, fires at the next time limit of an open Critical.
-    private readonly ITimer _criticalLimit;
-
-    private readonly IGemLoader _gemLoader;
-
     // True when the command line had an answer to print, such as the help.
-    private bool _isCommandLineAnswered;
+    private readonly bool _isCommandLineAnswered;
 
     internal App(string[] commandLine, AppContext context)
     {
         _gemLoader = context.GemLoader;
-        Time = context.Time;
-        Log = new Log(Time);
+        _time = context.Time;
+        _log = new Log(_time);
+        _settings = new Settings(this, context.Files, context.Folders, context.IsDebug, _log);
+        _commands = new Commands(context.Files, _log);
 
-        Settings = new Settings(this, context.Files, context.Folders, context.IsDebug, Log);
-        Commands = new Commands(context.Files, Log);
-        Track(Commands.Register(Registration.Core.Name, BuiltInCommands.CreateForApp(this)));
-
-        _exiting = Track(new CancellationTokenSource());
-        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+        // An exit ends the lifetime of each run.
+        _exit = Track(new AppExit(_time, _log));
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exit.Token);
         Track(() => _lifetime.Dispose());
-        _criticalLimit = Track(
-            Time.CreateTimer(
-                _ => WaitForCriticalCompletionOrTimeout(),
-                null,
-                Timeout.InfiniteTimeSpan,
-                Timeout.InfiniteTimeSpan
-            )
-        );
 
         // The terminal is tracked last, so it ends first.
-        Terminal = context.Terminal ?? new Terminal(this, Log);
-        Track(() => (Terminal as IDisposable)?.Dispose());
+        _terminal = context.Terminal ?? new Terminal(this, _log);
+        Track(() => (_terminal as IDisposable)?.Dispose());
 
         // What outlasts a run. Each other service is a part of Core or of a gem, which a run adds and takes away.
         Services.Add(this);
-        Services.Add(Time);
-        Services.Add(Log);
-        Services.Add(new Assert(context.Folders, Time, Log));
+        Services.Add(_time);
+        Services.Add(_log);
+        Services.Add(new Assert(context.Folders, _time, _log));
         Services.Add(context.Files);
         Services.Add(context.Folders);
-        Services.Add(Settings);
-        Services.Add(Commands);
-        Services.Add(Terminal);
+        Services.Add(_settings);
+        Services.Add(_commands);
+        Services.Add(_terminal);
+        Services.Add(_exit);
 
-        RunCommandLine(commandLine);
+        // The command line that the process starts with runs as the CLI runs a line: open and a project, with the
+        // options that say how the process runs.
+        Track(_commands.Register(Registration.Core.Name, BuiltInCommands.CreateForApp(this)));
+        _log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
+        Result<string> answer = _commands.Run(commandLine);
+        if (!answer.Ok)
+            _log.Error($"The command line was not run: {answer.Error}");
+        else if (answer.Value.Length > 0)
+            _terminal.WriteResult(answer.Value);
+
+        _isCommandLineAnswered = answer is { Ok: true, Value.Length: > 0 };
     }
 
     /// <summary>
@@ -127,8 +125,11 @@ public sealed class App : Disposable
             if (value?.Path == field?.Path)
                 return;
 
+            // The first project ends no run: there is none before it.
+            bool hasRun = field is not null;
             field = value;
-            Restart();
+            if (hasRun)
+                Restart();
         }
     }
 
@@ -167,7 +168,8 @@ public sealed class App : Disposable
                 return;
 
             field = value;
-            Restart();
+            if (Project is not null)
+                Restart();
         }
     }
 
@@ -180,21 +182,8 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
-    internal TimeProvider Time { get; }
-
     // What outlasts a run, and during a run also each part of Core and of a gem.
     internal Services Services { get; } = new();
-
-    internal Log Log { get; }
-
-    internal Settings Settings { get; }
-
-    internal Commands Commands { get; }
-
-    internal ITerminal Terminal { get; }
-
-    // True after Exit: the process ends when the run ends.
-    internal bool IsExiting => _exiting.IsCancellationRequested;
 
     /// <summary>
     /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
@@ -202,7 +191,7 @@ public sealed class App : Disposable
     /// </summary>
     public void ExitNow(string asker)
     {
-        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
         Environment.Exit(0);
     }
 
@@ -212,23 +201,7 @@ public sealed class App : Disposable
     /// <remarks>
     /// While a <see cref="Critical"/> is open, the exit waits until the last one ends or passes its time limit.
     /// </remarks>
-    public void Exit()
-    {
-        lock (_criticalLock)
-        {
-            if (_critical.Length > 0 && !_isExitAsked)
-            {
-                Log.Info(
-                    $"Exits when {string.Join(" and ", _critical.Select(finish => finish.Name))} finishes.",
-                    onScreen: true
-                );
-            }
-
-            _isExitAsked = true;
-        }
-
-        WaitForCriticalCompletionOrTimeout();
-    }
+    public void Exit() => _exit.Ask();
 
     /// <summary>
     /// Ends the run.
@@ -242,52 +215,14 @@ public sealed class App : Disposable
             _lifetime.Cancel();
     }
 
-    // A Critical starts: an exit waits for it, up to its limit from now.
-    internal void StartCritical(Critical finish)
-    {
-        finish.StartedTimestamp = Time.GetTimestamp();
-        lock (_criticalLock)
-        {
-            _critical = _critical.Add(finish);
-        }
-
-        WaitForCriticalCompletionOrTimeout();
-    }
-
-    // A Critical ends: the exit that waits for it goes on once no other is open.
-    internal void EndCritical(Critical finish)
-    {
-        lock (_criticalLock)
-        {
-            _critical = _critical.Remove(finish);
-        }
-
-        WaitForCriticalCompletionOrTimeout();
-    }
-
-    // Runs the command line that Magic starts with, as the CLI runs a line: open and a project, with the options that
-    // say how the process runs.
-    internal void RunCommandLine(string[] commandLine)
-    {
-        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
-
-        Result<string> answer = Commands.Run(commandLine);
-        if (!answer.Ok)
-            Log.Error($"The command line was not run: {answer.Error}");
-        else if (answer.Value.Length > 0)
-            Terminal.WriteResult(answer.Value);
-
-        _isCommandLineAnswered = answer is { Ok: true, Value.Length: > 0 };
-    }
-
     // Plays the project, each run all new, until the process exits. A restart, another project or another mode ends
     // a run, and the next run starts.
     internal int Run()
     {
         // A command line that opened nothing and answered nothing, such as one with options alone, is a mistake.
-        if (Project is null && Log.ErrorCount == 0 && !_isCommandLineAnswered)
+        if (Project is null && _log.ErrorCount == 0 && !_isCommandLineAnswered)
         {
-            Log.Error(
+            _log.Error(
                 "The command line has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
             );
         }
@@ -300,37 +235,38 @@ public sealed class App : Disposable
             if (FindExitCode() is { } code)
                 return code;
 
-            // The lifetime starts before the project is read, so a change of the project from here on ends this run.
-            StartLifetime();
             if (Project is not { } project)
                 continue;
 
-            Log.Info($"Running {project.Name} in {(IsHeadless ? "headless" : "GUI")} mode.");
+            _log.Info($"Running {project.Name} in {(IsHeadless ? "headless" : "GUI")} mode.");
 
             // The code is loaded first, so it unloads last: after the gems that use it.
-            using LoadedGems loaded = _gemLoader.Load(project, Log);
+            using LoadedGems loaded = _gemLoader.Load(project, _log);
             using Gems gems = new(loaded, Services);
             Play(savedWorld);
 
             // The world is saved while the gems are still whole.
-            Log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
+            _log.Info($"Closing {project.Name} and {(_exit.IsExiting ? "exiting" : "restarting")}.");
             savedWorld = IsNext(project) ? Services.Get<World>().StartSaveAsync() : null;
+
+            // A change of the project from here on ends the next run, which then plays the new project.
+            StartLifetime();
         }
     }
 
-    // Gives the next run a new Lifetime. It is already canceled if the process exits.
+    // Gives the next run a new Lifetime, as a run ends. It is already canceled if the process exits.
     internal void StartLifetime()
     {
         lock (_lifetimeLock)
         {
             _lifetime.Dispose();
-            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exit.Token);
         }
     }
 
     // Whether the next run is project again, so that it takes up the world of this run. After an error that ends the
     // process, no run is next.
-    internal bool IsNext(Project project) => !IsExiting && Project == project && !Log.HasFatalError;
+    internal bool IsNext(Project project) => !_exit.IsExiting && Project == project && !_log.HasFatalError;
 
     // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
     private static void RunFixedSteps(Gems gems, in Frame frame, ref double owedSec, ref double fixedSec)
@@ -352,25 +288,25 @@ public sealed class App : Disposable
     // done, or the project did not open.
     private int? FindExitCode()
     {
-        if (Log.HasFatalError)
+        if (_log.HasFatalError)
         {
-            Log.Critical($"Exiting with code 2 due to logged errors. Error count: {Log.ErrorCount}");
+            _log.Critical($"Exiting with code 2 due to logged errors. Error count: {_log.ErrorCount}");
 
             return 2;
         }
 
         if (Project is null)
-            return Log.ErrorCount == 0 ? 0 : 1;
+            return _log.ErrorCount == 0 ? 0 : 1;
 
-        return IsExiting ? 0 : null;
+        return _exit.IsExiting ? 0 : null;
     }
 
     // One run, until its lifetime ends. The world starts as the last run saved it, or from the entry point of the
     // project.
     private void Play(Task<Result<byte[]>>? savedWorld)
     {
-        Settings.ReportUnknownKeys();
-        Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(Log);
+        _settings.ReportUnknownKeys();
+        Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(_log);
         ExitIfNoWindow();
 
         PumpThreads(savedWorld);
@@ -381,7 +317,7 @@ public sealed class App : Disposable
         if (IsHeadless || Window is not null)
             return;
 
-        Log.Warn(
+        _log.Warn(
             "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
         );
         Exit();
@@ -391,21 +327,29 @@ public sealed class App : Disposable
     // again for what ends, after the last frame of the game thread.
     private void PumpThreads(Task<Result<byte[]>>? savedWorld)
     {
+        Gems gems = Services.Get<Gems>();
         Threads threads = Services.Get<Threads>();
+        World world = Services.Get<World>();
+        EventCoordinator events = Services.Get<EventCoordinator>();
+        FrameHandoff frames = Services.Get<FrameHandoff>();
+        Metrics metrics = Services.Get<Metrics>();
 
-        using Subscription renderThread = threads.Start(EngineThread.Render, PumpRenderThread);
-        Services.Get<World>().Start(savedWorld?.WaitAsync(Lifetime), Terminal.Progress, Lifetime);
-        using Subscription gameThread = threads.Start(EngineThread.Game, PumpGameThread);
+        using Subscription renderThread = threads.Start(
+            EngineThread.Render,
+            () => PumpRenderThread(gems, threads, frames, metrics)
+        );
+        world.Start(savedWorld?.WaitAsync(Lifetime), _terminal.Progress, Lifetime);
+        using Subscription gameThread = threads.Start(
+            EngineThread.Game,
+            () => PumpGameThread(gems, threads, world, events, frames, metrics)
+        );
 
-        PumpPlatformThread();
+        PumpPlatformThread(gems, threads);
     }
 
     // Each turn: what was posted to the thread, then the events of the OS, which the platform gem waits for.
-    private void PumpPlatformThread()
+    private void PumpPlatformThread(Gems gems, Threads threads)
     {
-        Gems gems = Services.Get<Gems>();
-        Threads threads = Services.Get<Threads>();
-
         while (!Lifetime.IsCancellationRequested)
         {
             threads.Pump(EngineThread.Platform);
@@ -418,15 +362,15 @@ public sealed class App : Disposable
 
     // Each frame waits until the render thread has taken it. So the next frame is worked out while this one draws,
     // and the game thread never runs more than one frame ahead.
-    private void PumpGameThread()
+    private void PumpGameThread(
+        Gems gems,
+        Threads threads,
+        World world,
+        EventCoordinator events,
+        FrameHandoff frames,
+        Metrics metrics
+    )
     {
-        Gems gems = Services.Get<Gems>();
-        Threads threads = Services.Get<Threads>();
-        World world = Services.Get<World>();
-        EventCoordinator events = Services.Get<EventCoordinator>();
-        FrameHandoff frames = Services.Get<FrameHandoff>();
-        Metrics metrics = Services.Get<Metrics>();
-
         Frame frame = default;
         double owedSec = 0;
         double fixedSec = 0;
@@ -438,22 +382,22 @@ public sealed class App : Disposable
             threads.Pump(EngineThread.Game);
 
             // Under --fail-on-error, the first error ends the run.
-            if (Log.HasFatalError)
+            if (_log.HasFatalError)
                 Exit();
 
             // The platform thread ends this thread when it next wakes. Until then, an ended run gets no frame.
             if (Lifetime.IsCancellationRequested)
                 continue;
 
-            long worldStart = metrics.StepDurations.Start(Time);
+            long worldStart = metrics.StepDurations.Start(_time);
             world.Pump();
             metrics.StepDurations.RecordSince(
                 worldStart,
-                Time,
+                _time,
                 new KeyValuePair<string, object?>(Metrics.StepTag, "World")
             );
 
-            frame = frame.Next(Time, world.FrameTimeScale) with
+            frame = frame.Next(_time, world.FrameTimeScale) with
             {
                 IsPaused = world.IsTimeStill,
                 Events = events.Take(),
@@ -463,80 +407,33 @@ public sealed class App : Disposable
             if (frame.Index > 0)
                 metrics.FrameDurations.Record(frame.AppDeltaSec);
 
-            workStart ??= Time.GetTimestamp();
+            workStart ??= _time.GetTimestamp();
             gems.Update(frame);
             RunFixedSteps(gems, frame, ref owedSec, ref fixedSec);
             gems.LateUpdate(frame);
             frames.Publish(frame.Index);
-            metrics.FrameWorkDurations.RecordSince(workStart.Value, Time);
+            metrics.FrameWorkDurations.RecordSince(workStart.Value, _time);
 
             frames.WaitUntilTaken(frame.Index);
-            workStart = Time.GetTimestamp();
+            workStart = _time.GetTimestamp();
         }
     }
 
     // The render thread never waits for the game thread: each frame draws the newest frame that was published.
-    private void PumpRenderThread()
+    private void PumpRenderThread(Gems gems, Threads threads, FrameHandoff frames, Metrics metrics)
     {
-        Gems gems = Services.Get<Gems>();
-        Threads threads = Services.Get<Threads>();
-        FrameHandoff frames = Services.Get<FrameHandoff>();
-        Metrics metrics = Services.Get<Metrics>();
-
         Frame frame = default;
         while (threads.IsRunning(EngineThread.Render))
         {
             threads.Pump(EngineThread.Render);
             frames.Take();
 
-            frame = frame.Next(Time, timeScale: 1);
+            frame = frame.Next(_time, timeScale: 1);
             if (frame.Index > 0)
                 metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
             gems.Render(frame);
             frames.MarkDrawn();
         }
-    }
-
-    // After Exit: stops the wait for each open Critical past its time limit, with a warning. Then exits when none is
-    // open, else looks again at the next limit.
-    private void WaitForCriticalCompletionOrTimeout()
-    {
-        lock (_criticalLock)
-        {
-            if (!_isExitAsked || _exiting.IsCancellationRequested)
-                return;
-
-            long now = Time.GetTimestamp();
-            TimeSpan next = TimeSpan.MaxValue;
-            ImmutableArray<Critical> open = _critical;
-            foreach (Critical finish in open)
-            {
-                TimeSpan left = finish.Limit - Time.GetElapsedTime(finish.StartedTimestamp, now);
-                if (left > TimeSpan.Zero)
-                {
-                    next = left < next ? left : next;
-
-                    continue;
-                }
-
-                Log.Warn(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
-                    )
-                );
-                _critical = _critical.Remove(finish);
-            }
-
-            if (_critical.Length > 0)
-            {
-                _criticalLimit.Change(next, Timeout.InfiniteTimeSpan);
-
-                return;
-            }
-        }
-
-        _exiting.Cancel();
     }
 }

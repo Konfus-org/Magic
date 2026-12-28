@@ -40,7 +40,7 @@ public sealed class AppTests
 
         app.Restart();
 
-        Assert.False(app.IsExiting);
+        Assert.False(app.Services.Get<AppExit>().IsExiting);
     }
 
     [Fact]
@@ -69,8 +69,9 @@ public sealed class AppTests
     public void ANewProjectEndsTheRun()
     {
         using App app = CreateApp();
-
         app.Project = CreateProject("First.magic");
+
+        app.Project = CreateProject("Second.magic");
 
         Assert.True(app.Lifetime.IsCancellationRequested);
     }
@@ -91,6 +92,7 @@ public sealed class AppTests
     public void ANewModeEndsTheRun()
     {
         using App app = CreateApp();
+        app.Project = CreateProject("First.magic");
 
         app.IsHeadless = true;
 

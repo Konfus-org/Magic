@@ -22,7 +22,7 @@ namespace Magic.Utils;
 /// </remarks>
 public sealed class Critical : IDisposable
 {
-    private readonly App _app;
+    private readonly AppExit _exit;
 
     private int _isEnded;
 
@@ -34,10 +34,10 @@ public sealed class Critical : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, TimeSpan.FromHours(1));
-        _app = app;
+        _exit = app.Services.Get<AppExit>();
         Name = name;
         Limit = limit;
-        app.StartCritical(this);
+        _exit.Start(this);
     }
 
     internal string Name { get; }
@@ -50,6 +50,6 @@ public sealed class Critical : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _isEnded, 1) == 0)
-            _app.EndCritical(this);
+            _exit.End(this);
     }
 }

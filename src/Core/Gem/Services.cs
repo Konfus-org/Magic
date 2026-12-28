@@ -86,8 +86,8 @@ public sealed class Services
     internal void Add(Type type, string owner, Func<Services, object> create) =>
         _entries.Add(type, new Entry(owner) { Create = create });
 
-    // Each service that is added from now on leaves when the subscription is disposed: the parts of one run.
-    internal Subscription StartRun()
+    // Each service that the gems add from now on leaves when the subscription is disposed, as the gems end.
+    internal Subscription StartGems()
     {
         HashSet<Type> lasting = [.. _entries.Keys];
 

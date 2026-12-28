@@ -40,7 +40,7 @@ internal static class OpenCommand
             if (domain.Ok)
             {
                 Result opened = await world
-                    .OpenAsync(domain.Value, app.Terminal.Progress, cancel)
+                    .OpenAsync(domain.Value, app.Services.Get<ITerminal>().Progress, cancel)
                     .ConfigureAwait(false);
 
                 return opened.Ok ? Command.Done : Result.Failure($"{path} did not open: {opened.Error}");

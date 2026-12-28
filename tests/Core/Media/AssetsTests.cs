@@ -878,8 +878,7 @@ public sealed class AssetsTests
             Track(Metrics);
 
             // A new project ends the run that was. The next run starts here, as the app starts it.
-            _app.StartLifetime();
-            Log log = _app.Log;
+            Log log = _app.Services.Get<Log>();
             files.CreateDirectory(Folder);
             Assets = new Assets(
                 files,

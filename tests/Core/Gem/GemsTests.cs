@@ -77,7 +77,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         using App app = CreateApp();
-        Log log = app.Log;
+        Log log = app.Services.Get<Log>();
         using Gems gems = new([TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))], CreateServices(app));
 
         log.Info(Marker);
@@ -90,7 +90,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         using App app = CreateApp();
-        Log log = app.Log;
+        Log log = app.Services.Get<Log>();
         RegisteredGem gem = TestRun.CreateGem(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
@@ -443,7 +443,7 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         using App app = CreateApp();
-        Log log = app.Log;
+        Log log = app.Services.Get<Log>();
         Gems first = new([], CreateServices(app));
         first.Dispose();
         log.Info(Marker);
@@ -464,7 +464,6 @@ public sealed partial class GemsTests
             Gems = [],
             Path = "Tests.magic",
         };
-        app.StartLifetime();
 
         return app.Services;
     }

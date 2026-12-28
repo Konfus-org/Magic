@@ -28,10 +28,10 @@ internal sealed class FakeContext(MemoryFileSystem files) : IGemLoader
     public List<RegisteredGem> Gems { get; } = [];
 
     /// <summary>
-    /// An app that runs here, with no command line.
+    /// An app that runs here, started with <paramref name="commandLine"/>.
     /// </summary>
-    public App CreateApp() =>
-        new([], new AppContext(Time, files, Folders, this, IsDebug: true) { Terminal = Terminal });
+    public App CreateApp(params string[] commandLine) =>
+        new(commandLine, new AppContext(Time, files, Folders, this, Terminal, IsDebug: true));
 
     public LoadedGems Load(Project project, Log log) => new(Gems, static () => { });
 }

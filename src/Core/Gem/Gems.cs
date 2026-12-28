@@ -52,7 +52,7 @@ internal sealed class Gems : Disposable
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
         // Tracked first, so it runs last: the parts of the run leave the services after each part ended.
-        Track(services.StartRun());
+        Track(services.StartGems());
 
         // Tracked before each part, so it runs after them as the run ends: a log sink ends after each other part, so that it gets each
         // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.

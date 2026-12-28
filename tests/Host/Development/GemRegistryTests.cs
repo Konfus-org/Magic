@@ -271,11 +271,10 @@ public sealed class GemRegistryTests
             Gems = ["Lamp"],
             Path = "Tests/Tests.magic",
         };
-        app.StartLifetime();
         (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(
             ["Lamp"],
             null,
-            app.Log
+            app.Services.Get<Log>()
         );
         using (new Gems(registered, app.Services)) { }
 
