@@ -201,8 +201,7 @@ public sealed class TestRun : Disposable
     /// </summary>
     public void RestartWorld(Result<byte[]> restorePoint)
     {
-        Get<SavedWorld>().Bytes = Task.FromResult(restorePoint);
-        Get<World>().Start(progress: null, CancellationToken.None);
+        Get<World>().Start(Task.FromResult(restorePoint), progress: null, CancellationToken.None);
         UpdateUntil(() => Get<World>().Started.IsCompleted);
     }
 
@@ -221,7 +220,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Starts to open the first domain of the project, and runs no frame.
     /// </summary>
-    public void BeginWorld() => Get<World>().Start(progress: null, CancellationToken.None);
+    public void BeginWorld() => Get<World>().Start(saved: null, progress: null, CancellationToken.None);
 
     /// <summary>
     /// Runs the update hooks of the gems.

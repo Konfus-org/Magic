@@ -93,7 +93,6 @@ public sealed class App : Disposable
         Services.Add(Settings);
         Services.Add(Commands);
         Services.Add(Terminal);
-        Services.Add(new SavedWorld());
     }
 
     /// <summary>
@@ -288,6 +287,9 @@ public sealed class App : Disposable
     // a run, and the next run starts.
     internal int Run()
     {
+        // The world as the last run saved it, which the next run of the same project starts from.
+        Task<Result<byte[]>>? savedWorld = null;
+
         while (true)
         {
             if (FindExitCode() is { } code)
@@ -303,7 +305,11 @@ public sealed class App : Disposable
             // The code is loaded first, so it unloads last: after the gems that use it.
             using LoadedGems loaded = Context.LoadGems(project, Log);
             using Gems gems = new(loaded, Services);
-            Play(project);
+            Play(savedWorld);
+
+            // The world is saved while the gems are still whole.
+            Log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
+            savedWorld = IsNext(project) ? Services.Get<World>().StartSaveAsync() : null;
         }
     }
 
@@ -356,18 +362,13 @@ public sealed class App : Disposable
 
     // One run, until its lifetime ends. The world starts as the last run saved it, or from the entry point of the
     // project.
-    private void Play(Project project)
+    private void Play(Task<Result<byte[]>>? savedWorld)
     {
         Settings.ReportUnknownKeys();
         Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(Log);
         ExitIfNoWindow();
 
-        PumpThreads();
-
-        // The world is saved while the gems are still whole, when the next run is the same project.
-        Log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
-        if (IsNext(project))
-            Services.Get<World>().SaveForNextRun();
+        PumpThreads(savedWorld);
     }
 
     private void ExitIfNoWindow()
@@ -383,12 +384,12 @@ public sealed class App : Disposable
 
     // The calling thread is the game thread while the world starts, then the platform thread. It is the game thread
     // again for what ends, after the last frame of the game thread.
-    private void PumpThreads()
+    private void PumpThreads(Task<Result<byte[]>>? savedWorld)
     {
         Threads threads = Services.Get<Threads>();
 
         using Subscription renderThread = threads.Start(EngineThread.Render, PumpRenderThread);
-        Services.Get<World>().Start(Terminal.Progress, Lifetime);
+        Services.Get<World>().Start(savedWorld?.WaitAsync(Lifetime), Terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(EngineThread.Game, PumpGameThread);
 
         PumpPlatformThread();

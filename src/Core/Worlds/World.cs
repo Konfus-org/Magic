@@ -58,8 +58,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly Metrics _metrics;
 
-    private readonly SavedWorld _saved;
-
     private readonly Log _log;
 
     private readonly JsonDialect _json;
@@ -106,12 +104,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         JsonDialect json,
         IEcs? ecs,
         ISaveSerializer? serializer,
-        SavedWorld saved,
         TimeProvider time,
         Log log
     )
     {
-        _saved = saved;
         _assets = assets;
         _events = events;
         _threads = threads;
@@ -642,23 +638,17 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     /// <summary>
-    /// Puts back the world that the last run saved, or else opens the entry point, as <see cref="Started"/>.
+    /// Puts back the world that the last run saved in <paramref name="saved"/>, or else opens the entry point, as
+    /// <see cref="Started"/>.
     /// </summary>
     /// <remarks>
     /// The entry point is that of the project, or the default when the project names none or its own does not open.
     /// </remarks>
-    internal void Start(IProgress<LoadProgress>? progress, CancellationToken cancel)
+    internal void Start(Task<Result<byte[]>>? saved, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
-        Task<Result<byte[]>>? saved = _saved.Bytes;
-        _saved.Bytes = null;
-        Started = StartAsync(saved?.WaitAsync(cancel), progress, cancel);
+        Started = StartAsync(saved, progress, cancel);
         Started.FireAndForget(_log);
     }
-
-    /// <summary>
-    /// Saves the world for the next run, which starts from it.
-    /// </summary>
-    internal void SaveForNextRun() => _saved.Bytes = StartSaveAsync();
 
     // The entities that the files of the domains and of the spawned prefabs make, by their keys.
     private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
