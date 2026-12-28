@@ -1,7 +1,10 @@
-// The occlusion of each vertex of a porous mesh, such as a tree's crown: the ambient occlusion bake of BNAO (Felix
-// Westin, MIT, THIRD-PARTY-NOTICES.md), Assets/BNAO/Editor/BNAO.cs and Assets/BNAO/Shaders/BNAO.shader. The mesh is
-// drawn into an orthographic depth view from each of many directions over the whole sphere. Each vertex then counts the
-// directions of its half sphere in which no other surface is in front of it.
+// The occlusion of each vertex of a porous mesh, such as a tree's crown. The mesh is drawn into an orthographic depth
+// view from each of many directions over the whole sphere. Each vertex then counts the directions of its half sphere in
+// which no other surface is in front of it.
+//
+// Source: a port of the ambient occlusion bake of BNAO, Felix Westin, https://github.com/Fewes/BNAO, commit
+// bb5dc55fd7fe456dbbb87e82af08938eedb429ce, MIT (THIRD-PARTY-NOTICES.md): Assets/BNAO/Editor/BNAO.cs, and
+// Assets/BNAO/Shaders/BNAO.shader and BNAO_PostProcess.shader.
 //
 // Changes from the source:
 // - BNAO bakes into a texture over the mesh's UVs, one direction at a time. Here all the views are tiles of one depth
@@ -9,7 +12,7 @@
 //   as the material's surface reads it (EvaluateMaterialSurface in Surface/MaterialSurface.slang).
 // - The views draw the mesh with the material of its first instance, so the holes of a masked material, such as the
 //   gaps between needles, let the sky through. BNAO's alpha test does the same with the mesh's own shader.
-// - BNAO's camera has the box's largest half extent as its half size and its distance from the centre. Here it is the
+// - BNAO's camera has the box's largest half extent as its half size and its distance from the center. Here it is the
 //   radius of the box's sphere, so that no corner of the box leaves a view.
 // - BNAO moves the point along its normal by a fixed bias of 0.01. Here the bias is in texels of a view, so that it
 //   holds for a mesh of any size.
@@ -47,14 +50,14 @@ public struct BakeOcclusionConstants
 
 // BNAO's default ShadowBias is 0.01 for its 2048 texel shadow map; here the point moves out by this many texels of a
 // view. One texel is the size of a needle at the view's scale, so the point leaves its own card and no more.
-static const float SHADOW_BIAS_TEXELS = 1.5;
+static const float ShadowBiasTexels = 1.5;
 
 // BNAO's default aoBias: the visibility over the whole sphere is divided by it. A point that sees all of its half
 // sphere sees half the sphere, so it then has 1.
-static const float AO_BIAS = 0.5;
+static const float AoBias = 0.5;
 
 // BNAO.cs's PointsOnSphere: direction k of n, spread evenly over the sphere along a golden spiral.
-public float3 points_on_sphere(uint k, uint n)
+public float3 GetPointOnSphere(uint k, uint n)
 {
     float inc = 3.14159265 * (3.0 - sqrt(5.0));
     float off = 2.0 / float(n);
@@ -73,18 +76,17 @@ public struct OcclusionVaryings
     public float2 uv : TEXCOORD0;
 }
 
-// The point p, from the centre of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
+// The point, from the center of the mesh's box, in the view of direction dir: its place in the view, from 0 to 1, in
 // xy, and its depth in z, more for a point nearer the camera.
-float3 get_view_point(float3 p, float3 dir, float radius)
+float3 GetViewPoint(float3 point, float3 dir, float radius)
 {
-    float3 x;
-    float3 y;
-    get_frame_basis(dir, x, y);
-    return float3(float2(dot(p, x), dot(p, y)) / radius * 0.5 + 0.5, 0.5 + dot(p, dir) / (2.0 * radius));
+    FrameBasis basis = GetFrameBasis(dir);
+    float2 place = float2(dot(point, basis.x), dot(point, basis.y)) / radius * 0.5 + 0.5;
+    return float3(place, 0.5 + dot(point, dir) / (2.0 * radius));
 }
 
-// The vertex of the mesh in the view of the direction in the pass header's y: BNAO's camera at the centre plus the
-// direction times the radius, looking back at the centre. The vertex id is the index alone: the draw adds the mesh's
+// The vertex of the mesh in the view of the direction in the pass header's y: BNAO's camera at the center plus the
+// direction times the radius, looking back at the center. The vertex id is the index alone: the draw adds the mesh's
 // vertex offset here.
 [shader("vertex")]
 public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertexID)
@@ -93,18 +95,18 @@ public OcclusionVaryings BakeOcclusionVertex(uint vertex_index : SV_VulkanVertex
     WorldConstants world = LoadConstants<WorldConstants>(constants.world);
     GpuInstance instance = world.instances[constants.instance];
     GpuMesh mesh = world.meshes[instance.mesh];
-    Vertex vertex = unpack_vertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
+    Vertex vertex = DecodeVertex(world.vertices[uint(int(vertex_index) + mesh.vertex_offset)], mesh);
 
     uint direction = GetPassHeader().y;
-    float3 dir = points_on_sphere(direction, constants.sides * constants.sides);
+    float3 dir = GetPointOnSphere(direction, constants.sides * constants.sides);
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
-    float3 view_point = get_view_point(vertex.position - mesh.aabb_center, dir, radius);
+    float3 view_point = GetViewPoint(vertex.position - mesh.aabb_center, dir, radius);
     float2 tile = float2(float(direction % constants.sides), float(direction / constants.sides));
     float2 atlas_uv = (tile + view_point.xy) / float(constants.sides);
 
     OcclusionVaryings out;
     // Magic's clip space has y up, and the atlas's rows go down.
-    out.position = float4(atlas_uv.x * 2.0 - 1.0, 1.0 - atlas_uv.y * 2.0, view_point.z, 1.0);
+    out.position = float4(uv_to_ndc(atlas_uv), view_point.z, 1.0);
     out.local_position = vertex.position;
     out.local_normal = vertex.normal;
     out.local_tangent = vertex.tangent;
@@ -157,25 +159,26 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
 
     uint index = uint(mesh.vertex_offset) + id.x;
     GpuVertex packed = world.vertices[index];
-    Vertex vertex = unpack_vertex(packed, mesh);
+    Vertex vertex = DecodeVertex(packed, mesh);
     TextureRef depth = { constants.depth };
     float radius = max(length(mesh.aabb_half_extents), 1e-6);
-    float bias = SHADOW_BIAS_TEXELS * 2.0 * radius / float(constants.view_texels);
-    float3 p = vertex.position - mesh.aabb_center;
-    float3 normal = normalize(vertex.normal);
+    float bias = ShadowBiasTexels * 2.0 * radius / float(constants.view_texels);
+    float3 from_center = vertex.position - mesh.aabb_center;
+    // A vertex with no normal takes the way up, as EvaluateMaterialSurface does.
+    float3 normal = NormalizeSafe(vertex.normal, float3(0.0, 1.0, 0.0));
     // BNAO's normal offset: the point moves out along its normal.
-    float3 offset = p + normal * bias;
+    float3 offset = from_center + normal * bias;
 
     uint count = constants.sides * constants.sides;
     float visible = 0.0;
     for (uint direction = 0u; direction < count; direction++)
     {
-        float3 dir = points_on_sphere(direction, count);
+        float3 dir = GetPointOnSphere(direction, count);
         // BNAO's _ClampToHemisphere: a direction behind the normal sees nothing.
         if (dot(normal, dir) <= 0.0)
             continue;
 
-        float3 view_point = get_view_point(offset, dir, radius);
+        float3 view_point = GetViewPoint(offset, dir, radius);
         uint2 tile = uint2(direction % constants.sides, direction / constants.sides);
         uint2 texel = tile * constants.view_texels
             + uint2(clamp(view_point.xy * float(constants.view_texels), 0.0, float(constants.view_texels) - 1.0));
@@ -184,5 +187,5 @@ public void BakeVertexOcclusion(uint3 id : SV_DispatchThreadID)
             visible += 1.0;
     }
 
-    world.vertices[index] = with_occlusion(packed, 1.0 - saturate(visible / float(count) / AO_BIAS));
+    world.vertices[index] = CreateVertexWithOcclusion(packed, 1.0 - saturate(visible / float(count) / AoBias));
 }

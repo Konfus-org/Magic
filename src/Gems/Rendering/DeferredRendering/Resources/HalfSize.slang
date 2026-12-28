@@ -1,6 +1,7 @@
 // Brings a texture of half the view's size to a pixel of the view: a port of the weights of the high quality branch
-// of evaluateSSAO in shaders/src/surface_ambient_occlusion.fs, Google's Filament, branch main, Apache-2.0
-// (THIRD-PARTY-NOTICES.md). The four pixels of the texture about the pixel of the view
+// of evaluateSSAO in shaders/src/surface_ambient_occlusion.fs, Google's Filament v1.82.0, Apache-2.0
+// (https://github.com/google/filament/blob/v1.82.0/shaders/src/surface_ambient_occlusion.fs,
+// THIRD-PARTY-NOTICES.md). The four pixels of the texture about the pixel of the view
 // are weighted by their place and by how near their depth is to the depth of the surface, so that a value does not
 // cross an edge.
 //

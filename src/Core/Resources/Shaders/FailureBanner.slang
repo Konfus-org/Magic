@@ -27,17 +27,13 @@ static const uint HeapBuffers = 16384u;
 
 static const uint LineBytes = 128u;
 
-// The window pixels a dot of the font covers, a character's cell and a line's height in dots, and where the text
-// starts in its line, in dots from the line's top left.
-static const uint DotPixels = 2u;
-static const uint CellWidth = 6u;
+// The height of a line, and where the text starts in its line from the line's top left, both in dots.
 static const uint LineHeight = 11u;
 static const uint2 TextStart = uint2(4u, 2u);
 
 static const float TwoPi = 6.28318530717959;
-static const float PulsesPerSecond = 1.5;
 
-// The colour of the bar, linear, from the failure mockup's sRGB red #E24B4A.
+// The color of the bar, linear, from the failure mockup's sRGB red #E24B4A.
 static const float3 Red = float3(0.761, 0.070, 0.068);
 
 uint LoadWord(uint offset)

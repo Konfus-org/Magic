@@ -78,7 +78,7 @@
         {"name": "Water", "components": {"Transform": {"position": {"x": -1.98, "y": 0.752, "z": 0.44}, "scale": {"x": 0.11, "y": 0.004, "z": 0.08}}, "Renderer": {"model": {"id": 514}, "materials": [{"id": 300128}]}}},
         {"name": "Glow bead", "components": {"Transform": {"position": {"x": -1.6, "y": 0.755, "z": 0.45}, "scale": {"x": 0.025, "y": 0.025, "z": 0.025}}, "Renderer": {"model": {"id": 517}, "materials": [{"id": 300129}], "isShadowless": true}}},
         // The bead's light: an emissive surface gives no light by itself. Its 5000 nits over the bead's disc of
-        // 2.5 cm radius are about 10 candela, of the bead's warm colour, from a sphere of the bead's size, so the
+        // 2.5 cm radius are about 10 candela, of the bead's warm color, from a sphere of the bead's size, so the
         // surfaces near it reflect it as a ball. The bead casts no shadow, as its light is inside it.
         {"name": "Glow bead light", "components": {"Transform": {"position": {"x": -1.6, "y": 0.755, "z": 0.45}}, "PointLight": {"color": {"r": 1, "g": 0.84, "b": 0.64}, "intensity": 10, "range": 3, "radius": 0.025}}},
         {"name": "Fire", "tags": ["fire"], "components": {"Transform": {"position": {"x": 3.0, "y": 0.7, "z": 0}}, "PointLight": {"color": {"r": 1, "g": 0.423, "b": 0.1}, "intensity": 760, "range": 16, "radius": 0.15}, "ScriptContainer": [{"id": 100330, "depth": 0.4}]}}

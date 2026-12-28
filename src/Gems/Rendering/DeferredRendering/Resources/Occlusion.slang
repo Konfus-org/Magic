@@ -13,8 +13,8 @@
 // - The ambient occlusion gives no specular occlusion, where Bevy estimates one after Lagarde and de Rousiers 2014.
 //   That estimate takes the whole reflection of a smooth surface near another one, and no pass draws the reflection
 //   of that near surface in its place. It is SpecularAmbientOcclusion::NONE of Google's Filament, the value that a
-//   material starts with and Filament's default on mobile (libs/filamat/include/filamat/MaterialBuilder.h, branch
-//   main, Apache-2.0, THIRD-PARTY-NOTICES.md).
+//   material starts with and Filament's default on mobile (libs/filamat/include/filamat/MaterialBuilder.h,
+//   v1.82.0, Apache-2.0, THIRD-PARTY-NOTICES.md).
 // - Where no pass writes the image, its bent normal is 0 and it returns no occlusion, as Bevy does without
 //   SCREEN_SPACE_AMBIENT_OCCLUSION.
 // - The shading reads the sky's diffuse light along normalize(N + bent normal), as evaluateIBL of XeGTAO's sample
@@ -44,7 +44,7 @@ float3 ssao_multibounce(float visibility, float3 base_color)
 // Bevy's SCREEN_SPACE_AMBIENT_OCCLUSION branch of pbr_input_from_standard_material
 // (crates/bevy_pbr/src/render/pbr_fragment.wesl, v0.20.1, MIT or Apache-2.0, used under MIT): the diffuse occlusion is
 // ssao_multibounce. The specular light is not occluded, as with Filament's SpecularAmbientOcclusion::NONE
-// (libs/filamat/include/filamat/MaterialBuilder.h, branch main, Apache-2.0).
+// (libs/filamat/include/filamat/MaterialBuilder.h, v1.82.0, Apache-2.0).
 public SurfaceOcclusion get_surface_occlusion(ImageRef occlusion, uint2 pixel, uint layer, float3 base_color, float3 N)
 {
     SurfaceOcclusion surface;

@@ -19,7 +19,7 @@ public enum DepthMode : byte
     TestAndWrite,
 
     /// <summary>
-    /// Every fragment passes and writes its depth over what the target holds, as a copy or a clear of a rectangle does.
+    /// Every pixel passes and writes its depth over what the target holds, as a copy or a clear of a rectangle does.
     /// </summary>
     Always,
 

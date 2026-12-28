@@ -13,11 +13,11 @@ namespace Magic.DeferredRendering;
 /// <summary>
 /// Draws the depth of one list of casters that the culling kept into a depth target, as a shadow map needs: each batch
 /// that casts shadows with its material's depth, then the proxies of the casters, as their shaders cut them out
-/// (<see cref="DrawLists.Proxies"/>). A target with no caster is cleared with no draw.
+/// (<see cref="DrawLists.Proxies"/>).
 /// </summary>
 /// <remarks>
-/// Its passes are in <see cref="CullStage.LightViews"/>. Call <see cref="FindFailedShaders"/> one time in a step
-/// before its draws. Render thread.
+/// A target with no caster is cleared with no draw. Its passes are in <see cref="CullStage.LightViews"/>. Call
+/// <see cref="FindFailedShaders"/> one time in a step before its draws. Render thread.
 /// </remarks>
 public sealed class CasterDepth(Assets assets)
 {
@@ -53,8 +53,8 @@ public sealed class CasterDepth(Assets assets)
     /// The description of a square depth target of <paramref name="size"/> texels on an edge, which <see cref="Draw"/>
     /// draws into and a shadow pass samples.
     /// </summary>
-    public static TextureDescription CreateTarget(ResourceHandle<GpuTexture> id, int size) =>
-        new(id, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
+    public static TextureDescription CreateTargetDescription(ResourceHandle<GpuTexture> handle, int size) =>
+        new(handle, size, size, GpuFormat.D32Sfloat, TextureUsages.DepthTarget | TextureUsages.Sampled);
 
     /// <summary>
     /// Finds each batch of <paramref name="world"/> whose depth shader failed, and tells <paramref name="frame"/> that
@@ -74,9 +74,9 @@ public sealed class CasterDepth(Assets assets)
             if (isFailed)
             {
                 frame.Fail(
-                    RenderFailure.Shader,
-                    "A material casts no shadow",
-                    "the depth shader of a material was not built."
+                    RenderFailureKind.Shader,
+                    "A shadow was not drawn",
+                    "the depth shader of a material did not build."
                 );
             }
         }
@@ -97,7 +97,8 @@ public sealed class CasterDepth(Assets assets)
     /// <param name="target">The depth target.</param>
     /// <param name="drawConstants">The <see cref="DrawConstants"/> of the draws.</param>
     /// <param name="viewRow">The view row that <paramref name="drawConstants"/> names.</param>
-    /// <param name="isDepthClamped">Whether the draws clamp their depth (<see cref="DrawShaders.DepthClamp"/>).</param>
+    /// <param name="isDepthClamped">Whether the draws clamp their depth
+    /// (<see cref="DrawShaders.HasDepthClamp"/>).</param>
     /// <param name="isTargetCleared">Whether an earlier pass of the frame cleared <paramref name="target"/>. Else the
     /// first pass clears it.</param>
     public void Draw(
@@ -126,7 +127,7 @@ public sealed class CasterDepth(Assets assets)
             isCleared = true;
             graph
                 .Draw(
-                    batch.Phase == BatchPhase.Masked ? "Shadow map masked" : "Shadow map",
+                    batch.Phase == BatchPhase.Masked ? "Draw masked shadow map" : "Draw shadow map",
                     GetShaders(batch, isDepthClamped),
                     new GpuRenderTargets
                     {
@@ -153,11 +154,11 @@ public sealed class CasterDepth(Assets assets)
             {
                 Depth = DepthMode.TestAndWrite,
                 Cull = CullMode.None,
-                DepthClamp = isDepthClamped,
+                HasDepthClamp = isDepthClamped,
             };
             graph
                 .Draw(
-                    "Shadow map proxies",
+                    "Draw shadow map proxies",
                     shaders,
                     new GpuRenderTargets
                     {
@@ -182,7 +183,7 @@ public sealed class CasterDepth(Assets assets)
         {
             graph
                 .Draw(
-                    "Shadow map empty",
+                    "Clear shadow map",
                     GetShaders(default, isDepthClamped),
                     new GpuRenderTargets
                     {

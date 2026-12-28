@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
@@ -26,12 +26,14 @@ namespace Magic.VulkanGraphics;
 /// next frame. The first frame begins when the object is made. To begin a frame, it waits for the frame two before,
 /// gets the window's image, and empties the staging ring for what records next.
 /// </remarks>
-public sealed class GraphicsApi : Disposable, IGraphicsApi
+internal sealed class GraphicsApi : Disposable, IGraphicsApi
 {
     // How frames reach the window, read as each frame begins.
     private readonly VulkanGraphicsSettings _settings;
 
     private readonly Threads _threads;
+
+    private readonly Log _log;
 
     private readonly VulkanDevice _device;
 
@@ -51,62 +53,73 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private readonly VulkanSwapchain? _swapchain;
 
-    private readonly Meter _meter;
-
     private readonly VulkanMemoryGauges _memoryGauges;
 
     private readonly Gauge<int> _barrierCalls;
 
-    private bool _isRefusalReported;
+    private bool _hasLoggedRefusal;
 
     internal GraphicsApi(
-        VulkanGraphicsSettings settings,
-        ValidationSettings validation,
         App app,
         Threads threads,
         IShaderCompiler compiler,
-        IWindow? window
+        Metrics metrics,
+        IWindow? window,
+        VulkanGraphicsSettings settings,
+        ValidationSettings validation,
+        TimeProvider time,
+        Log log
     )
     {
         _settings = settings;
         _threads = threads;
+        _log = log;
         // A headless run has the platform's window part too, but the app has no window, so nothing presents to it.
         IWindow? drawn = app.Window is null ? null : window;
         _device = new VulkanDevice(
             drawn,
             settings.Gpu,
             wantsValidation: validation.Enabled || validation.Sync,
-            wantsSyncValidation: validation.Sync
+            wantsSyncValidation: validation.Sync,
+            log
         );
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. It is tracked before the
         // device, so it is disposed after the device.
-        _meter = new Meter(new MeterOptions("Magic.Gems.VulkanGraphics") { Tags = _device.Description });
-        Track(_meter);
+        Meter meter = metrics.CreateMeter("Magic.Gems.VulkanGraphics", _device.Description);
+        Track(meter);
         Track(_device);
-        _memoryGauges = new VulkanMemoryGauges(_meter);
-        _barrierCalls = _meter.CreateGauge<int>(
+        _memoryGauges = new VulkanMemoryGauges(meter);
+        _barrierCalls = meter.CreateGauge<int>(
             "magic.gems.vulkan_graphics.gpu.barrier_calls",
             "{call}",
             "Barrier calls between the batches of the last frame's passes."
         );
         _heap = new VulkanHeap(_device.Api);
         Track(_heap);
-        _resources = new VulkanResources(_device, _heap, _meter);
+        _resources = new VulkanResources(_device, _heap, meter, time);
         Track(_resources);
-        _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap);
+        _transients = new VulkanTransients(_device, _resources.Textures, _resources.Allocator, _heap, log);
         Track(_transients);
-        _frames = new VulkanFrames(_device, _resources, _readbacks, _meter);
+        _frames = new VulkanFrames(_device, _resources, _readbacks, meter, time, log);
         Track(_frames);
         if (drawn is not null && _device.Surface.IsNotNull)
         {
-            _swapchain = new VulkanSwapchain(_device, _resources.Textures, drawn);
+            _swapchain = new VulkanSwapchain(_device, _resources.Textures, drawn, log);
             Track(_swapchain);
         }
 
-        _shaders = new VulkanShaders(compiler, _resources.Pipelines, _resources.Textures, _frames, threads);
+        _shaders = new VulkanShaders(
+            compiler,
+            _resources.Pipelines,
+            texture => _resources.Textures[texture.Id]?.Description.Format ?? GpuFormat.Unknown,
+            Destroy,
+            threads,
+            time,
+            log
+        );
         Track(_shaders);
-        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders);
+        _recorder = new VulkanRecorder(_device, _resources, _heap, _shaders, log);
 
         BeginFrame();
     }
@@ -119,77 +132,77 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
 
     public Result<GpuTexture> CreateTexture(in TextureDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Textures.Create(description);
     }
 
     public Result<GpuBuffer> CreateBuffer(in BufferDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Buffers.Create(description);
     }
 
     public Result<GpuSampler> CreateSampler(in SamplerDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _resources.Samplers.Create(description);
     }
 
     public void Destroy(GpuTexture texture)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Textures.Remove(texture.Id) is { } removed)
             _frames.Current.Trash.Add(new(texture.Id, removed));
     }
 
     public void Destroy(GpuBuffer buffer)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Buffers.Remove(buffer.Id) is { } removed)
             _frames.Current.Trash.Add(new(buffer.Id, removed));
     }
 
     public void Copy(GpuBuffer from, GpuBuffer to, long bytes)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         if (_resources.Buffers[from.Id] is { } source && _resources.Buffers[to.Id] is { } destination)
             _recorder.CopyBuffer(_frames.Current.CommandBuffer, source, destination, (ulong)bytes);
     }
 
-    public Result<GpuTexture> GetTransientTexture(in TextureDescription description)
+    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         VulkanFrame frame = _frames.Current;
 
-        return _transients.Get(description, frame.Index, frame.Serial, frame.Trash);
+        return _transients.TryGet(description, frame.Index, frame.Serial, frame.Trash);
     }
 
-    public void Reload(ulong asset)
+    public void Reload(ulong id)
     {
-        ThrowIfNotOnRender();
-        _shaders.Reload(asset);
+        _threads.ThrowIfNotOn(EngineThread.Render);
+        _shaders.Reload(id);
     }
 
     public bool IsLeftOut(in GpuPass pass)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         return _recorder.GetRecording(pass) == Recording.LeftOut;
     }
 
-    public GpuState GetState(in ShaderEntry shader)
+    public GpuState GetState(in ShaderEntry entry)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
-        return _shaders.GetState(shader);
+        return _shaders.GetState(entry);
     }
 
     public GpuUpload BeginUpload(int bytes)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
 
         VulkanFrame frame = _frames.Current;
 
@@ -209,24 +222,29 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
             return Result.Failure($"buffer {buffer.Id} is gone.");
 
         // The frame that records now is the last that can write the buffer.
-        return await _readbacks.ReadAsync(buffer.Id, read, offset, bytes, _frames.Current.Serial).ConfigureAwait(false);
+        return await _readbacks
+            .ReadBackAsync(buffer.Id, read, offset, bytes, _frames.Current.Serial)
+            .ConfigureAwait(false);
     }
 
     public void Present(in GpuCommands commands, Span<bool> isLeftOut)
     {
-        ThrowIfNotOnRender();
+        _threads.ThrowIfNotOn(EngineThread.Render);
         VulkanFrame frame = _frames.Current;
 
         // A frame that the GPU refuses can lose its number, so the number is taken now.
         ulong serial = frame.Serial;
 
         // The frames before used the transient block too, so the frame's first use of it waits for all their work.
-        Span<Recording> recordings = _recorder.Prepare(commands);
+        Span<Recording> recordings = _recorder.Prepare(
+            commands,
+            out ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
+        );
         if (_transients.Place(commands, frame.Index, recordings))
             _recorder.WaitForAll(frame.CommandBuffer);
 
         frame.Timestamps.Begin(frame.CommandBuffer, commands.Passes.Length);
-        _barrierCalls.Record(_recorder.Record(frame, commands));
+        _barrierCalls.Record(_recorder.Record(frame, commands, recordings, bound));
 
         // A pass that only clears its targets does not write what its draws make.
         for (int i = 0; i < recordings.Length; i++)
@@ -240,7 +258,7 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
 
         // A frame with no window's image neither waits for one nor signals that it drew one. A refused frame did not
         // draw the image, so the image is given up and not shown.
-        bool isSubmitted = _frames.Submit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
+        bool isSubmitted = _frames.TrySubmit(WindowTarget.IsNone ? null : _swapchain?.Rendered);
         if (!WindowTarget.IsNone && isSubmitted)
             _swapchain?.Present();
         else if (!WindowTarget.IsNone)
@@ -249,8 +267,8 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
         if (!isSubmitted)
             ReportRefused(serial, commands, recordings);
 
-        _transients.DestroyUnasked(serial, frame.Trash);
-        _shaders.DestroyUnasked();
+        _transients.DestroyUnused(serial, frame.Trash);
+        _shaders.DestroyUnused();
 
         // The next frame: what the GPU is done with finished, so a readback awaited completes whether or not anything
         // draws, then its commands begun and the window's next image taken.
@@ -260,83 +278,81 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
     }
 
     /// <summary>
-    /// <c>query vram</c>, which prints what <see cref="DescribeMemory"/> gives.
+    /// <c>query vram</c>, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
+    /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
+    /// largest first.
     /// </summary>
-    internal CliQuery CreateVram() =>
+    internal Command CreateVramQuery() =>
         new(
-            "vram",
-            "Prints the VRAM and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
-            _ => DescribeMemory()
+            "query vram",
+            "Prints the device and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
+            _ =>
+            {
+                VulkanAllocator allocator = _resources.Allocator;
+                allocator.FetchBudget();
+                GpuMemory memory = allocator.GetMemory();
+                JsonObject resources = [];
+                // A query, not the frame loop, so LINQ is allowed here.
+                foreach (
+                    (string name, long resourceBytes) in allocator
+                        .GetMemoryByName()
+                        .OrderByDescending(pair => pair.Value)
+                )
+                {
+                    resources[name] = resourceBytes;
+                }
+
+                // Without the driver's budget, its two values are null.
+                return Result.Success<JsonObject?>(
+                    new JsonObject
+                    {
+                        ["deviceBytes"] = memory.DeviceBytes,
+                        ["hostBytes"] = memory.HostBytes,
+                        ["blocks"] = memory.BlockCount,
+                        ["driverUsageBytes"] = memory.DriverUsageBytes,
+                        ["driverBudgetBytes"] = memory.DriverBudgetBytes,
+                        ["deviceMemoryBytes"] = _device.Limits.DeviceMemoryBytes,
+                        ["resources"] = resources,
+                    }
+                );
+            }
         );
 
     /// <summary>
-    /// <c>query gpu</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
-    internal CliQuery CreateGpu() =>
-        new(
-            "gpu",
-            "Prints the GPU that draws: its name, its kind, its driver, the API, its memory and whether the API validates",
-            _ => Describe()
-        );
-
-    /// <summary>
-    /// The GPU memory, as <c>query vram</c> prints it: the VRAM and the system RAM in the allocator's blocks, their
-    /// count, the driver's usage and budget, the device memory, and the bytes of each resource by name, largest first.
-    /// </summary>
-    internal JsonObject DescribeMemory()
-    {
-        VulkanAllocator allocator = _resources.Allocator;
-        allocator.FetchBudget();
-        GpuMemory memory = allocator.GetMemory();
-        JsonObject resources = [];
-        // A query, not the frame loop, so LINQ is allowed here.
-        foreach ((string name, long resourceBytes) in allocator.GetMemoryByName().OrderByDescending(pair => pair.Value))
-        {
-            resources[name] = resourceBytes;
-        }
-
-        // Without the driver's budget, its two values are null.
-        return new JsonObject
-        {
-            ["vramBytes"] = memory.DeviceBytes,
-            ["hostBytes"] = memory.HostBytes,
-            ["blocks"] = memory.Blocks,
-            ["driverUsageBytes"] = memory.DriverUsageBytes,
-            ["driverBudgetBytes"] = memory.DriverBudgetBytes,
-            ["memoryBytes"] = _device.Limits.DeviceMemoryBytes,
-            ["resources"] = resources,
-        };
-    }
-
-    /// <summary>
-    /// The GPU that draws, as <c>query gpu</c> prints it: the tags of the gem's meter, the device memory and whether
+    /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    internal JsonObject Describe()
-    {
-        // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the name.
-        const string GemPrefix = "magic.gems.vulkan_graphics.";
-        JsonObject described = [];
-        foreach ((string tag, object? value) in _device.Description)
-        {
-            described[tag[GemPrefix.Length..]] = value?.ToString();
-        }
+    internal Command CreateGpuQuery() =>
+        new(
+            "query gpu",
+            "Prints the GPU that draws: its name, its kind, its driver, the API, its device memory and whether the API validates",
+            _ =>
+            {
+                // A tag is named as an instrument is, and the answer keeps only what comes after the gem's part of the
+                // name.
+                const string GemPrefix = "magic.gems.vulkan_graphics.";
+                JsonObject described = [];
+                foreach ((string tag, object? value) in _device.Description)
+                {
+                    described[tag[GemPrefix.Length..]] = value?.ToString();
+                }
 
-        described["memoryBytes"] = _device.Limits.DeviceMemoryBytes;
-        described["isValidating"] = _device.HasValidation;
-        described["isSyncValidating"] = _device.HasSyncValidation;
+                described["deviceMemoryBytes"] = _device.Limits.DeviceMemoryBytes;
+                described["isValidating"] = _device.HasValidation;
+                described["isSyncValidating"] = _device.HasSyncValidation;
 
-        return described;
-    }
+                return Result.Success<JsonObject?>(described);
+            }
+        );
 
     // Logs the passes of the first frame that the GPU refused, one time: with the frames before it, which the GPU
     // still drew, they are where to look for the cause.
     private void ReportRefused(ulong serial, in GpuCommands commands, ReadOnlySpan<Recording> recordings)
     {
-        if (_isRefusalReported)
+        if (_hasLoggedRefusal)
             return;
 
-        _isRefusalReported = true;
+        _hasLoggedRefusal = true;
         StringBuilder passes = new();
         ReadOnlySpan<GpuPass> list = commands.Passes.Span;
         for (int i = 0; i < list.Length; i++)
@@ -346,21 +362,22 @@ public sealed class GraphicsApi : Disposable, IGraphicsApi
                 passes.Append(" (").Append(recordings[i]).Append(')');
         }
 
-        Log.Error(
+        _log.Error(
             $"Frame {serial}, the first that the GPU refused, had {list.Length} passes: {passes}. The GPU held the "
                 + $"{VulkanFrames.InFlight - 1} frames before it when it refused. It had {_transients.Describe()}."
         );
+    }
+
+    // Destroys a pipeline once the frames that use it are done.
+    private void Destroy(VulkanPipeline pipeline)
+    {
+        _resources.Pipelines.Remove(pipeline);
+        _frames.Current.Trash.Add(new(0, pipeline));
     }
 
     private void BeginFrame()
     {
         _frames.Begin();
         WindowTarget = _swapchain?.Acquire(_frames.Current.Acquired, _settings.VSync) ?? GpuTexture.None;
-    }
-
-    private void ThrowIfNotOnRender()
-    {
-        if (!_threads.IsCurrent(EngineThread.Render))
-            throw new InvalidOperationException("The GPU's resources and frames are the render thread's.");
     }
 }

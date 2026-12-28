@@ -4,8 +4,11 @@ namespace Magic.DeferredRendering;
 
 /// <summary>
 /// The stages of the renderer's phases, between Core's <see cref="RenderStage.Prepare"/> and
-/// <see cref="RenderStage.Output"/>. A gem that records in one of these phases uses its stage.
+/// <see cref="RenderStage.Output"/>.
 /// </summary>
+/// <remarks>
+/// A gem that records in one of these phases uses its stage.
+/// </remarks>
 public static class DeferredStage
 {
     /// <summary>

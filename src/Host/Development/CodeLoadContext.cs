@@ -1,11 +1,14 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Magic.Debugging;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Development;
@@ -35,31 +38,52 @@ namespace Magic.Development;
 )]
 internal sealed class CodeLoadContext : AssemblyLoadContext
 {
-    // Loaded one time for all gems and never freed. Two copies would each keep their own state, such as a window.
-    private static readonly Dictionary<string, nint> _natives = [with(StringComparer.Ordinal)];
-
-    private static readonly Lock _loadingNative = new();
-
-    private readonly string _path;
-
     private readonly IFileSystem _files;
 
-    private readonly AssemblyDependencyResolver _resolver;
+    private readonly Folders _folders;
+
+    // The host's, so a library loads one time for all gems of all runs.
+    private readonly NativeLibraries _natives;
+
+    private readonly NativePlatform _platform;
+
+    private readonly Func<string, CodeDependencies> _readDependencies;
 
     // The contexts of all the code of the run, this one included.
     private readonly IReadOnlyDictionary<string, CodeLoadContext> _code;
 
-    internal CodeLoadContext(string path, IFileSystem files, IReadOnlyDictionary<string, CodeLoadContext> code)
+    private readonly Log _log;
+
+    // Null until its own assembly loads, which asks for the first dependency.
+    private CodeDependencies? _dependencies;
+
+    internal CodeLoadContext(
+        string path,
+        IFileSystem files,
+        Folders folders,
+        NativeLibraries natives,
+        NativePlatform platform,
+        Func<string, CodeDependencies> readDependencies,
+        IReadOnlyDictionary<string, CodeLoadContext> code,
+        Log log
+    )
         : base(Path.GetFileNameWithoutExtension(path), isCollectible: true)
     {
-        _path = path;
+        CodePath = path;
         _files = files;
+        _folders = folders;
+        _natives = natives;
+        _platform = platform;
         _code = code;
-        _resolver = new AssemblyDependencyResolver(path);
+        _log = log;
+        _readDependencies = readDependencies;
 
-        // A static method, so the handler keeps no reference to the code.
-        Unloading += LogUnloaded;
+        // It takes only the log, so the handler keeps no reference to the code.
+        Unloading += context => LogUnloaded(context, log);
     }
+
+    // The path of its own assembly.
+    internal string CodePath { get; }
 
     // Loads its own assembly on the first call.
     internal Result<Assembly> LoadCode()
@@ -70,7 +94,17 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
                 return Result.Success(loaded);
         }
 
-        return LoadFromBytes(_path);
+        // A build that is still writing the dependency file leaves half of it.
+        try
+        {
+            _dependencies = _readDependencies(CodePath);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result.Failure($"its dependencies were not read: {ex.Message}");
+        }
+
+        return LoadFromBytes(CodePath);
     }
 
     protected override Assembly? Load(AssemblyName assemblyName)
@@ -78,53 +112,70 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (assemblyName.Name is { } name && _code.TryGetValue(name, out CodeLoadContext? code))
             return Resolve(code.LoadCode(), name);
 
-        // An assembly that the host carries comes from the host, so that the code and Core share its types: Core's API
-        // takes System.CommandLine's Command from a gem, and a gem's own copy of it is a different type. A gem that
-        // asks for a newer version than the host carries keeps its own copy.
+        // An assembly that the host carries comes from the host, so that the code and Core share its types: a type of
+        // Core's API from a gem's own copy of the assembly is a different type. A gem that asks for a newer version
+        // than the host carries keeps its own copy.
         if (IsCarried(assemblyName))
             return null;
 
-        return _resolver.ResolveAssemblyToPath(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
+        return _dependencies?.FindAssembly(assemblyName) is { } path ? Resolve(LoadFromBytes(path), path) : null;
     }
 
-    protected override nint LoadUnmanagedDll(string unmanagedDllName)
-    {
-        lock (_loadingNative)
-        {
-            if (_natives.TryGetValue(unmanagedDllName, out nint loaded))
-                return loaded;
+    protected override nint LoadUnmanagedDll(string unmanagedDllName) =>
+        _natives.GetOrLoad(unmanagedDllName, name => _dependencies?.FindLibrary(name) ?? FindCarried(name), LoadNative);
 
-            string? path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName) ?? FindCarried(unmanagedDllName);
-            if (path is null)
-                return 0;
+    private static void LogUnloaded(AssemblyLoadContext context, Log log) => log.Info($"Unloaded {context.Name}.");
 
-            Log.Verbose($"Native library {unmanagedDllName} loads from {path}.");
-            nint handle = LoadUnmanagedDllFromPath(path);
-            _natives[unmanagedDllName] = handle;
-
-            return handle;
-        }
-    }
-
-    private static void LogUnloaded(AssemblyLoadContext context) => Log.Info($"{context.Name} unloaded.");
-
-    private static Assembly? Resolve(Result<Assembly> loaded, string what)
+    private Assembly? Resolve(Result<Assembly> loaded, string what)
     {
         if (loaded.Ok)
             return loaded.Value;
 
-        Log.Error($"{what} could not be loaded: {loaded.Error}");
+        _log.Error($"{what} was not loaded: {loaded.Error}");
 
         return null;
     }
 
+    private nint LoadNative(string name, string path)
+    {
+        _log.Verbose($"Native library {name} loads from {path}.");
+
+        return LoadUnmanagedDllFromPath(path);
+    }
+
     private bool IsCarried(AssemblyName asked)
     {
-        string carried = IFileSystem.Combine(Folders.Install, asked.Name + ".dll");
+        string carried = IFileSystem.Combine(_folders.Install, asked.Name + ".dll");
 
         return asked.Name is not null
             && _files.FileExists(carried)
-            && AssemblyName.GetAssemblyName(carried).Version >= (asked.Version ?? new Version());
+            && ReadVersion(carried) is { } version
+            && version >= (asked.Version ?? new Version());
+    }
+
+    // The version of the assembly at path, or null when the file cannot be read or holds no assembly.
+    private Version? ReadVersion(string path)
+    {
+        Result<byte[]> image = _files.ReadBytes(path);
+        if (!image.Ok)
+        {
+            _log.Error($"The version of {path} was not read: {image.Error}");
+
+            return null;
+        }
+
+        using PEReader reader = new(ImmutableCollectionsMarshal.AsImmutableArray(image.Value));
+
+        try
+        {
+            return reader.HasMetadata ? reader.GetMetadataReader().GetAssemblyDefinition().Version : null;
+        }
+        catch (BadImageFormatException ex)
+        {
+            _log.Error($"The version of {path} was not read, as the file is damaged: {ex.Message}");
+
+            return null;
+        }
     }
 
     // LoadFromAssemblyPath locks the file on Windows while the gem runs, so a build could not write the new code.
@@ -149,13 +200,16 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         }
     }
 
-    // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix.
+    // Looks in runtimes/<rid>/native/ beside the assembly, with or without the Unix lib prefix. The disk lists files in
+    // no fixed order. So the name as the code asked for it wins over the one with the prefix, as the closer match, and
+    // only a file with the library extension of this system counts, so that symbols or a static library beside it are
+    // not taken. Of two such files, the first by ordinal order wins.
     private string? FindCarried(string name)
     {
         string folder = IFileSystem.Combine(
-            IFileSystem.GetParent(_path),
+            IFileSystem.GetParent(CodePath),
             "runtimes",
-            RuntimeInformation.RuntimeIdentifier,
+            _platform.RuntimeIdentifier,
             "native"
         );
         if (!_files.DirectoryExists(folder))
@@ -165,18 +219,18 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
         if (!found.Ok)
             return null;
 
-        foreach (string file in found.Value)
-        {
-            string stem = Path.GetFileNameWithoutExtension(file);
-            if (
-                string.Equals(stem, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(stem, "lib" + name, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return file;
-            }
-        }
+        return FindFirst(name) ?? FindFirst("lib" + name);
 
-        return null;
+        string? FindFirst(string stem) =>
+            found
+                .Value.Where(file =>
+                    string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        Path.GetExtension(file),
+                        _platform.LibraryExtension,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                .Min(StringComparer.Ordinal);
     }
 }

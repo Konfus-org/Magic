@@ -20,21 +20,14 @@ internal sealed class FileSystem : IFileSystem
     public bool DirectoryExists(string path) => Directory.Exists(path);
 
     // System.IO gives 1601 for a missing file, not an error.
-    public Result<DateTime> GetLastWriteTime(string path) =>
-        Run(() =>
-            File.Exists(path)
-                ? File.GetLastWriteTimeUtc(path)
-                : throw new FileNotFoundException($"{path} does not exist.", path)
-        );
-
-    public Result<(long Length, long Ticks)> GetStamp(string path) =>
-        Run(() =>
+    public Result<(long Length, long Ticks)> ReadStamp(string path) =>
+        Run<(long Length, long Ticks)>(() =>
         {
             FileInfo info = new(path);
+            if (!info.Exists)
+                return Result.Failure($"{path} does not exist.");
 
-            return info.Exists
-                ? (info.Length, info.LastWriteTimeUtc.Ticks)
-                : throw new FileNotFoundException($"{path} does not exist.", path);
+            return Result.Success((info.Length, info.LastWriteTimeUtc.Ticks));
         });
 
     public Result Touch(string path) => Run(() => File.SetLastWriteTimeUtc(path, DateTime.UtcNow));
@@ -47,65 +40,76 @@ internal sealed class FileSystem : IFileSystem
 
     public Result<string[]> EnumerateFiles(string path, string searchPattern, bool recursive) =>
         Run(() =>
-            Directory.GetFiles(
-                path,
-                searchPattern,
-                recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly
+            Result.Success(
+                Directory.GetFiles(
+                    path,
+                    searchPattern,
+                    recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly
+                )
             )
         );
 
-    public Result<string[]> EnumerateDirectories(string path) => Run(() => Directory.GetDirectories(path));
+    public Result<string[]> EnumerateDirectories(string path) =>
+        Run(() => Result.Success(Directory.GetDirectories(path)));
 
-    public Result<string[]> ReadLines(string path) => Run(() => File.ReadAllLines(path));
+    public Result<string[]> ReadLines(string path) => Run(() => Result.Success(File.ReadAllLines(path)));
 
     public Result<byte[]> ReadBytes(string path) => ReadBytes(path, Array.MaxLength);
 
     public Result<byte[]> ReadBytes(string path, int count) =>
-        Run(() =>
+        Run<byte[]>(() =>
         {
             using SafeFileHandle handle = OpenForRead(path, FileOptions.None);
-            byte[] bytes = new byte[Math.Min(count, ReadableLength(handle))];
+            Result<int> length = ReadLength(handle);
+            if (!length.Ok)
+                return Result.Failure(length.Error);
+
+            byte[] bytes = new byte[Math.Min(count, length.Value)];
             int read = 0;
             while (read < bytes.Length)
             {
-                int count = RandomAccess.Read(handle, bytes.AsSpan(read), read);
-                if (count == 0)
+                int readNow = RandomAccess.Read(handle, bytes.AsSpan(read), read);
+                if (readNow == 0)
                     break;
 
-                read += count;
+                read += readNow;
             }
 
-            return read == bytes.Length ? bytes : bytes[..read];
+            return Result.Success(read == bytes.Length ? bytes : bytes[..read]);
         });
 
     public Task<Result<byte[]>> ReadBytesAsync(string path, CancellationToken cancel) =>
-        RunAsync(async () =>
+        RunAsync<byte[]>(async () =>
         {
             using SafeFileHandle handle = OpenForRead(path, FileOptions.Asynchronous);
-            byte[] bytes = new byte[ReadableLength(handle)];
+            Result<int> length = ReadLength(handle);
+            if (!length.Ok)
+                return Result.Failure(length.Error);
+
+            byte[] bytes = new byte[length.Value];
             int read = 0;
             while (read < bytes.Length)
             {
-                int count = await RandomAccess
+                int readNow = await RandomAccess
                     .ReadAsync(handle, bytes.AsMemory(read), read, cancel)
                     .ConfigureAwait(false);
-                if (count == 0)
+                if (readNow == 0)
                     break;
 
-                read += count;
+                read += readNow;
             }
 
-            return read == bytes.Length ? bytes : bytes[..read];
+            return Result.Success(read == bytes.Length ? bytes : bytes[..read]);
         });
 
-    public Result Write(string path, string contents) => Run(() => File.WriteAllText(path, contents));
+    public Result WriteText(string path, string contents) => Run(() => File.WriteAllText(path, contents));
 
-    public async Task<Result> WriteAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
+    public async Task<Result> WriteBytesAsync(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
         string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            if (Path.GetDirectoryName(path) is { Length: > 0 } folder)
+            if (IFileSystem.GetParent(path) is { Length: > 0 } folder)
                 Directory.CreateDirectory(folder);
 
             await File.WriteAllBytesAsync(temporary, bytes, cancel).ConfigureAwait(false);
@@ -119,15 +123,13 @@ internal sealed class FileSystem : IFileSystem
         }
         finally
         {
-            // Left behind only when the write failed or was cancelled.
+            // Left behind only when the write failed or was canceled.
             if (File.Exists(temporary))
                 File.Delete(temporary);
         }
     }
 
-    public Result Delete(string path) => Delete(path, recursive: false);
-
-    public Result Delete(string path, bool recursive) =>
+    public Result Delete(string path, bool recursive = false) =>
         Run(() =>
         {
             if (Directory.Exists(path))
@@ -139,12 +141,45 @@ internal sealed class FileSystem : IFileSystem
     public Result Copy(string sourceFile, string destinationFile) =>
         Run(() => File.Copy(sourceFile, destinationFile, overwrite: true));
 
+    public Result<Stream> OpenForAppend(string path) =>
+        Run(() => Result.Success<Stream>(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read)));
+
+    public Result<Subscription> Watch(string folder, Action<string> changed) =>
+        Run(() =>
+        {
+            FileSystemWatcher watch = new(folder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+            };
+            watch.Created += (_, change) => changed(change.FullPath);
+            watch.Changed += (_, change) => changed(change.FullPath);
+            watch.Deleted += (_, change) => changed(change.FullPath);
+            watch.Renamed += (_, change) =>
+            {
+                changed(change.OldFullPath);
+                changed(change.FullPath);
+            };
+            try
+            {
+                watch.EnableRaisingEvents = true;
+            }
+            catch
+            {
+                watch.Dispose();
+
+                throw;
+            }
+
+            return Result.Success(new Subscription(watch.Dispose));
+        });
+
     // Returns the reason when the disk refuses the work. Anything else that it throws is a bug and goes on.
-    private static Result<T> Run<T>(Func<T> work)
+    private static Result<T> Run<T>(Func<Result<T>> work)
     {
         try
         {
-            return Result.Success(work());
+            return work();
         }
         catch (Exception ex) when (IsRefusal(ex))
         {
@@ -157,6 +192,7 @@ internal sealed class FileSystem : IFileSystem
         try
         {
             work();
+
             return Result.Success();
         }
         catch (Exception ex) when (IsRefusal(ex))
@@ -165,11 +201,11 @@ internal sealed class FileSystem : IFileSystem
         }
     }
 
-    private static async Task<Result<T>> RunAsync<T>(Func<Task<T>> work)
+    private static async Task<Result<T>> RunAsync<T>(Func<Task<Result<T>>> work)
     {
         try
         {
-            return Result.Success(await work().ConfigureAwait(false));
+            return await work().ConfigureAwait(false);
         }
         catch (Exception ex) when (IsRefusal(ex))
         {
@@ -185,17 +221,18 @@ internal sealed class FileSystem : IFileSystem
     private static SafeFileHandle OpenForRead(string path, FileOptions options) =>
         File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, options);
 
-    private static int ReadableLength(SafeFileHandle handle)
+    // The size of the file, or why one array cannot hold it.
+    private static Result<int> ReadLength(SafeFileHandle handle)
     {
         long length = RandomAccess.GetLength(handle);
         if (length > Array.MaxLength)
         {
-            throw new IOException(
-                $"The file is {length} bytes, more than the {Array.MaxLength} bytes that one array holds."
+            return Result.Failure(
+                $"the file is {length} bytes, more than the {Array.MaxLength} bytes that one array holds."
             );
         }
 
-        return (int)length;
+        return Result.Success((int)length);
     }
 
     // On Windows, a move fails while a reader holds the file, but File.Replace works. A move makes the first file.

@@ -20,7 +20,7 @@ namespace Magic.Ecs.Components;
 /// <para>
 /// It is plain data in the slot, so a change shows from the next frame and is saved with the world when the component
 /// differs from that of its prefab. It holds up to <see cref="Capacity"/> params, each with a name of up to
-/// <see cref="MaterialOverride.NameBytes"/> ASCII characters. A param is a scalar, vector, colour or texture; only the
+/// <see cref="MaterialOverride.NameBytes"/> ASCII characters. A param is a scalar, vector, color or texture; only the
 /// material can hold a render texture or a curve. In a file, it is an object of params by name,
 /// <c>{ "color": { "r": 1, "a": 1 } }</c>.
 /// </para>
@@ -29,9 +29,12 @@ namespace Magic.Ecs.Components;
 public struct MaterialOverrides : IEquatable<MaterialOverrides>
 {
     /// <summary>
-    /// The most params that one sets: a tint and a texture. Each slot of each renderer carries the places for them,
-    /// so the limit is small. A material holds each param past the limit.
+    /// The most params that one sets: a tint and a texture.
     /// </summary>
+    /// <remarks>
+    /// Each slot of each renderer carries the places for them, so the limit is small. A material holds each param past
+    /// the limit.
+    /// </remarks>
     public const int Capacity = 2;
 
     private MaterialOverrideSlots _set;
@@ -69,7 +72,7 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
         readonly get =>
             TryGet(name, out MaterialParam? param)
                 ? param
-                : throw new KeyNotFoundException($"The slot sets no material param named {name}.");
+                : throw new ArgumentException($"The slot sets no material param named {name}.", nameof(name));
         set => Set(name, value);
     }
 

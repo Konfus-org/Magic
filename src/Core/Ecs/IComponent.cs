@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using Magic.Ecs.Components;
 
 namespace Magic.Ecs;
 
@@ -11,7 +12,7 @@ namespace Magic.Ecs;
 /// Other members give values that follow from the fields. Make a component with <c>new</c>, which gives the fields
 /// their defaults. Do not use <c>default</c>, which sets every field to zero.
 /// </remarks>
-[JsonConverter(typeof(ComponentJsonConverter))]
+[JsonConverter(typeof(RunOnlyJsonConverter<IComponent>))]
 [SuppressMessage(
     "Design",
     "CA1040:Avoid empty interfaces",

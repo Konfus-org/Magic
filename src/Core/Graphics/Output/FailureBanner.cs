@@ -12,8 +12,8 @@ using Magic.Utils;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces are not
-/// shaded".
+/// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces were
+/// not shaded".
 /// </summary>
 /// <remarks>
 /// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,
@@ -35,10 +35,10 @@ internal sealed class FailureBanner
     // The words of each kind, by its value.
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(Assets assets, Resources gpu)
+    internal FailureBanner(Assets assets, GpuResources gpu)
     {
         _gpu = gpu;
         _shaders = new DrawShaders(
@@ -62,19 +62,19 @@ internal sealed class FailureBanner
         if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)
             return;
 
-        ReadOnlySpan<(RenderFailure Kind, string What)> failures = frame.Failures;
+        ReadOnlySpan<(RenderFailureKind Kind, string What)> failures = frame.Failures;
         GpuTexture target = _gpu.WindowTarget;
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.GetBuffer(
-            new(Resources.Buffers.FailureBanner, MaxLines * LineWords * sizeof(uint))
+        Result<GpuBuffer> lines = _gpu.TryGetBuffer(
+            new(CoreResources.FailureBanner, MaxLines * LineWords * sizeof(uint))
         );
         if (!lines.Ok)
             return;
 
         int count = Math.Min(failures.Length, MaxLines);
-        Span<uint> words = _gpu.Upload<uint>(lines.Value, count * LineWords);
+        Span<uint> words = _gpu.Upload<uint>(frame, lines.Value, count * LineWords);
 
         // Lines not staged draw no banner in this frame; the next frame writes its own.
         if (words.IsEmpty)
@@ -95,7 +95,7 @@ internal sealed class FailureBanner
         GpuConstants constants = new(lines.Value.Id, BitConverter.SingleToUInt32Bits((float)frame.AppSec), (uint)count);
         graph
             .Draw(
-                "Failure banner",
+                "Draw failure banner",
                 _shaders,
                 new GpuRenderTargets { Color = new GpuTarget { Texture = target } },
                 constants,
@@ -106,7 +106,7 @@ internal sealed class FailureBanner
     }
 
     // Writes "Kind failed: what", as the log writes it, cut short where the line is full.
-    private static void WriteLine(Span<uint> line, RenderFailure kind, string what)
+    private static void WriteLine(Span<uint> line, RenderFailureKind kind, string what)
     {
         Span<byte> text = MemoryMarshal.AsBytes(line[1..]);
         int length = Write(text, 0, _kinds[(int)kind]);

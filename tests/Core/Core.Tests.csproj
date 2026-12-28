@@ -7,6 +7,8 @@
     <IsTestProject>true</IsTestProject>
     <!-- The tests are in no program, and they look into types to check them. -->
     <MagicBansReflection>false</MagicBansReflection>
+    <!-- For the text of a native library. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>Exe</OutputType>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
@@ -16,8 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
-    <!-- The ECS of the world, for the tests of the world. -->
-    <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

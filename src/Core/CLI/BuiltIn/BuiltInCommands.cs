@@ -1,0 +1,226 @@
+using Magic.Debugging;
+using Magic.Ecs;
+using Magic.Ecs.Components;
+using Magic.Events;
+using Magic.Files;
+using Magic.Gem;
+using Magic.Graphics;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Shaders;
+using Magic.Media;
+using Magic.Projects;
+using Magic.Setting;
+using Magic.Threading;
+using Magic.Utils;
+using Magic.Worlds;
+
+namespace Magic.CLI.BuiltIn;
+
+/// <summary>
+/// The commands of Core's own features, such as <c>set</c> and <c>query</c>.
+/// </summary>
+internal static class BuiltInCommands
+{
+    public static void Register(GemDescription gem) =>
+        gem.Provides(static services => new Commands(
+                services.Get<IFileSystem>(),
+                services.Get<JsonDialect>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new CommandRunner(
+                services.Get<App>(),
+                services.Get<Commands>(),
+                services.Get<World>(),
+                services.Get<ITerminal>(),
+                services.Get<Log>()
+            ))
+            .Update(static services => services.Get<CommandRunner>().Update)
+            .Provides(static services => new ScreenshotCommand(
+                services.Get<EventCoordinator>(),
+                services.Get<ITerminal>(),
+                services.Get<Folders>(),
+                services.Get<TimeProvider>()
+            ))
+            .Update(static services => services.Get<ScreenshotCommand>().Update)
+            .Provides(static services => new SetCommand(
+                services.Get<App>(),
+                services.Get<Settings>(),
+                services.Get<JsonDialect>(),
+                services.Get<Assets>(),
+                services.Get<World>(),
+                services.Get<Threads>(),
+                services.Find<IShaderCompiler>(),
+                GetProgress(services),
+                services.Get<Log>()
+            ))
+            .Update(static services => services.Get<SetCommand>().Update)
+            .Command(static services =>
+                QueryCommand.CreateCommand(
+                    services.Get<Settings>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<Assets>(),
+                    services.Get<World>(),
+                    services.Get<Threads>(),
+                    GetProgress(services),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services =>
+                OpenCommand.CreateCommand(
+                    services.Get<App>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<Assets>(),
+                    services.Get<World>(),
+                    GetProgress(services)
+                )
+            )
+            .Command(static _ => new Command("new", "Makes the file of an asset"))
+            .Command(static services =>
+                AssetCommand.CreateCommand(
+                    services.Get<IFileSystem>(),
+                    services.Get<Assets>(),
+                    services.Get<Threads>(),
+                    GetProgress(services)
+                )
+            )
+            .Command(static services => services.Get<ScreenshotCommand>().CreateCommand())
+            // A gem can give save an argument, for the saves of the game.
+            .Command(static _ => new Command("save", "Saves what the run holds"))
+            .Command(static services => CreateSaveSettingsCommand(services.Get<Settings>()))
+            .Command(static services =>
+                BakeCommand.CreateCommand(services.Get<Assets>(), GetProgress(services), services.Get<Log>())
+            )
+            .Command(static services =>
+                ImportCommand.CreateCommand(
+                    GetProject(services),
+                    services.Get<IFileSystem>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<Assets>(),
+                    GetProgress(services),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services =>
+                ExportCommand.CreateCommand(services.Get<Assets>(), GetProgress(services), services.Get<Log>())
+            )
+            .Command(static services => services.Get<SetCommand>().CreateCommand())
+            .Command(static services =>
+                ResetCommand.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>(), services.Get<Log>())
+            )
+            .Command(static services => SpawnCommand.CreateCommand(services.Get<Assets>(), services.Get<World>()))
+            .Command(static services =>
+                WaitCommand.CreateCommand(services.Get<World>(), services.Get<Threads>(), services.Get<TimeProvider>())
+            )
+            .Command(static services =>
+                WaitDrawnCommand.CreateCommand(services.Get<RenderGraph>(), services.Get<FrameHandoff>())
+            )
+            .Command(static services =>
+                GoToCommand.CreateCommand(
+                    services.Get<Assets>(),
+                    services.Get<World>(),
+                    services.Get<Threads>(),
+                    GetProgress(services)
+                )
+            )
+            .Command(static services =>
+                FlushCommand.CreateCommand(
+                    services.Get<RenderGraph>(),
+                    services.Get<World>(),
+                    services.Get<FrameHandoff>()
+                )
+            )
+            .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
+            .Command(static services =>
+                DomainQuery.CreateCommand(
+                    GetProject(services),
+                    services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
+                    services.Get<JsonDialect>(),
+                    services.Get<Assets>(),
+                    services.Get<World>(),
+                    services.Get<TagNames>(),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services =>
+                ComponentsQuery.CreateCommand(
+                    services.Get<JsonDialect>(),
+                    services.Get<ComponentTypes>(),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services => AssetQuery.CreateCommand(services.Get<Assets>()))
+            .Command(static services =>
+                SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonDialect>())
+            )
+            .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
+            .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>()))
+            .Command(static services => ResourcesQuery.CreateCommand(services.Get<RenderGraph>()));
+
+    // save settings: saves the settings that differ from their defaults for this user and project, which opens with
+    // them from then on.
+    private static Command CreateSaveSettingsCommand(Settings settings) =>
+        new(
+            "save settings",
+            "Saves the settings that differ from their defaults, for this user and project",
+            async (_, _) =>
+            {
+                // It logs its outcome itself. The end of the run must not stop it, as the settings would be lost.
+                await settings.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+
+                return Command.Done;
+            }
+        );
+
+    // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
+    private static Command CreateExitCommand(App app, Log log)
+    {
+        Parameter<bool> now = new("--now", "Exit at once, without ending the run", false);
+
+        return new Command(
+            "exit",
+            "Ends the run and exits",
+            arguments =>
+            {
+                if (arguments.Get(now))
+                    app.ExitNow("exit --now");
+                else
+                {
+                    log.Info("Exiting.");
+                    app.Exit();
+                }
+
+                return Command.Done;
+            }
+        )
+        {
+            Parameters = [now],
+        };
+    }
+
+    // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
+    // starts. The world stays where it was.
+    private static Command CreateRestartCommand(App app, Log log) =>
+        new(
+            "restart",
+            "Ends the run and runs the project again on the code that is built now",
+            _ =>
+            {
+                log.Info("Restarting.");
+                app.Restart();
+
+                return Command.Done;
+            }
+        );
+
+    private static IProgress<LoadProgress> GetProgress(Services services) => services.Get<ITerminal>().Progress;
+
+    // The project of the run. A run starts only for a project, so the commands need no answer for a run without one.
+    private static Project GetProject(Services services) =>
+        services.Get<App>().Project
+        ?? throw new InvalidOperationException("The CLI runs only in the run of a project.");
+}

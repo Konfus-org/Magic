@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Output;
-using Magic.Projects;
+using Magic.Worlds;
 
 namespace Magic.Graphics.Steps;
 
@@ -57,7 +57,7 @@ public readonly record struct RenderFrame
     /// <remarks>
     /// Read it late in the frame, after the other gems have recorded.
     /// </remarks>
-    public ReadOnlySpan<(RenderFailure Kind, string What)> Failures => _state.Failures;
+    public ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => _state.Failures;
 
     /// <summary>
     /// Whether an ask or an upload of this step failed in this run, so that the step lacks what it uses.
@@ -89,30 +89,33 @@ public readonly record struct RenderFrame
     /// Tells that <paramref name="what"/> failed in this frame, so that it shows in the picture.
     /// </summary>
     /// <remarks>
-    /// <paramref name="what"/> is a short constant text, such as "Shadows are not traced". The first failed frame after
+    /// <paramref name="what"/> is a short constant text, such as "Shadows were not traced". The first failed frame after
     /// a good one logs it one time, with <paramref name="reason"/>, the full error. Tell it in each frame that fails,
     /// and try again in the next.
     /// </remarks>
-    public void Fail(RenderFailure kind, string what, string reason) => _state.Fail(kind, what, reason);
+    public void Fail(RenderFailureKind kind, string what, string reason) => _state.Fail(kind, what, reason);
 
     // Tells that an ask of this step failed with the reason, so that the step lacks a resource.
     internal void FailAsk(string reason) => _state.FailAsk(reason);
 
-    // Tells that a shader that this step runs was not built.
+    // Tells that a shader that this step runs did not build.
     internal void FailShader() => _state.FailShader();
+
+    // Tells that an upload was dropped. One that is alone does not leave this step without what it uses.
+    internal void FailUpload(bool isAlone) => _state.FailUpload(isAlone);
 }
 
-internal sealed class RenderState
+internal sealed class RenderState(Log log)
 {
-    private List<(RenderFailure Kind, string What)> _failures = [];
+    private List<(RenderFailureKind Kind, string What)> _failures = [];
 
-    private List<(RenderFailure Kind, string What)> _failedBefore = [];
+    private List<(RenderFailureKind Kind, string What)> _failedBefore = [];
 
     private string? _lacksResource;
 
     private string? _lacksShader;
 
-    internal ReadOnlySpan<(RenderFailure Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
+    internal ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
 
     internal bool LacksResource { get; private set; }
 
@@ -139,33 +142,33 @@ internal sealed class RenderState
         _lacksShader = null;
     }
 
-    internal void Fail(RenderFailure kind, string what, string reason)
+    internal void Fail(RenderFailureKind kind, string what, string reason)
     {
-        (RenderFailure, string) failure = (kind, what);
+        (RenderFailureKind, string) failure = (kind, what);
         if (_failures.Contains(failure))
             return;
 
         _failures.Add(failure);
         if (!_failedBefore.Contains(failure))
-            Log.Error($"{kind} failed: {what}. {reason}");
+            log.Error($"{kind} failed: {what}: {reason}");
     }
 
     internal void FailAsk(string reason)
     {
         LacksResource = true;
-        Fail(RenderFailure.Resource, _lacksResource ?? "The frame lacks a resource", reason);
+        Fail(RenderFailureKind.Resource, _lacksResource ?? "The frame lacks a resource", reason);
     }
 
     internal void FailShader() =>
         Fail(
-            RenderFailure.Shader,
+            RenderFailureKind.Shader,
             _lacksShader ?? "The frame lacks a shader",
-            "a shader that the step runs was not built."
+            "a shader that the step runs did not build."
         );
 
     internal void FailUpload(bool isAlone)
     {
         LacksResource |= !isAlone;
-        Fail(RenderFailure.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");
+        Fail(RenderFailureKind.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");
     }
 }

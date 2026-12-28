@@ -19,6 +19,8 @@ internal sealed unsafe class VulkanTimestamps : Disposable
 
     private readonly Histogram<double> _passDuration;
 
+    private readonly Log _log;
+
     // The ticks that a timestamp holds: the valid bits of the queue's timestamps.
     private readonly ulong _tickMask;
 
@@ -35,11 +37,17 @@ internal sealed unsafe class VulkanTimestamps : Disposable
     // Whether the frame writes timestamps: something listened to the meter when it began, and the pool has room.
     private bool _isTimed;
 
-    public VulkanTimestamps(VulkanDevice device, Histogram<double> frameDuration, Histogram<double> passDuration)
+    public VulkanTimestamps(
+        VulkanDevice device,
+        Histogram<double> frameDuration,
+        Histogram<double> passDuration,
+        Log log
+    )
     {
         _device = device;
         _frameDuration = frameDuration;
         _passDuration = passDuration;
+        _log = log;
         _tickMask = device.TimestampBits >= 64 ? ulong.MaxValue : (1UL << (int)device.TimestampBits) - 1;
         Track(() => _device.Api.vkDestroyQueryPool(_queries));
     }
@@ -78,35 +86,30 @@ internal sealed unsafe class VulkanTimestamps : Disposable
 
     /// <summary>
     /// Records the GPU time of the frame, of each pass and of each named stamp, after the GPU is done with the frame.
-    /// Then it forgets the timestamps.
     /// </summary>
     /// <remarks>
-    /// The frame's time is from the first timestamp to the last. A pass's time is from its first timestamp to its
-    /// last, and a named stamp's time is from its pass's first, under its name. A frame with no timestamps records
-    /// nothing.
+    /// Then it forgets the timestamps. The frame's time is from the first timestamp to the last. A pass's time is from
+    /// its first timestamp to its last, and a named stamp's time is from its pass's first, under its name. A frame with
+    /// no timestamps records nothing.
     /// </remarks>
     public void Complete()
     {
         // Read back only while something listens to the meter. A frame that was not timed has no timestamps.
         int count = _written.Count;
-        if (count == 0 || !(_passDuration.Enabled || _frameDuration.Enabled))
-        {
-            _written.Clear();
-
-            return;
-        }
-
         ulong* ticks = stackalloc ulong[count];
-        VkResult read = _device.Api.vkGetQueryPoolResults(
-            _queries,
-            0,
-            (uint)count,
-            (nuint)(count * sizeof(ulong)),
-            ticks,
-            sizeof(ulong),
-            VkQueryResultFlags.Bit64 | VkQueryResultFlags.Wait
-        );
-        if (read != VkResult.Success)
+        bool isRead =
+            count > 0
+            && (_passDuration.Enabled || _frameDuration.Enabled)
+            && _device.Api.vkGetQueryPoolResults(
+                _queries,
+                0,
+                (uint)count,
+                (nuint)(count * sizeof(ulong)),
+                ticks,
+                sizeof(ulong),
+                VkQueryResultFlags.Bit64 | VkQueryResultFlags.Wait
+            ) == VkResult.Success;
+        if (!isRead)
         {
             _written.Clear();
 
@@ -151,7 +154,7 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         if (result != VkResult.Success)
         {
             if (!_hasLoggedNoPool)
-                Log.Warn($"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps.");
+                _log.Warn($"The frames with {needed / 2} passes have no GPU time: no pool of {capacity} timestamps.");
 
             _hasLoggedNoPool = true;
 

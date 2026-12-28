@@ -339,8 +339,8 @@ class Build:
         self.stage = self.text = 'the component types and the light of Magic'
         yield
         opened = [f'open {domain}', 'wait loaded'] if domain else []
-        printed = run_queries(project_path, [(*opened, 'query components'), ('query Sky.Sun',),
-                                             ('query Sky.Brightness',)])
+        printed = run_queries(project_path, [(*opened, 'query components'), ('query Rendering.Sky.Sun',),
+                                             ('query Rendering.Sky.Brightness',)])
         self.schema = read_schema(printed[0])
         keep_schema(self.scene, self.schema)
         self.sun = lit_by(printed[1]['value'])
@@ -414,7 +414,7 @@ def import_domain(project_path, domain=None, scene=None):
 
 def set_hour(domain, sun, brightness, altitude):
     """The light of one hour, in the place of the light that the domain's files hold, from what Magic's
-    `query Sky.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
+    `query Rendering.Sky.Sun` prints at that hour (lights.lit_by): the sun or the moon as a lamp, with the sky that
     it lights, so many metres over the ground. It gives back which of the two lights the world. A slice that
     exaggerates the look of an hour changes this one function."""
     scene = domain.scene
@@ -597,7 +597,7 @@ def changed_components(export, record, o):
 
 def changed_sun(export, record, o):
     """Writes back what a person changes at the sun lamp of a directional light: the way that it points, and the
-    colour and the intensity that its illuminance holds. A lamp that is no sun lamp any more holds neither of the two,
+    color and the intensity that its illuminance holds. A lamp that is no sun lamp any more holds neither of the two,
     and the export names it and the values in the report. It gives whether the record changed."""
     components = record['components']
     light = components['DirectionalLight']
@@ -607,7 +607,7 @@ def changed_sun(export, record, o):
     if changed:
         components.setdefault('Transform', {}).update(light_values(o))
     if o.data.type != 'SUN':
-        export.skip(o.name, f'the colour and the intensity of its directional light, which a {o.data.type.lower()} '
+        export.skip(o.name, f'the color and the intensity of its directional light, which a {o.data.type.lower()} '
                             'lamp of Blender does not hold: give the object a sun lamp again')
         return changed
     if all(same_value(part, was) for part, was in zip(lamp_illuminance(o), sun_illuminance(light))):
@@ -617,8 +617,8 @@ def changed_sun(export, record, o):
 
 
 def changed_kind(export, record, kind, o):
-    """Writes back what a person changes at the values that Blender holds its own way: a point lamp's colour,
-    strength, bulb and reach, an area lamp's colour, strength, size and reach, the materials in the slots of a mesh, a
+    """Writes back what a person changes at the values that Blender holds its own way: a point lamp's color,
+    strength, bulb and reach, an area lamp's color, strength, size and reach, the materials in the slots of a mesh, a
     marker's name and its tags, and the way a directional light was turned with the light that it gives. It gives
     whether the record changed."""
     if kind == 'lamp':
@@ -794,7 +794,7 @@ def write_files(export):
     os.makedirs(export.folder, exist_ok=True)
     made = []
     if export.folder != export.source:
-        # The .domain file and its sidecar, which make the folder a domain that Magic opens.
+        # The .domain file and its .meta file, which make the folder a domain that Magic opens.
         for name in os.listdir(export.source):
             if not name.endswith(('.chunk', '.chunk.meta', '.global', '.global.meta')):
                 shutil.copyfile(os.path.join(export.source, name), os.path.join(export.folder, name))

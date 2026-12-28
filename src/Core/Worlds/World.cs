@@ -1,6 +1,7 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -8,8 +9,9 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 
@@ -34,15 +36,17 @@ internal readonly record struct DomainRead(
 /// </summary>
 /// <remarks>
 /// Each entity call goes to the ECS that a gem gives. Content comes and goes one load at a time. Each entity that a
-/// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. Make entity calls on the
-/// game thread. Make the other calls on any thread.
+/// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. An entity that was spawned
+/// from a prefab follows its file in the same way. Make entity calls on the game thread. Make the other calls on any
+/// thread.
 /// </remarks>
 public sealed class World : Disposable, IEcs, IWorldSettings
 {
-    private const string NoEcs = "no gem the project lists provides the ECS (IEcs), so the world holds no entities.";
+    private const string NoEcs =
+        "no gem that the project lists provides the ECS (IEcs), so the world holds no entities.";
 
     private const string NoSaveSerializer =
-        "no gem the project lists provides the save serializer (ISaveSerializer), so nothing is saved and a restart keeps no world state.";
+        "no gem that the project lists provides the save serializer (ISaveSerializer), so nothing is saved and a restart keeps no world state.";
 
     private readonly Assets _assets;
 
@@ -52,27 +56,39 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly App _app;
 
+    private readonly Metrics _metrics;
+
+    private readonly Log _log;
+
+    private readonly JsonDialect _json;
+
     // Held while work on the world runs, so that the work runs in turn.
     private readonly SemaphoreSlim _turn;
 
     // Each open domain as it was read, which a save and a reopen compare the entities with. Game thread.
     private readonly Dictionary<AssetHandle<Domain>, DomainRead> _read = [];
 
+    // Each prefab that entities of the world were spawned from, as they took it up last, which a save and a change of
+    // its file compare them with. Work that holds the turn adds on any thread, and a save can read at the same time.
+    private readonly ConcurrentDictionary<AssetHandle<Prefab>, Prefab> _spawnedFrom = [];
+
     private readonly IEcs? _ecs;
 
     private readonly ISaveSerializer? _serializer;
+
+    private readonly TimeProvider _time;
 
     private volatile LoadingText? _loading;
 
     // Pump completes it when the next frame starts, and replaces it for the frame after. Game thread.
     private TaskCompletionSource _frameStarting = new();
 
-    private ImmutableArray<IHookIntoDomainLoading> _hooks = [];
-
-    private ImmutableArray<IHookIntoWorldSave> _saveHooks = [];
-
-    // The write of the last save, which reads the script values of the world that it took. Game thread.
+    // The writes of the saves so far. Each reads the material sets and the script values of the world that it took. Game
+    // thread.
     private Task _saving = Task.CompletedTask;
+
+    // The number of the last spawn. Work that holds the turn uses it.
+    private int _lastSpawn;
 
     // Counts the frames of the game thread, for the settle limit. Game thread.
     private uint _frame;
@@ -82,18 +98,40 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         EventCoordinator events,
         Threads threads,
         App app,
-        IEcs? ecs = null,
-        ISaveSerializer? serializer = null
+        Metrics metrics,
+        MaterialSets materialSets,
+        ScriptValueSets scriptValueSets,
+        JsonDialect json,
+        IEcs? ecs,
+        ISaveSerializer? serializer,
+        TimeProvider time,
+        Log log
     )
     {
         _assets = assets;
         _events = events;
         _threads = threads;
         _app = app;
+        _metrics = metrics;
+        _log = log;
+        MaterialSets = materialSets;
+        ScriptValueSets = scriptValueSets;
+        _json = json;
         _ecs = ecs;
         _serializer = serializer;
+        _time = time;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
+
+    /// <summary>
+    /// The lists of materials that the renderers of the world name.
+    /// </summary>
+    public MaterialSets MaterialSets { get; }
+
+    /// <summary>
+    /// The sets of values that the scripts of the world name.
+    /// </summary>
+    public ScriptValueSets ScriptValueSets { get; }
 
     /// <summary>
     /// Whether a domain or a saved world replaces what is in the world, from the first fade until the last.
@@ -101,28 +139,20 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     public bool IsLoading { get; private set; }
 
     /// <summary>
-    /// The start of the run's world: the world that the last run saved, or the entry point. It ends when the first
-    /// domain is open, so a CLI can hold the typed lines until then.
+    /// The start of the run's world: the world that the last run saved, or the entry point.
     /// </summary>
+    /// <remarks>
+    /// It ends when the first domain is open, so a CLI can hold the typed lines until then.
+    /// </remarks>
     public Task Started { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// What the load that runs loads and does now, as a debug UI shows it; null while none runs. Any thread.
-    /// </summary>
-    public LoadingText? Loading => _loading;
-
-    /// <summary>
-    /// Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
-    /// it. It is false outside a load.
+    /// What the load that runs loads and does now, as a debug UI shows it; null while none runs.
     /// </summary>
     /// <remarks>
-    /// Read it on any thread.
+    /// Any thread can read it.
     /// </remarks>
-    public bool IsHidden
-    {
-        get => Volatile.Read(ref field);
-        private set => Volatile.Write(ref field, value);
-    }
+    public LoadingText? Loading => _loading;
 
     /// <summary>
     /// Whether the time of the world stands still, with no fixed steps, from the next frame.
@@ -168,9 +198,18 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     } = 120;
 
     /// <summary>
-    /// The domains open, in the order they came. It is empty while the loading screen shows.
+    /// The domains open, in the order they came.
     /// </summary>
+    /// <remarks>
+    /// It is empty while the loading screen shows.
+    /// </remarks>
     public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
+
+    // The parts of the gems that hook into a save of the world, and into the loading of a domain. The gems of the run
+    // give them one time, when all are made. Game thread.
+    internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; set; } = [];
+
+    internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; set; } = [];
 
     /// <summary>
     /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
@@ -179,13 +218,27 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal bool IsTimeStill => IsHidden || (IsPaused && !IsLoadingScreen);
 
     /// <summary>
-    /// How fast the time of the world runs in the next frame. While the loading screen shows, no domain is open, and
-    /// time runs as it is, however the world that it replaces was set.
+    /// How fast the time of the world runs in the next frame.
     /// </summary>
+    /// <remarks>
+    /// While the loading screen shows, no domain is open, and time runs as it is, however the world that it replaces
+    /// was set.
+    /// </remarks>
     internal float FrameTimeScale =>
-        IsTimeStill ? 0
-        : IsLoadingScreen ? 1
-        : TimeScale;
+        (IsTimeStill, IsLoadingScreen) switch
+        {
+            (true, _) => 0,
+            (_, true) => 1,
+            _ => TimeScale,
+        };
+
+    // Whether a load hides what the world holds from the viewer, from when the gems hid it until they start to show
+    // it. It is false outside a load. Any thread.
+    private bool IsHidden
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
 
     private bool IsLoadingScreen => IsLoading && Domains.IsEmpty;
 
@@ -215,7 +268,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     public async Task<Result<byte[]>> SaveAsync(CancellationToken cancel)
     {
-        long saveStart = Metrics.WorldLoadDurations.Start();
+        long saveStart = _metrics.WorldLoadDurations.Start(_time);
         Task<Result<byte[]>> saving;
         using (await EnterTurnAsync(cancel).ConfigureAwait(false))
         {
@@ -224,7 +277,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
 
         Result<byte[]> bytes = await saving.ConfigureAwait(false);
-        RecordLoad(saveStart, "save");
+        RecordPhase(saveStart, "save");
 
         return bytes;
     }
@@ -242,7 +295,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (_serializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
 
-        long restoreStart = Metrics.WorldLoadDurations.Start();
+        long restoreStart = _metrics.WorldLoadDurations.Start(_time);
 
         // The read makes the script values of the save, which no entity holds until the world is in. It is in the
         // turn, so that no save and no flush frees them before that.
@@ -253,63 +306,53 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         SaveData saved = read.Value;
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
+        try
         {
-            RecordLoad(restoreStart, "restore");
+            if (_ecs is null)
+                return Result.Failure(NoEcs);
 
-            return Result.Failure(NoEcs);
-        }
-
-        ShowLoading(
-            $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
-            "Reading the domains...",
-            progress
-        );
-        Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
-        Result<DomainRead>[] reads = await Task.WhenAll(
-                saved.Domains.Select(domain => ReadDomainAsync(domain, progress, cancel))
-            )
-            .ConfigureAwait(false);
-        for (int i = 0; i < reads.Length; i++)
-        {
-            if (!reads[i].Ok)
+            ShowLoading(
+                $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
+                "Reading the domains...",
+                progress
+            );
+            Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
+            Result<DomainRead>[] reads = await Task.WhenAll(
+                    saved.Domains.Select(domain => ReadDomainAsync(domain, progress, cancel))
+                )
+                .ConfigureAwait(false);
+            for (int i = 0; i < reads.Length; i++)
             {
-                RecordLoad(restoreStart, "restore");
-
-                return Result.Failure($"{GetName(saved.Domains[i])} does not open: {reads[i].Error}");
+                if (!reads[i].Ok)
+                    return Result.Failure($"{GetName(saved.Domains[i])} did not open: {reads[i].Error}");
             }
+
+            ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
+            ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns = await ReadSpawnsAsync(saved.Changes, cancel)
+                .ConfigureAwait(false);
+            ImmutableArray<ImmutableArray<IComponent>> entities = await Task.Run(
+                    () => saved.Changes.ApplyTo(GetPlacedByKey(domains, spawns)),
+                    cancel
+                )
+                .ConfigureAwait(false);
+            await ReplaceAsync(
+                    entities,
+                    await screen.ConfigureAwait(false),
+                    isClearingGlobals: true,
+                    domains,
+                    (saved.Changes.IsPaused, saved.Changes.TimeScale),
+                    progress,
+                    cancel
+                )
+                .ConfigureAwait(false);
+            _log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
+
+            return Result.Success();
         }
-
-        ImmutableArray<DomainRead> domains = [.. reads.Select(static domain => domain.Value)];
-        ImmutableArray<ImmutableArray<IComponent>> entities = await Task.Run(
-                () => saved.Changes.ApplyTo(GetPlacedByKey(domains)),
-                cancel
-            )
-            .ConfigureAwait(false);
-        await ReplaceAsync(
-                entities,
-                await screen.ConfigureAwait(false),
-                isClearingGlobals: true,
-                () =>
-                {
-                    foreach (DomainRead domain in domains)
-                    {
-                        _read[domain.Handle] = domain;
-                        Domains = Domains.Add(domain.Handle);
-                    }
-
-                    CreateEntities(entities);
-                    IsPaused = saved.Changes.IsPaused;
-                    TimeScale = saved.Changes.TimeScale;
-                    Log.Info($"Put the world back: {entities.Length} entities in {domains.Length} domains.");
-                },
-                progress,
-                cancel
-            )
-            .ConfigureAwait(false);
-        RecordLoad(restoreStart, "restore");
-
-        return Result.Success();
+        finally
+        {
+            RecordPhase(restoreStart, "restore");
+        }
     }
 
     /// <inheritdoc/>
@@ -390,9 +433,9 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
         if (_ecs is null)
-            return Result.Failure($"The domain does not open: {NoEcs}");
+            return Result.Failure(NoEcs);
 
-        long openStart = Metrics.WorldLoadDurations.Start();
+        long openStart = _metrics.WorldLoadDurations.Start(_time);
         ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
 
         // The loading screen and the player are read at the same time as the domain.
@@ -403,29 +446,24 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Result<Prefab> playerLoaded = await playerRead.ConfigureAwait(false);
         ImmutableArray<ImmutableArray<IComponent>> loadingScreen = await screen.ConfigureAwait(false);
         if (!read.Ok)
-            return Result.Failure($"The domain does not open: {read.Error}");
+            return Result.Failure(read.Error);
 
         DomainRead opened = read.Value;
         ImmutableArray<ImmutableArray<IComponent>> placed = GetEntities(opened);
         ImmutableArray<ImmutableArray<IComponent>> player =
-            playerPrefab == AssetHandle<Prefab>.None ? [] : GetPlayer(domain, placed, playerLoaded);
+            playerPrefab == AssetHandle<Prefab>.None ? [] : GetPlayer(domain, playerPrefab, placed, playerLoaded);
         await ReplaceAsync(
                 [.. placed, .. player],
                 loadingScreen,
                 isClearingGlobals: false,
-                () =>
-                {
-                    ImmutableArray<Entity> coming = CreateEntities(placed);
-                    _read[domain] = opened;
-                    Domains = Domains.Add(domain);
-                    Log.Info($"Opened {GetName(domain)}: {coming.Length} entities.");
-                    CreateEntities(player);
-                },
+                [opened],
+                time: null,
                 progress,
                 cancel
             )
             .ConfigureAwait(false);
-        RecordLoad(openStart, "open_domain");
+        _log.Info($"Opened {GetName(domain)}: {placed.Length} entities.");
+        RecordPhase(openStart, "open_domain");
 
         return Result.Success();
     }
@@ -434,9 +472,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// Loads <paramref name="prefab"/>, puts it in the world at <paramref name="at"/>, and returns its entities.
     /// </summary>
     /// <remarks>
-    /// The caller destroys the entities. When a domain replaces the world, the entities that are still there go. It
-    /// returns why not when the prefab does not load or no gem gives the ECS. For a single entity, use
-    /// <see cref="Create"/>.
+    /// The caller destroys the entities. When a domain replaces the world, the entities that are still there go. When
+    /// the file of the prefab changes, they take the change, but what the game changed in them stays. An entity whose
+    /// scripts change with the file, or that loses a component, is made again as another entity. It returns why not
+    /// when the prefab does not load or no gem gives the ECS. For a single entity, use <see cref="Create"/>.
     /// </remarks>
     public async Task<Result<ImmutableArray<Entity>>> SpawnAsync(
         AssetHandle<Prefab> prefab,
@@ -446,14 +485,19 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )
     {
         if (_ecs is null)
-            return Result.Failure($"Nothing spawns: {NoEcs}");
+            return Result.Failure(NoEcs);
 
         Result<Prefab> loaded = await _assets.LoadAsync(prefab, progress, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
             return Result.Failure(loaded.Error);
 
-        ImmutableArray<ImmutableArray<IComponent>> coming = GetEntities(loaded.Value, at);
+        // The file can change while the spawn waits for its turn, and only what is in the world then follows it.
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        loaded = await _assets.LoadAsync(prefab, null, cancel).ConfigureAwait(false);
+        if (!loaded.Ok)
+            return Result.Failure(loaded.Error);
+
+        ImmutableArray<ImmutableArray<IComponent>> coming = AddSpawn(prefab, loaded.Value, at);
         await _threads.Enter(EngineThread.Game);
 
         return Result.Success(CreateEntities(coming));
@@ -461,13 +505,27 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     /// <summary>
     /// The part that placed each entity of the open domains, as the files of its domain hold it and where they place
-    /// it, by the <see cref="Owner"/> of the entity. Call it on the game thread.
+    /// it, by the <see cref="Owner"/> of the entity.
     /// </summary>
     /// <remarks>
-    /// The entity itself can have moved or changed since its domain opened.
+    /// Call it on the game thread. The entity itself can have moved or changed since its domain opened.
     /// </remarks>
     public Dictionary<Owner, PlacedPart> GetPlaced() =>
         _read.Values.SelectMany(GetPlaced).ToDictionary(static placed => placed.Owner, static placed => placed.Part);
+
+    /// <summary>
+    /// Frees the script values that no entity holds.
+    /// </summary>
+    /// <remarks>
+    /// Call it from any thread. It waits for a load or a save that runs, because no entity holds yet what a load
+    /// brings.
+    /// </remarks>
+    internal async Task FlushAsync(CancellationToken cancel)
+    {
+        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        FreeKeptScriptState();
+    }
 
     /// <summary>
     /// Copies the world on the game thread, then compares it and writes the save on a worker.
@@ -479,9 +537,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal Task<Result<byte[]>> StartSaveAsync()
     {
         if (IsLoading || Domains.IsEmpty)
+        {
             return Task.FromResult<Result<byte[]>>(
                 Result.Failure(IsLoading ? "the world is loading." : "no domain is open.")
             );
+        }
 
         if (_serializer is not { } serializer)
             return Task.FromResult<Result<byte[]>>(Result.Failure(NoSaveSerializer));
@@ -492,29 +552,46 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<AssetHandle<Domain>> open = Domains;
         ImmutableArray<DomainRead> domains = [.. open.Select(domain => _read[domain])];
 
-        // A copy of each entity's components: the placed by their keys, the others as made.
+        // A copy of each entity's components: the placed and the spawned by their keys, the others as made.
+        HashSet<SpawnedPart> spawned = [];
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> placed = [];
         ImmutableArray<IReadOnlyDictionary<string, IComponent>>.Builder made = ImmutableArray.CreateBuilder<
             IReadOnlyDictionary<string, IComponent>
         >();
-        foreach (EcsChunk chunk in Query())
+        foreach (Entity entity in ListEntities())
         {
-            foreach (Entity entity in chunk.Entities)
-            {
-                IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
-                if (Has<Owner>(entity))
-                    placed[GetKey(Get<Owner>(entity))] = components;
-                else
-                    made.Add(components);
-            }
+            IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
+            if (Has<Owner>(entity))
+                placed[GetKey(Get<Owner>(entity))] = components;
+            // The game can make a copy of a spawned entity, with its components. It is no part of the spawn, and it can
+            // outlive the spawn and its prefab.
+            else if (
+                Has<SpawnedPart>(entity)
+                && _spawnedFrom.ContainsKey(Get<SpawnedPart>(entity).Prefab)
+                && placed.TryAdd(GetKey(Get<SpawnedPart>(entity)), components)
+            )
+                spawned.Add(Get<SpawnedPart>(entity) with { Index = 0 });
+            else
+                made.Add(components);
         }
 
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns =
+        [
+            .. spawned.Select(spawn => (spawn, _spawnedFrom[spawn.Prefab])),
+        ];
         ImmutableArray<IReadOnlyDictionary<string, IComponent>> unowned = made.ToImmutable();
         bool isPaused = IsPaused;
         float timeScale = TimeScale;
         Task<Result<byte[]>> saving = Task.Run(() =>
         {
-            WorldChanges changes = WorldChanges.Between(GetPlacedByKey(domains), placed) with
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> files = GetPlacedByKey(domains, []);
+            foreach ((string key, IReadOnlyDictionary<string, IComponent> components) in GetPlacedByKey([], spawns))
+            {
+                // Without its SpawnedPart, so that the save holds the part of each: no file says what the game spawned.
+                files.Add(key, ToByType(components.Values.Where(static component => component is not SpawnedPart)));
+            }
+
+            WorldChanges changes = WorldChanges.Compare(files, placed) with
             {
                 Made = unowned,
                 IsPaused = isPaused,
@@ -523,7 +600,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             return serializer.Write(new SaveData(open, changes));
         });
-        _saving = saving;
+        // A second save can start before the first one ends, and the guards wait for both.
+        _saving = Task.WhenAll(_saving, saving);
 
         return saving;
     }
@@ -537,46 +615,26 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     internal void Pump()
     {
-        // Open again what places a prefab or domain whose file changed. The load of each waits for the new asset.
-        ReadOnlySpan<AssetChanged> changedAssets = _events.GetTaken<AssetChanged>();
-        if (!changedAssets.IsEmpty)
+        // Give a prefab or a domain whose file changed to the entities that it made. Its load waits for the new asset.
+        HashSet<ulong>? changed = null;
+        foreach (AssetChanged asset in _events.GetTaken<AssetChanged>())
         {
-            HashSet<ulong> changed = [];
-            foreach (AssetChanged asset in changedAssets)
-            {
-                if (asset.Type == typeof(Prefab) || asset.Type == typeof(Domain))
-                    changed.Add(asset.Id);
-            }
-
-            if (changed.Count > 0)
-                ReopenAsync(changed, _app.Lifetime).FireAndForget();
+            if (asset.Type == typeof(Prefab) || asset.Type == typeof(Domain))
+                (changed ??= []).Add(asset.Id);
         }
 
-        if (_ecs is { } ecs)
-            MaterialSet.SweepIfDue(ecs);
+        if (changed is not null)
+            ReopenAsync(changed, _app.Lifetime).FireAndForget(_log);
+
+        // A save that still writes on a worker reads the sets, so none is freed until it ends.
+        if (_ecs is { } ecs && _saving.IsCompleted)
+            MaterialSets.SweepIfDue(ecs);
 
         // Let a replace waiting for this frame go on.
         _frame++;
         TaskCompletionSource starting = _frameStarting;
         _frameStarting = new TaskCompletionSource();
         starting.SetResult();
-    }
-
-    /// <summary>
-    /// Calls <paramref name="hooks"/> until the subscription is disposed. Call the Register methods on the game thread.
-    /// </summary>
-    internal Subscription Register(IHookIntoDomainLoading hooks)
-    {
-        _hooks = _hooks.Add(hooks);
-
-        return new Subscription(() => _hooks = _hooks.Remove(hooks));
-    }
-
-    internal Subscription Register(IHookIntoWorldSave hooks)
-    {
-        _saveHooks = _saveHooks.Add(hooks);
-
-        return new Subscription(() => _saveHooks = _saveHooks.Remove(hooks));
     }
 
     /// <summary>
@@ -589,45 +647,27 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     internal void Start(Task<Result<byte[]>>? restorePoint, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
         Started = StartAsync(restorePoint, progress, cancel);
-        Started.FireAndForget();
+        Started.FireAndForget(_log);
     }
 
-    /// <summary>
-    /// Frees the script values that no entity holds. Any thread.
-    /// </summary>
-    /// <remarks>
-    /// It waits for a load or a save that runs, because no entity holds yet what a load brings.
-    /// </remarks>
-    internal async Task FlushAsync(CancellationToken cancel)
-    {
-        using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
-        await _threads.Enter(EngineThread.Game);
-        FreeKeptScriptState();
-    }
-
-    private static void RecordLoad(long start, string phase) =>
-        Metrics.WorldLoadDurations.RecordSince(start, new KeyValuePair<string, object?>(Metrics.PhaseTag, phase));
-
-    // Records the time since start as phase, and starts the next phase.
-    private static void MarkLoad(ref long start, string phase)
-    {
-        RecordLoad(start, phase);
-        start = Metrics.WorldLoadDurations.Start();
-    }
-
-    // The entities that the files of the domains place, by their keys.
+    // The entities that the files of the domains and of the spawned prefabs make, by their keys.
     private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
-        ImmutableArray<DomainRead> domains
+        ImmutableArray<DomainRead> domains,
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns
     )
     {
-        ImmutableArray<IComponent>[] entities = [.. domains.SelectMany(domain => GetEntities(domain))];
+        ImmutableArray<IComponent>[] entities =
+        [
+            .. domains.SelectMany(domain => GetEntities(domain)),
+            .. spawns.SelectMany(static spawned => GetEntities(spawned.Prefab, spawned.Spawn)),
+        ];
         KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] placed = new KeyValuePair<
             string,
             IReadOnlyDictionary<string, IComponent>
         >[entities.Length];
 
-        // GetEntities puts the owner of each entity last.
-        Parallel.For(0, entities.Length, i => placed[i] = new(GetKey((Owner)entities[i][^1]), ToByType(entities[i])));
+        // GetEntities puts the owner or the spawned part of each entity last.
+        Parallel.For(0, entities.Length, i => placed[i] = new(GetKey(entities[i][^1]), ToByType(entities[i])));
 
         return [with(placed)];
     }
@@ -635,12 +675,53 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private static Dictionary<string, IComponent> ToByType(IEnumerable<IComponent> components) =>
         components.ToDictionary(component => component.GetType().Name);
 
-    // The key of a placed entity, the same in each run.
+    // The key of a placed or a spawned entity by its Owner or its SpawnedPart, the same in each run.
+    private static string GetKey(IComponent source) =>
+        source is SpawnedPart part ? GetKey(part) : GetKey((Owner)source);
+
     private static string GetKey(Owner owner) => $"{owner.Domain.Id}/{owner.Prefab.Id}/{owner.Index}";
 
-    // One entity for each part of the prefab, as Prefab.Place orders and places them.
-    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, Transform at) =>
-        ImmutableArray.CreateRange(prefab.Place(at), ToComponents);
+    private static string GetKey(SpawnedPart part) => $"spawn/{part.Spawn}/{part.Index}";
+
+    // Each part of the prefab put at the transform at, with its transform in the world: a part before the parts under
+    // it. It is the order in which the world spawns the parts, so a part's place in the list is the Owner.Index of the
+    // entity that it spawns as.
+    private static ImmutableArray<PlacedPart> PlaceParts(Prefab prefab, Transform at)
+    {
+        ImmutableArray<PlacedPart>.Builder placed = ImmutableArray.CreateBuilder<PlacedPart>();
+        AddPlaced(prefab.Parts, at, placed);
+
+        return placed.ToImmutable();
+    }
+
+    private static void AddPlaced(
+        ImmutableArray<PrefabPart> parts,
+        Transform parent,
+        ImmutableArray<PlacedPart>.Builder placed
+    )
+    {
+        foreach (PrefabPart part in parts)
+        {
+            // The part's transform under its parent's, or its parent's place when the part has none.
+            Transform? own = part.Components.OfType<Transform>().Cast<Transform?>().FirstOrDefault();
+            Transform at = own is { } local ? local.Under(parent) : parent;
+            placed.Add(new PlacedPart(part, at));
+            AddPlaced(part.Children, at, placed);
+        }
+    }
+
+    // One entity for each part of the prefab of the spawn, as PlaceParts orders and places them, each with its part.
+    private static ImmutableArray<ImmutableArray<IComponent>> GetEntities(Prefab prefab, SpawnedPart spawn) =>
+        [.. PlaceParts(prefab, spawn.At).Select((part, index) => ToComponents(part).Add(spawn with { Index = index }))];
+
+    // Whether an entity with the components now can take the components coming and stay the same entity. Only a new
+    // entity starts its scripts over, and Set takes no component off.
+    private static bool CanTake(IReadOnlyDictionary<string, IComponent> now, Dictionary<string, IComponent> coming) =>
+        now.Keys.All(coming.ContainsKey)
+        && (
+            !now.TryGetValue(nameof(ScriptContainer), out IComponent? scripts)
+            || scripts.Equals(coming[nameof(ScriptContainer)])
+        );
 
     // The components of the entity of a placed part: those of the part, with its transform where it is placed.
     private static ImmutableArray<IComponent> ToComponents(PlacedPart placed) =>
@@ -670,14 +751,111 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Dictionary<AssetHandle<Prefab>, int> counts = [];
         foreach (PlacedPrefab prefab in domain.Prefabs)
         {
-            foreach (PlacedPart part in prefab.Prefab.Place(prefab.At))
+            foreach (PlacedPart part in PlaceParts(prefab.Prefab, prefab.At))
             {
                 int index = counts.GetValueOrDefault(prefab.Handle);
                 counts[prefab.Handle] = index + 1;
 
-                yield return (new Owner(domain.Handle, prefab.Handle, index), part);
+                yield return (
+                    new Owner
+                    {
+                        Domain = domain.Handle,
+                        Prefab = prefab.Handle,
+                        Index = index,
+                    },
+                    part
+                );
             }
         }
+    }
+
+    // A new spawn of the prefab at the transform at: its entities, each with its SpawnedPart. Hold the turn. When
+    // entities of the prefab are in the world already, it is made as they are: if loaded is newer, the change of its
+    // file has yet to reach them, and it reaches this spawn with them.
+    private ImmutableArray<ImmutableArray<IComponent>> AddSpawn(
+        AssetHandle<Prefab> prefab,
+        Prefab loaded,
+        Transform at
+    ) =>
+        GetEntities(
+            _spawnedFrom.GetOrAdd(prefab, loaded),
+            new SpawnedPart
+            {
+                Prefab = prefab,
+                At = at,
+                Spawn = ++_lastSpawn,
+            }
+        );
+
+    // Lets go of each prefab that no entity of the world was spawned from. Game thread.
+    private void DropUnusedSpawnedFrom()
+    {
+        HashSet<AssetHandle<Prefab>> used = [];
+        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        {
+            foreach (ref readonly SpawnedPart part in chunk.First)
+            {
+                used.Add(part.Prefab);
+            }
+        }
+
+        foreach (AssetHandle<Prefab> prefab in _spawnedFrom.Keys.Except(used))
+        {
+            _spawnedFrom.TryRemove(prefab, out _);
+        }
+    }
+
+    // The spawns whose entities the changes hold, each with its prefab. A prefab that does not load is an error, and
+    // its spawns are left out. Hold the turn.
+    private async Task<ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)>> ReadSpawnsAsync(
+        WorldChanges changes,
+        CancellationToken cancel
+    )
+    {
+        HashSet<SpawnedPart> spawns = [];
+        foreach (EntityChange change in changes.Changed.Values)
+        {
+            if (change.Set.TryGetValue(nameof(SpawnedPart), out IComponent? part))
+                spawns.Add((SpawnedPart)part with { Index = 0 });
+        }
+
+        ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)>.Builder read = ImmutableArray.CreateBuilder<(
+            SpawnedPart Spawn,
+            Prefab Prefab
+        )>(spawns.Count);
+        foreach (IGrouping<AssetHandle<Prefab>, SpawnedPart> spawned in spawns.GroupBy(static spawn => spawn.Prefab))
+        {
+            Result<Prefab> loaded = await _assets.LoadAsync(spawned.Key, null, cancel).ConfigureAwait(false);
+            if (!loaded.Ok)
+            {
+                _log.Error($"The save goes without the entities of a spawned prefab: {loaded.Error}");
+
+                continue;
+            }
+
+            Prefab prefab = _spawnedFrom.GetOrAdd(spawned.Key, loaded.Value);
+            foreach (SpawnedPart spawn in spawned)
+            {
+                _lastSpawn = Math.Max(_lastSpawn, spawn.Spawn);
+                read.Add((spawn, prefab));
+            }
+        }
+
+        return read.ToImmutable();
+    }
+
+    private void RecordPhase(long start, string phase) =>
+        _metrics.WorldLoadDurations.RecordSince(
+            start,
+            _time,
+            new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
+        );
+
+    // Records the time since start as phase, and starts the next phase.
+    private void MarkPhase(ref long start, string phase)
+    {
+        RecordPhase(start, phase);
+        start = _metrics.WorldLoadDurations.Start(_time);
     }
 
     private async Task StartAsync(
@@ -696,14 +874,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 return;
 
             if (saved.Ok)
-                Log.Error($"The world goes back to the entry point: its save does not open: {restored.Error}");
+                _log.Error($"The world goes back to the entry point: its save did not open: {restored.Error}");
             else
-                Log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
+                _log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
         }
 
         if (_ecs is null)
         {
-            Log.Warn($"No domain opens: {NoEcs}");
+            _log.Warn($"No domain was opened: {NoEcs}");
 
             return;
         }
@@ -715,13 +893,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (opened.Ok)
             return;
 
-        Log.Error(opened.Error);
+        _log.Error($"{GetName(first)} did not open: {opened.Error}");
         if (first == fallback)
             return;
 
         Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
         if (!second.Ok)
-            Log.Error($"The default domain does not open either: {second.Error}");
+            _log.Error($"The default domain did not open either: {second.Error}");
     }
 
     // Waits until no other work on the world runs. The caller then enters the game thread itself, as the await of
@@ -733,9 +911,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         return new Subscription(() =>
         {
-            HideLoading();
+            _loading = null;
             _turn.Release();
         });
+    }
+
+    // A copy of the list of every entity, in the order of the chunks.
+    private List<Entity> ListEntities()
+    {
+        List<Entity> entities = [];
+        foreach (EcsChunk chunk in Query())
+        {
+            entities.AddRange(chunk.Entities);
+        }
+
+        return entities;
     }
 
     private ImmutableArray<Entity> CreateEntities(ImmutableArray<ImmutableArray<IComponent>> entities)
@@ -755,21 +945,26 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         HashSet<ScriptValues> held = [];
         foreach (EcsChunk<ScriptContainer> chunk in Query<ScriptContainer>())
         {
-            for (int i = 0; i < chunk.Entities.Length; i++)
+            foreach (ref readonly ScriptContainer scripts in chunk.First)
             {
-                foreach (ScriptSlot slot in chunk.First[i])
-                {
-                    held.Add(slot.Values);
-                }
+                AddValues(in scripts, held);
             }
         }
 
-        ScriptValues.FreeUnheld(held);
+        ScriptValueSets.FreeUnheld(held);
+
+        static void AddValues(in ScriptContainer scripts, HashSet<ScriptValues> held)
+        {
+            foreach (ScriptSlot slot in scripts)
+            {
+                held.Add(slot.Values);
+            }
+        }
     }
 
     private void RunSaveHooks()
     {
-        foreach (IHookIntoWorldSave hook in _saveHooks)
+        foreach (IHookIntoWorldSave hook in SaveHooks)
         {
             hook.OnWorldSaving();
         }
@@ -782,20 +977,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         ImmutableArray<ImmutableArray<IComponent>> arriving,
         ImmutableArray<ImmutableArray<IComponent>> screen,
         bool isClearingGlobals,
-        Action arrive,
+        ImmutableArray<DomainRead> domains,
+        (bool IsPaused, float TimeScale)? time,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
         IsLoading = true;
-        long replaceStart = Metrics.WorldLoadDurations.Start();
+        long replaceStart = _metrics.WorldLoadDurations.Start(_time);
         long phaseStart = replaceStart;
         try
         {
             // The gems start to load what comes now, so that it loads while the fades and the loading screen show.
             await _threads.Enter(EngineThread.Game);
             Task starting = RunHooksAsync(hooks => hooks.OnDomainReadAsync(arriving, cancel), "starting its loads");
-            MarkLoad(ref phaseStart, "start_loads");
+            MarkPhase(ref phaseStart, "start_loads");
 
             // A world that shows is hidden first, so that the loading screen takes its place unseen. An empty world
             // shows nothing, so the loading screen takes its place at once.
@@ -808,23 +1004,20 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             if (wasShowing)
                 await HideAsync(false, cancel).ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "fade_out_world");
+            MarkPhase(ref phaseStart, "fade_out_world");
 
             // Everything in the world leaves but its globals, those too with isClearingGlobals. A global that stays
             // outlives the domain that owned it, so it is owned by none, as an entity made as the game runs.
             await _threads.Enter(EngineThread.Game);
             List<Entity> leaving = [];
             List<Entity> staying = [];
-            foreach (EcsChunk chunk in Query())
+            foreach (Entity entity in ListEntities())
             {
-                foreach (Entity entity in chunk.Entities)
-                {
-                    bool isGlobal = Has<Tags>(entity) && Get<Tags>(entity).Has(Tag.Global);
-                    if (isClearingGlobals || !isGlobal)
-                        leaving.Add(entity);
-                    else
-                        staying.Add(entity);
-                }
+                bool isGlobal = Has<Tags>(entity) && Get<Tags>(entity).Has(Tag.Global);
+                if (isClearingGlobals || !isGlobal)
+                    leaving.Add(entity);
+                else
+                    staying.Add(entity);
             }
 
             Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
@@ -839,41 +1032,56 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             // In the same turn as the destroy, so no frame shows an empty world while the gems clean up.
             ImmutableArray<Entity> loading = CreateEntities(screen);
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "clear_world");
+            MarkPhase(ref phaseStart, "clear_world");
 
             // The loading screen shows. Its time stood still while it was hidden. Nothing waits for it to settle.
             await _threads.Enter(EngineThread.Game);
             if (wasShowing)
                 await ShowAsync(cancel).ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "fade_to_loading_screen");
+            MarkPhase(ref phaseStart, "fade_to_loading_screen");
             await starting.ConfigureAwait(false);
             await _threads.Enter(EngineThread.Game);
             ShowLoadingStep($"Preparing {arriving.Length} entities...", progress);
             await RunHooksAsync(hooks => hooks.OnDomainLoadingAsync(arriving, cancel), "preparing")
                 .ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "on_domain_loading");
+            MarkPhase(ref phaseStart, "on_domain_loading");
 
             // A gem that doesn't hook into domain loading may still be loading what comes.
             ShowLoadingStep("Waiting for the assets in load...", progress);
             while (_assets.HasLoadsInFlight)
             {
-                await WaitForFrameAsync(cancel).ConfigureAwait(false);
+                await _frameStarting.Task.WaitAsync(cancel).ConfigureAwait(false);
+                await _threads.Enter(EngineThread.Game);
             }
 
-            MarkLoad(ref phaseStart, "loads_in_flight_wait");
+            MarkPhase(ref phaseStart, "loads_in_flight_wait");
             // What arrives settles hidden. A loading screen that took the place of an empty world goes at once.
             await HideAsync(!wasShowing, cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "fade_out_loading_screen");
+            MarkPhase(ref phaseStart, "fade_out_loading_screen");
 
             await _threads.Enter(EngineThread.Game);
             Ecs.DestroyMany(loading.AsSpan());
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
 
-            MarkLoad(ref phaseStart, "unload_loading_screen");
+            MarkPhase(ref phaseStart, "unload_loading_screen");
+            // What arrives: the domains as they were read, their entities, and the time of a save.
             await _threads.Enter(EngineThread.Game);
-            arrive();
-            MarkLoad(ref phaseStart, "arrive");
+            foreach (DomainRead domain in domains)
+            {
+                _read[domain.Handle] = domain;
+                Domains = Domains.Add(domain.Handle);
+            }
+
+            CreateEntities(arriving);
+            DropUnusedSpawnedFrom();
+            if (time is { } saved)
+            {
+                IsPaused = saved.IsPaused;
+                TimeScale = saved.TimeScale;
+            }
+
+            MarkPhase(ref phaseStart, "arrive");
 
             // The world that came holds the sets of script state that its copies take up, so the sweep waits for it:
             // what the old world held is held by nothing now.
@@ -881,19 +1089,19 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             ShowLoadingStep("Settling...", progress);
             await SettleAsync(cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "settle");
+            MarkPhase(ref phaseStart, "settle");
 
             // The low-latency GC Program asks for seldom collects gen 2, so what the load, the unloads and the gems'
             // first copies of the arrived world threw away would stay committed: one collection that compacts and
             // decommits gives it back, while the world is still hidden.
             await _threads.Enter(EngineThread.Game);
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            MarkLoad(ref phaseStart, "gc");
+            MarkPhase(ref phaseStart, "gc");
 
-            HideLoading();
+            _loading = null;
             await ShowAsync(cancel).ConfigureAwait(false);
-            MarkLoad(ref phaseStart, "fade_in");
-            RecordLoad(replaceStart, "replace");
+            MarkPhase(ref phaseStart, "fade_in");
+            RecordPhase(replaceStart, "replace");
         }
         finally
         {
@@ -922,11 +1130,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         Task settled = RunHooksAsync(hooks => hooks.OnDomainArrivedAsync(limit.Token), "settling");
-        long start = Stopwatch.GetTimestamp();
+        long start = _time.GetTimestamp();
         uint lastFrame = _frame + (uint)SettleLimitFrames;
         while (
-            !settled.IsCompleted
-            && (Stopwatch.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)
+            !settled.IsCompleted && (_time.GetElapsedTime(start).TotalSeconds < SettleLimitSec || _frame < lastFrame)
         )
         {
             await Task.WhenAny(settled, _frameStarting.Task).WaitAsync(cancel).ConfigureAwait(false);
@@ -940,8 +1147,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
-            Log.Warn(
-                $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
+            _log.Warn(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The gems did not settle in {SettleLimitSec} s and {SettleLimitFrames} frames, so the world shows as it is."
+                )
             );
         }
     }
@@ -949,22 +1159,20 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Shows a load and its first step on the loading screen, in the log and to what follows the load's progress.
     private void ShowLoading(string loading, string step, IProgress<LoadProgress>? progress)
     {
-        Log.Info(loading);
+        _log.Info(loading);
         _loading = new LoadingText(loading, string.Empty);
         ShowLoadingStep(step, progress);
     }
 
     private void ShowLoadingStep(string step, IProgress<LoadProgress>? progress)
     {
-        Log.Info(step);
+        _log.Info(step);
         if (_loading is not { } loading)
             return;
 
         _loading = loading with { Step = step };
         progress?.Report(new LoadProgress($"{loading.What} {step}", 0, 0));
     }
-
-    private void HideLoading() => _loading = null;
 
     // Runs the hook on each gem at the same time. A hook that fails is logged, and the replace continues without it.
     [SuppressMessage(
@@ -974,7 +1182,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     )]
     private async Task RunHooksAsync(Func<IHookIntoDomainLoading, Task> hook, string doing)
     {
-        await Task.WhenAll(_hooks.Select(RunOneAsync)).ConfigureAwait(false);
+        await Task.WhenAll(LoadingHooks.Select(RunOneAsync)).ConfigureAwait(false);
 
         async Task RunOneAsync(IHookIntoDomainLoading gem)
         {
@@ -984,24 +1192,28 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.Error(
-                    $"{GemName.Of(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
+                _log.Error(
+                    $"{GemName.Get(gem.GetType())} failed {doing} as the world changed, and it goes on without it: {ex}"
                 );
             }
         }
     }
 
-    // Waits for the next frame to start, and continues on the game thread.
-    private async Task WaitForFrameAsync(CancellationToken cancel)
-    {
-        await _frameStarting.Task.WaitAsync(cancel).ConfigureAwait(false);
-        await _threads.Enter(EngineThread.Game);
-    }
-
-    // Opens again each open domain that is or places one of the changed assets.
+    // Gives the changed assets to the entities that were spawned from one, and opens again each open domain that is or
+    // places one.
     private async Task ReopenAsync(HashSet<ulong> changed, CancellationToken cancel)
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (_ecs is null)
+            return;
+
+        DropUnusedSpawnedFrom();
+        foreach (AssetHandle<Prefab> prefab in _spawnedFrom.Keys.Where(prefab => changed.Contains(prefab.Id)))
+        {
+            await FollowAsync(prefab, cancel).ConfigureAwait(false);
+        }
+
         await _threads.Enter(EngineThread.Game);
         foreach (AssetHandle<Domain> open in Domains)
         {
@@ -1013,14 +1225,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    // Makes the entities of the domain again from its files. A value that the game changed keeps that change.
+    // Makes the entities of the domain again from its files. A field that the game changed keeps that change.
     private async Task ReopenAsync(AssetHandle<Domain> domain, CancellationToken cancel)
     {
         Result<DomainRead> read = await ReadDomainAsync(domain, null, cancel).ConfigureAwait(false);
         if (!read.Ok)
         {
             await _threads.Enter(EngineThread.Game);
-            Log.Error($"{GetName(domain)} is not opened again: {read.Error}");
+            _log.Error($"{GetName(domain)} was not opened again: {read.Error}");
 
             return;
         }
@@ -1030,7 +1242,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         (
             Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasPlaced,
             Dictionary<string, IReadOnlyDictionary<string, IComponent>> filePlaced
-        ) = await Task.Run(() => (GetPlacedByKey([was]), GetPlacedByKey([read.Value])), cancel).ConfigureAwait(false);
+        ) = await Task.Run(() => (GetPlacedByKey([was], []), GetPlacedByKey([read.Value], [])), cancel)
+            .ConfigureAwait(false);
 
         // From here to the end there is no wait, so no frame runs between what is read of the entities and the change
         // of them: a change of the game is in the copy, and an entity that the game destroyed stays destroyed.
@@ -1045,31 +1258,129 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
         foreach (EcsChunk<Owner> chunk in Query<Owner>())
         {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Domain != domain)
-                    continue;
-
-                leaving.Add(chunk.Entities[i]);
-                now[GetKey(chunk.First[i])] = ToByType(GetComponents(chunk.Entities[i]));
-            }
+            AddOwned(chunk, domain, leaving);
         }
 
-        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges.Between(wasPlaced, now).ApplyTo(filePlaced);
+        foreach (Entity entity in leaving)
+        {
+            now[GetKey(Get<Owner>(entity))] = ToByType(GetComponents(entity));
+        }
+
+        ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges
+            .Compare(wasPlaced, now)
+            .TakeFrom(wasPlaced, filePlaced, _json, ScriptValueSets)
+            .ApplyTo(filePlaced);
         Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
-        Log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
+        _log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
+
+        static void AddOwned(EcsChunk<Owner> chunk, AssetHandle<Domain> domain, List<Entity> owned)
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                if (chunk.First[i].Domain == domain)
+                    owned.Add(chunk.Entities[i]);
+            }
+        }
     }
 
-    // The entities of the loading screen of the project, or else of the engine.
+    // Gives the entities that were spawned from the prefab what changed in its file. A field that the game changed keeps
+    // that change.
+    private async Task FollowAsync(AssetHandle<Prefab> prefab, CancellationToken cancel)
+    {
+        // A file that does not read again gives the prefab that loaded before, and the assets log why.
+        Result<Prefab> read = await _assets.LoadAsync(prefab, null, cancel).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (!read.Ok)
+        {
+            _log.Error($"The entities spawned from {_assets.GetPath(prefab)} stay as they are: {read.Error}");
+
+            return;
+        }
+
+        Prefab was = _spawnedFrom[prefab];
+        if (ReferenceEquals(read.Value, was))
+            return;
+
+        HashSet<SpawnedPart> spawns =
+        [
+            .. ListSpawned(prefab).Select(entity => Get<SpawnedPart>(entity) with { Index = 0 }),
+        ];
+
+        // What the files make, on a worker, as when a domain opens again.
+        (
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasMade,
+            Dictionary<string, IReadOnlyDictionary<string, IComponent>> fileMakes
+        ) = await Task.Run(
+                () =>
+                    (
+                        GetPlacedByKey([], [.. spawns.Select(spawn => (spawn, was))]),
+                        GetPlacedByKey([], [.. spawns.Select(spawn => (spawn, read.Value))])
+                    ),
+                cancel
+            )
+            .ConfigureAwait(false);
+
+        // From here to the end there is no wait, as when a domain opens again.
+        await _threads.Enter(EngineThread.Game);
+        RunSaveHooks();
+        Dictionary<string, Entity> entities = [];
+        Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
+        foreach (Entity entity in ListSpawned(prefab))
+        {
+            // A copy that the game made of a spawned entity is no part of the spawn, so it stays as it is.
+            string key = GetKey(Get<SpawnedPart>(entity));
+            if (entities.TryAdd(key, entity))
+                now[key] = ToByType(GetComponents(entity));
+        }
+
+        // The game can hold the entities that its spawn returned, so each stays the same entity where it can.
+        List<ImmutableArray<IComponent>> coming = [];
+        foreach (
+            ImmutableArray<IComponent> components in WorldChanges
+                .Compare(wasMade, now)
+                .TakeFrom(wasMade, fileMakes, _json, ScriptValueSets)
+                .ApplyTo(fileMakes)
+        )
+        {
+            Dictionary<string, IComponent> byType = ToByType(components);
+            string key = GetKey(byType[nameof(SpawnedPart)]);
+            if (now.TryGetValue(key, out IReadOnlyDictionary<string, IComponent>? held) && CanTake(held, byType))
+            {
+                Ecs.Set(entities[key], components.AsSpan());
+                entities.Remove(key);
+            }
+            else
+                coming.Add(components);
+        }
+
+        Ecs.DestroyMany([.. entities.Values]);
+        CreateEntities([.. coming]);
+        _spawnedFrom[prefab] = read.Value;
+        _log.Info($"The {now.Count} spawned entities follow the change of {_assets.GetPath(prefab)}.");
+    }
+
+    // Each entity that was spawned from the prefab.
+    private List<Entity> ListSpawned(AssetHandle<Prefab> prefab)
+    {
+        List<Entity> spawned = [];
+        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                if (chunk.First[i].Prefab == prefab)
+                    spawned.Add(chunk.Entities[i]);
+            }
+        }
+
+        return spawned;
+    }
+
+    // The entities of the loading screen of the project.
     private async Task<ImmutableArray<ImmutableArray<IComponent>>> ReadLoadingScreenAsync()
     {
-        AssetHandle<Domain> project = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
-        AssetHandle<Domain> screen =
-            project == AssetHandle<Domain>.None
-                ? _assets.Find<Domain>("Magic/Domains/Loading/Loading.domain")
-                : project;
+        AssetHandle<Domain> screen = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
         if (screen == AssetHandle<Domain>.None)
             return [];
 
@@ -1077,7 +1388,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         if (read.Ok)
             return GetEntities(read.Value);
 
-        Log.Warn($"No loading screen is shown: {read.Error}");
+        _log.Warn($"The loading screen was not shown: {read.Error}");
 
         return [];
     }
@@ -1089,7 +1400,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         CancellationToken cancel
     )
     {
-        long start = Metrics.WorldLoadDurations.Start();
+        long start = _metrics.WorldLoadDurations.Start(_time);
         try
         {
             Result<Domain> domain = await _assets.LoadAsync(handle, progress, cancel).ConfigureAwait(false);
@@ -1098,7 +1409,9 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
             ImmutableArray<(AssetHandle<Prefab> Prefab, Transform At)> places = GetPlaces(domain.Value);
             if (places.Length > 0 && !_assets.CanImport<Prefab>())
-                return Result.Failure($"{GetName(handle)} holds prefabs, and no gem the project lists reads them.");
+                return Result.Failure(
+                    $"{GetName(handle)} holds prefabs, and no gem that the project lists reads them."
+                );
 
             // The prefabs of the places, loaded at once, telling how far that is, at the same indexes.
             const string Work = "Reading prefabs";
@@ -1117,7 +1430,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 if (prefabs[i] is { Ok: true, Value: { } prefab })
                     read.Add(new PlacedPrefab(places[i].Prefab, places[i].At, prefab));
                 else
-                    Log.Error($"{GetName(handle)} goes without a prefab: {prefabs[i].Error}");
+                    _log.Error($"{GetName(handle)} goes without a prefab: {prefabs[i].Error}");
             }
 
             return Result.Success(new DomainRead(handle, domain.Value, read.ToImmutable()));
@@ -1132,20 +1445,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
         finally
         {
-            RecordLoad(start, "domain_read");
+            RecordPhase(start, "domain_read");
         }
     }
 
-    // The entities of the player. No domain owns them, so they stay when the domain opens again.
+    // The entities of the player, a spawn. No domain owns them, so they stay when the domain opens again.
     private ImmutableArray<ImmutableArray<IComponent>> GetPlayer(
         AssetHandle<Domain> domain,
+        AssetHandle<Prefab> prefab,
         ImmutableArray<ImmutableArray<IComponent>> placed,
         Result<Prefab> loaded
     )
     {
         if (!loaded.Ok)
         {
-            Log.Error($"The project's player is not spawned: {loaded.Error}");
+            _log.Error($"The project's player was not spawned: {loaded.Error}");
 
             return [];
         }
@@ -1158,12 +1472,12 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             .FirstOrDefault();
         if (spawn is not { } at)
         {
-            Log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
+            _log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
 
-            return GetEntities(loaded.Value, new Transform());
+            return AddSpawn(prefab, loaded.Value, new Transform());
         }
 
-        return GetEntities(loaded.Value, new Transform { Position = at.Position, Rotation = at.Rotation });
+        return AddSpawn(prefab, loaded.Value, new Transform { Position = at.Position, Rotation = at.Rotation });
     }
 }
 

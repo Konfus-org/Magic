@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Drawing;
 using System.IO;
-using System.IO.Pipes;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
@@ -17,7 +16,7 @@ namespace Magic.Bridge;
 /// <summary>
 /// What the frames take for each view: the view, and its newest picture.
 /// </summary>
-public readonly record struct FrameInput(RenderView View, Picture Picture);
+internal readonly record struct FrameInput(RenderView View, Picture Picture);
 
 /// <summary>
 /// Sends the picture of the window to the owner on the pipe that it named, as protocol v1's <c>pixels</c> transport:
@@ -28,14 +27,14 @@ public readonly record struct FrameInput(RenderView View, Picture Picture);
 /// It sends the first view of the window in a frame. While a frame is on its way, it skips the frames after it, so
 /// the render loop never waits for the owner.
 /// </remarks>
-internal sealed class Frames(App app) : Disposable
+internal sealed class Frames(App app, Func<string, CancellationToken, Task<Stream>> connectAsync, Log log) : Disposable
 {
     private const int HeaderBytes = 8;
 
     private static readonly ResourceHandle<GpuTexture> _copyHandle = new("Bridge frame");
     private static readonly ResourceHandle<GpuBuffer> _readbackHandle = new("Bridge readback");
 
-    private readonly CancellationTokenSource _stopping = new();
+    private readonly CancellationTokenSource _stop = new();
     private uint? _lastFrame;
     private byte[] _message = [];
 
@@ -48,7 +47,9 @@ internal sealed class Frames(App app) : Disposable
             || view.CaptureOf is not null
             || !view.RenderTexture.IsNone
         )
+        {
             return;
+        }
 
         if (_lastFrame == frame.Index)
             return;
@@ -77,38 +78,37 @@ internal sealed class Frames(App app) : Disposable
         graph.Blit(picture, copy, new Rectangle(Point.Empty, size), TextureFilter.Linear, RenderStage.Cover);
         graph.ReadBack(copy, readback, RenderStage.Cover);
         owner.FrameSent = SendAsync(graph, owner, name, readback, size);
-        owner.FrameSent.FireAndForget();
+        owner.FrameSent.FireAndForget(log);
     }
 
     protected override void OnDispose()
     {
         // The pipe stays open for the next run's frames.
-        _stopping.Cancel();
-        _stopping.Dispose();
+        _stop.Cancel();
+        _stop.Dispose();
     }
 
     // Sends the frame once the GPU has drawn it, and connects to the pipe first when it is not yet connected.
     private async Task SendAsync(RenderGraph graph, AppOwner owner, string name, GpuBuffer readback, Size size)
     {
-        CancellationToken stopping = _stopping.Token;
+        CancellationToken cancel = _stop.Token;
         try
         {
             int pixelBytes = size.Width * size.Height * 4;
             Result<ReadOnlyMemory<byte>> pixels = await graph
-                .ReadBackAsync(readback, 0, pixelBytes, stopping)
+                .ReadBackAsync(readback, 0, pixelBytes, cancel)
                 .ConfigureAwait(false);
             if (!pixels.Ok)
             {
-                Log.Warn($"A frame for the owner could not be read back: {pixels.Error}");
+                log.Warn($"A frame for the owner was not read back: {pixels.Error}");
 
                 return;
             }
 
             if (owner.Frames is not { } pipe)
             {
-                NamedPipeClientStream made = new(".", name, PipeDirection.Out, PipeOptions.Asynchronous);
-                await made.ConnectAsync(stopping).ConfigureAwait(false);
-                owner.Frames = pipe = made;
+                pipe = await connectAsync(name, cancel).ConfigureAwait(false);
+                owner.Frames = pipe;
             }
 
             if (_message.Length != HeaderBytes + pixelBytes)
@@ -121,16 +121,13 @@ internal sealed class Frames(App app) : Disposable
             // A write that started is not stopped: a part of a frame would put the owner's reads out of step.
             await pipe.WriteAsync(_message).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
             // The owner closed the pipe. The next frame connects again.
+            log.Verbose($"A frame did not reach {owner.Name} on the pipe {name}: {ex.Message}");
             if (owner.Frames is { } closed)
                 await closed.DisposeAsync().ConfigureAwait(false);
             owner.Frames = null;
-        }
-        catch (OperationCanceledException)
-        {
-            // The gem ends.
         }
     }
 }

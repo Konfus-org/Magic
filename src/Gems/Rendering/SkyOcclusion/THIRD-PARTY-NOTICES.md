@@ -3,8 +3,8 @@
 The shader `Resources/DrawHeights.slang` draws with Core's `GetMeshVaryings`,
 a port of the vertex stage of Bevy (https://github.com/bevyengine/bevy), v0.20.1:
 `crates/bevy_pbr/src/prepass/prepass.wesl`. It replaces that stage's `UNCLIPPED_DEPTH_ORTHO_EMULATION` with the
-pipeline's depth clamp. Bevy is under the MIT licence or the Apache License 2.0, at your
-choice. This gem uses it under the MIT licence:
+pipeline's depth clamp. Bevy is under the MIT license or the Apache License 2.0, at your
+choice. This gem uses it under the MIT license:
 
 ```
 MIT License
@@ -28,8 +28,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The part of the sky that a solid point sees (`get_sky_horizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
-sources. Each is used under the MIT licence, whose text is above.
+The part of the sky that a solid point sees (`GetSkyHorizons` in `SkyOcclusion/Occlusion.slang`) is a port of two
+sources. Each is used under the MIT license, whose text is above.
 
 - xarray-spatial (https://github.com/xarray-contrib/xarray-spatial), commit a796dbf79ec813b682cd45c3899ab41ad89800be,
   Copyright (c) 2020-2026 makepath, MIT: `_svf_cpu` of `xrspatial/sky_view_factor.py`, the march over the heights along
@@ -43,11 +43,14 @@ sees the sky between the far horizon and the edge of the sheet.
 
 The rest of the gem holds no third-party code. It is written from these talks, which give the method and no code:
 
-- Bartlomiej Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, 2014,
+- Bartlomiej Wronski, "Assassin's Creed 4: Black Flag: Lighting, Weather and Atmospheric Effects", Ubisoft, Digital
+  Dragons 2014
+  (https://bartwronski.com/wp-content/uploads/2014/05/assassin_s-creed-4-digital-dragons-2014-no_notes.pdf),
   slides 41 to 43, "World Ambient Occlusion": render the scene's depth from the top, blur it with a 7x7 Gaussian,
   sample it at an offset by the XY of the normal to get the height of the occluders, and apply it to the sky's
   ambient light only.
-- Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013, which first showed World Ambient Occlusion.
+- Jean-Francois St-Amour, "Rendering Assassin's Creed III", GDC 2013
+  (https://www.gdcvault.com/play/1017710/Rendering-Assassin-s-Creed), which first showed World Ambient Occlusion.
 
 The talks give no numbers and no fade. The size of the map, the offset along the normal, the fade under the
 occluders' height and the other metres of the gem's tests are Magic's: each is in `SkyOcclusionSettings`.
@@ -55,7 +58,7 @@ occluders' height and the other metres of the gem's tests are Magic's: each is i
 ## The half-size map of the view
 
 `Resources/ScreenVisibility.slang` makes the part of the sky that each solid surface of the view
-sees at half the view's size, and `get_screen_sky_visibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
+sees at half the view's size, and `GetScreenSkyVisibility` in `SkyOcclusion/Occlusion.slang` reads it. Each
 uses a port:
 
 - Intel XeGTAO (https://github.com/GameTechDev/XeGTAO), version 1.30, commit a5b1686c7ea37788eeb3576b5be47f7c03db532c, Copyright (C)

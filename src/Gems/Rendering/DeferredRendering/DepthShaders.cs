@@ -33,7 +33,7 @@ public sealed class DepthShaders(Assets assets, ShaderEntry vertex)
 
     /// <summary>
     /// The shaders of the depth draws of <paramref name="batch"/>, which test and write the depth, with
-    /// <paramref name="cull"/> and <paramref name="isDepthClamped"/> (<see cref="DrawShaders.DepthClamp"/>).
+    /// <paramref name="cull"/> and <paramref name="isDepthClamped"/> (<see cref="DrawShaders.HasDepthClamp"/>).
     /// </summary>
     public DrawShaders Get(in DrawBatch batch, CullMode cull, bool isDepthClamped)
     {
@@ -46,7 +46,7 @@ public sealed class DepthShaders(Assets assets, ShaderEntry vertex)
         {
             Depth = DepthMode.TestAndWrite,
             Cull = cull,
-            DepthClamp = isDepthClamped,
+            HasDepthClamp = isDepthClamped,
         };
         _shaders[key] = shaders;
 

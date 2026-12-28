@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 using Magic.Media;
@@ -12,14 +13,14 @@ namespace Magic.Graphics.Gpu;
 /// <remarks>
 /// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
 /// load makes its own texture, so one that loads again with another size leaves the texture in use as it is until
-/// the new one is ready. A texture that nothing asked for in <see cref="Resources.AssetUnusedSec"/> seconds unloads,
+/// the new one is ready. A texture that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads,
 /// which destroys it. Render thread.
 /// </remarks>
 internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 {
     private readonly Assets _assets;
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly TextureSettings _settings;
 
@@ -27,18 +28,18 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 
     private readonly GpuResourceCache<RenderTexture, HeldRenderTexture> _renderTextures;
 
-    // The texture of each asset whose levels wait for room in the upload ring.
+    // The texture of each asset whose levels wait for room in the staging ring.
     private readonly Dictionary<ulong, GpuTexture> _waiting = [];
 
-    public GpuTextures(Assets assets, Resources gpu, TextureSettings settings)
+    public GpuTextures(Assets assets, GpuResources gpu, TextureSettings settings, Log log)
     {
         _assets = assets;
         _gpu = gpu;
         _settings = settings;
-        _textures = new GpuResourceCache<Texture, HeldTexture>(gpu, this);
+        _textures = new GpuResourceCache<Texture, HeldTexture>(this, log);
         _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(
-            gpu,
-            new RenderTextureUpload(assets, gpu)
+            new RenderTextureUpload(assets, gpu, log),
+            log
         );
     }
 
@@ -56,12 +57,24 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     /// <summary>
     /// Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
     /// </summary>
-    public int Replaced => _textures.Replaced + _renderTextures.Replaced;
+    public int ReplacedCount => _textures.ReplacedCount + _renderTextures.ReplacedCount;
 
     /// <summary>
-    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, copies
-    /// the textures that wait. The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
     /// </summary>
+    public void Reload(ulong id)
+    {
+        _textures.Reload(id);
+        _renderTextures.Reload(id);
+    }
+
+    /// <summary>
+    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, and
+    /// copies the textures that wait.
+    /// </summary>
+    /// <remarks>
+    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
+    /// </remarks>
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         _textures.Update(frame, keepSinceSec);
@@ -110,7 +123,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     public Task<Result<Texture>> LoadAsync(ulong id, CancellationToken cancel) =>
         _assets.LoadAsync(new AssetHandle<Texture>(id), null, cancel);
 
-    public GpuResource<HeldTexture> Upload(ulong id, Texture source)
+    public GpuResource<HeldTexture> Upload(in RenderFrame frame, ulong id, Texture source)
     {
         GpuFormat format = source.Format switch
         {
@@ -135,28 +148,28 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             texture = GpuTexture.None;
         }
 
-        Result<GpuTexture> made = texture.IsNone ? _gpu.Create(description) : Result.Success(texture);
-        if (!made.Ok)
+        Result<GpuTexture> created = texture.IsNone ? _gpu.Create(description) : Result.Success(texture);
+        if (!created.Ok)
             return new GpuResource<HeldTexture>(GpuState.Failed, default);
 
-        // A level that the upload ring has no room for is copied again in the next frame, with the levels before it.
+        // A level that the staging ring has no room for is copied again in the next frame, with the levels before it.
         for (int level = 0; level < source.Levels.Length; level++)
         {
             TextureLevel at = source.Levels[level];
-            if (!_gpu.Upload(made.Value, source.Pixels.Span.Slice(at.Offset, at.Size), level, true))
+            if (!_gpu.Upload(frame, created.Value, source.Pixels.Span.Slice(at.Offset, at.Size), level, true))
             {
-                _waiting[id] = made.Value;
+                _waiting[id] = created.Value;
 
                 return new GpuResource<HeldTexture>(GpuState.Loading, default);
             }
         }
 
-        HeldTexture held = new(made.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
+        HeldTexture held = new(created.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
 
         return new GpuResource<HeldTexture>(GpuState.Ready, held);
     }
 
-    public void Free(ulong id, HeldTexture value)
+    public void Destroy(ulong id, HeldTexture value)
     {
         _gpu.Destroy(value.Texture);
 
@@ -174,7 +187,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             TextureFilterChoice.Asset => ofAsset,
             _ => ofAsset,
         };
-        Result<GpuSampler> made = _gpu.GetSampler(
+        Result<GpuSampler> created = _gpu.TryGetSampler(
             new SamplerDescription
             {
                 Filter = filter,
@@ -184,7 +197,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             }
         );
 
-        return made.Ok ? made.Value : GpuSampler.None;
+        return created.Ok ? created.Value : GpuSampler.None;
     }
 
     /// <summary>
@@ -196,20 +209,31 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     private readonly record struct HeldRenderTexture(TextureDescription Description, GpuTexture Texture);
 
     // The upload of a render texture: a texture that a camera draws into and materials sample.
-    private sealed class RenderTextureUpload(Assets assets, Resources gpu)
+    private sealed class RenderTextureUpload(Assets assets, GpuResources gpu, Log log)
         : IGpuUpload<RenderTexture, HeldRenderTexture>
     {
+        // The texture of each render texture that is on the GPU, by its id.
+        private readonly Dictionary<ulong, GpuTexture> _held = [];
+
         public async Task<Result<RenderTexture>> LoadAsync(ulong id, CancellationToken cancel)
         {
+            // Read before the wait, as only this part runs on the render thread.
+            bool isHeld = _held.ContainsKey(id);
             Result<RenderTexture> loaded = await assets
                 .LoadAsync(new AssetHandle<RenderTexture>(id), null, cancel)
                 .ConfigureAwait(false);
 
+            // One that is on the GPU stays as it is when its file does not load again.
+            if (loaded.Ok || isHeld)
+                return loaded;
+
             // A render texture that did not load is one of the default size, so its camera still draws.
-            return loaded.Ok ? loaded : Result.Success(new RenderTexture());
+            log.Error($"{loaded.Error} The render texture has the default size.");
+
+            return Result.Success(new RenderTexture());
         }
 
-        public GpuResource<HeldRenderTexture> Upload(ulong id, RenderTexture source)
+        public GpuResource<HeldRenderTexture> Upload(in RenderFrame frame, ulong id, RenderTexture source)
         {
             TextureDescription description = new(
                 new ResourceHandle<GpuTexture>($"Render texture {id}"),
@@ -219,13 +243,25 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
                 TextureUsages.Sampled | TextureUsages.CopyDestination | TextureUsages.ColorTarget
             );
 
-            Result<GpuTexture> made = gpu.Create(description);
+            Result<GpuTexture> created = gpu.Create(description);
+            if (!created.Ok)
+                return new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
 
-            return made.Ok
-                ? new GpuResource<HeldRenderTexture>(GpuState.Ready, new HeldRenderTexture(description, made.Value))
-                : new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
+            _held[id] = created.Value;
+
+            return new GpuResource<HeldRenderTexture>(
+                GpuState.Ready,
+                new HeldRenderTexture(description, created.Value)
+            );
         }
 
-        public void Free(ulong id, HeldRenderTexture value) => gpu.Destroy(value.Texture);
+        public void Destroy(ulong id, HeldRenderTexture value)
+        {
+            gpu.Destroy(value.Texture);
+
+            // A new texture is made before the one that it replaces is destroyed.
+            if (_held[id] == value.Texture)
+                _held.Remove(id);
+        }
     }
 }

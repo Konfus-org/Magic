@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-The console lines that one run of the visual tests sends to Magic, from the data of the view, its pose and the tier.
+The CLI lines that one run of the visual tests sends to Magic, from the data of the view, its pose and the tier.
 
 .DESCRIPTION
 Dot-source it from a script in this folder:
@@ -53,7 +53,7 @@ function Get-Places([hashtable] $Pose, [double] $AngleDegrees, [switch] $AtItsPo
 }
 
 # Whether the rows of a view are the leak at each of its points alone: every point states the light it may hold at
-# most, as the sealed room's do. Such a view has no ratio, colour or three-angle row, so the run takes no frame at the
+# most, as the sealed room's do. Such a view has no ratio, color or three-angle row, so the run takes no frame at the
 # camera angles beside it.
 function Test-LeakView([object] $ViewJson) {
     return @($ViewJson.points | Where-Object { Test-Field $_ 'maxNits' }).Count -eq @($ViewJson.points).Count
@@ -78,7 +78,7 @@ function Get-MoveCommand([object] $Scene, [double] $DegreesPerSecond, [double] $
         [double] $ForwardMetresPerSecond = 0, [double] $Seconds = 0) {
     return [string]::Format($script:Invariant,
         'set player.scriptcontainer ''[{{"id":{0},"degreesPerSec":{1}}},' +
-        '{{"id":{2},"metresPerSec":{3},"forwardMetresPerSec":{4},"seconds":{5}}},{{"id":{6}}}]''', $Scene.spinScript,
+        '{{"id":{2},"metresPerSec":{3},"forwardMetresPerSec":{4},"seconds":{5}}},{{"id":{6},"spin":{{"id":{0}}}}}]''', $Scene.spinScript,
         $DegreesPerSecond, $Scene.glideScript, $MetresPerSecond, $ForwardMetresPerSecond, $Seconds,
         $Scene.controllerScript)
 }
@@ -123,7 +123,7 @@ function Get-MovingSceneCommands([object] $Scene, [bool] $HasProps) {
 
 <#
 .SYNOPSIS
-The console lines of one run of Magic, the label of each HDR frame it takes, and the moves it makes.
+The CLI lines of one run of Magic, the label of each HDR frame it takes, and the moves it makes.
 
 .DESCRIPTION
 It gives back a hashtable of Commands, Labels, Pictures and Moves. Labels holds one label for each HDR frame, in the
@@ -135,15 +135,15 @@ still after it, and which edge of the picture the move brought into view.
 .PARAMETER Lights
 The commands that set the sun and the moon to the hour of the run.
 
-.PARAMETER Stats
-The file that the run writes its GPU stats to, measured over one second at the view, once the picture has settled.
+.PARAMETER Metrics
+The file that the run writes its GPU metrics to, measured over one second at the view, once the picture has settled.
 
 .PARAMETER ChangedLights
 The commands that move them to another hour, which the Full tier measures the settling of. Without them the run makes
 no light change.
 #>
 function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settings, [string] $Tier,
-        [string[]] $Lights, [string] $Stats, [string[]] $ChangedLights) {
+        [string[]] $Lights, [string] $Metrics, [string[]] $ChangedLights) {
     $scene = $Settings.scene
     $frames = $Settings.frames
     $waits = $Settings.waitFrames
@@ -224,7 +224,7 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
     }
 
     Add-Wait 'settle'
-    $commands.Add("query stats gpu --out `"$Stats`"")
+    $commands.Add("query metrics gpu --out `"$Metrics`"")
 
     Add-Frames $frames.still 'still'
 
@@ -245,17 +245,17 @@ function Get-RunCommands([object] $ViewJson, [hashtable] $Pose, [object] $Settin
         $commands.Add((Get-RotationCommand $Pose.rotation))
         Add-Wait 'angle'
     }
-    $commands.Add('set DebugViews.Shown DeferredRendering.IndirectDiffuse')
+    $commands.Add('set Debug.Views.Shown DeferredRendering.IndirectDiffuse')
     $commands.Add("wait $($waits.term)")
     Add-Frames $frames.term 'indirect'
     foreach ($term in 'Albedo', 'Normal') {
-        $commands.Add("set DebugViews.Shown DeferredRendering.$term")
+        $commands.Add("set Debug.Views.Shown DeferredRendering.$term")
         $commands.Add("wait $($waits.term)")
         $commands.Add('screenshot')
         $commands.Add('wait 2')
         $pictures.Add($term.ToLowerInvariant())
     }
-    $commands.Add('set DebugViews.Shown Final')
+    $commands.Add('set Debug.Views.Shown Final')
     $commands.Add("wait $($waits.term)")
 
     if ($Tier -eq 'Full') {

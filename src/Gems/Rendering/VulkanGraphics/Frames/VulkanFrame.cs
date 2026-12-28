@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
 using Magic.VulkanGraphics.Heap;
@@ -11,23 +12,22 @@ namespace Magic.VulkanGraphics.Frames;
 /// </summary>
 internal sealed unsafe class VulkanFrame : Disposable
 {
-    private readonly VulkanDevice _device;
-
     public VulkanFrame(
         VulkanDevice device,
         VulkanBuffers buffers,
         int index,
         Histogram<double> frameDuration,
-        Histogram<double> passDuration
+        Histogram<double> passDuration,
+        TimeProvider time,
+        Log log
     )
     {
-        _device = device;
         Index = index;
         device
             .Api.vkCreateCommandPool(VkCommandPoolCreateFlags.Transient, device.QueueFamily, out VkCommandPool pool)
             .ThrowIfFailed("a frame's command pool");
         Pool = pool;
-        Track(() => _device.Api.vkDestroyCommandPool(Pool));
+        Track(() => device.Api.vkDestroyCommandPool(Pool));
         VkCommandBufferAllocateInfo allocateInfo = new()
         {
             commandPool = pool,
@@ -39,13 +39,13 @@ internal sealed unsafe class VulkanFrame : Disposable
         CommandBuffer = commandBuffer;
         device.Api.vkCreateFence(VkFenceCreateFlags.Signaled, out VkFence fence).ThrowIfFailed("a frame's fence");
         Fence = fence;
-        Track(() => _device.Api.vkDestroyFence(Fence));
+        Track(() => device.Api.vkDestroyFence(Fence));
         device.Api.vkCreateSemaphore(out VkSemaphore acquired).ThrowIfFailed("a frame's semaphore");
         Acquired = acquired;
-        Track(() => _device.Api.vkDestroySemaphore(Acquired));
-        Timestamps = new VulkanTimestamps(device, frameDuration, passDuration);
+        Track(() => device.Api.vkDestroySemaphore(Acquired));
+        Timestamps = new VulkanTimestamps(device, frameDuration, passDuration, log);
         Track(Timestamps);
-        Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index);
+        Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index, time);
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ internal sealed unsafe class VulkanFrame : Disposable
     public VkFence Fence { get; }
 
     /// <summary>
-    /// Signalled when the window's image is the frame's to draw into.
+    /// Signaled when the window's image is the frame's to draw into.
     /// </summary>
     public VkSemaphore Acquired { get; }
 
@@ -77,7 +77,7 @@ internal sealed unsafe class VulkanFrame : Disposable
     public ulong Serial { get; set; }
 
     /// <summary>
-    /// Resources freed while the frame recorded, which die once it has run.
+    /// Resources destroyed while the frame recorded, to free once it has run.
     /// </summary>
     public List<Trash> Trash { get; } = [];
 }

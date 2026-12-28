@@ -2,7 +2,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Magic.Graphics.Shaders;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
@@ -11,15 +13,18 @@ namespace Magic.SlangShaderCompiler;
 /// Reads the modules that a compile is made from: <see cref="Shader"/> assets and all that they import.
 /// </summary>
 /// <remarks>
-/// <c>import R.A.B;</c> names the shader that <see cref="Shader.FindModule"/> finds for <c>R/A/B</c>. A shader is
-/// recorded as made from each shader that it imports, so a change to a module tells of a change to each shader that
-/// imports it, however far up. Any thread.
+/// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.GetModulePath"/> gives for <c>R/A/B</c>. A
+/// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
+/// shader that imports it, however far up. A file that comes where a missing module can be does so too. Any thread.
 /// </remarks>
 internal sealed partial class ShaderModules(Assets assets)
 {
     // The asset paths that each shader imports, kept while the asset lives (a cache).
     // Many entries import the same modules, so the text of a module is searched one time, not one time for each entry.
     private readonly ConditionalWeakTable<Shader, string[]> _imports = [];
+
+    [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
+    private static partial Regex ImportLine { get; }
 
     /// <summary>
     /// Loads the modules at <paramref name="roots"/> and everything they import, each once, with imports before what
@@ -58,11 +63,7 @@ internal sealed partial class ShaderModules(Assets assets)
                 bool isRecorded = _imports.TryGetValue(shader.Value, out string[]? imports);
                 imports ??= _imports.GetValue(shader.Value, FindImports);
                 read[path] = (shader.Value.Text, imports);
-                foreach (string import in imports)
-                {
-                    if (!isRecorded || (!read.ContainsKey(import) && !next.Exists(module => module.Path == import)))
-                        next.Add((import, path));
-                }
+                AddImports(next, path, imports, isRecorded, read);
             }
 
             level = next;
@@ -89,38 +90,73 @@ internal sealed partial class ShaderModules(Assets assets)
 
             // Magic/Shaders/Core/Heap.slang as the compiler names it, Magic/Core/Heap, which is what
             // import Magic.Core.Heap; asks for.
-            ordered.Add(new SlangModule(Shader.GetModuleName(path), path, read[path].Text));
+            ordered.Add(new SlangModule(ShaderModuleNames.GetModuleName(path), path, read[path].Text));
         }
     }
 
-    [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
-    private static partial Regex ImportLine();
+    // Adds to next, the next level, each import of the module at path that no level has yet; or each import when the
+    // module is not recorded.
+    private static void AddImports(
+        List<(string Path, string ImportedBy)> next,
+        string path,
+        string[] imports,
+        bool isRecorded,
+        Dictionary<string, (string Text, string[] Imports)> read
+    )
+    {
+        foreach (string import in imports)
+        {
+            if (!isRecorded || (!read.ContainsKey(import) && !next.Exists(module => module.Path == import)))
+                next.Add((import, path));
+        }
+    }
 
     // Finds the asset path of each module that the text of shader imports, in the order of the
     // text.
     private string[] FindImports(Shader shader)
     {
-        MatchCollection lines = ImportLine().Matches(shader.Text);
+        MatchCollection lines = ImportLine.Matches(shader.Text);
         string[] imports = new string[lines.Count];
         for (int i = 0; i < imports.Length; i++)
         {
-            imports[i] = Shader.FindModule(assets, lines[i].Groups[1].Value);
+            imports[i] = ShaderModuleNames.GetModulePath(assets, lines[i].Groups[1].Value);
         }
 
         return imports;
+    }
+
+    // Records that the shader dependent lists each folder that the missing module at path can come to, so a file that
+    // comes there makes the shader again. A module with no file has no id to record. The next read of the shader forgets
+    // the folders.
+    private void RecordMissing(string path, ulong dependent)
+    {
+        _ = assets.GetNeighbors(new AssetFile(dependent, path, default, null));
+
+        // ShaderModuleNames.GetModulePath also looks in the Shaders folder after the root.
+        int slash = path.IndexOf('/', StringComparison.Ordinal);
+        if (slash > 0)
+        {
+            string inShaders = $"{path[..slash]}/{BuildInfo.ShadersFolder}{path[slash..]}";
+            _ = assets.GetNeighbors(new AssetFile(dependent, inShaders, default, null));
+        }
     }
 
     // Loads the Shader asset at path, or why not. The shader at
     // importedBy, when there is one, is recorded as made from it.
     private async Task<Result<Shader>> LoadShaderAsync(string path, string importedBy, CancellationToken cancel)
     {
+        ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
         AssetHandle<Shader> handle = assets.Find<Shader>(path);
         if (handle == AssetHandle<Shader>.None)
-            return Result.Failure($"there is no {path}.");
+        {
+            if (dependent != 0)
+                RecordMissing(path, dependent);
 
-        ulong dependent = importedBy.Length == 0 ? 0 : assets.Find<Shader>(importedBy).Id;
+            return Result.Failure($"there is no {path}.");
+        }
+
         Result<Shader> loaded = await assets.LoadAsync(handle, dependent, null, cancel).ConfigureAwait(false);
 
-        return loaded.Ok ? loaded : Result.Failure($"{path} could not be read: {loaded.Error}");
+        return loaded.Ok ? loaded : Result.Failure($"{path} was not read: {loaded.Error}");
     }
 }

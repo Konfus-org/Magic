@@ -34,7 +34,7 @@ root branch, pass (tools/Agents/skills/PROJECT.md, Branches and Merges). It exit
 command, or one it cannot place in a checkout, passes. Runs under pwsh and Windows PowerShell, from any directory.
 
 .PARAMETER Change
-The level by hand, only when the user asks for one: Docs, Code or Visual. Without it, the script picks the level.
+The level by hand, only when the user asks for one: Docs, Code or Visual. When not given, the script picks it.
 
 .PARAMETER Hook
 Check the git merge the hook's input on stdin names, rather than validate.
@@ -59,17 +59,17 @@ $PSNativeCommandUseErrorActionPreference = $false
 # The git tree of every file in a checkout, tracked or new, as git add -A would record it, built in an index of its own
 # so the checkout's own index, and what is staged in it, is left as it is. It starts from a copy of that index so only
 # files changed since are read again.
-function Get-CheckoutTree([string] $checkout) {
+function Get-CheckoutTree([string] $Checkout) {
     $index = Join-Path ([System.IO.Path]::GetTempPath()) ("AgentTaskComplete-" + [guid]::NewGuid() + '.index')
-    $own = & git -C $checkout rev-parse --path-format=absolute --git-path index
+    $own = & git -C $Checkout rev-parse --path-format=absolute --git-path index
     if (Test-Path $own) { Copy-Item $own $index }
     $env:GIT_INDEX_FILE = $index
     try {
         # Line-ending warnings go to stderr, which Windows PowerShell would otherwise throw on.
         $ErrorActionPreference = 'Continue'
-        & git -C $checkout add --all 2>$null
-        if ($LASTEXITCODE -ne 0) { throw "git add could not read $checkout." }
-        return [string](& git -C $checkout write-tree)
+        & git -C $Checkout add --all 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "git add could not read $Checkout." }
+        return [string](& git -C $Checkout write-tree)
     } finally {
         $ErrorActionPreference = 'Stop'
         Remove-Item env:GIT_INDEX_FILE
@@ -78,22 +78,22 @@ function Get-CheckoutTree([string] $checkout) {
 }
 
 # Where the stamp of a tree is kept: the repository's git folder, which every worktree of it shares.
-function Get-StampPath([string] $checkout, [string] $tree) {
-    $common = & git -C $checkout rev-parse --path-format=absolute --git-common-dir
-    return Join-Path (Join-Path $common 'agent-task-complete') $tree
+function Get-StampPath([string] $Checkout, [string] $Tree) {
+    $common = & git -C $Checkout rev-parse --path-format=absolute --git-common-dir
+    return Join-Path (Join-Path $common 'agent-task-complete') $Tree
 }
 
 # The commit a checkout's branch left its merge target at, or nothing when git finds none. The merge target is the
 # branch's upstream when that is a local branch, as a swarm worker's root is, otherwise the branch checked out in the
 # main checkout.
-function Get-MergeBase([string] $checkout) {
+function Get-MergeBase([string] $Checkout) {
     $ErrorActionPreference = 'Continue'
     try {
-        $common = & git -C $checkout rev-parse --path-format=absolute --git-common-dir 2>$null
-        $target = [string](& git -C $checkout rev-parse --symbolic-full-name '@{upstream}' 2>$null)
+        $common = & git -C $Checkout rev-parse --path-format=absolute --git-common-dir 2>$null
+        $target = [string](& git -C $Checkout rev-parse --symbolic-full-name '@{upstream}' 2>$null)
         if ($target -notmatch '^refs/heads/(.+)$') { $target = [string](Get-Content (Join-Path $common 'HEAD') -TotalCount 1) }
         $target = $target -replace '^(ref: )?refs/heads/', ''
-        return [string](& git -C $checkout merge-base HEAD $target 2>$null)
+        return [string](& git -C $Checkout merge-base HEAD $target 2>$null)
     } finally {
         $ErrorActionPreference = 'Stop'
     }
@@ -102,16 +102,16 @@ function Get-MergeBase([string] $checkout) {
 # The files a change holds, against the merge base with its merge target, that make it more than a Docs change: each
 # file that is not Markdown or a tool file, which Magic neither builds nor loads, unless it is a .cs or .slang file and every line the change adds or removes in it is a
 # // comment or blank.
-function Get-CodeChanges([string] $checkout) {
-    $base = Get-MergeBase $checkout
-    if (-not $base) { throw "git finds no merge base for $checkout." }
+function Get-CodeChanges([string] $Checkout) {
+    $base = Get-MergeBase $Checkout
+    if (-not $base) { throw "git finds no merge base for $Checkout." }
     $ErrorActionPreference = 'Continue'
     try {
-        $new = @(& git -C $checkout ls-files --others --exclude-standard 2>$null)
-        $changed = @(& git -C $checkout diff --name-only $base 2>$null) | Where-Object {
+        $new = @(& git -C $Checkout ls-files --others --exclude-standard 2>$null)
+        $changed = @(& git -C $Checkout diff --name-only $base 2>$null) | Where-Object {
             if ($_ -notmatch '\.(cs|slang)$') { return $true }
             # The lines the diff adds or removes, without the two lines that name the file.
-            $lines = @(& git -C $checkout diff -U0 $base -- $_ 2>$null) -match '^(\+(?!\+\+ )|-(?!-- ))'
+            $lines = @(& git -C $Checkout diff -U0 $base -- $_ 2>$null) -match '^(\+(?!\+\+ )|-(?!-- ))'
             return @($lines | Where-Object { $_.Substring(1).Trim() -notmatch '^(//|$)' }).Count -gt 0
         }
         return @(@($new) + @($changed) | Where-Object { $_ -and $_ -notlike '*.md' -and $_ -notmatch '^((tools/Scripts|\.claude|\.githooks|\.github)/|\.worktreeinclude$)' })
@@ -122,8 +122,8 @@ function Get-CodeChanges([string] $checkout) {
 
 # The changed files that make a change Visual: a shader, or a file of the rendering gems, the graphics gem, the shader
 # compiler gem, the engine's graphics code or its shaders.
-function Get-RenderingChanges([string[]] $code) {
-    return @($code | Where-Object {
+function Get-RenderingChanges([string[]] $Code) {
+    return @($Code | Where-Object {
             $_ -match '\.slang$' -or $_ -match '^src/(Gems/Rendering|Core/Graphics|Core/Resources/Shaders)/'
         })
 }
@@ -131,8 +131,8 @@ function Get-RenderingChanges([string[]] $code) {
 # The stamp of a tree, as its level and its screenshots, or nothing when the tree has none. A stamp's first line is
 # its level, the rest its screenshots; one written before stamps had levels holds only screenshots, from a run of
 # every step.
-function Get-Stamp([string] $checkout, [string] $tree) {
-    $path = Get-StampPath $checkout $tree
+function Get-Stamp([string] $Checkout, [string] $Tree) {
+    $path = Get-StampPath $Checkout $Tree
     if (-not (Test-Path $path)) { return }
     $lines = @(Get-Content $path)
     if ($lines.Count -gt 0 -and $lines[0] -in 'Docs', 'Code', 'Visual') {
@@ -143,14 +143,14 @@ function Get-Stamp([string] $checkout, [string] $tree) {
 
 # The stamps of the two sides of the pull that made a checkout's state, its own side first: when its last commit is a
 # merge that git made with no conflict, nothing changed since, and both sides have a stamp. Nothing otherwise.
-function Get-PulledStamps([string] $checkout, [string] $tree) {
+function Get-PulledStamps([string] $Checkout, [string] $Tree) {
     $ErrorActionPreference = 'Continue'
     try {
-        $sides = @(& git -C $checkout rev-parse 'HEAD^1' 'HEAD^2' 2>$null)
+        $sides = @(& git -C $Checkout rev-parse 'HEAD^1' 'HEAD^2' 2>$null)
         if ($LASTEXITCODE -ne 0 -or $sides.Count -ne 2) { return }
-        $merged = @(& git -C $checkout merge-tree --write-tree $sides[0] $sides[1] 2>$null)
-        if ($LASTEXITCODE -ne 0 -or $merged[0] -ne $tree) { return }
-        $stamps = @($sides | ForEach-Object { Get-Stamp $checkout ([string](& git -C $checkout rev-parse "$_^{tree}")) })
+        $merged = @(& git -C $Checkout merge-tree --write-tree $sides[0] $sides[1] 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $merged[0] -ne $Tree) { return }
+        $stamps = @($sides | ForEach-Object { Get-Stamp $Checkout ([string](& git -C $Checkout rev-parse "$_^{tree}")) })
         if ($stamps.Count -eq 2) { return $stamps }
     } finally {
         $ErrorActionPreference = 'Stop'
@@ -158,20 +158,20 @@ function Get-PulledStamps([string] $checkout, [string] $tree) {
 }
 
 # Writes the stamp of a checkout's state: its level, then its screenshots.
-function Set-Stamp([string] $checkout, [string] $tree, [string[]] $lines) {
-    $stamp = Get-StampPath $checkout $tree
+function Set-Stamp([string] $Checkout, [string] $Tree, [string[]] $Lines) {
+    $stamp = Get-StampPath $Checkout $Tree
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stamp) | Out-Null
-    Set-Content -Path $stamp -Value $lines -Encoding utf8
+    Set-Content -Path $stamp -Value $Lines -Encoding utf8
 }
 
 # The sample project a change can affect, when every file it changes against the merge base with its merge target,
 # Markdown aside, is in samples/: the samples' project. Nothing, which Validate.ps1 takes as every sample, otherwise.
-function Get-AffectedProjects([string] $checkout) {
-    $base = Get-MergeBase $checkout
+function Get-AffectedProjects([string] $Checkout) {
+    $base = Get-MergeBase $Checkout
     if (-not $base) { return @() }
     $ErrorActionPreference = 'Continue'
     try {
-        $files = @(& git -C $checkout diff --name-only $base) + @(& git -C $checkout ls-files --others --exclude-standard)
+        $files = @(& git -C $Checkout diff --name-only $base) + @(& git -C $Checkout ls-files --others --exclude-standard)
     } finally {
         $ErrorActionPreference = 'Stop'
     }
@@ -180,13 +180,13 @@ function Get-AffectedProjects([string] $checkout) {
         if ($file -notlike 'samples/*') { return @() }
     }
 
-    return @(Get-ChildItem (Join-Path $checkout 'samples') -Filter '*.magic' -File | ForEach-Object { $_.FullName })
+    return @(Get-ChildItem (Join-Path $Checkout 'samples') -Filter '*.magic' -File | ForEach-Object { $_.FullName })
 }
 
 # A Git Bash path (/c/Users/...) as Windows takes it.
-function ConvertTo-Native([string] $path) {
-    if ($path -match '^/([a-zA-Z])/(.*)$') { return "$($Matches[1]):/$($Matches[2])" }
-    return $path
+function ConvertTo-Native([string] $Path) {
+    if ($Path -match '^/([a-zA-Z])/(.*)$') { return "$($Matches[1]):/$($Matches[2])" }
+    return $Path
 }
 
 if (-not $Hook) {

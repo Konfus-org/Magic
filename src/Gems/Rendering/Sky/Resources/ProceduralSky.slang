@@ -14,26 +14,26 @@
 // - The disc is the light's disc in its luminance: its illuminance over the solid angle of the disc. light0_size is the
 //   half angle of the disc, so the disc's solid angle matches the light. Godot compares the angle with the full angular
 //   diameter, and draws the disc in the light's energy, as the halo is.
-// - The halo blends towards the light's colour with a luminance of 1, in the units of the sky's colours. In Godot's
-//   units, a light of energy 1 has the same scale as the sky's colours, so the halo is as bright as the sky's
-//   brightest colours.
+// - The halo blends towards the light's color with a luminance of 1, in the units of the sky's colors. In Godot's
+//   units, a light of energy 1 has the same scale as the sky's colors, so the halo is as bright as the sky's
+//   brightest colors.
 // - The sky cube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
-//   in the sky's light would count the sun twice. In the disc, the cube has the halo's colour.
+//   in the sky's light would count the sun twice. In the disc, the cube has the halo's color.
 // - The sky cover texture and the debanding are not ported.
 module "Sky/ProceduralSky";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import DeferredRendering.CubeFaces;
 
-// The twin of SkyConstants in Constants.cs: Godot's uniforms of the material, the light, and the cube.
+// The twin of SkyConstants in SkyConstants.cs: Godot's uniforms of the material, the light, and the cube.
 public struct SkyConstants
 {
-    // Godot's sky_top_color: the colour times skyEnergyMultiplier, linear.
+    // Godot's sky_top_color: the color times skyEnergyMultiplier, linear.
     public float3 sky_top_color;
     public float inv_sky_curve;
     public float3 sky_horizon_color;
     public float inv_ground_curve;
-    // Godot's ground_bottom_color: the colour times groundEnergyMultiplier, linear.
+    // Godot's ground_bottom_color: the color times groundEnergyMultiplier, linear.
     public float3 ground_bottom_color;
     // The cosine of the angle from the light at which its halo starts.
     public float sun_angle_max;
@@ -43,7 +43,7 @@ public struct SkyConstants
     public float3 light0_direction;
     // LIGHT0_SIZE: the half angle of the light's disc, in radians.
     public float light0_size;
-    // LIGHT0_COLOR * LIGHT0_ENERGY: the light's colour with a luminance of 1.
+    // LIGHT0_COLOR * LIGHT0_ENERGY: the light's color with a luminance of 1.
     public float3 light0_color;
     // LIGHT0_ENABLED: 1 when the light is the sun or the moon.
     public uint light0_enabled;
@@ -51,7 +51,7 @@ public struct SkyConstants
     public float3 light0_luminance;
     // Godot's exposure: the material's energyMultiplier.
     public float exposure;
-    // Nits for a colour of 1.
+    // Nits for a color of 1.
     public float luminance_multiplier;
     // The environment that the filter reads (DeferredRendering/EnvironmentFilter.slang). RenderSkyCube writes its
     // level 0.
@@ -68,7 +68,8 @@ public static const float HALF_MAX = 65504.0;
 public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc)
 {
     float v_angle = clamp(EYEDIR.y, -1.0, 1.0);
-    float3 sky = lerp(params.sky_top_color, params.sky_horizon_color, clamp(pow(1.0 - v_angle, params.inv_sky_curve), 0.0, 1.0));
+    float3 sky = lerp(
+        params.sky_top_color, params.sky_horizon_color, clamp(pow(1.0 - v_angle, params.inv_sky_curve), 0.0, 1.0));
 
     bool is_disc = false;
     if (params.light0_enabled != 0u)
@@ -86,7 +87,9 @@ public float3 procedural_sky(SkyConstants params, float3 EYEDIR, bool draws_disc
         }
     }
 
-    float3 ground = lerp(params.ground_bottom_color, params.ground_horizon_color, clamp(pow(1.0 + v_angle, params.inv_ground_curve), 0.0, 1.0));
+    float3 ground = lerp(
+        params.ground_bottom_color, params.ground_horizon_color,
+        clamp(pow(1.0 + v_angle, params.inv_ground_curve), 0.0, 1.0));
 
     // The ground hides the disc below the horizon, as it hides the sky.
     float above = step(0.0, EYEDIR.y);

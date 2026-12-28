@@ -1,10 +1,8 @@
-using Magic.Graphics;
 using Magic.Graphics.Gpu;
-using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Threading;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Gpu;
 
@@ -18,7 +16,7 @@ public sealed class GpuFailuresTests
     {
         GpuFailures failures = Create();
 
-        uint row = failures.Get(FailureKind.Model, "Chair.glb", "The file is not a model.");
+        uint row = failures.Get(AssetFailureKind.Model, "Chair.glb", "The file is not a model.");
 
         Assert.NotEqual(0u, row);
     }
@@ -27,9 +25,9 @@ public sealed class GpuFailuresTests
     public void TheSameFailureKeepsItsRow()
     {
         GpuFailures failures = Create();
-        uint first = failures.Get(FailureKind.Model, "Chair.glb", "The file is not a model.");
+        uint first = failures.Get(AssetFailureKind.Model, "Chair.glb", "The file is not a model.");
 
-        uint again = failures.Get(FailureKind.Model, "Chair.glb", "The file is not a model.");
+        uint again = failures.Get(AssetFailureKind.Model, "Chair.glb", "The file is not a model.");
 
         Assert.Equal(first, again);
     }
@@ -38,13 +36,17 @@ public sealed class GpuFailuresTests
     public void AnotherFailureGetsAnotherRow()
     {
         GpuFailures failures = Create();
-        uint model = failures.Get(FailureKind.Model, "Chair.glb", "The file is not a model.");
+        uint model = failures.Get(AssetFailureKind.Model, "Chair.glb", "The file is not a model.");
 
-        uint texture = failures.Get(FailureKind.Texture, "Chair.glb", "The file is not a texture.");
+        uint texture = failures.Get(AssetFailureKind.Texture, "Chair.glb", "The file is not a texture.");
 
         Assert.NotEqual(model, texture);
     }
 
-    private static GpuFailures Create() =>
-        new(new Resources(new FakeGraphicsApi(), new Threads(), new RenderGraph(new RenderState())));
+    private static GpuFailures Create()
+    {
+        Log log = new(new FakeTime());
+
+        return new(TestGpu.CreateResources(new FakeGraphicsApi(), new Threads(log), log), log);
+    }
 }

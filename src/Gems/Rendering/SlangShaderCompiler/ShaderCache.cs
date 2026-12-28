@@ -4,21 +4,21 @@ using System.Collections.Immutable;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using System.Text;
-using Magic.Files;
 using Magic.Graphics.Shaders;
+using Magic.Media;
 using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// What the gem keeps in <see cref="BuildCache"/>: the key and the version of each compiled shader and each reflection,
+/// What the gem keeps in <see cref="AssetCache"/>: the key and the version of each compiled shader and each reflection,
 /// and their bytes.
 /// </summary>
 /// <remarks>
 /// A key names what was asked. A version is a hash of the compiler's tag and of the text of each module that the answer
 /// was made from, so an entry is dirty after an edit of one of its modules and after a build with a new compiler.
 /// </remarks>
-internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
+internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCacheFormat<Reflection>
 {
     /// <summary>
     /// Raised when the bytes written change shape, and when the compiler's options change.
@@ -88,9 +88,9 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         // The threads per group, the length of the entry's name, the name, then the SPIR-V.
         int nameBytes = Encoding.UTF8.GetByteCount(value.EntryPoint);
         Span<byte> header = bytes.GetSpan(16 + nameBytes);
-        BinaryPrimitives.WriteUInt32LittleEndian(header, value.GroupSizeX);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[4..], value.GroupSizeY);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[8..], value.GroupSizeZ);
+        BinaryPrimitives.WriteUInt32LittleEndian(header, value.GroupSize.X);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[4..], value.GroupSize.Y);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[8..], value.GroupSize.Z);
         BinaryPrimitives.WriteInt32LittleEndian(header[12..], nameBytes);
         Encoding.UTF8.GetBytes(value.EntryPoint, header[16..]);
         bytes.Advance(16 + nameBytes);
@@ -100,16 +100,18 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
     public Result<CompiledShader> Read(ReadOnlySpan<byte> bytes)
     {
         // Bytes cut short throw from a slice, which the caches take as a dirty entry.
-        int nameLength = BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]);
+        int nameBytes = BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]);
 
         return Result.Success(
             new CompiledShader
             {
-                GroupSizeX = BinaryPrimitives.ReadUInt32LittleEndian(bytes),
-                GroupSizeY = BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]),
-                GroupSizeZ = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]),
-                EntryPoint = Encoding.UTF8.GetString(bytes.Slice(16, nameLength)),
-                Spirv = bytes[(16 + nameLength)..].ToArray(),
+                GroupSize = (
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..])
+                ),
+                EntryPoint = Encoding.UTF8.GetString(bytes.Slice(16, nameBytes)),
+                Spirv = bytes[(16 + nameBytes)..].ToArray(),
             }
         );
     }
@@ -151,7 +153,7 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         return text;
     }
 
-    void ICache<Reflection>.Write(Reflection value, IBufferWriter<byte> bytes)
+    void IAssetCacheFormat<Reflection>.Write(Reflection value, IBufferWriter<byte> bytes)
     {
         // Whether the constant is declared and its value, the number of fields, then each field.
         Span<byte> header = bytes.GetSpan(13);
@@ -163,14 +165,14 @@ internal sealed class ShaderCache : ICache<CompiledShader>, ICache<Reflection>
         {
             Span<byte> sizes = bytes.GetSpan(8);
             BinaryPrimitives.WriteUInt32LittleEndian(sizes, field.Offset);
-            BinaryPrimitives.WriteUInt32LittleEndian(sizes[4..], field.Size);
+            BinaryPrimitives.WriteUInt32LittleEndian(sizes[4..], field.Bytes);
             bytes.Advance(8);
             WriteText(bytes, field.Name);
             WriteText(bytes, field.Struct);
         }
     }
 
-    Result<Reflection> ICache<Reflection>.Read(ReadOnlySpan<byte> bytes)
+    Result<Reflection> IAssetCacheFormat<Reflection>.Read(ReadOnlySpan<byte> bytes)
     {
         // Bytes cut short throw from a slice, which the caches take as a dirty entry.
         long? constant = bytes[0] == 0 ? null : BinaryPrimitives.ReadInt64LittleEndian(bytes[1..]);

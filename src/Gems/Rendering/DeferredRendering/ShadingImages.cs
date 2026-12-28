@@ -1,4 +1,5 @@
 using Magic.Graphics.Graph;
+using Magic.Graphics.Steps;
 
 namespace Magic.DeferredRendering;
 
@@ -14,14 +15,14 @@ internal readonly record struct ShadingImages(
     ImageRef SurfaceOcclusion
 )
 {
-    public static ShadingImages Read(RenderGraph graph) =>
+    public static ShadingImages Read(in RenderFrame frame, RenderGraph graph) =>
         new(
-            graph.Read(SurfaceImages.EnvironmentVisibility),
-            graph.Read(SurfaceImages.AmbientLight),
-            graph.Read(SurfaceImages.AmbientFloor),
-            graph.Read(SurfaceImages.DirectionalVisibility),
-            graph.Read(SurfaceImages.LocalLightVisibility),
-            graph.Read(SurfaceImages.SurfaceOcclusion)
+            graph.Read(frame, SurfaceImages.EnvironmentVisibility),
+            graph.Read(frame, SurfaceImages.AmbientLight),
+            graph.Read(frame, SurfaceImages.AmbientFloor),
+            graph.Read(frame, SurfaceImages.DirectionalVisibility),
+            graph.Read(frame, SurfaceImages.LocalLightVisibility),
+            graph.Read(frame, SurfaceImages.SurfaceOcclusion)
         );
 
     /// <summary>

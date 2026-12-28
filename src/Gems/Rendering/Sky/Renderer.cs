@@ -8,28 +8,30 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Utils;
 
 namespace Magic.Sky;
 
 /// <summary>
-/// Draws the world's sky with Godot's ProceduralSkyMaterial: once a frame into the sky cube, which it filters into the
-/// light that the surfaces get from the sky, and behind each view.
+/// Draws the world's sky with Godot's ProceduralSkyMaterial, behind each view and into the light that the surfaces get
+/// from the sky.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A port of <c>ProceduralSkyMaterial</c> in scene/resources/3d/sky_material.cpp of Godot, commit 7c97c297, MIT
-/// (THIRD-PARTY-NOTICES.md): its setters, which turn the params into the shader's uniforms, and their defaults. The
-/// shader is <c>Sky/ProceduralSky.slang</c>. The sky behind a view is a port of Bevy's skybox,
-/// <c>Sky/Skybox.slang</c>. The sky cube and its filter are in <see cref="SkyLight"/>.
+/// A port of <c>ProceduralSkyMaterial</c> in scene/resources/3d/sky_material.cpp of Godot
+/// (https://github.com/godotengine/godot), commit 7c97c297, MIT (THIRD-PARTY-NOTICES.md): its setters, which turn the
+/// params into the shader's uniforms, and their defaults. The shader is <c>Sky/ProceduralSky.slang</c>. The sky behind
+/// a view is a port of Bevy's skybox, <c>Sky/Skybox.slang</c>. Once a frame the sky goes into the sky cube, which
+/// <see cref="SkyLight"/> draws and filters.
 /// </para>
 /// <para>
 /// The params of the world's sky material set Godot's fields, by the names of Godot's properties in camel case. A
-/// param that the material leaves out takes Godot's default. Colours are linear, as Magic's colours are; Godot's
+/// param that the material leaves out takes Godot's default. Colors are linear, as Magic's colors are; Godot's
 /// defaults are sRGB, and the defaults here are their linear values.
 /// </para>
 /// <para>
-/// The sky is in nits. A colour of 1 is Godot's background intensity in physical light units, 30 000 nits, times the
+/// The sky is in nits. A color of 1 is Godot's background intensity in physical light units, 30 000 nits, times the
 /// Sky component's brightness. At night the sky darkens with the light that lights the world: the sky is multiplied by
 /// the luminance of the world's directional light over that of the full sun, 120 000 lux. Godot's sky has no day and
 /// night of its own. With no directional light, the sky is black.
@@ -39,16 +41,17 @@ namespace Magic.Sky;
 /// has no disc, as the directional light gives that light.
 /// </para>
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     // What a frame lacks when the sky's material does not load or is not a sky: the line of the failure banner.
-    private const string NotDrawn = "The sky is not drawn";
+    private const string NotDrawn = "The sky was not drawn";
 
     // Godot's default background intensity of an environment in physical light units, in nits.
     private const float BackgroundIntensityNits = 30000;
 
-    // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic\'s own round
-    // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight").
+    // The illuminance of the full sun, in lux, as DirectionalLightMode.Sun has it. Magic's own round
+    // value, a little under the solar illuminance constant of about 128 000 lux (Wikipedia, "Sunlight",
+    // https://en.wikipedia.org/wiki/Sunlight).
     private const float FullSunLux = 120000;
 
     private readonly Assets _assets;
@@ -66,15 +69,15 @@ public sealed class Renderer
     // The material whose load was started last.
     private AssetHandle<Material> _asked;
 
-    // The load of _asked, or null before the first ask.
-    private Task<Result<Material>>? _material;
+    // The file of _asked as the last load found it, before the load, so that a change during the load is seen. The
+    // assets give a file that changed as another object, so a frame sees a change without an ask that allocates.
+    private IndexedFile? _file;
 
-    // What the load of _asked gave, once it ended, with the text of a failure made one time.
+    // The load of _asked that runs, or null when it ended.
+    private Task<Result<Material>>? _load;
+
+    // The last load of _asked that gave a material, else what the last one gave; null before the first one ended.
     private Result<Material>? _loaded;
-
-    // The constants that CreateConstants made last, and what it made them from: the material, the
-    // version of its params, the sky's brightness and the sun.
-    private (SkyConstants Constants, Material Material, long Params, float Brightness, Sun? Sun)? _made;
 
     internal Renderer(Assets assets)
     {
@@ -98,9 +101,11 @@ public sealed class Renderer
     private static Vector3 DefaultGroundBottomColor => new(0.0331f, 0.02425f, 0.01593f);
 
     /// <summary>
-    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky. It draws
-    /// and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
+    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky.
     /// </summary>
+    /// <remarks>
+    /// It draws and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
+    /// </remarks>
     /// <returns>
     /// The sky's light, or none without a sky, while its material or a shader loads, or when what it writes is not
     /// made.
@@ -140,7 +145,7 @@ public sealed class Renderer
             .DrawTriangle(new Rectangle(Point.Empty, view.Size));
     }
 
-    // The colour param name of material, or fallback.
+    // The color param name of material, or fallback.
     private static Vector3 GetColor(Material material, string name, Vector3 fallback) =>
         material.Params.TryGetValue(name, out MaterialParam? param) ? new Vector3(param.R, param.G, param.B) : fallback;
 
@@ -204,61 +209,64 @@ public sealed class Renderer
         if (world.Frame.Sky is not { } sky)
             return false;
 
-        // With no material, the sky is Godot's default. The first ask of a material starts to load it.
-        AssetHandle<Material> handle = sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material;
-        if (_material is null || handle != _asked)
-        {
-            _asked = handle;
-            _material = _assets.LoadAsync(handle, null, CancellationToken.None);
-            _loaded = null;
-        }
-
+        // With no material, the sky is Godot's default.
+        TakeLoad(sky.Material == AssetHandle<Material>.None ? _defaultMaterial : sky.Material);
         if (_loaded is not { } loaded)
-        {
-            Task<Result<Material>> load = _material;
-            if (!load.IsCompleted)
-                return false;
-
-            if (load.IsCompletedSuccessfully)
-                loaded = load.Result;
-            else
-                loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
-
-            _loaded = loaded;
-        }
+            return false;
 
         if (!loaded.Ok)
         {
-            frame.Fail(RenderFailure.Resource, NotDrawn, loaded.Error);
+            frame.Fail(RenderFailureKind.Resource, NotDrawn, loaded.Error);
 
             return false;
         }
 
         if (loaded.Value.Shader != _shader)
         {
-            frame.Fail(RenderFailure.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
+            frame.Fail(RenderFailureKind.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
 
             return false;
         }
 
-        // The constants change only with the material's params, the brightness or the sun, and two steps ask for them.
-        Material material = loaded.Value;
-        long version = material.Params.Version;
-        if (
-            _made is not { } made
-            || !ReferenceEquals(made.Material, material)
-            || made.Params != version
-            || made.Brightness != sky.Brightness
-            || made.Sun != world.Sun
-        )
-        {
-            made = (CreateConstants(material, sky.Brightness, world.Sun), material, version, sky.Brightness, world.Sun);
-            _made = made;
-        }
-
-        constants = made.Constants;
+        constants = CreateConstants(loaded.Value, sky.Brightness, world.Sun);
 
         return true;
+    }
+
+    // Starts a load of material when it is another one than before, or when its file changed since the last load, and
+    // takes in a load that ended. A material whose file changed stays in use until the new one loaded, and when the
+    // new one does not load.
+    private void TakeLoad(AssetHandle<Material> material)
+    {
+        if (material != _asked)
+        {
+            _asked = material;
+            _load = null;
+            _loaded = null;
+        }
+
+        if (_load is null)
+        {
+            IndexedFile? file = _assets.GetPath(material) is { } path ? _assets.FindFile(path) : null;
+            if (_loaded is null || !ReferenceEquals(file, _file))
+            {
+                _file = file;
+                _load = _assets.LoadAsync(material, null, CancellationToken.None);
+            }
+        }
+
+        if (_load is not { IsCompleted: true } load)
+            return;
+
+        _load = null;
+        Result<Material> loaded;
+        if (load.IsCompletedSuccessfully)
+            loaded = load.Result;
+        else
+            loaded = Result.Failure($"its load threw: {load.Exception?.GetBaseException().Message}");
+
+        if (loaded.Ok || _loaded is not { Ok: true })
+            _loaded = loaded;
     }
 }
 
@@ -266,4 +274,4 @@ public sealed class Renderer
 /// What the sky behind a view takes: the G-buffer of the view, which the renderer drew, and the world for its sky and
 /// its sun.
 /// </summary>
-public readonly record struct SkyDrawInputs(GBuffer GBuffer, GpuWorld World);
+internal readonly record struct SkyDrawInputs(GBuffer GBuffer, GpuWorld World);

@@ -10,7 +10,7 @@ Godot-Octahedral-Impostors (https://github.com/wojtekpil/Godot-Octahedral-Impost
 - `addons/octahedral_impostors/materials/normal_baker.material`: the shader that writes the normal.
 - `addons/octahedral_impostors/ImpostorBaker.tscn`: the depth post process and the bake's environment.
 
-It is under the MIT licence:
+It is under the MIT license:
 
 ```
 MIT License
@@ -49,7 +49,7 @@ decodes the normal in the basis that the bake wrote it in:
 - For a view from +X, with up +Y, the camera's right is -Z and its up is +Y. The quad's `TANGENT` is +Y and its
   `BINORMAL` is -Z. So the baked right goes to +Y, and the decoded normal is turned 90 degrees from the baked one. From
   a view along Z, `TANGENT` is zero.
-- The port writes the normal with the same encoding in each view's own basis (`get_frame_basis`), and decodes the
+- The port writes the normal with the same encoding in each view's own basis (`GetFrameBasis`), and decodes the
   picked view's normal in its own basis, in the mesh's space.
 
 A test of the two decodes, at the `cabin-trees` pose with `FrameTexels` 256 and the renderer's normal view, on the
@@ -61,7 +61,7 @@ far from the mesh's normal on needles and leaves, which the atlas cannot hold at
 
 - The depth in the atlas's alpha spans the whole bounds' sphere, 0 at its far side and 1 at its near side. The
   plugin's depth post process spends a quarter of the steps of the channel on it (`Bake.slang`, `Draw.slang`).
-- The albedo atlas holds the colour at gamma 2.2, as Magic's G-buffer does, and the mip pass averages it as light. The
+- The albedo atlas holds the color at gamma 2.2, as Magic's G-buffer does, and the mip pass averages it as light. The
   plugin stores it linear (`Bake.slang`, `Mips.slang`, `Draw.slang`).
 - The bake draws each view with the view's basis mapped to the atlas, which mirrors the mesh as Magic's cameras draw
   it, so the bake takes a fragment's front face as its back face (`Bake.slang`).
@@ -85,24 +85,24 @@ far from the mesh's normal on needles and leaves, which the atlas cannot hold at
   holds its values times the coverage, and the draw divides them by the coverage (`Draw.slang`, `Mips.slang`).
 - `fragment()` cuts out where `pow(alpha, alpha_clamp)` is under `alpha_clamp`, a coverage under 0.25. Here the cut is
   at a coverage of `alpha_clamp`, 0.5, as a masked material's alpha cutoff cuts its filtered alpha. With the values
-  weighted by coverage, a texel that a thin branch covers a quarter of would show the branch at full colour.
+  weighted by coverage, a texel that a thin branch covers a quarter of would show the branch at full color.
 
 ## Block compression
 
 `Resources/Compress.slang` and `BcTables.slang` are a port of Betsy (https://github.com/darksylinc/betsy), commit
 cc723dcae9a6783ae572f64d12a90d60ef8d631a, by Matias N. Goldberg:
 
-- `bin/Data/bc1.glsl`: the BC1 colour block encoder, which is stb_dxt.h by Sean Barrett (public domain or MIT) in a compute shader.
+- `bin/Data/bc1.glsl`: the BC1 color block encoder, which is stb_dxt.h by Sean Barrett (public domain or MIT) in a compute shader.
 - `bin/Data/bc4.glsl`: the BC4 block of one channel.
-- `src/betsy/BC1_tables.inl`: the tables of the endpoints of a flat colour.
+- `src/betsy/BC1_tables.inl`: the tables of the endpoints of a flat color.
 
 Changes from the source: a thread encodes a whole block, where the source gives 4 threads to a BC4 block; the BC1 dither
 and the STB_DXT rounding bias are left out; a block takes 2 refinements; the blocks go to a buffer at the byte offset
 of the pass header, and `Renderer.cs` copies them into the levels of the compressed atlases; BC3 is a BC4 block of the
-alpha and a BC1 block of the colour, and BC5 is two BC4 blocks. The depth, the normal and the occlusion atlases changed
+alpha and a BC1 block of the color, and BC5 is two BC4 blocks. The depth, the normal and the occlusion atlases changed
 layout: the normal holds x and y, and the draw rebuilds z; the depth is its own BC4 atlas.
 
-It is under the MIT licence:
+It is under the MIT license:
 
 ```
 Copyright 2020-2022 Matias N. Goldberg

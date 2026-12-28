@@ -13,14 +13,14 @@
 //
 // Changes from the source:
 // - The passes are compute passes, one thread per texel of the level they write, in place of full-screen draws. The
-//   entries are DownsampleFirst, Downsample and Upsample.
-// - Upsample blends into the level it writes in the shader, with the blend constant that the pass header gives and
+//   entries are DownsampleBloomFirst, DownsampleBloom and UpsampleBloom.
+// - UpsampleBloom blends into the level it writes in the shader, with the blend constant that the pass header gives and
 //   a destination factor of One: Bevy's fixed-function blend for its additive composite mode (Constant, One). The
 //   last upsample, into the picture, is in the tonemap pass (Tonemapping.slang), which reads level 0 with
 //   sample_input_3x3_tent.
 // - Only the uniform-scale path (UNIFORM_SCALE) is ported, as Magic has no anamorphic bloom. So the uniforms have no
 //   viewport, scale or aspect: the bloom covers the whole picture, and scale is 1.
-// - soft_threshold always runs. With a threshold of 0, it returns the colour as it is, so the USE_THRESHOLD variant
+// - soft_threshold always runs. With a threshold of 0, it returns the color as it is, so the USE_THRESHOLD variant
 //   is not needed.
 // - The threshold is of the light after the auto exposure. Bevy's camera exposure scales the picture before its
 //   bloom, so Bevy's threshold is of that light; Magic's auto exposure is applied in the tonemap, after the bloom. So
@@ -36,7 +36,7 @@ import Magic.Core.Heap;
 import Magic.Core.Math;
 import Magic.Core.Pass;
 
-// The twin of BloomConstants in Constants.cs: Bevy's BloomUniforms, and the textures.
+// The twin of BloomConstants in BloomConstants.cs: Bevy's BloomUniforms, and the textures.
 public struct BloomConstants
 {
     // The picture that the first downsample reads.
@@ -173,7 +173,7 @@ public float3 sample_input_3x3_tent(TextureRef input_texture, SamplerRef s, uint
 // Bevy's downsample_first: the picture into level 0.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void DownsampleFirst(uint3 id : SV_DispatchThreadID)
+public void DownsampleBloomFirst(uint3 id : SV_DispatchThreadID)
 {
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };
@@ -194,13 +194,14 @@ public void DownsampleFirst(uint3 id : SV_DispatchThreadID)
 // Bevy's downsample: the level above into the level that the pass writes.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void Downsample(uint3 id : SV_DispatchThreadID)
+public void DownsampleBloom(uint3 id : SV_DispatchThreadID)
 {
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };
     uint2 size = output.GetSize();
     float2 uv = (float2(id.xy) + 0.5) / float2(size);
-    float3 sample = sample_input_13_tap(pass.constants.bloom, pass.constants.sampler, float(pass.level - 1u), uv, false);
+    float3 sample = sample_input_13_tap(
+        pass.constants.bloom, pass.constants.sampler, float(pass.level - 1u), uv, false);
     if (all(id.xy < size))
         output.Store(id.xy, float4(sample, 1.0));
 }
@@ -208,7 +209,7 @@ public void Downsample(uint3 id : SV_DispatchThreadID)
 // Bevy's upsample: the level below, blended into the level that the pass writes.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-public void Upsample(uint3 id : SV_DispatchThreadID)
+public void UpsampleBloom(uint3 id : SV_DispatchThreadID)
 {
     BloomPass pass = LoadBloomPass();
     StorageRef output = { pass.constants.bloom.id, pass.level };

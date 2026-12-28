@@ -6,9 +6,11 @@ using Magic.Graphics.Api;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The reflection probes that the shading of a view reads, which a gem gives for each view that sees one. Inside a
-/// probe's box, a surface reflects the probe's cube of light in place of the room light fill.
+/// The reflection probes that the shading of a view reads, which a gem gives for each view that sees one.
 /// </summary>
+/// <remarks>
+/// Inside a probe's box, a surface reflects the probe's cube of light in place of the room light fill.
+/// </remarks>
 /// <param name="Constants">
 /// The <see cref="GpuReflectionProbes"/> of the view, linked to the light of each probe.
 /// </param>
@@ -24,12 +26,12 @@ public record struct GpuReflectionProbe
     /// <summary>
     /// The point in the world that the cube was drawn from.
     /// </summary>
-    public Vector3 Centre;
+    public Vector3 Center;
 
     /// <summary>
     /// The constants of the probe's filtered light (<see cref="EnvironmentLight"/>).
     /// </summary>
-    public uint Environment;
+    public GpuBuffer Environment;
 
     /// <summary>
     /// The turn of the probe's boxes in the world, as a quaternion.
@@ -37,7 +39,7 @@ public record struct GpuReflectionProbe
     public Quaternion Rotation;
 
     /// <summary>
-    /// Half the metres of the box round <see cref="Centre"/> that the probe lights, along each of its axes.
+    /// Half the metres of the box round <see cref="Center"/> that the probe lights, along each of its axes.
     /// </summary>
     public Vector3 HalfSize;
 
@@ -48,7 +50,7 @@ public record struct GpuReflectionProbe
     public Vector3 Falloff;
 
     /// <summary>
-    /// Half the metres of the box round <see cref="Centre"/> that a reflection shows the cube on, along each of its
+    /// Half the metres of the box round <see cref="Center"/> that a reflection shows the cube on, along each of its
     /// axes (Bevy's <c>parallax_correction_bounds</c>).
     /// </summary>
     public Vector3 ReflectedHalfSize;
@@ -56,9 +58,11 @@ public record struct GpuReflectionProbe
 
 /// <summary>
 /// The probes of a view, nearest the camera first, which <c>get_probe_specular</c> in
-/// <c>DeferredRendering/ReflectionProbes.slang</c> reads as rows of <c>GpuReflectionProbe</c>. The first row whose
-/// <see cref="GpuReflectionProbe.Environment"/> is 0 ends the list.
+/// <c>DeferredRendering/ReflectionProbes.slang</c> reads as rows of <c>GpuReflectionProbe</c>.
 /// </summary>
+/// <remarks>
+/// The first row whose <see cref="GpuReflectionProbe.Environment"/> is 0 ends the list.
+/// </remarks>
 [InlineArray(MaxCount)]
 public struct GpuReflectionProbes : IEquatable<GpuReflectionProbes>
 {

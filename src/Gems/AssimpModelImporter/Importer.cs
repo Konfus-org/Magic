@@ -18,12 +18,10 @@ namespace Magic.AssimpModelImporter;
 /// It flattens every node's meshes into the model's frame, triangulates them, and adds normals and tangents. The slots
 /// are in the order that the file first uses its materials.
 /// </remarks>
-public sealed unsafe class Importer : IAssetImporter<Model>
+internal sealed unsafe class Importer : IAssetImporter<Model>
 {
     // The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms
-    // applied.
-    // Thus a model is its triangles and nothing else. The import relies on these steps: triangulating and sorting by
-    // type leave only triangles in a triangle mesh, and generating normals gives every mesh normals.
+    // applied. The import relies on them for a mesh of only triangles, each with normals.
     private const uint Steps = (uint)(
         aiProcess_Triangulate
         | aiProcess_GenSmoothNormals
@@ -40,6 +38,9 @@ public sealed unsafe class Importer : IAssetImporter<Model>
 
     // How many metres of a mesh without texture coordinates one tile of its material covers.
     private const float PlanarUvMetres = 4;
+
+    // Process-wide, as the text of the library that it guards is.
+    private static readonly Lock _reads = new();
 
     internal Importer() { }
 
@@ -61,15 +62,28 @@ public sealed unsafe class Importer : IAssetImporter<Model>
         // Read the scene
         Vector3 origin = file.Import<ModelImport>().Origin;
         ReadOnlySpan<byte> bytes = file.Bytes.Span;
+
+        // The library refuses an empty file with no reason of its own, which leaves the reason of the file before.
+        if (bytes.IsEmpty)
+            return Result.Failure("the file is empty.");
+
+        // The library keeps the reason of its last failure in one text for the whole process, and each failed read
+        // writes it with no lock. So one file is read at a time, and its reason is read before the next read starts.
         aiScene* scene;
+        string? reason = null;
         fixed (byte* data = bytes)
         fixed (byte* hintPointer = CString.ToBytes(Path.GetExtension(file.Path)[1..]))
         {
-            scene = aiImportFileFromMemory(data, (uint)bytes.Length, Steps, hintPointer);
+            lock (_reads)
+            {
+                scene = aiImportFileFromMemory(data, (uint)bytes.Length, Steps, hintPointer);
+                if (scene == null)
+                    reason = CString.Read(aiGetErrorString());
+            }
         }
 
-        if (scene == null)
-            return Result.Failure(CString.Read(aiGetErrorString()));
+        if (reason is not null)
+            return Result.Failure(reason);
 
         try
         {
@@ -93,9 +107,11 @@ public sealed unsafe class Importer : IAssetImporter<Model>
             }
 
             if (slots.Count > MaterialSlots.Capacity)
+            {
                 return Result.Failure(
                     $"it uses more than {MaterialSlots.Capacity} materials; a renderer has that many slots."
                 );
+            }
 
             if (slots.Count == 0)
                 return Result.Failure("it holds no triangles.");
@@ -142,9 +158,9 @@ public sealed unsafe class Importer : IAssetImporter<Model>
 
             if (hasTangents)
             {
-                Vector3 t = ToVector(mesh->mTangents[v]);
-                Vector3 b = ToVector(mesh->mBitangents[v]);
-                tangent = new Vector4(t, Vector3.Dot(Vector3.Cross(normal, t), b) < 0 ? -1 : 1);
+                Vector3 along = ToVector(mesh->mTangents[v]);
+                Vector3 bitangent = ToVector(mesh->mBitangents[v]);
+                tangent = new Vector4(along, Vector3.Dot(Vector3.Cross(normal, along), bitangent) < 0 ? -1 : 1);
             }
 
             vertices.Add(
@@ -167,5 +183,5 @@ public sealed unsafe class Importer : IAssetImporter<Model>
         }
     }
 
-    private static Vector3 ToVector(aiVector3D v) => new(v.x, v.y, v.z);
+    private static Vector3 ToVector(aiVector3D vector) => new(vector.x, vector.y, vector.z);
 }

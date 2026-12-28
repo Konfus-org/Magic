@@ -11,7 +11,7 @@
 // - Magic has no cube textures and no texture arrays. The input is the environment's six faces side by side in a 2D
 //   texture with its mip chain, in the order and with the UVs of dir_to_cube_uv. sample_environment reads it as Bevy's
 //   texture_2d_array with a linear sampler that clamps: in each of the two levels round the wanted level, it clamps
-//   the UV to the centres of the face's edge texels and samples bilinearly, then it blends the two levels.
+//   the UV to the centers of the face's edge texels and samples bilinearly, then it blends the two levels.
 // - An output is six faces side by side, each with a border of one texel all round (EnvironmentLight.slang). Each
 //   texel, the border's too, filters the light around its own direction, so the border holds the light just past the
 //   face's edge and the shading samples across the edges with no seam.
@@ -32,7 +32,7 @@ import DeferredRendering.PbrLighting;
 import DeferredRendering.EnvironmentLight;
 import DeferredRendering.CubeFaces;
 
-// The twin of FilteringConstants in Constants.cs.
+// The twin of FilteringConstants in FilteringConstants.cs.
 struct FilteringConstants
 {
     uint sample_count;
@@ -49,14 +49,14 @@ struct FilteringConstants
     uint output_face_size;
 }
 
-FilteringConstants get_constants()
+FilteringConstants LoadFilteringConstants()
 {
     GpuConstants header = GetPassHeader();
     ArrayRef<FilteringConstants> rows = { header.x };
     return rows[header.y];
 }
 
-// The face of the input at `level`, sampled bilinearly with the UV clamped to the centres of its edge texels.
+// The face of the input at `level`, sampled bilinearly with the UV clamped to the centers of its edge texels.
 float4 sample_face(FilteringConstants constants, CubeUV cube_uv, uint level)
 {
     float size = float(constants.input_face_size >> level);
@@ -72,7 +72,8 @@ float4 sample_environment(FilteringConstants constants, float3 dir, float level)
     float clamped = min(level, float(constants.input_levels - 1u));
     uint level0 = uint(clamped);
     uint level1 = min(level0 + 1u, constants.input_levels - 1u);
-    return lerp(sample_face(constants, cube_uv, level0), sample_face(constants, cube_uv, level1), clamped - float(level0));
+    return lerp(
+        sample_face(constants, cube_uv, level0), sample_face(constants, cube_uv, level1), clamped - float(level0));
 }
 
 /// Hammersley sequence for quasi-random points
@@ -197,7 +198,7 @@ void add_radiance_sample(
 }
 
 // The filtered radiance from the sums of the samples: their radiance over their weight.
-float3 resolve_radiance(float3 radiance, float total_weight)
+float3 get_mean_radiance(float3 radiance, float total_weight)
 {
     // Normalize by total weight
     return total_weight > 0.0 ? radiance / total_weight : float3(0.0);
@@ -208,7 +209,7 @@ float3 resolve_radiance(float3 radiance, float total_weight)
 [numthreads(8, 8, 1)]
 void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint size = constants.output_face_size + 2u;
 
     uint2 coords = global_id.xy;
@@ -240,7 +241,7 @@ void GenerateRadianceMap(uint3 global_id : SV_DispatchThreadID)
         add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
 
     // Write result to output texture
-    store_output(constants, coords, face, resolve_radiance(radiance, total_weight));
+    store_output(constants, coords, face, get_mean_radiance(radiance, total_weight));
 }
 
 // The threads of a group of GenerateRadianceMapSplit.
@@ -254,9 +255,9 @@ groupshared float4 s_radiance_sums[SPLIT_THREADS];
 // level took up to 512 samples one after the other, and the filter's pass took up to 0.2 ms.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
+void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint index : SV_GroupIndex)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint2 coords = group_id.xy;
     uint face = group_id.z + GetPassHeader().z;
 
@@ -266,20 +267,20 @@ void GenerateRadianceMapSplit(uint3 group_id : SV_GroupID, uint lane : SV_GroupI
 
     float3 radiance = float3(0.0);
     float total_weight = 0.0;
-    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+    for (uint i = index; i < constants.sample_count; i += SPLIT_THREADS)
         add_radiance_sample(constants, normal, roughness, noise, i, radiance, total_weight);
 
-    s_radiance_sums[lane] = float4(radiance, total_weight);
+    s_radiance_sums[index] = float4(radiance, total_weight);
     GroupMemoryBarrierWithGroupSync();
     for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
     {
-        if (lane < stride)
-            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        if (index < stride)
+            s_radiance_sums[index] += s_radiance_sums[index + stride];
         GroupMemoryBarrierWithGroupSync();
     }
 
-    if (lane == 0u)
-        store_output(constants, coords, face, resolve_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
+    if (index == 0u)
+        store_output(constants, coords, face, get_mean_radiance(s_radiance_sums[0].xyz, s_radiance_sums[0].w));
 }
 
 // Sample `i` of Bevy's generate_irradiance_map around `normal`, for texel `coords` of `face`.
@@ -300,9 +301,9 @@ float3 get_irradiance_sample(FilteringConstants constants, float3 normal, uint2 
 // took 1024 samples one after the other.
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint lane : SV_GroupIndex)
+void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint index : SV_GroupIndex)
 {
-    FilteringConstants constants = get_constants();
+    FilteringConstants constants = LoadFilteringConstants();
     uint2 coords = group_id.xy;
     uint face = group_id.z + GetPassHeader().z;
 
@@ -311,19 +312,19 @@ void GenerateIrradianceMap(uint3 group_id : SV_GroupID, uint lane : SV_GroupInde
 
     // Use uniform sampling on a hemisphere
     float3 irradiance = float3(0.0);
-    for (uint i = lane; i < constants.sample_count; i += SPLIT_THREADS)
+    for (uint i = index; i < constants.sample_count; i += SPLIT_THREADS)
         irradiance += get_irradiance_sample(constants, normal, coords, face, i);
 
-    s_radiance_sums[lane] = float4(irradiance, 0.0);
+    s_radiance_sums[index] = float4(irradiance, 0.0);
     GroupMemoryBarrierWithGroupSync();
     for (uint stride = SPLIT_THREADS / 2u; stride > 0u; stride /= 2u)
     {
-        if (lane < stride)
-            s_radiance_sums[lane] += s_radiance_sums[lane + stride];
+        if (index < stride)
+            s_radiance_sums[index] += s_radiance_sums[index + stride];
         GroupMemoryBarrierWithGroupSync();
     }
 
     // Normalize by number of samples (cosine-weighted sampling already accounts for PDF)
-    if (lane == 0u)
+    if (index == 0u)
         store_output(constants, coords, face, s_radiance_sums[0].xyz / float(constants.sample_count));
 }

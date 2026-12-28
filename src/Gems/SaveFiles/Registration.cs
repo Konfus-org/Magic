@@ -1,5 +1,7 @@
-using Magic.CommandLine;
+using Magic.CLI;
+using Magic.Debugging;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Projects;
 using Magic.Worlds;
 
@@ -8,14 +10,28 @@ namespace Magic.SaveFiles;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides<ISaveSerializer>(static _ => new SaveSerializer())
-            .Provides(static services => new SaveCommands(
-                services.Get<App>().Project
-                    ?? throw new InvalidOperationException("A game is saved only in the run of a project."),
-                services.Get<World>(),
-                services.Get<IFileSystem>(),
-                services.Get<ITerminal>().Progress
-            ))
-            .Command(static services => services.Get<SaveCommands>().CreateSave())
-            .Command(static services => services.Get<SaveCommands>().CreateLoad());
+        gem.Provides(static services => new SaveSerializer(services.Get<JsonDialect>(), services.Get<Log>()))
+            .Provides<ISaveSerializer>(static services => services.Get<SaveSerializer>())
+            .Command(static services =>
+                SaveCommands.CreateSaveCommand(
+                    GetProject(services),
+                    services.Get<World>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
+                    services.Get<Log>()
+                )
+            )
+            .Command(static services =>
+                SaveCommands.CreateLoadCommand(
+                    GetProject(services),
+                    services.Get<World>(),
+                    services.Get<IFileSystem>(),
+                    services.Get<Folders>(),
+                    services.Get<ITerminal>().Progress
+                )
+            );
+
+    private static Project GetProject(Services services) =>
+        services.Get<App>().Project
+        ?? throw new InvalidOperationException("A game is saved only in the run of a project.");
 }

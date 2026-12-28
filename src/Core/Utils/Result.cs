@@ -80,7 +80,9 @@ public readonly record struct Result<T>
 }
 
 /// <summary>
-/// Why work failed, before it is a result. It becomes a <see cref="Result"/> or any <see cref="Result{T}"/>, so
-/// returning one needs no type argument.
+/// Why work failed, before it is a result.
 /// </summary>
+/// <remarks>
+/// It becomes a <see cref="Result"/> or any <see cref="Result{T}"/>, so returning one needs no type argument.
+/// </remarks>
 public readonly record struct Failure(string Error);

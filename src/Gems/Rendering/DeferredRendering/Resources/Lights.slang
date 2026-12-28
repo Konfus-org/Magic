@@ -5,18 +5,18 @@
 // Changes from the source:
 // - The structs have the names of their C# twins: GpuLight is Bevy's ClusteredLight, GpuDirectionalLight is its
 //   DirectionalLight, and GpuLights is its Lights.
-// - GpuDirectionalLight holds only what Magic's shaders read of it: the colour, the direction and the shadow biases.
+// - GpuDirectionalLight holds only what Magic's shaders read of it: the color, the direction and the shadow biases.
 //   Bevy's flags and its other fields are left out, as the gems that draw the sun's shadow and disc keep their own.
 // - The view z is positive in front of the camera, so view_z_to_z_slice takes the log of view_z, not of -view_z.
 // - The cluster tables are always storage buffers: Bevy's AVAILABLE_STORAGE_BUFFER_BINDINGS__GE_3 path.
 // - No reflection probes, irradiance volumes or decals are clustered, so their ranges stay empty, and a light row has
 //   a pad where Bevy's has decal_index.
 // - area_light_luts is one 3D texture of two slices, where Bevy's is a 2D array of two layers: Magic's textures have
-//   no array kind. rect_light of DeferredRendering/PbrLighting.slang reads a layer at the centre of its slice, which
+//   no array kind. rect_light of DeferredRendering/PbrLighting.slang reads a layer at the center of its slice, which
 //   gives the same texels.
 // - One directional light: Magic lights a world with one at a time.
 // - A rect light casts a shadow, which Bevy's does not. Its row holds the biases, the near z and the soft shadow size
-//   of a point light at its centre, and get_cube_face_projection gives the projection that a point light's row holds.
+//   of a point light at its center, and get_cube_face_projection gives the projection that a point light's row holds.
 // - GpuLights holds the world's ambiance and the world's light on the ground, where Bevy's Lights holds
 //   ambient_color: the ambient light and its floor (GpuAmbiance).
 module "DeferredRendering/Lights";
@@ -30,7 +30,7 @@ public struct GpuLight
     // A spot light's direction (x, z), spot scale and spot offset; a point light's lower right 2x2 of its cube face
     // projection; a rect light's rotation, as a quaternion.
     public float4 light_custom_data;
-    // For rect lights: the colour times the luminance, and the height in w.
+    // For rect lights: the color times the luminance, and the height in w.
     public float4 color_inverse_square_range;
     // For rect lights: the width in w.
     public float4 position_radius;
@@ -42,7 +42,10 @@ public struct GpuLight
     public float shadow_map_near_z;
     public uint pad0;
     public float range;
+}
 
+public extension GpuLight
+{
     // A spot light's unit direction, from its x and z and the sign of its y in the flags.
     public float3 get_spot_direction()
     {
@@ -114,7 +117,7 @@ public extension GpuAmbiance
     public float3 GetLight() { return color * luminance; }
 
     // The floor, which the ambient occlusion darkens, in nits for each channel, when the world's light gives the
-    // ground illuminance lux: the indirect diffuse light of a surface is at least its diffuse colour times it
+    // ground illuminance lux: the indirect diffuse light of a surface is at least its diffuse color times it
     // (get_ambient and apply_pbr_lighting of DeferredRendering/PbrFunctions.slang).
     public float3 GetFloor(float illuminance) { return color * min(max(share * illuminance, this.floor), ceiling); }
 }

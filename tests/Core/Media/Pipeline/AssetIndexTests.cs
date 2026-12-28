@@ -1,16 +1,21 @@
 using System.Linq;
 using System.Text.Json;
+using Magic.Files;
 using Magic.Media.Pipeline;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Media.Pipeline;
 
 /// <summary>
-/// The asset directories and the files with a sidecar under them: which of them are assets, where each is, what
-/// changed between two indexes, and the version of what a file makes.
+/// The index of the asset directories and of the files with a sidecar under them.
 /// </summary>
+/// <remarks>
+/// The tests check which files are assets, where each is, what changed between two indexes, and the version of what a
+/// file makes.
+/// </remarks>
 public sealed class AssetIndexTests
 {
     private const string BuiltIn = "Built";
@@ -30,7 +35,7 @@ public sealed class AssetIndexTests
     public void CreateLeavesOutAFileWithNoSidecar()
     {
         MemoryFileSystem files = new();
-        files.Write("Project/Notes/First.note", string.Empty);
+        files.WriteText("Project/Notes/First.note", string.Empty);
 
         AssetIndex index = CreateIndex(files, new AssetDirectory("Project", "Tests"));
 
@@ -163,20 +168,38 @@ public sealed class AssetIndexTests
         JsonElement settings = JsonElement.Parse("""{ "size": 1 }""");
 
         ulong first = AssetIndex.ComputeVersion([1, 2, 3], settings, 1);
+
         ulong second = AssetIndex.ComputeVersion([1, 2, 3], settings, 1);
 
         Assert.Equal(first, second);
     }
 
-    [Theory]
-    [InlineData(new byte[] { 1, 2, 4 }, """{ "size": 1 }""", 1)]
-    [InlineData(new byte[] { 1, 2, 3 }, """{ "size": 2 }""", 1)]
-    [InlineData(new byte[] { 1, 2, 3 }, """{ "size": 1 }""", 2)]
-    public void ComputeVersionChangesWithTheBytesTheSettingsAndTheImporter(byte[] bytes, string settings, int importer)
+    [Fact]
+    public void ComputeVersionChangesWithTheBytes()
     {
         ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
 
-        ulong now = AssetIndex.ComputeVersion(bytes, JsonElement.Parse(settings), importer);
+        ulong now = AssetIndex.ComputeVersion([1, 2, 4], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        Assert.NotEqual(before, now);
+    }
+
+    [Fact]
+    public void ComputeVersionChangesWithTheSettings()
+    {
+        ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        ulong now = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 2 }"""), 1);
+
+        Assert.NotEqual(before, now);
+    }
+
+    [Fact]
+    public void ComputeVersionChangesWithTheImporter()
+    {
+        ulong before = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 1);
+
+        ulong now = AssetIndex.ComputeVersion([1, 2, 3], JsonElement.Parse("""{ "size": 1 }"""), 2);
 
         Assert.NotEqual(before, now);
     }
@@ -202,9 +225,15 @@ public sealed class AssetIndexTests
     public void ReadSidecarFailsForASidecarThatNamesNoAsset(string sidecar)
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", sidecar);
+        files.WriteText("First.note.meta", sidecar);
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.False(read.Ok);
     }
@@ -213,20 +242,32 @@ public sealed class AssetIndexTests
     public void ReadSidecarKeepsTheOtherKeysAsTheImportSettings()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(2, read.Value?.Settings.GetProperty("size").GetInt32());
     }
 
     [Fact]
-    public void ReadSidecarLeavesTheIdAndTheTypeOutOfTheImportSettings()
+    public void ReadSidecarKeepsOnlyTheImportSettings()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "size": 2 }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(1, read.Value?.Settings.GetPropertyCount());
     }
@@ -235,9 +276,15 @@ public sealed class AssetIndexTests
     public void ReadSidecarReadsTheTags()
     {
         MemoryFileSystem files = new();
-        files.Write("First.note.meta", """{ "id": 4, "type": "Note", "tags": ["long", "old"] }""");
+        files.WriteText("First.note.meta", """{ "id": 4, "type": "Note", "tags": ["long", "old"] }""");
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, "First.note.meta", "Tests/First.note", "First.note");
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(
+            files,
+            JsonDialect.CreateCore(),
+            "First.note.meta",
+            "Tests/First.note",
+            "First.note"
+        );
 
         Assert.Equal(["long", "old"], read.Value?.Tags);
     }
@@ -247,7 +294,7 @@ public sealed class AssetIndexTests
     {
         AssetDirectory project = new("Project", "Tests");
         AssetDirectory gem = new("Project/Gems/Lamp", "Lamp");
-        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn);
+        AssetIndex index = AssetIndex.Create([project, gem], BuiltIn, new Log(new FakeTime()));
 
         AssetDirectory? found = index.FindDirectory("Project/Gems/Lamp/Shade.note");
 
@@ -257,7 +304,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void FindDirectoryGivesNullForAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         AssetDirectory? found = index.FindDirectory("Elsewhere/First.note");
 
@@ -267,7 +318,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesThePathUnderTheRootOfTheDirectory()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         string path = index.GetAssetPath("Project/Notes/First.note");
 
@@ -277,7 +332,11 @@ public sealed class AssetIndexTests
     [Fact]
     public void GetAssetPathGivesTheNameOfAFileThatNoDirectoryHolds()
     {
-        AssetIndex index = AssetIndex.Create([new AssetDirectory("Project", "Tests")], BuiltIn);
+        AssetIndex index = AssetIndex.Create(
+            [new AssetDirectory("Project", "Tests")],
+            BuiltIn,
+            new Log(new FakeTime())
+        );
 
         string path = index.GetAssetPath("Elsewhere/First.note");
 
@@ -285,31 +344,31 @@ public sealed class AssetIndexTests
     }
 
     [Fact]
-    public void GetNextIdGivesTheIdAfterTheHighestOfTheDirectory()
+    public void FindNextIdGivesTheIdAfterTheHighestOfTheDirectory()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Project/Second.note", 9));
 
-        Result<ulong> next = index.GetNextId("Project/Third.note");
+        Result<ulong> next = index.FindNextId("Project/Third.note");
 
         Assert.Equal(10UL, next.Value);
     }
 
     [Fact]
-    public void GetNextIdSkipsAnIdThatAFileOfAnotherDirectoryHas()
+    public void FindNextIdSkipsAnIdThatAFileOfAnotherDirectoryHas()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4), ("Other/Second.note", 5));
 
-        Result<ulong> next = index.GetNextId("Project/Third.note");
+        Result<ulong> next = index.FindNextId("Project/Third.note");
 
         Assert.Equal(6UL, next.Value);
     }
 
     [Fact]
-    public void GetNextIdFailsForAFileThatNoDirectoryHolds()
+    public void FindNextIdFailsForAFileThatNoDirectoryHolds()
     {
         AssetIndex index = CreateIndexOfNotes(("Project/First.note", 4));
 
-        Result<ulong> next = index.GetNextId("Elsewhere/Third.note");
+        Result<ulong> next = index.FindNextId("Elsewhere/Third.note");
 
         Assert.False(next.Ok);
     }
@@ -354,11 +413,16 @@ public sealed class AssetIndexTests
     // Writes an empty file with a sidecar that gives it id and type.
     private static void Write(MemoryFileSystem files, string file, ulong id, string type)
     {
-        files.Write(file, string.Empty);
-        files.Write(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
+        files.WriteText(file, string.Empty);
+        files.WriteText(file + IndexedFile.Sidecar, $$"""{ "id": {{id}}, "type": "{{type}}" }""");
     }
 
     // The index of what directories hold now.
-    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories) =>
-        AssetIndex.Create([.. directories.Select(directory => directory.Read(files))], BuiltIn);
+    private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
+    {
+        JsonDialect json = JsonDialect.CreateCore();
+        Log log = new(new FakeTime());
+
+        return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json, log))], BuiltIn, log);
+    }
 }

@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using Magic.Utils;
 
 namespace Magic.VulkanGraphics.Device;
@@ -16,10 +15,9 @@ internal sealed unsafe class NativeStrings : Disposable
         Pointers = (byte**)NativeMemory.Alloc((nuint)(sizeof(byte*) * Math.Max(1, strings.Count)));
         for (int i = 0; i < strings.Count; i++)
         {
-            int bytes = Encoding.UTF8.GetByteCount(strings[i]);
-            byte* text = (byte*)NativeMemory.Alloc((nuint)bytes + 1);
-            Encoding.UTF8.GetBytes(strings[i], new Span<byte>(text, bytes));
-            text[bytes] = 0;
+            byte[] bytes = CString.ToBytes(strings[i]);
+            byte* text = (byte*)NativeMemory.Alloc((nuint)bytes.Length);
+            bytes.CopyTo(new Span<byte>(text, bytes.Length));
             Pointers[i] = text;
         }
 

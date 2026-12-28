@@ -19,7 +19,7 @@ internal sealed unsafe class VulkanReadbacks
     /// Promises <paramref name="bytes"/> of <paramref name="buffer"/> for when frame <paramref name="serial"/> is
     /// done: the frame that records now, which is the last that can write the buffer.
     /// </summary>
-    public Task<Result<ReadOnlyMemory<byte>>> ReadAsync(
+    public Task<Result<ReadOnlyMemory<byte>>> ReadBackAsync(
         uint id,
         VulkanBuffer buffer,
         long offset,

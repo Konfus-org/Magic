@@ -4,18 +4,18 @@ using Magic.Graphics.Api;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The lists of colour targets that the passes of one view draw into, kept from frame to frame, so that a frame makes
+/// The lists of color targets that the passes of one view draw into, kept from frame to frame, so that a frame makes
 /// no new list (Code Standards, Performance).
 /// </summary>
 /// <remarks>
 /// The GPU provider gives a transient texture one heap id for each frame in flight, so the list of a pass comes back
 /// every few frames. A list that no pass asked for in <see cref="UnusedFrames"/> frames is dropped, as Core destroys a
-/// named resource that no frame asked for in as many frames (<c>Resources.UnusedFrames</c>). Render thread.
+/// named resource that no frame asked for in as many frames (<c>GpuResources.UnusedFrames</c>). Render thread.
 /// </remarks>
 internal sealed class TargetLists
 {
     // The frames after which a list that no pass asked for is dropped: the twin of UnusedFrames in Core's
-    // Resources.
+    // GpuResources.
     private const uint UnusedFrames = 3;
 
     private readonly List<(ImmutableArray<GpuTarget> Targets, uint Frame)> _lists = [];

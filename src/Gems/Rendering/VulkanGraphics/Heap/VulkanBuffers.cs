@@ -10,15 +10,15 @@ using static Magic.VulkanGraphics.VmaMemoryUsage;
 namespace Magic.VulkanGraphics.Heap;
 
 /// <summary>
-/// Makes, holds and frees the buffers of the heap, by the ids of their handles.
+/// Makes, holds and frees the buffers of the heap, by their heap ids.
 /// </summary>
 internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
-    : Slots<VulkanBuffer>(VulkanHeap.Buffers)
+    : Slots<VulkanBuffer>(VulkanHeap.MaxBuffers)
 {
     public Result<GpuBuffer> Create(in BufferDescription description)
     {
         if (description.Bytes <= 0)
-            return Result.Failure($"a buffer of {description.Bytes} bytes cannot be made.");
+            return Result.Failure($"its size is {description.Bytes} bytes.");
 
         VkBufferCreateInfo createInfo = new()
         {
@@ -30,10 +30,12 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         // as the CPU reads it at random.
         bool isReadback = description.Usage.HasFlag(BufferUsages.Readback);
         bool isHost = isReadback || description.Usage.HasFlag(BufferUsages.Upload);
-        VmaAllocationCreateFlagBits flags =
-            isReadback ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : isHost ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT
-            : 0;
+        VmaAllocationCreateFlagBits flags = 0;
+        if (isReadback)
+            flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        else if (isHost)
+            flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
         VmaAllocationCreateInfo allocationInfo = new()
         {
             flags = (uint)flags,
@@ -46,21 +48,21 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         VmaAllocationInfo info;
         VkResult result = vmaCreateBuffer(allocator.Handle, &createInfo, &allocationInfo, &buffer, &allocation, &info);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not make a buffer of {description.Bytes} bytes: {result}.");
+            return Result.Failure($"Vulkan did not make a buffer of {description.Bytes} bytes: {result}.");
 
         allocator.Name(allocation, description.Name);
-        VulkanBuffer made = new()
+        VulkanBuffer created = new()
         {
             Buffer = buffer,
             Allocation = allocation,
             Description = description,
             Mapped = (byte*)info.pMappedData,
         };
-        if (!TryAdd(made, out uint id))
+        if (!TryAdd(created, out uint id))
         {
-            Destroy(made);
+            FreeBuffer(created);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.Buffers} buffers already.");
+            return Result.Failure($"the heap holds its {VulkanHeap.MaxBuffers} buffers already.");
         }
 
         if (description.Usage.HasFlag(BufferUsages.Storage))
@@ -82,20 +84,24 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         if (ReferenceEquals(this[id], buffer))
             Remove(id);
 
-        Destroy(buffer);
+        FreeBuffer(buffer);
         Release(id);
     }
 
     /// <summary>
-    /// Frees each buffer that the heap still holds. Call it only when the GPU is idle.
+    /// Frees each buffer that the heap still holds.
     /// </summary>
+    /// <remarks>
+    /// Call it only when the GPU is idle.
+    /// </remarks>
     public void FreeAll()
     {
         foreach (VulkanBuffer buffer in Items)
         {
-            Destroy(buffer);
+            FreeBuffer(buffer);
         }
     }
 
-    private void Destroy(VulkanBuffer buffer) => vmaDestroyBuffer(allocator.Handle, buffer.Buffer, buffer.Allocation);
+    private void FreeBuffer(VulkanBuffer buffer) =>
+        vmaDestroyBuffer(allocator.Handle, buffer.Buffer, buffer.Allocation);
 }

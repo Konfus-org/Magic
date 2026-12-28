@@ -1,34 +1,39 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
+using Magic.Media;
 
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
-/// What failed of an asset that a mesh draws, as <c>FailureKind</c> in <c>World/Failures.slang</c>. A param
-/// or a texture draws in stripes over the real surface, and the other kinds draw solid.
+/// What failed of an asset that a mesh draws, as <c>AssetFailureKind</c> in <c>World/Failures.slang</c>.
 /// </summary>
-internal enum FailureKind : byte
+/// <remarks>
+/// A param or a texture draws in stripes over the real surface, and the other kinds draw solid.
+/// </remarks>
+internal enum AssetFailureKind : byte
 {
     Model,
     Material,
-    MaterialShader,
+    Shader,
     Param,
     Texture,
 }
 
 /// <summary>
 /// The failure table: a row for each failure that a mesh shows, with its kind and its text, as "Model failed:
-/// Trees/Oak.fbx". An instance names its row, and row 0 is no failure.
+/// Trees/Oak.fbx".
 /// </summary>
 /// <remarks>
-/// A row is made the first time that its failure is asked for, and the log gets one error for it then. Render thread.
+/// An instance names its row, and row 0 is no failure. A row is made the first time that its failure is asked for, and
+/// the log gets one error for it then. Render thread.
 /// </remarks>
-internal sealed class GpuFailures(Resources gpu)
+internal sealed class GpuFailures(GpuResources gpu, Log log)
 {
-    // The bytes of a row, GpuFailureBytes in the shader.
+    // The bytes of a row, FailureRowBytes in the shader.
     private const int RowBytes = 64;
 
     // The characters of a row's text.
@@ -36,7 +41,7 @@ internal sealed class GpuFailures(Resources gpu)
 
     private static readonly string[] _kinds = ["Model", "Material", "Shader", "Param", "Texture"];
 
-    private readonly Dictionary<(FailureKind, string), uint> _indices = [];
+    private readonly Dictionary<(AssetFailureKind, string), uint> _indices = [];
 
     // The rows, row 0 empty.
     private readonly List<byte> _rows = [.. new byte[RowBytes]];
@@ -49,9 +54,15 @@ internal sealed class GpuFailures(Resources gpu)
     public GpuBuffer Table { get; private set; }
 
     /// <summary>
+    /// The path of the asset with <paramref name="id"/>, or its id where it has no file: what a failure names.
+    /// </summary>
+    public static string GetName(Assets assets, ulong id) =>
+        assets.GetPath(id) ?? id.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// The row of a failure of <paramref name="kind"/> of <paramref name="what"/>, which the first ask makes and logs.
     /// </summary>
-    public uint Get(FailureKind kind, string what, string why)
+    public uint Get(AssetFailureKind kind, string what, string reason)
     {
         if (_indices.TryGetValue((kind, what), out uint index))
             return index;
@@ -59,7 +70,7 @@ internal sealed class GpuFailures(Resources gpu)
         index = (uint)(_rows.Count / RowBytes);
         _indices[(kind, what)] = index;
         string text = $"{_kinds[(int)kind]} failed: {what}";
-        Log.Error($"{text}. {why}");
+        log.Error($"{text}: {reason}");
         Span<byte> row = stackalloc byte[RowBytes];
         row.Clear();
         _ = Ascii.FromUtf16(text, row.Slice(4, TextBytes), out int length);
@@ -80,13 +91,13 @@ internal sealed class GpuFailures(Resources gpu)
     {
         GpuBuffer table = gpu.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing(Resources.Buffers.FailureTable, _rows.Count, minBytes: 1024)
+            BufferDescription.CreateGrowing(CoreResources.FailureTable, _rows.Count, minBytes: 1024)
         );
         if (table != Table)
             _isSent = false;
 
         Table = table;
         if (!_isSent)
-            _isSent = gpu.Upload(Table, CollectionsMarshal.AsSpan(_rows));
+            _isSent = gpu.Upload(frame, Table, CollectionsMarshal.AsSpan(_rows));
     }
 }

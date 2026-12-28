@@ -1,17 +1,17 @@
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.SkyOcclusion;
 
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.SkyOcclusionSettings, "Rendering.SkyOcclusion")
+        gem.Settings(JsonTypes.Default.SkyOcclusionSettings, "Rendering.SkyOcclusion")
             .Provides(static services => new Renderer(services.Get<SkyOcclusionSettings>(), services.Get<Assets>()))
             .DebugView(static _ => new SurfaceDebugView(
                 "SkyOcclusion",
@@ -25,7 +25,7 @@ public static class Registration
                 static part => part.RenderTopView,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>())
             )
-            .Render<Renderer, SkyOcclusionInputs>(
+            .Render<Renderer, SkyOcclusionSurfaceInputs>(
                 static part => part.RenderOcclusion,
                 static inputs =>
                     new(

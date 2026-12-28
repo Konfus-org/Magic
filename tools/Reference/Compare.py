@@ -5,12 +5,12 @@
 # The camera's pose comes from --pose, which the tests read from the manifest of the references. --angles gives the
 # frames of the same view at the two camera angles beside it, each with the pose it was taken at.
 # It writes the pictures into the out folder and prints a table of each point of the view: its place in the picture,
-# Magic's light over the reference's, and the colour (r/g, b/g) of each. The JSON holds one row for each number a
+# Magic's light over the reference's, and the color (r/g, b/g) of each. The JSON holds one row for each number a
 # limit of tools/Scripts/VisualTests.json judges, and names each picture it wrote. With --mask, a Cycles mask of the
 # same view, the sky stays out of the percentiles.
 # A point whose data states "maxNits" gets a leak row: the light Magic leaves there, which the leakNits limit judges.
 # A view whose reference lights no pixel, such as a sealed room, gets those rows alone, because a ratio to no light,
-# its colour or its noise reads nothing.
+# its color or its noise reads nothing.
 # The rows judge contrast, not absolute brightness: Magic's light is first divided by its own median patch ratio of the
 # view and hour, its exposure against the reference, and every row and picture after that reads the relative light.
 # The absolute median prints as information and fails nothing. The leak rows stay absolute.
@@ -100,7 +100,7 @@ def angle_lights(view, pose, frames, width, height):
 def angle_rows(view, angles, at_the_view, scale, width, height):
     """One row for each point: how far its light moves over the camera angles the view is measured at. A point on a
     surface that the renderer lights the same way from each side holds still. The capture turns the camera to make
-    its console lines, so it is the one owner of the turn: each angle comes in with its own pose and frames. The
+    its CLI lines, so it is the one owner of the turn: each angle comes in with its own pose and frames. The
     light at the view has Magic's exposure taken out, so `scale` takes it out of each angle's light too."""
     by_angle = []
     for angle in angles:
@@ -195,9 +195,9 @@ def compare(view, pose, args):
             term_rows, term_pictures, surfaces = Terms.compare(view, pose, json.load(f), args.passes, args.out, ~sky,
                                                                args.glass)
 
-    # A reference that lights no patch says nothing about a ratio, a colour or a noise, and neither does the sealed room,
+    # A reference that lights no patch says nothing about a ratio, a color or a noise, and neither does the sealed room,
     # whose every point is a leak point: its reference holds a trace of light, which the floor counts as lit. Its
-    # pictures take the exposure of the leak limit, which puts that limit at the middle grey, so a leak shows.
+    # pictures take the exposure of the leak limit, which puts that limit at the middle gray, so a leak shows.
     if patches.size == 0 or all('maxNits' in point for point in view['points']):
         exposure = Photograph.exposure_for_leak(Settings.limit('leakNits')['max'])
         pictures = write_pictures(args.out, magic, reference, exposure)
@@ -219,7 +219,7 @@ def compare(view, pose, args):
     suspects, more = write_suspects(args.out, magic, reference, magic_light, reference_light, ~sky, floor)
     pictures = more + pictures
 
-    # The ratio map: grey-green is the same light, red brighter than the reference, blue darker, full at 8 times.
+    # The ratio map: gray-green is the same light, red brighter than the reference, blue darker, full at 8 times.
     stops = np.clip(np.log2(magic_light / reference_light) / 3, -1, 1)
     Photograph.write_png(os.path.join(args.out, 'ratio.png'),
                          np.dstack([0.5 + 0.5 * stops, 0.5 - 0.5 * np.abs(stops), 0.5 - 0.5 * stops]))
@@ -252,7 +252,7 @@ def compare(view, pose, args):
     rows += noise_rows
     pictures += noise_pictures
 
-    # Each point: the colour of Magic's patch against the reference's, which a limit judges, and the light that the
+    # Each point: the color of Magic's patch against the reference's, which a limit judges, and the light that the
     # three-angle rows read.
     point_lights = []
     print(f'{"point":<24} {"x":>5} {"y":>5} {"relative":>9}  {"r/g":>11}  {"b/g":>11}')
@@ -262,10 +262,10 @@ def compare(view, pose, args):
         r = Camera.patch(reference, x, y, width, height)
         point_lights.append(float(Metrics.luminance(m)))
         ratio = point_lights[-1] / max(float(Metrics.luminance(r)), 1e-9)
-        colour = max(abs(m[0] / m[1] / (r[0] / r[1]) - 1), abs(m[2] / m[1] / (r[2] / r[1]) - 1))
-        # The colour of a point that the reference leaves unlit is 0 over 0: it reads nothing.
+        color = max(abs(m[0] / m[1] / (r[0] / r[1]) - 1), abs(m[2] / m[1] / (r[2] / r[1]) - 1))
+        # The color of a point that the reference leaves unlit is 0 over 0: it reads nothing.
         if float(Metrics.luminance(r)) > floor:
-            rows.append({'name': f'colour of {point["name"]}', 'value': colour, 'limit': 'pointColour'})
+            rows.append({'name': f'color of {point["name"]}', 'value': color, 'limit': 'pointColor'})
         print(f'{point["name"]:<24} {x:5.2f} {y:5.2f} {ratio:9.2f}  '
               f'{m[0] / m[1]:5.2f}/{r[0] / r[1]:5.2f}  {m[2] / m[1]:5.2f}/{r[2] / r[1]:5.2f}')
     print(f'{"median of the picture":<24} {"":>5} {"":>5} '

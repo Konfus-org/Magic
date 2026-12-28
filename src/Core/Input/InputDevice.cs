@@ -1,9 +1,11 @@
 namespace Magic.Input;
 
 /// <summary>
-/// The kind of an input device, which sets the controls it has. The controls of each kind are one block of
-/// <see cref="Control"/>.
+/// The kind of an input device, which sets the controls it has.
 /// </summary>
+/// <remarks>
+/// The controls of each kind are one block of <see cref="Control"/>.
+/// </remarks>
 public enum DeviceKind
 {
     Keyboard,

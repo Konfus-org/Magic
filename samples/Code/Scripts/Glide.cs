@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Projects;
 using Magic.Scripting;
 using Magic.Worlds;
 
@@ -14,18 +13,20 @@ namespace Magic.Samples.Code.Scripts;
 /// </summary>
 public sealed class Glide : IBehavior
 {
-    private Entity _owner;
-    private World? _world;
-
     /// <summary>
-    /// Metres a second. A positive value moves the entity to its own right.
+    /// How fast the entity moves along its own right axis, in metres a second.
     /// </summary>
+    /// <remarks>
+    /// A negative value moves it to its left.
+    /// </remarks>
     public float MetresPerSec { get; set; } = 1;
 
     /// <summary>
-    /// Metres a second along the way the entity faces, its own +Z axis, as a camera looks. A positive value moves
-    /// it forward.
+    /// How fast the entity moves along the way it faces, its own +Z axis, in metres a second.
     /// </summary>
+    /// <remarks>
+    /// A camera looks along the same axis. A negative value moves the entity back.
+    /// </remarks>
     public float ForwardMetresPerSec { get; set; }
 
     /// <summary>
@@ -34,24 +35,12 @@ public sealed class Glide : IBehavior
     /// </summary>
     public float Seconds { get; set; }
 
-    /// <summary>
-    /// Seconds of the world's time that it has moved for.
-    /// </summary>
+    // Seconds of the world's time that it has moved for.
     [JsonInclude]
     private double MovedSec { get; set; }
 
-    public void Start(Entity owner, World world, Services services)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        _owner = owner;
-        _world = world;
-    }
-
-    public void Update(in Frame frame)
-    {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         // A paused world, no speed, or a glide that is over leaves the entity unchanged, so its renderer uploads
         // nothing.
         bool isOver = Seconds > 0 && MovedSec >= Seconds;
@@ -60,7 +49,7 @@ public sealed class Glide : IBehavior
 
         double step = Seconds > 0 ? Math.Min(frame.SimDeltaSec, Seconds - MovedSec) : frame.SimDeltaSec;
         MovedSec += step;
-        ref Transform transform = ref _world.Mutate<Transform>(_owner);
+        ref Transform transform = ref world.Mutate<Transform>(owner);
         Vector3 right = Vector3.Transform(Vector3.UnitX, transform.Rotation);
         Vector3 forward = Vector3.Transform(Vector3.UnitZ, transform.Rotation);
         transform.Position += ((right * MetresPerSec) + (forward * ForwardMetresPerSec)) * (float)step;

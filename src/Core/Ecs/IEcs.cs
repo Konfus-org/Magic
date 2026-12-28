@@ -112,8 +112,11 @@ public interface IEcs
         where T : unmanaged, IComponent;
 
     /// <summary>
-    /// Every entity, chunk by chunk, on this thread. It allocates nothing.
+    /// Every entity, chunk by chunk, on this thread.
     /// </summary>
+    /// <remarks>
+    /// It allocates nothing.
+    /// </remarks>
     EcsQuery<EcsChunk> Query();
 
     /// <summary>
@@ -145,13 +148,13 @@ public interface IEcs
         where T2 : unmanaged, IComponent;
 
     /// <summary>
-    /// Runs <paramref name="run"/> over the chunks of <see cref="Mutate{T1}()"/> on the worker threads, one chunk
-    /// per thread at a time, and returns once every chunk is done. Each chunk is marked written.
+    /// Runs <paramref name="run"/> over the chunks of <see cref="Mutate{T1}()"/> on the worker threads, one chunk per
+    /// thread at a time, and returns once every chunk is done.
     /// </summary>
     /// <remarks>
-    /// Call it from the thread of the world. A chunk goes to one thread alone, so <paramref name="run"/> writes only
-    /// through the chunk it gets: it must not touch the world, another chunk or state that another chunk's thread
-    /// writes.
+    /// Each chunk is marked written. Call it from the thread of the world. A chunk goes to one thread alone, so
+    /// <paramref name="run"/> writes only through the chunk it gets: it must not touch the world, another chunk or
+    /// state that another chunk's thread writes.
     /// </remarks>
     /// <param name="state">What <paramref name="run"/> needs, the same for every chunk.</param>
     /// <param name="run">What to do with one chunk.</param>

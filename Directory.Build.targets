@@ -752,12 +752,12 @@ Success = !Log.HasLoggedErrors;
   <!-- What the generator is told for each library: its headers read as one parse, through a root header including
        each of them; what is declared under its include folder and in the headers its Shims made bound, as what it
        includes from elsewhere is another library's; and the same for every library: C's bool as bool, as runtime
-       marshalling is off, and its char as byte, a FILE only ever pointed at, every call in C's own convention, the one
+       marshaling is off, and its char as byte, a FILE only ever pointed at, every call in C's own convention, the one
        a 64-bit platform has, an unnamed enum's members as int, as Windows makes them, so a constant converts alike on
        every platform, function bodies read for their declarations alone, as none is bound, and a header that marks
        the file generated, and no assembly-wide GeneratedCode attribute, which would mark the whole project generated and
        silence the house rules in it. The generator's own attributes come with the project's first library alone, as one
-       declaration of them serves the project, and with them the assembly's runtime marshalling turned off. One
+       declaration of them serves the project, and with them the assembly's runtime marshaling turned off. One
        library at a time, so each is written with its own headers. -->
   <Target
     Name="_WriteBindingsArguments"
@@ -827,7 +827,7 @@ Success = !Log.HasLoggedErrors;
     </ItemGroup>
     <!-- A generated file gone with its stamp left (deleted by hand) is generated again rather than missed. -->
     <Delete Files="%(_NativeGenerated.Stamp)" Condition="!Exists('%(_NativeGenerated.Generated)')" />
-    <!-- Nothing crosses to C marshalled: every call is blittable (a C bool is one byte), so each is a direct call. The
+    <!-- Nothing crosses to C marshaled: every call is blittable (a C bool is one byte), so each is a direct call. The
          generator declares it with the API it writes; a project that generates none, its libraries bound by hand,
          declares it here. -->
     <WriteLinesToFile
@@ -920,9 +920,9 @@ Success = !Log.HasLoggedErrors;
     <ItemGroup>
       <_MagicGemEntryLine Include="// &lt;auto-generated/&gt;" />
       <_MagicGemEntryLine Include="[assembly: MagicGemEntry]" />
-      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Projects.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
+      <_MagicGemEntryLine Include="internal sealed class MagicGemEntryAttribute() : global::Magic.Gem.GemEntryAttribute(@&quot;$(MagicResourcesPath)&quot;$(_MagicNeedsAfter))" />
       <_MagicGemEntryLine Include="{" />
-      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Projects.GemDescription gem) =&gt; global::$(_MagicGemNamespace).Registration.Register(gem)%3B" />
+      <_MagicGemEntryLine Include="    public override void Register(global::Magic.Gem.GemDescription gem) =&gt; global::$(_MagicGemNamespace).Registration.Register(gem)%3B" />
       <_MagicGemEntryLine Include="}" />
     </ItemGroup>
     <WriteLinesToFile

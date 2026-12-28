@@ -7,19 +7,19 @@ namespace Magic.Impostors;
 /// </summary>
 internal static class ImpostorsResources
 {
-    public static readonly ResourceHandle<GpuBuffer> ImpostorBakeConstants = new("Impostor bake constants");
+    public static readonly ResourceHandle<GpuTexture> BakeAlbedo = new("Impostor bake albedo");
 
-    public static readonly ResourceHandle<GpuTexture> ImpostorBakeDepth = new("Impostor bake depth");
+    public static readonly ResourceHandle<GpuTexture> BakeDepth = new("Impostor bake depth");
 
-    public static readonly ResourceHandle<GpuBuffer> ImpostorBakeView = new("Impostor bake view");
+    public static readonly ResourceHandle<GpuBuffer> BakeImpostorConstants = new("Bake impostor constants");
 
-    public static readonly ResourceHandle<GpuBuffer> ImpostorTable = new("Impostor table");
+    public static readonly ResourceHandle<GpuTexture> BakeNormalDepth = new("Impostor bake normal depth");
 
-    public static readonly ResourceHandle<GpuBuffer> ImpostorTexels = new("Impostor texels");
+    public static readonly ResourceHandle<GpuTexture> BakeOrm = new("Impostor bake ORM");
 
-    public static readonly ResourceHandle<GpuTexture> ImpostorBakeAlbedo = new("Impostor bake albedo");
+    public static readonly ResourceHandle<GpuBuffer> BakeView = new("Impostor bake view");
 
-    public static readonly ResourceHandle<GpuTexture> ImpostorBakeNormalDepth = new("Impostor bake normal depth");
+    public static readonly ResourceHandle<GpuBuffer> Table = new("Impostor table");
 
-    public static readonly ResourceHandle<GpuTexture> ImpostorBakeOrm = new("Impostor bake ORM");
+    public static readonly ResourceHandle<GpuBuffer> Texels = new("Impostor texels");
 }

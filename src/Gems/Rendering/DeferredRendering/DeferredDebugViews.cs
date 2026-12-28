@@ -17,13 +17,13 @@ internal static class DeferredDebugViews
     /// <summary>
     /// The view of the prepass motion, which the output shows from the G-buffer.
     /// </summary>
-    public static readonly DebugView Motion = new(Owner, "Motion", "The motion of each pixel.");
+    public static readonly DebugView Motion = new(Gem, "Motion", "The motion of each pixel.");
 
     /// <summary>
     /// The view of the layer count, which the transparency draws into the lit picture.
     /// </summary>
     public static readonly DebugView LayerCount = new(
-        Owner,
+        Gem,
         "LayerCount",
         "The transparency layers of each pixel: black for none, green for one, red for two."
     );
@@ -33,7 +33,7 @@ internal static class DeferredDebugViews
     /// </summary>
     public static readonly DebugView[] Views =
     [
-        CreateShaded("Albedo", SurfaceDebugView.Albedo, OutputMode.Display, "The base colour of each surface."),
+        CreateShaded("Albedo", SurfaceDebugView.Albedo, OutputMode.Display, "The base color of each surface."),
         CreateShaded(
             "Normal",
             SurfaceDebugView.Normal,
@@ -76,10 +76,10 @@ internal static class DeferredDebugViews
         LayerCount,
     ];
 
-    // The owner of the views, the first part of each key.
-    private const string Owner = "DeferredRendering";
+    // The gem of the views, the first part of each key.
+    private const string Gem = "DeferredRendering";
 
     // A view that the shading draws.
     private static SurfaceDebugView CreateShaded(string name, uint shaderView, OutputMode? mode, string summary) =>
-        new(Owner, name, summary, shaderView, mode);
+        new(Gem, name, summary, shaderView, mode);
 }

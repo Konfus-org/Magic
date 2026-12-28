@@ -3,9 +3,9 @@
 ## Failures
 
 When an asset or a part of the rendering fails, the frame is still drawn, and only the part that failed is missing.
-The failure shows in the picture as a flashing colour with text, and the log gets one error for it.
+The failure shows in the picture as a flashing color with text, and the log gets one error for it.
 
-| Kind | Colour | Pattern | Where it shows |
+| Kind | Color | Pattern | Where it shows |
 | --- | --- | --- | --- |
 | Model | Teal | Solid | A cube of one metre in the place of the model |
 | Material | Magenta | Solid | The mesh of the entity |
@@ -17,8 +17,7 @@ The failure shows in the picture as a flashing colour with text, and the log get
 - Solid means that the whole thing failed. Stripes mean that one part failed.
 - The log gets one error for each failure, in the first frame that it shows in. A run with `--fail-on-error` exits
   with code `2` at that error.
-- With the `AssetWatcher` gem, a failed material, texture or model loads again when its file changes. A material shader that fails stays failed
-  until Magic restarts.
+- With the `AssetWatcher` gem, a failed material, texture, model or shader loads again when its file changes.
 - A file that is removed while Magic runs keeps what loaded from it. Its failure shows after the next restart.
 - A failure reads nothing from disk, so it shows also when the asset folder is not there.
 
@@ -26,8 +25,8 @@ To take a picture of a failure, use `Screenshot.ps1` with `-AllowErrors` and `-W
 
 ### Report a failure from a gem
 
-The render graph reports what a step asks it for: a resource that was not made, a shader that failed to build, and
-an upload that has no room. A step does not report these again.
+The render graph reports what a step asks it for: a resource that was not made, a shader that did not build, and an
+upload that has no room. A step does not report these again.
 
 A gem reports a failure of its own in its render step, such as a material that it cannot draw:
 
@@ -45,7 +44,7 @@ that the layer finds, with the message ID in brackets.
 
 - The layer is off by default in each build, because it costs frame time.
 - `Rendering.Validation.Enabled` turns on the layer. `Rendering.Validation.Sync` also turns on sync validation, which
-  finds hazards between GPU commands, such as a missing barrier. Each takes effect at the next start.
+  finds hazards between GPU commands, such as a missing barrier. Each applies after a restart.
 - The headless step of `Validate.ps1` turns on the layer, so each validation of a change runs with it.
 - The layer comes with the Vulkan SDK. Without it, the gem logs a warning and does not validate. `query gpu` tells
   if the run validates.
@@ -81,7 +80,7 @@ An agent captures and reads a capture with `Capture.ps1` and `ReadCapture.ps1`. 
 | Fault | Read with `ReadCapture.ps1` |
 | --- | --- |
 | An object that does not show | The pixel history of a target of the prepass at the object. No draw is a culling or a missing instance. A rejected draw names the test that failed |
-| A wrong colour or light | The textures, then the pass that writes the term: its event and its targets |
+| A wrong color or light | The textures, then the pass that writes the term: its event and its targets |
 | A shadow that does not fit | The passes of the shadow, and what each one writes |
 | One pixel that is wrong | The pixel history of the picture and of the depth, then the passes after the event that last wrote it |
 
@@ -112,8 +111,8 @@ Shows the debug lines at the right of the picture: the frame rate with the memor
 the step of a load of the world. It needs a gem that provides `IDebugUI`.
 
 - In the `.magic` file of a project, list it after the gem of the debug UI, so that its lines are the first.
-- In a Debug build, the line of the frame rate shows from the start. In other builds, its key shows it.
-- `query Debug.Tools` gives the key, and `set Debug.Tools.IsCounterShown` shows or hides the line.
+- The line of the frame rate does not show from the start. Its key shows it.
+- `query Debug.Tools` gives the key, and `set Debug.Tools.IsFrameRateShown` shows or hides the line.
 - The frame rate is that of the frames that the render thread draws.
 
 ## Reference views
@@ -157,7 +156,7 @@ Each run keeps its own folder, and its report page holds the table and the pictu
   sees the sky, Magic's indirect term thus holds more than the reference's.
 - The side-by-side picture gives both pictures one exposure, so you compare their contrast. Look at each part of
   both: a fault can be anywhere in the view, not only at its points.
-- In the ratio map, grey is the median ratio, red is brighter than the reference against the rest of the picture,
+- In the ratio map, gray is the median ratio, red is brighter than the reference against the rest of the picture,
   and blue is darker. A thin line along an edge comes from the anti-aliasing. It is not a fault.
 - In the FLIP map, the brighter a pixel is, the more a person sees the difference there.
 - A row with no limit fails nothing. A limit marked as a proposal was set by the tools, and only the user makes it
@@ -178,7 +177,7 @@ Each run keeps its own folder, and its report page holds the table and the pictu
 
 These cannot be the same in the two pictures, so a difference there can come from the tool:
 
-- The disc of the sun and of the moon, and the colour and the brightness of the sky.
+- The disc of the sun and of the moon, and the color and the brightness of the sky.
 - The light of the sun through the air.
 - A point light near its bulb, and the reach and the shadow of a rect light.
 - The soft edge of a shadow: Magic draws shadow maps, and Cycles traces each shadow.
@@ -200,12 +199,13 @@ point that falls outside the picture ends the run before Magic starts.
 
 ## Measuring
 
-Core and each gem publish their measurements on their own `System.Diagnostics.Metrics` meter. Magic makes the meter
-of a gem with the gem. Time is in seconds, and memory is in bytes.
+Core and each gem publish their measurements on their own `System.Diagnostics.Metrics` meter. A part of a gem takes
+the run's `Metrics` and makes its meter with `metrics.CreateMeter("Magic.Gems.<Gem>")`, so that `query metrics` finds
+it: it measures only its own run. Time is in seconds, and memory is in bytes.
 
 - For a value of each frame, record a gauge each frame. Do not make an observable gauge.
 - To time work, use a histogram of seconds. It does nothing while nothing listens.
 - For a number that the OS keeps for the whole process, use an observable gauge.
 - Core times the hooks of each gem and its own steps. A gem needs nothing more to show its CPU time.
 
-`query stats [category] --every <seconds>` logs the instruments as text.
+`query metrics [category] --every <seconds>` logs the instruments as text, until the run ends.

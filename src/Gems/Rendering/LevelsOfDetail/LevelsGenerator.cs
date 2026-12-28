@@ -18,16 +18,18 @@ namespace Magic.LevelsOfDetail;
 /// </summary>
 /// <remarks>
 /// <see cref="Assets"/> caches the levels under the model's version, so a model is simplified once for each change
-/// to its file. The chain follows meshoptimizer's README, "Simplification": each level is made from the level before,
-/// with about half its indices, and the chain stops when a step keeps more than <see cref="StallRatio"/> of the level
-/// before. The border of a mesh is free, so the simplifier makes each leaf of a tree from fewer triangles. The chain
-/// also stops before a level whose triangles have less than <see cref="MinAreaRatio"/> of the area of the mesh's:
-/// such a level has lost or shrunk its leaves, and the tree looks thin (Cook et al., "Stochastic Simplification of
-/// Aggregate Detail", SIGGRAPH 2007: a level of many small parts must keep the area that they cover).
+/// to its file. The chain follows the README of meshoptimizer v1.3 (https://github.com/zeux/meshoptimizer),
+/// "Simplification": each level is made from the level before, with about half its indices, and the chain stops when a
+/// step keeps more than <see cref="StallRatio"/> of the level before. The border of a mesh is free, so the simplifier
+/// makes each leaf of a tree from fewer triangles. The chain also stops before a level whose triangles have less than
+/// <see cref="MinAreaRatio"/> of the area of the mesh's: such a level has lost or shrunk its leaves, and the tree looks
+/// thin (Cook, Halstead, Planck and Ryu, "Stochastic Simplification of Aggregate Detail", SIGGRAPH 2007,
+/// https://graphics.pixar.com/library/StochasticSimplification/: a level of many small parts must keep the area that
+/// they cover).
 /// <para>
 /// A mesh of many small parts, such as the needles of a tree, gets few levels from the chain, so more levels come from
 /// the stochastic pruning of the same paper where the chain stopped: each level keeps half the small parts of the level
-/// before, in a fixed random order, and grows each part that it keeps about its centre, so that the parts cover the
+/// before, in a fixed random order, and grows each part that it keeps about its center, so that the parts cover the
 /// area of the small parts.
 /// The changes from the paper are in the gem's THIRD-PARTY-NOTICES.md, "Stochastic pruning".
 /// A grown part needs new vertices, which go after the mesh's own as its extra vertices (Core's
@@ -40,14 +42,14 @@ namespace Magic.LevelsOfDetail;
 /// not stops the chain, and the log says so.
 /// </para>
 /// </remarks>
-internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
+internal sealed class LevelsGenerator(Log log) : IAssetGenerator<Model, ModelLevels>
 {
     // The least part of the area of a mesh's triangles that a level keeps. Magic's own value: no source gives one.
     private const float MinAreaRatio = 0.9f;
 
     // The part of the level before that a step of meshopt_simplify keeps, above which it stalled and the chain stops.
-    // Source: meshoptimizer v1.3, demo/clusterlod.h, clodDefaultConfig: simplify_threshold 0.85,
-    // which "considers clusters that don't reach the threshold stuck".
+    // Source: meshoptimizer v1.3 (https://github.com/zeux/meshoptimizer), demo/clusterlod.h, clodDefaultConfig:
+    // simplify_threshold 0.85, which "considers clusters that don't reach the threshold stuck".
     private const float StallRatio = 0.85f;
 
     // The most pruned levels of a mesh. The last keeps 1/16 of the small parts, each grown to 4 times its size; a
@@ -62,7 +64,7 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
     public string Tag => string.Empty;
 
-    public Result<ModelLevels> Generate(Model source, string name)
+    public Result<ModelLevels> Generate(Model source, string sourceName, string name)
     {
         List<LevelRange> levels = [];
         List<uint> indices = [];
@@ -84,9 +86,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
                 if (owner == mesh)
                     continue;
 
-                if (owner >= 0)
-                    isJoined[owner] = true;
-
+                // The owners before it are marked already when more than one mesh holds the position.
+                isJoined[owner >= 0 ? owner : mesh] = true;
                 isJoined[mesh] = true;
                 owners[vertex.Position] = -1;
             }
@@ -97,7 +98,15 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         for (int mesh = 0; mesh < source.Meshes.Length; mesh++)
         {
             int before = levels.Count;
-            (uint[] last, float error) = AddLevels(source.Meshes[mesh], mesh, isJoined[mesh], levels, indices);
+            (uint[] last, float error) = AddLevels(
+                source.Meshes[mesh],
+                sourceName,
+                mesh,
+                isJoined[mesh],
+                levels,
+                indices,
+                log
+            );
             if (isJoined[mesh])
             {
                 joined++;
@@ -121,8 +130,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
         if (joined > 0)
         {
-            Log.Info(
-                $"{joined} of the model's {source.Meshes.Length} meshes share their border, and each of their {joinedLevels} levels kept it."
+            log.Info(
+                $"{joined} of the {source.Meshes.Length} meshes of {sourceName} share their border, and each of their {joinedLevels} levels kept it."
             );
         }
 
@@ -179,12 +188,17 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
         foreach (LevelRange level in levels)
         {
+            if (level.Mesh < 0)
+                return Result.Failure("a level is for no mesh.");
+
             if (
                 level.FirstIndex < 0
                 || level.IndexCount < 0
                 || (long)level.FirstIndex + level.IndexCount > indices.Length
             )
+            {
                 return Result.Failure("a level's indices are past the end of the indices.");
+            }
         }
 
         return Result.Success(new ModelLevels(levels, indices, vertices, vertexCounts));
@@ -196,16 +210,17 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         double area = 0;
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
-            Vector3 a = vertices[(int)indices[i]].Position;
-            Vector3 b = vertices[(int)indices[i + 1]].Position;
-            Vector3 c = vertices[(int)indices[i + 2]].Position;
-            area += Vector3.Cross(b - a, c - a).Length() * 0.5;
+            Vector3 first = vertices[(int)indices[i]].Position;
+            Vector3 second = vertices[(int)indices[i + 1]].Position;
+            Vector3 third = vertices[(int)indices[i + 2]].Position;
+            area += Vector3.Cross(second - first, third - first).Length() * 0.5;
         }
 
         return area;
     }
 
-    // A fixed random number for value: splitmix64's finalizer.
+    // A fixed random number for value: next() of splitmix64.c with value as its state, Sebastiano Vigna, 2015, public
+    // domain (https://prng.di.unimi.it/splitmix64.c).
     private static ulong Hash(ulong value)
     {
         unchecked
@@ -227,9 +242,9 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         {
             for (int corner = 0; corner < 3; corner++)
             {
-                int a = positions[indices[i + corner]];
-                int b = positions[indices[i + ((corner + 1) % 3)]];
-                long edge = ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);
+                int from = positions[indices[i + corner]];
+                int to = positions[indices[i + ((corner + 1) % 3)]];
+                long edge = ((long)Math.Min(from, to) << 32) | (uint)Math.Max(from, to);
                 uses[edge] = uses.GetValueOrDefault(edge) + 1;
             }
         }
@@ -251,10 +266,12 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
     // mesh's metres.
     private static unsafe (uint[] Indices, float Error) AddLevels(
         Mesh mesh,
+        string model,
         int index,
         bool isJoined,
         List<LevelRange> levels,
-        List<uint> indices
+        List<uint> indices,
+        Log log
     )
     {
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
@@ -314,8 +331,8 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
 
                 if (isJoined && !GetEdges(next.AsSpan(0, made), positionIds, isBorderOnly: false).IsSupersetOf(border))
                 {
-                    Log.Error(
-                        $"Level {level} of mesh {index} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
+                    log.Warn(
+                        $"Level {level} of mesh {index} of {model} lost an edge of the border that it shares with another mesh, so its chain stops at level {level - 1}."
                     );
 
                     return (previous[..count], error * scale);
@@ -357,10 +374,10 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         if (triangleCount < MeshParts.MinSmallParts)
             return 0;
 
-        MeshParts parts = MeshParts.Find(vertices, source);
+        MeshParts parts = MeshParts.Create(vertices, source);
         ImmutableArray<int> triangleParts = parts.TriangleParts;
         ImmutableArray<double> areas = parts.Areas;
-        ImmutableArray<Vector3> centres = parts.Centres;
+        ImmutableArray<Vector3> centers = parts.Centers;
         int partCount = parts.Count;
 
         // The triangles of each part one part after the other (a counting sort).
@@ -439,33 +456,16 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
             int count = 0;
             foreach (int part in largeParts)
             {
-                for (int t = firstTriangles[part]; t < firstTriangles[part + 1]; t++)
-                {
-                    source.AsSpan(partTriangles[t] * 3, 3).CopyTo(levelIndices.AsSpan(count));
-                    count += 3;
-                }
+                ReadOnlySpan<int> triangles = partTriangles.AsSpan(firstTriangles[part]..firstTriangles[part + 1]);
+                count += CopyTriangles(source, triangles, levelIndices.AsSpan(count));
             }
 
-            for (int i = 0; i < kept; i++)
+            foreach (int part in order.AsSpan(0, kept))
             {
-                int part = order[i];
-                Vector3 centre = centres[part];
-                for (int t = firstTriangles[part]; t < firstTriangles[part + 1]; t++)
-                {
-                    for (int corner = 0; corner < 3; corner++)
-                    {
-                        int vertex = (int)source[(partTriangles[t] * 3) + corner];
-                        if (grown[vertex] < 0)
-                        {
-                            grown[vertex] = vertices.Length + extraVertices.Count - firstExtra;
-                            extraVertices.Add(
-                                new ExtraVertex(vertex, centre + ((vertices[vertex].Position - centre) * scale))
-                            );
-                        }
-
-                        levelIndices[count++] = (uint)grown[vertex];
-                    }
-                }
+                ReadOnlySpan<int> triangles = partTriangles.AsSpan(firstTriangles[part]..firstTriangles[part + 1]);
+                Span<uint> corners = levelIndices.AsSpan(count, triangles.Length * 3);
+                count += CopyTriangles(source, triangles, corners);
+                GrowPart(corners, vertices, centers[part], scale, grown, firstExtra, extraVertices);
             }
 
             fixed (uint* levelFirst = levelIndices)
@@ -485,6 +485,44 @@ internal sealed class LevelsGenerator : IAssetGenerator<Model, ModelLevels>
         }
 
         return extraVertices.Count - firstExtra;
+    }
+
+    // Copies the indices of triangles, which number the triangles of source, to the start of target.
+    // Returns: How many indices it copied.
+    private static int CopyTriangles(uint[] source, ReadOnlySpan<int> triangles, Span<uint> target)
+    {
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            source.AsSpan(triangles[i] * 3, 3).CopyTo(target[(i * 3)..]);
+        }
+
+        return triangles.Length * 3;
+    }
+
+    // Turns the corners of a small part, which name vertices of the mesh, into the copies of the vertices in this
+    // level, moved away from center by scale. grown holds the copy of each vertex, or -1: a vertex without one gets it
+    // here, at the end of extraVertices, where the mesh's own start at firstExtra.
+    private static void GrowPart(
+        Span<uint> corners,
+        ReadOnlySpan<Vertex> vertices,
+        Vector3 center,
+        float scale,
+        int[] grown,
+        int firstExtra,
+        List<ExtraVertex> extraVertices
+    )
+    {
+        for (int i = 0; i < corners.Length; i++)
+        {
+            int vertex = (int)corners[i];
+            if (grown[vertex] < 0)
+            {
+                grown[vertex] = vertices.Length + extraVertices.Count - firstExtra;
+                extraVertices.Add(new ExtraVertex(vertex, center + ((vertices[vertex].Position - center) * scale)));
+            }
+
+            corners[i] = (uint)grown[vertex];
+        }
     }
 
     // What leads the cached bytes: the counts of what follows, in native byte order like the rest.

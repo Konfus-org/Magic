@@ -25,7 +25,7 @@ USABLE_PART = 0.5
 
 
 def find(magic_light, reference_light, usable, floor, count=COUNT, patch=PATCH, spacing=SPACING):
-    """The suspects, the worst first: each one's centre in pixels, its mean light in Magic and in the reference, and
+    """The suspects, the worst first: each one's center in pixels, its mean light in Magic and in the reference, and
     Magic's light over the reference's. The floor is added to both lights before the ratio, so a pixel that both leave
     near black is no suspect, but light where the reference holds almost none is."""
     part = patch_means(usable.astype(np.float64), patch)
@@ -60,8 +60,8 @@ def pick(score, least, count=COUNT, spacing=SPACING):
     return found
 
 
-def ratio_colours(magic_light, reference_light):
-    """The ratio map's colours: grey-green is the same light, red brighter than the reference, blue darker, full at 8
+def ratio_colors(magic_light, reference_light):
+    """The ratio map's colors: gray-green is the same light, red brighter than the reference, blue darker, full at 8
     times."""
     stops = np.clip(np.log2(np.maximum(magic_light, 1e-6) / np.maximum(reference_light, 1e-6)) / 3, -1, 1)
     return np.dstack([0.5 + 0.5 * stops, 0.5 - 0.5 * np.abs(stops), 0.5 - 0.5 * stops])
@@ -89,9 +89,9 @@ def write(out, suspects, magic, reference, folder='suspects', what='Magic left, 
             mark(graded, x0, box[1], patch, 1.0)
         name = f'{number:02}'
         Photograph.write_photograph(os.path.join(out, folder, f'{name}.png'), graded)
-        colours = ratio_colours(Metrics.luminance(m), Metrics.luminance(r))
-        mark(colours, box[0], box[1], patch, 1.0)
-        Photograph.write_png(os.path.join(out, folder, f'{name}-ratio.png'), colours)
+        colors = ratio_colors(Metrics.luminance(m), Metrics.luminance(r))
+        mark(colors, box[0], box[1], patch, 1.0)
+        Photograph.write_png(os.path.join(out, folder, f'{name}-ratio.png'), colors)
         where = f'x {each["x"] / width:.2f}, y {each["y"] / height:.2f}'
         caption = (f'suspect {number}: Magic {each["magicNits"]:.3g}, Cycles {each["referenceNits"]:.3g}, '
                    f'x{each["ratio"]:.2f}, at {where}. {what}, at this crop\'s exposure')

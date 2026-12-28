@@ -15,7 +15,7 @@ import Magic.Core.Pass;
 // The vertex is SV_VulkanVertexID, Vulkan's VertexIndex: the index plus the draw's vertex offset, which is the mesh's
 // place in the world's vertices. Slang's SV_VertexID subtracts the offset, as D3D's does.
 [shader("vertex")]
-public MeshVaryings DrawHeightVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
+public MeshVaryings DrawHeightsVertex(uint vertex_index : SV_VulkanVertexID, uint instance_id : SV_VulkanInstanceID)
 {
     if (GetPassHeader().y != 0u)
     {

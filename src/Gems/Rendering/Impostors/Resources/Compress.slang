@@ -4,13 +4,13 @@
 // texture (Impostors/Renderer.cs).
 //
 // Source: a port of the compute shaders of Betsy, Matias N. Goldberg, https://github.com/darksylinc/betsy, commit
-// cc723dcae9a6783ae572f64d12a90d60ef8d631a, MIT (THIRD-PARTY-NOTICES.md): bin/Data/bc1.glsl for the colour block and
+// cc723dcae9a6783ae572f64d12a90d60ef8d631a, MIT (THIRD-PARTY-NOTICES.md): bin/Data/bc1.glsl for the color block and
 // bin/Data/bc4.glsl for the block of one channel, whose own source is Rich Geldreich's and Fabian Giesen's work that
-// they name. BC3 is a BC4 block of the alpha and a BC1 block of the colour, and BC5 is two BC4 blocks.
+// they name. BC3 is a BC4 block of the alpha and a BC1 block of the color, and BC5 is two BC4 blocks.
 //
 // Changes from the source: a thread encodes a whole block (the source's BC4 gives 4 threads to a block, which merge
 // their minima, maxima and masks in shared memory); the BC1 dither and the STB_DXT rounding bias are left out; the
-// number of refinements of a colour block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte
+// number of refinements of a color block is 2; the tables are in BcTables.slang; the blocks go to a buffer at the byte
 // offset that the pass header gives, not to an image; and the source texels come from a storage image of the atlas.
 module "Impostors/Compress";
 import Magic.Core.Heap;
@@ -31,7 +31,7 @@ struct CompressHeader
     uint channel_b;
 };
 
-CompressHeader get_header()
+CompressHeader LoadCompressHeader()
 {
     GpuConstants header = GetPassHeader();
     CompressHeader result;
@@ -43,22 +43,31 @@ CompressHeader get_header()
     return result;
 }
 
-// The 16 texels of the block at block_id, as bytes from 0 to 255 in each channel, row by row.
-void load_block(StorageRef atlas, uint2 block_id, out float4 texels[16])
+// The 16 texels of a block, as bytes from 0 to 255 in each channel, row by row.
+struct Block
 {
+    float4 texels[16];
+}
+
+// The block at block_id of the atlas.
+Block load_block(StorageRef atlas, uint2 block_id)
+{
+    Block block;
     for (uint i = 0u; i < 16u; i++)
     {
         uint2 texel = block_id * 4u + uint2(i & 3u, i >> 2u);
-        texels[i] = round(atlas.Load(texel) * 255.0);
+        block.texels[i] = round(atlas.Load(texel) * 255.0);
     }
+
+    return block;
 }
 
-float3 unpack_rgb(uint value)
+float3 decode_rgb(uint value)
 {
     return float3(float(value & 255u), float((value >> 8u) & 255u), float((value >> 16u) & 255u));
 }
 
-uint pack_rgb(float3 rgb)
+uint encode_rgb(float3 rgb)
 {
     return uint(rgb.x) | (uint(rgb.y) << 8u) | (uint(rgb.z) << 16u);
 }
@@ -140,7 +149,7 @@ uint2 encode_channel(float4 texels[16], uint channel)
     return encode_bc4(values);
 }
 
-// bc1.glsl, from here to the last function: stb_dxt's colour block encoder.
+// bc1.glsl, from here to the last function: stb_dxt's color block encoder.
 float3 rgb565_to_888(float rgb565)
 {
     float3 value;
@@ -170,12 +179,12 @@ void eval_colors(out float3 colors[4], float c0, float c1)
 // The first guess of the endpoints: the extremes of the block along its principal axis, by the power method.
 void optimize_colors_block(uint block[16], out float out_min_endpoint, out float out_max_endpoint)
 {
-    float3 average = unpack_rgb(block[0]);
+    float3 average = decode_rgb(block[0]);
     float3 min_color = average;
     float3 max_color = average;
     for (int i = 1; i < 16; i++)
     {
-        float3 color = unpack_rgb(block[i]);
+        float3 color = decode_rgb(block[i]);
         average += color;
         min_color = min(min_color, color);
         max_color = max(max_color, color);
@@ -186,7 +195,7 @@ void optimize_colors_block(uint block[16], out float out_min_endpoint, out float
     float cov[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     for (int i = 0; i < 16; i++)
     {
-        float3 diff = unpack_rgb(block[i]) - average;
+        float3 diff = decode_rgb(block[i]) - average;
         cov[0] += diff.r * diff.r;
         cov[1] += diff.r * diff.g;
         cov[2] += diff.r * diff.b;
@@ -227,7 +236,7 @@ void optimize_colors_block(uint block[16], out float out_min_endpoint, out float
     float max_dot = -FLT_MAX;
     for (int i = 0; i < 16; i++)
     {
-        float3 color = unpack_rgb(block[i]);
+        float3 color = decode_rgb(block[i]);
         float d = dot(color, v);
         if (d < min_dot)
         {
@@ -246,7 +255,7 @@ void optimize_colors_block(uint block[16], out float out_min_endpoint, out float
     out_max_endpoint = rgb888_to_565(max_endpoint);
 }
 
-// The index of each texel, 2 bits each, from the nearest of the 4 colours along their axis.
+// The index of each texel, 2 bits each, from the nearest of the 4 colors along their axis.
 uint match_colors_block(uint block[16], float3 colors[4])
 {
     uint mask = 0u;
@@ -262,7 +271,7 @@ uint match_colors_block(uint block[16], float3 colors[4])
     float c3_point = trunc((stops[2] + stops[0]) * 0.5);
     for (uint i = 16u; i-- > 0u;)
     {
-        float d = dot(unpack_rgb(block[i]), direction);
+        float d = dot(decode_rgb(block[i]), direction);
         mask <<= 2u;
         if (d < half_point)
             mask |= ((d < c0_point) ? 1u : 3u);
@@ -287,7 +296,7 @@ bool refine_block(uint block[16], uint mask, inout float min_endpoint, inout flo
         float3 sum = float3(8.0 / 255.0);
         for (int i = 0; i < 16; i++)
         {
-            sum += unpack_rgb(block[i]) / 255.0;
+            sum += decode_rgb(block[i]) / 255.0;
         }
 
         sum = floor(sum * (255.0 / 16.0));
@@ -307,7 +316,7 @@ bool refine_block(uint block[16], uint mask, inout float min_endpoint, inout flo
         float3 at2 = float3(0.0);
         for (int i = 0; i < 16; i++, remaining >>= 2u)
         {
-            float3 color = unpack_rgb(block[i]);
+            float3 color = decode_rgb(block[i]);
             uint step = remaining & 3u;
             accumulator += products[step];
             at1 += color * w1_table[step];
@@ -332,7 +341,7 @@ bool refine_block(uint block[16], uint mask, inout float min_endpoint, inout flo
     return old_min != new_min || old_max != new_max;
 }
 
-// A block of 16 colours as 8 bytes.
+// A block of 16 colors as 8 bytes.
 uint2 encode_bc1(uint block[16])
 {
     bool is_one_color = true;
@@ -346,7 +355,7 @@ uint2 encode_bc1(uint block[16])
     uint mask = 0u;
     if (is_one_color)
     {
-        uint3 rgb = uint3(unpack_rgb(block[0]));
+        uint3 rgb = uint3(decode_rgb(block[0]));
         uint r = BC1_MATCH5[rgb.r];
         uint g = BC1_MATCH6[rgb.g];
         uint b = BC1_MATCH5[rgb.b];
@@ -360,7 +369,7 @@ uint2 encode_bc1(uint block[16])
         if (min_endpoint != max_endpoint)
         {
             float3 colors[4];
-            // The endpoints are inverted: the maximum is the first colour.
+            // The endpoints are inverted: the maximum is the first color.
             eval_colors(colors, max_endpoint, min_endpoint);
             mask = match_colors_block(block, colors);
         }
@@ -406,25 +415,24 @@ void store_block(CompressHeader header, uint2 block_id, uint2 blocks_across, uin
     header.blocks.Store<uint>(at + 4u, words.y);
 }
 
-// BC3: 16 bytes a block, the alpha as a BC4 block and then the colour as a BC1 block.
+// BC3: 16 bytes a block, the alpha as a BC4 block and then the color as a BC1 block.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 public void EncodeBc3(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;
 
-    float4 texels[16];
-    load_block(header.atlas, id.xy, texels);
+    Block block = load_block(header.atlas, id.xy);
     uint packed[16];
     for (uint i = 0u; i < 16u; i++)
     {
-        packed[i] = pack_rgb(texels[i].rgb);
+        packed[i] = encode_rgb(block.texels[i].rgb);
     }
 
-    store_block(header, id.xy, blocks, 16u, 0u, encode_channel(texels, 3u));
+    store_block(header, id.xy, blocks, 16u, 0u, encode_channel(block.texels, 3u));
     store_block(header, id.xy, blocks, 16u, 1u, encode_bc1(packed));
 }
 
@@ -433,15 +441,14 @@ public void EncodeBc3(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 public void EncodeBc5(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;
 
-    float4 texels[16];
-    load_block(header.atlas, id.xy, texels);
-    store_block(header, id.xy, blocks, 16u, 0u, encode_channel(texels, header.channel_a));
-    store_block(header, id.xy, blocks, 16u, 1u, encode_channel(texels, header.channel_b));
+    Block block = load_block(header.atlas, id.xy);
+    store_block(header, id.xy, blocks, 16u, 0u, encode_channel(block.texels, header.channel_a));
+    store_block(header, id.xy, blocks, 16u, 1u, encode_channel(block.texels, header.channel_b));
 }
 
 // BC4: 8 bytes a block, one channel.
@@ -449,12 +456,11 @@ public void EncodeBc5(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 public void EncodeBc4(uint3 id : SV_DispatchThreadID)
 {
-    CompressHeader header = get_header();
+    CompressHeader header = LoadCompressHeader();
     uint2 blocks = header.atlas.GetSize() / 4u;
     if (any(id.xy >= blocks))
         return;
 
-    float4 texels[16];
-    load_block(header.atlas, id.xy, texels);
-    store_block(header, id.xy, blocks, 8u, 0u, encode_channel(texels, header.channel_a));
+    Block block = load_block(header.atlas, id.xy);
+    store_block(header, id.xy, blocks, 8u, 0u, encode_channel(block.texels, header.channel_a));
 }

@@ -1,13 +1,15 @@
 using System.Linq;
 using Magic.Graphics.Output;
 using Magic.Media;
+using Magic.Testing;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Output;
 
 /// <summary>
 /// The output settings keep each value in its range, and keep the palette as the screen shows it, with the mean
-/// distance between its colours.
+/// distance between its colors.
 /// </summary>
 public sealed class OutputSettingsTests
 {
@@ -16,7 +18,7 @@ public sealed class OutputSettingsTests
     [InlineData(9, 8)]
     public void ColorBitsOutOfRangeBecomeTheNearestInRange(int given, int kept)
     {
-        OutputSettings output = new() { ColorBits = given };
+        OutputSettings output = new(new Log(new FakeTime())) { ColorBits = given };
 
         Assert.Equal(kept, output.ColorBits);
     }
@@ -24,42 +26,44 @@ public sealed class OutputSettingsTests
     [Fact]
     public void ANegativeCoverFadeBecomesNoFade()
     {
-        OutputSettings output = new() { CoverFadeSec = -1 };
+        OutputSettings output = new(new Log(new FakeTime())) { CoverFadeSec = -1 };
 
         Assert.Equal(0, output.CoverFadeSec);
     }
 
     [Fact]
-    public void APaletteKeepsNoMoreColoursThanItsLimit()
+    public void APaletteKeepsTheFirstColorsUpToItsLimit()
     {
-        OutputSettings output = new()
-        {
-            Palette = [.. Enumerable.Repeat(new Color(1, 1, 1), OutputSettings.MaxPaletteColors + 1)],
-        };
+        Color[] given =
+        [
+            .. Enumerable.Range(0, OutputSettings.MaxPaletteColors + 1).Select(static i => new Color(i / 255f, 0, 0)),
+        ];
 
-        Assert.Equal(OutputSettings.MaxPaletteColors, output.Palette.Length);
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [.. given] };
+
+        Assert.Equal(given[..OutputSettings.MaxPaletteColors], output.Palette);
     }
 
     [Fact]
     public void APaletteThatIsNotSetIsEmpty()
     {
-        OutputSettings output = new() { Palette = default };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = default };
 
         Assert.Empty(output.Palette);
     }
 
     [Fact]
-    public void TheStepOfAPaletteIsTheDistanceBetweenItsColours()
+    public void TheStepOfAPaletteIsTheDistanceBetweenItsColors()
     {
-        OutputSettings output = new() { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 
         Assert.Equal(1, output.EncodedStep, tolerance: 0.001f);
     }
 
     [Fact]
-    public void APaletteOfOneColourHasNoStep()
+    public void APaletteOfOneColorHasNoStep()
     {
-        OutputSettings output = new() { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
+        OutputSettings output = new(new Log(new FakeTime())) { Palette = [new Color(0, 0, 0), new Color(1, 0, 0)] };
 
         output.Palette = [new Color(1, 1, 1)];
 

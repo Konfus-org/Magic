@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.SdlBindings;
@@ -23,11 +22,11 @@ namespace Magic.SdlTextureImporter;
 /// <remarks>
 /// Each mip level is half the one above, made with SDL's linear scaling. A texture with an alpha cutoff keeps the
 /// coverage of its cut-out in each level (<see cref="TextureImport.AlphaCutoff"/>). Every level is packed into BC7
-/// blocks unless its <c>.meta</c> says otherwise, in sRGB for colour and linear for normals and masks. As an
-/// <see cref="ICache{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files load on
-/// any worker, several at once.
+/// blocks unless its <c>.meta</c> says otherwise, in sRGB for color and linear for normals and masks. As an
+/// <see cref="IAssetCacheFormat{T}"/>, it makes an image once for each change. SDL_image needs no SDL started, so files
+/// load on any worker, several at once.
 /// </remarks>
-public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
+internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheFormat<Texture>
 {
     /// <summary>
     /// The bytes of one RGBA8 texel.
@@ -116,10 +115,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         );
     }
 
-    // Imports the image in file as a texture, with its mip levels in one array when its
-    // .meta asks.
-    // Each level is half the one above. It calls SDL itself first, so SDL_image binds to the SDL that every gem
-    // shares.
+    // It calls SDL itself first, so that SDL_image binds to the SDL that every gem shares.
     private static Result<Texture> Import(in AssetFile file)
     {
         TextureImport import = file.Import<TextureImport>();
@@ -134,7 +130,7 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         {
             SDL_IOStream* io = SDL_IOFromConstMem(bytes, (nuint)file.Bytes.Length);
             if (io == null)
-                return Result.Failure($"{file.Path} did not decode: {Sdl.Error}");
+                return Result.Failure($"it did not decode: {Sdl.Error}");
 
             if (file.Path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             {
@@ -153,13 +149,13 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
 
         if (decoded == null)
-            return Result.Failure($"{file.Path} did not decode: {Sdl.Error}");
+            return Result.Failure($"it did not decode: {Sdl.Error}");
 
         // R, G, B, A bytes in memory whatever the machine's byte order: what the formats below are.
         SDL_Surface* surface = SDL_ConvertSurface(decoded, SDL_PIXELFORMAT_RGBA32);
         SDL_DestroySurface(decoded);
         if (surface == null)
-            return Result.Failure($"{file.Path} did not convert to RGBA8: {Sdl.Error}");
+            return Result.Failure($"it did not convert to RGBA8: {Sdl.Error}");
 
         // Where each level goes: half the one above, down to one texel.
         int count = hasMipmaps ? 1 + BitOperations.Log2((uint)Math.Max(surface->w, surface->h)) : 1;
@@ -180,9 +176,8 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         float alphaCutoff = import.AlphaCutoff;
         float coverage = alphaCutoff > 0 && count > 1 ? AlphaTestCoverage(surface, alphaCutoff) : 0;
 
-        // Each level is scaled from the one above. An uncompressed level is copied at once. The surfaces of a
-        // compressed chain stay until all its blocks are encoded, so that one loop can encode them all. A surface SDL
-        // made by converting or scaling needs no lock to be read.
+        // The surfaces of a compressed chain stay until all its blocks are encoded, so that one loop can encode them
+        // all. A surface that SDL made by a conversion or a scale needs no lock to be read.
         ImmutableArray<TextureLevel> levels = table.MoveToImmutable();
         byte[] pixels = GC.AllocateUninitializedArray<byte>(total);
         SDL_Surface*[] surfaces = new SDL_Surface*[count];
@@ -196,12 +191,13 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 if (surfaces[i] == null)
                 {
                     DestroyAll(surfaces);
-                    return Result.Failure($"{file.Path} did not scale to mip {i}: {Sdl.Error}");
-                }
 
-                if (alphaCutoff > 0)
-                    ScaleAlphaToCoverage(surfaces[i], coverage, alphaCutoff);
+                    return Result.Failure($"it did not scale to mip {i}: {Sdl.Error}");
+                }
             }
+
+            if (i > 0 && alphaCutoff > 0)
+                ScaleAlphaToCoverage(surfaces[i], coverage, alphaCutoff);
 
             if (isCompressed)
                 continue;
@@ -253,7 +249,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         // The rows of block of each level, counted from the first level's.
         int[] firstRows = new int[levels.Length + 1];
         for (int i = 0; i < levels.Length; i++)
+        {
             firstRows[i + 1] = firstRows[i] + GetBlocks(levels[i].Height);
+        }
 
         fixed (byte* output = pixels)
         {
@@ -265,7 +263,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
                 {
                     int i = 0;
                     while (index >= firstRows[i + 1])
+                    {
                         i++;
+                    }
 
                     TextureLevel level = levels[i];
                     byte* source = (byte*)surfaces[i]->pixels;
@@ -300,9 +300,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         }
     }
 
-    // The part of an RGBA8 level whose alpha, times alphaScale, is over
-    // alphaRef, from 4 x 4 points between each 2 x 2 texels, which the GPU blends: NVIDIA Texture
-    // Tools' FloatImage::alphaTestCoverage.
+    // The part of an RGBA8 level whose alpha, times alphaScale, is over alphaRef, from 4 x 4 points between each 2 x 2
+    // texels, which the GPU blends: FloatImage::alphaTestCoverage of NVIDIA Texture Tools
+    // (https://github.com/castano/nvidia-texture-tools, commit adce1a00da096570f0c396fc038809979ec281d5).
     // A level one texel wide or high has no texels to blend, so its texels are counted, as the source's other branch
     // does.
     private static float AlphaTestCoverage(SDL_Surface* surface, float alphaRef, float alphaScale = 1)
@@ -360,9 +360,9 @@ public sealed unsafe class Importer : IAssetImporter<Texture>, ICache<Texture>
         return coverage / ((w - 1) * (h - 1));
     }
 
-    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to
-    // desiredCoverage, by a binary search of 10 steps over a scale from 0 to 4: NVIDIA Texture
-    // Tools' FloatImage::scaleAlphaToCoverage.
+    // Scales the alpha of an RGBA8 level so that AlphaTestCoverage is as near as it gets to desiredCoverage, by a binary
+    // search of 10 steps over a scale from 0 to 4: FloatImage::scaleAlphaToCoverage of NVIDIA Texture Tools, at the same
+    // commit as AlphaTestCoverage.
     private static void ScaleAlphaToCoverage(SDL_Surface* surface, float desiredCoverage, float alphaRef)
     {
         float minAlphaScale = 0.0f;

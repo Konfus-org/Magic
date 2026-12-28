@@ -4,7 +4,7 @@
 // and Atmospheric Effects", Ubisoft, 2014, slides 41 to 43; first shown in St-Amour, "Rendering Assassin's Creed III",
 // GDC 2013): the height of the world seen from above, blurred, gives the height of the occluders over a point, sampled
 // at an offset along the XY of its normal. The occlusion scales the sky's light alone, as the slides apply it to the
-// sky's ambient light only.
+// sky's ambient light only. The links of both talks are in SkyOcclusion/Renderer.cs.
 //
 // A porous surface, such as foliage, takes Far Cry 4's height fade instead (McAuley, "Rendering the World of Far Cry
 // 4", GDC 2015, slide 29: "Fade to visible depending on height above terrain"): the sky is hidden at the height of the
@@ -40,7 +40,7 @@ import Magic.Core.Math;
 import Magic.Core.Heap;
 import DeferredRendering.HalfSize;
 
-// The twin of SkyOcclusionConstants in Constants.cs.
+// The twin of SkyOcclusionConstants in SkyOcclusionConstants.cs.
 public struct SkyOcclusionConstants
 {
     // The height in metres of the highest surface over each texel, blurred.
@@ -66,12 +66,12 @@ public struct SkyOcclusionConstants
     // along the view in green, 0 for none (SkyOcclusion/ScreenVisibility.slang).
     public TextureRef screen_visibility;
     // The metres of SkyOcclusionSettings that the tests use, which its doc gives: NormalOffset, Falloff, UnderBias,
-    // HorizonReach and OwnSlopeLeastUp.
+    // HorizonReach and MinOwnSlopeUp.
     public float normal_offset;
     public float falloff;
     public float under_bias;
     public float horizon_reach;
-    public float own_slope_least_up;
+    public float min_own_slope_up;
 }
 
 // The steps of the march along each direction. The distance of a step grows with the square of its index, so the
@@ -101,7 +101,7 @@ struct SkySlice
 
 // The slice of a normal whose projection is cos_n and sin_n. The cosine of 2 * angle - n needs no call at the ends of
 // the half circle: it is cos(n) at the zenith and at the nadir, and -cos(n) a quarter turn from the normal.
-SkySlice get_sky_slice(float n, float cos_n, float sin_n)
+SkySlice GetSkySlice(float n, float cos_n, float sin_n)
 {
     SkySlice slice;
     slice.cos_n = cos_n;
@@ -115,7 +115,7 @@ SkySlice get_sky_slice(float n, float cos_n, float sin_n)
 }
 
 // The edge of a slice at the angle from the zenith whose doubled angle has the cosine cos_2a and the sine sin_2a.
-float get_slice_edge(SkySlice slice, float angle, float cos_2a, float sin_2a)
+float GetSliceEdge(SkySlice slice, float angle, float cos_2a, float sin_2a)
 {
     if (angle <= slice.low)
         return slice.edge_low;
@@ -129,17 +129,17 @@ float get_slice_edge(SkySlice slice, float angle, float cos_2a, float sin_2a)
 
 // The edge of a slice at a horizon whose elevation has the tangent `tangent`, 0 or more. The angle from the zenith is
 // a quarter turn less the elevation, so its doubled angle takes its cosine and sine from the tangent with no call.
-float get_horizon_edge(SkySlice slice, float tangent)
+float GetHorizonEdge(SkySlice slice, float tangent)
 {
     // A tangent with no limit, as of a sheet that no step found, is the zenith.
     tangent = min(tangent, 1e6);
     float inverse = 1.0 / (1.0 + tangent * tangent);
-    return get_slice_edge(slice, HalfPi - atan(tangent), (tangent * tangent - 1.0) * inverse, 2.0 * tangent * inverse);
+    return GetSliceEdge(slice, HalfPi - atan(tangent), (tangent * tangent - 1.0) * inverse, 2.0 * tangent * inverse);
 }
 
 // The height over a place of the map for the march: the heights before the blur, with the linear filter. The blur
 // makes a ramp of 3 texels at the edge of a roof, and a step on that ramp read as a sheet just over the point.
-float sample_height(SkyOcclusionConstants constants, float2 uv)
+float SampleHeight(SkyOcclusionConstants constants, float2 uv)
 {
     return constants.raw_solid_heights.SampleLevel(constants.height_filter, uv, 0.0).r;
 }
@@ -163,10 +163,10 @@ struct OpenPart
 // A surface that faces up and slopes, such as a roof, rises from the point to the texels up its slope. Each texel
 // is held against the height of the surface's own plane at the texel, not against the height of the point, so the
 // slope does not cover its own points. A steep surface, such as a wall, has no such plane in a height map.
-OpenPart get_open_part(SkyOcclusionConstants constants, float2 uv, float height, float3 N)
+OpenPart GetOpenPart(SkyOcclusionConstants constants, float2 uv, float height, float3 N)
 {
     // The rise of the surface's plane for each metre along x and z.
-    float2 slope = N.y > constants.own_slope_least_up ? -N.xz / N.y : float2(0.0);
+    float2 slope = N.y > constants.min_own_slope_up ? -N.xz / N.y : float2(0.0);
     float texel_metres = 1.0 / (float(constants.size) * constants.inverse_extent);
     int last = int(constants.size) - 1;
     float2 at = uv * float(constants.size) - 0.5;
@@ -208,46 +208,55 @@ static const float2 HORIZON_DIRECTION_VECTORS[HORIZON_DIRECTIONS] = {
 };
 
 // The direction of the march at index, of HORIZON_DIRECTIONS.
-float2 get_horizon_direction(uint index)
+float2 GetHorizonDirection(uint index)
 {
     return HORIZON_DIRECTION_VECTORS[index];
 }
 
 // The metres from a point to the step of the march at index, from 1 to HORIZON_STEPS: they grow with the square of
 // the index.
-float get_step_distance(SkyOcclusionConstants constants, uint index)
+float GetStepDistance(SkyOcclusionConstants constants, uint index)
 {
     float part = float(index) / float(HORIZON_STEPS);
     float reach = max(constants.horizon_reach, 1.0 / (float(constants.size) * constants.inverse_extent));
     return reach * part * part;
 }
 
-// The place on the map of the step at `distance` metres from uv along direction, or false past the map's edge.
-bool get_step_uv(SkyOcclusionConstants constants, float2 uv, float2 direction, float distance, out float2 at)
+// The place of a step of the march on the map.
+struct StepPlace
 {
-    at = uv + direction * distance * constants.inverse_extent;
-    return all(at >= 0.0) && all(at <= 1.0);
+    float2 uv;
+    bool is_on_map;
+}
+
+// The place on the map of the step at `distance` metres from uv along direction.
+StepPlace GetStepPlace(SkyOcclusionConstants constants, float2 uv, float2 direction, float distance)
+{
+    StepPlace place;
+    place.uv = uv + direction * distance * constants.inverse_extent;
+    place.is_on_map = all(place.uv >= 0.0) && all(place.uv <= 1.0);
+    return place;
 }
 
 // The horizon of a point at uv and height in the open, along the direction at index: the largest tangent of the
 // elevation of a height along it, where 0 is the flat horizon. It is xarray-spatial's march. The gem bakes it for each
 // texel at the texel's own height, as that source does for each cell.
-public float get_open_horizon(SkyOcclusionConstants constants, float2 uv, float height, uint index)
+public float GetOpenHorizon(SkyOcclusionConstants constants, float2 uv, float height, uint index)
 {
-    float2 direction = get_horizon_direction(index);
+    float2 direction = GetHorizonDirection(index);
     // The linear filter makes a ramp of one texel at the edge of a roof. A point in the open beside the edge stands on
     // that ramp, so a step nearer than this gives it no horizon: it would read the ramp as a wall on every side.
     float least_distance = 1.5 / (float(constants.size) * constants.inverse_extent);
     float horizon = 0.0;
     for (uint r = 1u; r <= HORIZON_STEPS; r++)
     {
-        float distance = get_step_distance(constants, r);
-        float2 at;
-        if (!get_step_uv(constants, uv, direction, distance, at))
+        float distance = GetStepDistance(constants, r);
+        StepPlace place = GetStepPlace(constants, uv, direction, distance);
+        if (!place.is_on_map)
             break;
 
         if (distance >= least_distance)
-            horizon = max(horizon, (sample_height(constants, at) - height) / distance);
+            horizon = max(horizon, (SampleHeight(constants, place.uv) - height) / distance);
     }
 
     return horizon;
@@ -256,9 +265,9 @@ public float get_open_horizon(SkyOcclusionConstants constants, float2 uv, float 
 // The part of its sky that a solid point sees, from 0 to 1, with XeGTAO's weight by the normal. A point that nothing
 // covers takes the baked horizons of its texels. A point under a cover takes the cover as a thin sheet and marches to
 // find its edge.
-public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_position, float3 N, float2 uv)
+public float GetSkyHorizons(SkyOcclusionConstants constants, float3 world_position, float3 N, float2 uv)
 {
-    OpenPart open = get_open_part(constants, uv, world_position.y, N);
+    OpenPart open = GetOpenPart(constants, uv, world_position.y, N);
     float uncovered = open.uncovered;
     // A height more than this over the point covers it, as in the cover test.
     float cover_height = world_position.y + 2.0 * constants.under_bias;
@@ -267,7 +276,7 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
     float whole = 0.0;
     for (uint d = 0u; d < HORIZON_DIRECTIONS; d++)
     {
-        float2 direction = get_horizon_direction(d);
+        float2 direction = GetHorizonDirection(d);
         // The slice of the direction: the zenith is its axis, and the direction its positive side.
         float along = dot(N.xz, direction);
         float projected_length = length(float2(N.y, along));
@@ -280,7 +289,7 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
         if (n <= -HalfPi)
             continue;
 
-        SkySlice slice = get_sky_slice(n, N.y / projected_length, along / projected_length);
+        SkySlice slice = GetSkySlice(n, N.y / projected_length, along / projected_length);
         // The largest tangent past the end of the cover, and the least tangent to the sheet of the cover.
         float far_horizon = 0.0;
         float sheet = 1e30;
@@ -293,12 +302,12 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
         float rise_before = 0.0;
         for (uint r = 1u; uncovered < 1.0 && r <= HORIZON_STEPS; r++)
         {
-            float distance = get_step_distance(constants, r);
-            float2 at;
-            if (!get_step_uv(constants, uv, direction, distance, at))
+            float distance = GetStepDistance(constants, r);
+            StepPlace place = GetStepPlace(constants, uv, direction, distance);
+            if (!place.is_on_map)
                 break;
 
-            float height = sample_height(constants, at);
+            float height = SampleHeight(constants, place.uv);
             float rise = height - world_position.y;
             if (is_under && height > cover_height)
             {
@@ -318,9 +327,8 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
                 for (uint i = 0u; i < COVER_EDGE_STEPS; i++)
                 {
                     float middle = 0.5 * (inside + outside);
-                    float2 middle_at;
-                    get_step_uv(constants, uv, direction, middle, middle_at);
-                    if (sample_height(constants, middle_at) > cover_height)
+                    float2 middle_uv = GetStepPlace(constants, uv, direction, middle).uv;
+                    if (SampleHeight(constants, middle_uv) > cover_height)
                         inside = middle;
                     else
                         outside = middle;
@@ -336,17 +344,18 @@ public float get_sky_horizons(SkyOcclusionConstants constants, float3 world_posi
 
         // The weight of an arc is a quarter of the difference of its edges. The zenith is never past low.
         float weight = 0.25 * projected_length;
-        whole += weight * (get_slice_edge(slice, HalfPi, -1.0, 0.0) - slice.edge_low);
+        whole += weight * (GetSliceEdge(slice, HalfPi, -1.0, 0.0) - slice.edge_low);
         // A point that is all under a cover takes nothing from the baked horizons.
         if (uncovered > 0.0)
         {
             float horizon = d < 4u ? open.horizons_first[d] : open.horizons_last[d - 4u];
-            seen_open += weight * (get_horizon_edge(slice, horizon) - slice.edge_low);
+            seen_open += weight * (GetHorizonEdge(slice, horizon) - slice.edge_low);
         }
 
         // A cover that does not end within the reach hides the sky of the direction.
         if (!is_under && uncovered < 1.0)
-            seen_covered += weight * max(get_horizon_edge(slice, far_horizon) - get_horizon_edge(slice, max(sheet, 0.0)), 0.0);
+            seen_covered += weight
+                * max(GetHorizonEdge(slice, far_horizon) - GetHorizonEdge(slice, max(sheet, 0.0)), 0.0);
     }
 
     // A surface that faces straight down has no sky to see.
@@ -362,9 +371,17 @@ static const float SCREEN_EDGE_DISTANCE = 0.05;
 // The least sum of the weights of the four texels with which the filter gives a value.
 static const float SCREEN_LEAST_WEIGHT = 1e-3;
 
+// The part of the sky that a surface sees, from the half-size map of the view.
+struct ScreenSkyVisibility
+{
+    float visibility;
+    // Whether the map has a texel of the surface. Without one, visibility is 1.
+    bool has_texel;
+}
+
 // The part of the sky that the surface at a pixel sees, from the half-size map of the view: the four texels around
-// the pixel, each weighed by its bilinear weight and by how near its depth is to the pixel's. False when there is no
-// texel of the pixel's surface, such as on glass, which the prepass does not draw.
+// the pixel, each weighed by its bilinear weight and by how near its depth is to the pixel's. The map has
+// no texel of a surface that the prepass does not draw, such as glass.
 //
 // It is the high-quality upsampling of evaluateSSAO in Google Filament, shaders/src/surface_ambient_occlusion.fs,
 // commit 9dd8684df84fe0b4d32a6029a3f0fd9397330395, Apache-2.0 (the SkyOcclusion gem's THIRD-PARTY-NOTICES.md).
@@ -377,9 +394,9 @@ static const float SCREEN_LEAST_WEIGHT = 1e-3;
 // - The weight by depth is not the renderer's GetHalfSizeWeight, in two points. A texel with no value has no weight.
 //   And the least weight of the source, which is 1e-6 in the renderer's port, is 0 here. So a pixel with no texel of
 //   its own surface is known, and the caller marches for it.
-bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z, out float visibility)
+ScreenSkyVisibility GetScreenSkyVisibility(SkyOcclusionConstants constants, float2 frag_coord, float view_z)
 {
-    visibility = 1.0;
+    ScreenSkyVisibility result = { 1.0, false };
     HalfSizeTaps taps = GetHalfSizeTaps(int2(frag_coord), int2(constants.screen_visibility.GetSize(0u)));
     float edge_distance = 1.0 / (SCREEN_EDGE_DISTANCE * max(view_z, 1.0));
     float sum = 0.0;
@@ -395,17 +412,18 @@ bool get_screen_sky_visibility(SkyOcclusionConstants constants, float2 frag_coor
     }
 
     if (sum < SCREEN_LEAST_WEIGHT)
-        return false;
+        return result;
 
-    visibility = seen / sum;
-    return true;
+    result.visibility = seen / sum;
+    result.has_texel = true;
+    return result;
 }
 
 // The normal of a stand-in, a surface that is not solid in the depths (a proxy that a gem writes, such as an impostor):
 // its depths hold the shape of a quad that turns to the camera, and its prepass normal is the one that it shades with,
 // so neither is the surface of the world's geometry. What covers a stand-in is what the height maps hold, which a
 // normal offset only moves a little, so it takes the way up: no offset along the map, and none down.
-public float3 get_stand_in_normal()
+public float3 GetStandInNormal()
 {
     return float3(0.0, 1.0, 0.0);
 }
@@ -415,21 +433,21 @@ public float3 get_stand_in_normal()
 // and marches only where the map has no texel of the surface. A porous point fades from the solid surfaces under it
 // to the top of what covers it. N is the normal of the surface itself, as for a shadow's normal offset: a normal from
 // a normal map can point along a wall and move the sample past the wall's end, where nothing covers it.
-public float get_sky_occlusion(SkyOcclusionConstants constants, float3 world_position, float3 N, bool is_porous,
+public float GetSkyOcclusion(SkyOcclusionConstants constants, float3 world_position, float3 N, bool is_porous,
     float2 frag_coord, float view_z)
 {
     if (!is_porous)
     {
-        float visibility;
-        if (get_screen_sky_visibility(constants, frag_coord, view_z, visibility))
-            return visibility;
+        ScreenSkyVisibility screen = GetScreenSkyVisibility(constants, frag_coord, view_z);
+        if (screen.has_texel)
+            return screen.visibility;
 
         // The march starts at the point itself: the offsets along the normal are the talk's.
         float2 point_uv = (world_position.xz - constants.world_min) * constants.inverse_extent;
         if (any(point_uv < 0.0) || any(point_uv > 1.0))
             return 1.0;
 
-        return get_sky_horizons(constants, world_position, N, point_uv);
+        return GetSkyHorizons(constants, world_position, N, point_uv);
     }
 
     float2 uv = (world_position.xz + N.xz * constants.normal_offset - constants.world_min) * constants.inverse_extent;

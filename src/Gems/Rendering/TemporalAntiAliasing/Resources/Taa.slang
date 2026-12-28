@@ -1,30 +1,30 @@
 // Bevy's temporal anti-aliasing resolve.
 //
 // Source: Bevy v0.20.1, crates/bevy_anti_alias/src/taa/taa.wesl (tag commit a0577b5c6a7b208719dd761c5c6a7a539e472a97).
-// Licence: MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md at the root of this gem). The three functions
+// License: MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md at the root of this gem). The three functions
 // RGB_to_YCoCg, YCoCg_to_RGB and clip_towards_aabb_center are Playdead's (MIT), as the source says.
 //
 // Changes from the source:
 // - The pass is a compute pass with one thread for each pixel, not a full-screen fragment pass. Magic records compute
-//   passes with no full-screen triangle. The uv is the centre of the thread's pixel, as the fragment's uv is. A thread
+//   passes with no full-screen triangle. The uv is the center of the thread's pixel, as the fragment's uv is. A thread
 //   outside the picture returns, because whole groups cover the picture.
 // - textureSample is SampleLevel at level 0. The textures have one level, so the result is the same, and a compute
 //   pass has no derivatives.
-// - The two colour targets (view_target and history) are storage images that the pass writes.
-// - The textures and samplers come from the bindless heap, through the pass's TaaConstants.
+// - The two color targets (view_target and history) are storage images that the pass writes.
+// - The textures and samplers come from the bindless heap, through the pass's ResolveTaaConstants.
 // - TONEMAP is always on. Bevy sets it for an HDR camera, and Magic's lit picture is always HDR.
-// - RESET is a branch on TaaConstants.reset, not a shader def. The shader standards ask for few variants, and the
-//   value is the same for the whole pass. With a reset the view has no history texture, so the size of the history
-//   is read from the target that the pass writes it to.
+// - RESET is a branch on ResolveTaaConstants.reset, not a shader def. The shader standards ask for few variants, and
+//   the value is the same for the whole pass. With a reset the view has no history texture, so the size of the
+//   history is read from the target that the pass writes it to.
 // - The depth texture is read as the red channel of a float texture: the heap has no depth texture type.
 // - The reversible tonemap weighs by luminance (GetLuminance of Core/Math.slang), c / (1 + luma), as Karis' "High
 //   Quality Temporal Supersampling" (SIGGRAPH 2014, slide 20) does, which the source cites, not by the largest
 //   channel as AMD's resolve tonemapper.
 //   The largest channel of a mix of two hues is smaller than that of either, so the inverse made the edge between a
-//   blue sky and a yellow-green slope darker than both. A mix of luma-weighted colours keeps its luminance between
-//   theirs. YCoCg_to_RGB therefore keeps channels above 1, which a saturated colour can have after the weight.
-// - reverse_tonemap divides by 1 - luma no less than 1 / 65504. A colour that the AABB clip moved to a corner of the
-//   box can have a weighted luminance of 1 or more, which no colour maps to. It then takes the largest value that a
+//   blue sky and a yellow-green slope darker than both. A mix of luma-weighted colors keeps its luminance between
+//   theirs. YCoCg_to_RGB therefore keeps channels above 1, which a saturated color can have after the weight.
+// - reverse_tonemap divides by 1 - luma no less than 1 / 65504. A color that the AABB clip moved to a corner of the
+//   box can have a weighted luminance of 1 or more, which no color maps to. It then takes the largest value that a
 //   half float holds, where the source divides by zero or by a negative number.
 // - The confidence is the count of the frames in the history, and the lit picture
 //   blends in as one part of that count: historyLength and alpha = max(gAlpha, 1.0 / historyLength) of Falcor's SVGF
@@ -37,7 +37,7 @@
 // - The pass upscales, as Filament's TAA does with its upscaling option (filament/src/materials/antiAliasing/taa/
 //   taa.mat, commit 56fd585c596b6c5e15e1b50d429338ee91255758, Apache-2.0). The history and the targets have the
 //   output's size, and view_target is smaller. From Filament: the pixel of view_target that an output pixel reads, the
-//   Lanczos-2 weights of its 3 by 3 neighbours for the jitter, the clamp of the result to the neighbours, the
+//   Lanczos-2 weights of its 3 by 3 neighbors for the jitter, the clamp of the result to the neighbors, the
 //   confidence that scales the blend, and the variance box made wider by the scale. With a scale of 1 the resolve is
 //   the source's.
 module "TemporalAntiAliasing/Taa";
@@ -56,11 +56,12 @@ import Magic.Core.Pass;
 /// Lower numbers = less of the current sample and more of the past sample = more smoothing
 /// Values chosen empirically
 static const float DEFAULT_HISTORY_BLEND_RATE = 0.1; // Default blend rate to use when no confidence in history
-static const float MIN_HISTORY_BLEND_RATE = 0.015; // Minimum blend rate allowed, to ensure at least some of the current sample is used
+// Minimum blend rate allowed, to ensure at least some of the current sample is used
+static const float MIN_HISTORY_BLEND_RATE = 0.015;
 
 // What the pass reads and writes: the bindings of the source, with the two targets and the reset. The twin of
-// TaaConstants in TaaConstants.cs.
-public struct TaaConstants
+// ResolveTaaConstants in ResolveTaaConstants.cs.
+public struct ResolveTaaConstants
 {
     public TextureRef view_target;
     // The history that the frame before wrote. No texture when reset is 1.
@@ -95,7 +96,7 @@ struct Output
 float rcp(float x) { return 1.0 / x; }
 float max3(float3 x) { return max(x.r, max(x.g, x.b)); }
 float3 tonemap(float3 color) { return color * rcp(GetLuminance(color) + 1.0); }
-// A colour that the AABB clip moved to a corner can have a weighted luminance of 1 or more, which no colour maps to:
+// A color that the AABB clip moved to a corner can have a weighted luminance of 1 or more, which no color maps to:
 // it takes the largest value that a half float holds.
 float3 reverse_tonemap(float3 color) { return color * rcp(max(1.0 - GetLuminance(color), 1.0 / 65504.0)); }
 
@@ -150,19 +151,19 @@ float3 lanczos2(float3 x)
     return float3(lanczos2(x.x), lanczos2(x.y), lanczos2(x.z));
 }
 
-float3 sample_history(TaaConstants bindings, float u, float v)
+float3 sample_history(ResolveTaaConstants bindings, float u, float v)
 {
     return bindings.history.SampleLevel(bindings.linear_sampler, float2(u, v), 0.0).rgb;
 }
 
-float3 sample_view_target(TaaConstants bindings, float2 uv)
+float3 sample_view_target(ResolveTaaConstants bindings, float2 uv)
 {
     var sample = bindings.view_target.SampleLevel(bindings.nearest_sampler, uv, 0.0).rgb;
     sample = tonemap(sample);
     return RGB_to_YCoCg(sample);
 }
 
-Output resolve(TaaConstants bindings, float2 uv)
+Output resolve(ResolveTaaConstants bindings, float2 uv)
 {
     // Magic: the history and the targets have the output's size. view_target, the depth and the motion have
     // the size that the world draws at, which is smaller when the pass upscales.
@@ -173,7 +174,7 @@ Output resolve(TaaConstants bindings, float2 uv)
     let is_upscaling = bindings.scale > 1.0;
 
     // Filament's upscaling: the pixel of view_target that holds this pixel of the output. It does not change with
-    // the jitter, so the 3 by 3 neighbours do not jump from frame to frame.
+    // the jitter, so the 3 by 3 neighbors do not jump from frame to frame.
     let input_position = uv * input_size;
     let closest_position = floor(input_position) + 0.5;
     let input_uv = is_upscaling ? closest_position * texel_size : uv;
@@ -183,7 +184,7 @@ Output resolve(TaaConstants bindings, float2 uv)
     var current_color = original_color.rgb;
     current_color = tonemap(current_color);
 
-    // The 3 by 3 neighbours, for the variance clipping and for the upscale.
+    // The 3 by 3 neighbors, for the variance clipping and for the upscale.
     let s_tl = sample_view_target(bindings, input_uv + float2(-texel_size.x, texel_size.y));
     let s_tm = sample_view_target(bindings, input_uv + float2(0.0, texel_size.y));
     let s_tr = sample_view_target(bindings, input_uv + float2(texel_size.x, texel_size.y));
@@ -194,10 +195,10 @@ Output resolve(TaaConstants bindings, float2 uv)
     let s_bm = sample_view_target(bindings, input_uv + float2(0.0, -texel_size.y));
     let s_br = sample_view_target(bindings, input_uv + float2(texel_size.x, -texel_size.y));
 
-    // Filament's reconstruction of the current sample when it upscales: the 3 by 3 neighbours, each with the
+    // Filament's reconstruction of the current sample when it upscales: the 3 by 3 neighbors, each with the
     // Lanczos-2 weight of its distance from this pixel of the output, in pixels of the output. The jitter moved the
-    // picture, so the centre of a pixel of view_target shows the point that is the jitter before it. The sum of the
-    // weights is the confidence in the sample: it is small when no neighbour is near the pixel.
+    // picture, so the center of a pixel of view_target shows the point that is the jitter before it. The sum of the
+    // weights is the confidence in the sample: it is small when no neighbor is near the pixel.
     var confidence = 1.0;
     [branch]
     if (is_upscaling)
@@ -211,7 +212,7 @@ Output resolve(TaaConstants bindings, float2 uv)
         filtered += (s_tl * wx.x + s_tm * wx.y + s_tr * wx.z) * wy.z;
         filtered = abs(sum) > 0.1 ? filtered / sum : s_mm;
 
-        // Clamp to the neighbours in RGB, against the ringing of the kernel.
+        // Clamp to the neighbors in RGB, against the ringing of the kernel.
         let c_tl = YCoCg_to_RGB(s_tl);
         let c_tm = YCoCg_to_RGB(s_tm);
         let c_tr = YCoCg_to_RGB(s_tr);
@@ -220,8 +221,10 @@ Output resolve(TaaConstants bindings, float2 uv)
         let c_bl = YCoCg_to_RGB(s_bl);
         let c_bm = YCoCg_to_RGB(s_bm);
         let c_br = YCoCg_to_RGB(s_br);
-        let box_min = min(min(min(c_tl, c_tm), min(c_tr, c_ml)), min(min(current_color, c_mr), min(c_bl, min(c_bm, c_br))));
-        let box_max = max(max(max(c_tl, c_tm), max(c_tr, c_ml)), max(max(current_color, c_mr), max(c_bl, max(c_bm, c_br))));
+        let box_min = min(
+            min(min(c_tl, c_tm), min(c_tr, c_ml)), min(min(current_color, c_mr), min(c_bl, min(c_bm, c_br))));
+        let box_max = max(
+            max(max(c_tl, c_tm), max(c_tr, c_ml)), max(max(current_color, c_mr), max(c_bl, max(c_bm, c_br))));
         current_color = clamp(YCoCg_to_RGB(filtered), box_min, box_max);
         confidence = saturate(sum);
     }
@@ -294,7 +297,8 @@ Output resolve(TaaConstants bindings, float2 uv)
         // Variance clipping:
         // https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf
         let moment_1 = s_tl + s_tm + s_tr + s_ml + s_mm + s_mr + s_bl + s_bm + s_br;
-        let moment_2 = (s_tl * s_tl) + (s_tm * s_tm) + (s_tr * s_tr) + (s_ml * s_ml) + (s_mm * s_mm) + (s_mr * s_mr) + (s_bl * s_bl) + (s_bm * s_bm) + (s_br * s_br);
+        let moment_2 = (s_tl * s_tl) + (s_tm * s_tm) + (s_tr * s_tr) + (s_ml * s_ml) + (s_mm * s_mm) + (s_mr * s_mr)
+            + (s_bl * s_bl) + (s_bm * s_bm) + (s_br * s_br);
         let mean = moment_1 / 9.0;
         let variance = (moment_2 / 9.0) - (mean * mean);
         // Filament makes the box wider by the scale when it upscales, as it makes the kernel wider.
@@ -346,17 +350,17 @@ Output resolve(TaaConstants bindings, float2 uv)
 // Bevy's fragment entry taa, as a compute pass: resolves one pixel into the view's target and its history.
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void ResolveTaa(uint3 thread : SV_DispatchThreadID)
+void ResolveTaa(uint3 id : SV_DispatchThreadID)
 {
-    TaaConstants bindings = LoadConstants<TaaConstants>();
+    ResolveTaaConstants bindings = LoadConstants<ResolveTaaConstants>();
     StorageRef history = { bindings.out_history, 0u };
     uint2 size = history.GetSize();
-    if (any(thread.xy >= size))
+    if (any(id.xy >= size))
         return;
 
-    let uv = (float2(thread.xy) + 0.5) / float2(size);
+    let uv = (float2(id.xy) + 0.5) / float2(size);
     Output out = resolve(bindings, uv);
     StorageRef view_target = { bindings.out_view_target, 0u };
-    view_target.Store(thread.xy, out.view_target);
-    history.Store(thread.xy, out.history);
+    view_target.Store(id.xy, out.view_target);
+    history.Store(id.xy, out.history);
 }

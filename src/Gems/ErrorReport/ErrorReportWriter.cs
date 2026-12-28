@@ -1,23 +1,19 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
-using Magic.FileLog;
 using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -28,148 +24,122 @@ namespace Magic.ErrorReport;
 /// </summary>
 /// <remarks>
 /// A report is <c>Error_&lt;domain&gt;_&lt;x&gt;_&lt;y&gt;_&lt;z&gt;_&lt;time&gt;.zip</c> in the setting's folder, or
-/// in <c>Magic/Bug Reports</c> in the user's local application data. Its <c>report.json</c> holds the project, the
+/// in <c>Magic/Error Reports</c> in the user's local application data. Its <c>report.json</c> holds the project, the
 /// domains, the player's transform, the gems, the directional lights, each setting of each part that runs
 /// (<c>Day.Hour</c> and <c>Window.Title</c> among them) and the OS. The log in the zip names the GPU, its driver and
 /// the API.
 /// </remarks>
-public sealed class ErrorReportWriter
+internal sealed class ErrorReportWriter(
+    ErrorReportSettings settings,
+    App app,
+    World world,
+    Assets assets,
+    Settings allSettings,
+    IFileSystem files,
+    Folders folders,
+    JsonDialect json,
+    EventCoordinator events,
+    DebugViews debugViews,
+    IPlatform? platform,
+    string? logPath,
+    SystemDescription system,
+    TimeProvider time,
+    Log log
+)
 {
     // How long a capture waits for the renderer to write its screenshots.
     private static readonly TimeSpan _screenshotTimeout = TimeSpan.FromSeconds(15);
 
-    // How report.json is written: indented, for a person to read.
-    private static readonly JsonSerializerOptions _indented = new() { WriteIndented = true };
-
-    private readonly ErrorReportSettings _settings;
-
-    private readonly App _app;
-
-    private readonly World _world;
-
-    private readonly Assets _assets;
-
-    private readonly Settings _allSettings;
-
-    private readonly IFileSystem _files;
-
-    private readonly EventCoordinator _events;
-
-    private readonly DebugViews _debugViews;
-
-    private readonly IPlatform? _platform;
-
-    private readonly LogFile _log;
-
     // How many times the gem updated: a capture reads it to wait for frames of the game.
     private int _updateCount;
 
-    internal ErrorReportWriter(
-        ErrorReportSettings settings,
-        App app,
-        World world,
-        Assets assets,
-        Settings allSettings,
-        IFileSystem files,
-        EventCoordinator events,
-        DebugViews debugViews,
-        IPlatform? platform,
-        LogFile log
-    )
-    {
-        _settings = settings;
-        _app = app;
-        _world = world;
-        _assets = assets;
-        _allSettings = allSettings;
-        _files = files;
-        _events = events;
-        _debugViews = debugViews;
-        _platform = platform;
-        _log = log;
-    }
-
     /// <summary>
-    /// Takes the state of the run, makes the report's work folder and asks for the screenshots into it, one after the
-    /// other, then waits until the renderer writes each. Start it on the game thread, which the state is read on,
-    /// before anything more shows.
+    /// Takes the state of the run and its screenshots, which it waits for, into the report's work folder.
     /// </summary>
     /// <remarks>
-    /// The first screenshot is the next frame as it shows. With <see
-    /// cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each other view for its screenshot,
-    /// and the view that showed before comes back at the end. A screenshot that is not written in time is left out,
-    /// with a warning. A capture that fails or is cancelled deletes the work folder. Give what it took to <see
-    /// cref="WriteAsync"/>, which deletes the work folder after it.
+    /// Start it on the game thread, which the state is read on, before anything more shows. The first screenshot is the
+    /// next frame as it shows. With <see cref="ErrorReportSettings.IsEachDebugViewIncluded"/>, the window then shows each
+    /// other view for its screenshot, and the view that showed before comes back at the end. A screenshot that is not
+    /// written in time is left out, with a warning. A capture that fails or is canceled deletes the work folder. Give
+    /// what it took to <see cref="WriteAsync"/>, which deletes the work folder after it.
     /// </remarks>
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
-        string folder = _settings.Folder.Length > 0 ? _settings.Folder : Folders.RelativeToUser("Bug Reports");
-        (Vector3 Position, Quaternion Rotation)? player = FindPlayer();
+        string folder = settings.Folder.Length > 0 ? settings.Folder : folders.RelativeToUser("Error Reports");
+        Transform? player = world.FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
         [
-            .. _world.Domains.Select(domain =>
-                _assets.GetPath(domain) is { } path
+            .. world.Domains.Select(domain =>
+                assets.GetPath(domain) is { } path
                     ? Path.GetFileNameWithoutExtension(path)
                     : domain.Id.ToString(CultureInfo.InvariantCulture)
             ),
         ];
-        string time = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        DateTimeOffset now = time.GetLocalNow();
         string where = domains.Length > 0 ? string.Join('+', domains) : "NoDomain";
-        string name = MakeFileName(
+        string name = CreateFileName(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Error_{where}_{position.X:F1}_{position.Y:F1}_{position.Z:F1}_{time}"
+                $"Error_{where}_{position.X:F1}_{position.Y:F1}_{position.Z:F1}_{now:yyyyMMdd-HHmmss}"
             )
         );
 
+        JsonObject settingValues = [];
+        foreach (SettingProperty property in allSettings.All)
+        {
+            settingValues[property.Key] = json.WriteNode(property.Value, property.Type) is { Ok: true } value
+                ? value.Value
+                : null;
+        }
+
         JsonObject details = new()
         {
-            ["time"] = DateTime.Now.ToString("O", CultureInfo.InvariantCulture),
-            ["project"] = _app.Project?.Name,
+            ["time"] = now.ToString("O", CultureInfo.InvariantCulture),
+            ["project"] = app.Project?.Name,
             ["domains"] = ToJson(domains),
-            ["player"] = player is var (at, facing)
+            ["player"] = player is { Position: var at, Rotation: var facing }
                 ? new JsonObject
                 {
                     ["position"] = new JsonArray(at.X, at.Y, at.Z),
                     ["rotation"] = new JsonArray(facing.X, facing.Y, facing.Z, facing.W),
                 }
                 : null,
-            ["gems"] = ToJson(_app.Project?.Gems ?? []),
+            ["gems"] = ToJson(app.Project?.Gems ?? []),
             ["lights"] = ReadDirectionalLights(),
-            ["settings"] = ReadSettings(),
+            ["settings"] = settingValues,
             ["system"] = new JsonObject
             {
-                ["os"] = RuntimeInformation.OSDescription,
-                ["architecture"] = RuntimeInformation.ProcessArchitecture.ToString(),
-                ["runtime"] = RuntimeInformation.FrameworkDescription,
-                ["processors"] = Environment.ProcessorCount,
+                ["os"] = system.Os,
+                ["architecture"] = system.Architecture,
+                ["runtime"] = system.Runtime,
+                ["processors"] = system.Processors,
             },
         };
 
         // The report's own folder, which holds its screenshots until the zip holds them.
         ReportContents contents = new(name, folder, [], details);
         string work = contents.WorkFolder;
-        Result created = _files.CreateDirectory(work);
+        Result created = files.CreateDirectory(work);
         if (!created.Ok)
-            return Result.Failure($"the folder {work} could not be made: {created.Error}");
+            return Result.Failure($"the folder {work} was not made: {created.Error}");
 
         // The frame as it shows comes first, then each other view, the finished picture among them.
-        string shown = _debugViews.Shown;
+        string shown = debugViews.Shown;
         details["shownView"] = shown;
         List<(string View, Screenshot Screenshot)> asked =
         [
             (shown, new Screenshot(IFileSystem.Combine(work, "screenshot.png"), "screenshot.png")),
         ];
-        if (_settings.IsHdrScreenshotIncluded)
+        if (settings.IsHdrScreenshotIncluded)
             asked.Add((shown, new Screenshot(IFileSystem.Combine(work, "screenshot.pfm"), "screenshot.pfm")));
 
-        if (_settings.IsEachDebugViewIncluded)
+        if (settings.IsEachDebugViewIncluded)
         {
-            foreach (string view in _debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final))
+            IEnumerable<string> views = debugViews.All.Select(view => view.Key).Prepend(DebugViews.Final);
+            foreach (string view in views.Where(view => view != shown))
             {
-                if (view != shown)
-                    asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
+                asked.Add((view, new Screenshot(IFileSystem.Combine(work, $"{view}.png"), $"views/{view}.png")));
             }
         }
 
@@ -182,7 +152,7 @@ public sealed class ErrorReportWriter
             {
                 bool isShown = await ShowAsync(view, cancel).ConfigureAwait(false);
                 if (isShown)
-                    _events.Publish(new ScreenshotRequested(screenshot.Path));
+                    events.Publish(new ScreenshotRequested(screenshot.Path));
 
                 if (isShown && await WaitForFileAsync(screenshot.Path, cancel).ConfigureAwait(false))
                 {
@@ -191,7 +161,7 @@ public sealed class ErrorReportWriter
                     continue;
                 }
 
-                Log.Warn(
+                log.Warn(
                     $"The error report {name} has no {screenshot.Entry}: it was not shown and written in "
                         + $"{_screenshotTimeout.TotalSeconds} s."
                 );
@@ -202,9 +172,9 @@ public sealed class ErrorReportWriter
         finally
         {
             // The view that showed comes back, or the finished picture when its gem is gone.
-            _debugViews.Shown = _debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
+            debugViews.Shown = debugViews.All.Any(view => view.Key == shown) ? shown : DebugViews.Final;
 
-            // A capture that failed or was cancelled leaves nothing behind.
+            // A capture that failed or was canceled leaves nothing behind.
             if (!isCaptured)
                 DeleteWorkFolder(contents);
         }
@@ -218,7 +188,7 @@ public sealed class ErrorReportWriter
     /// <see cref="ErrorReportSettings.IsFolderOpened"/> says so and a platform gem is there.
     /// </summary>
     /// <remarks>
-    /// The work folder goes also when the write fails or is cancelled, and the zip is whole or not there.
+    /// The work folder goes also when the write fails or is canceled, and the zip is whole or not there.
     /// </remarks>
     public async Task WriteAsync(ReportContents contents, string note, CancellationToken cancel)
     {
@@ -226,9 +196,9 @@ public sealed class ErrorReportWriter
         Result written;
         try
         {
-            Result<byte[]> zip = await MakeZipAsync(contents, note, cancel).ConfigureAwait(false);
+            Result<byte[]> zip = await CreateZipAsync(contents, note, cancel).ConfigureAwait(false);
             written = zip.Ok
-                ? await _files.WriteAsync(path, zip.Value, cancel).ConfigureAwait(false)
+                ? await files.WriteBytesAsync(path, zip.Value, cancel).ConfigureAwait(false)
                 : Result.Failure(zip.Error);
         }
         finally
@@ -238,37 +208,28 @@ public sealed class ErrorReportWriter
 
         if (!written.Ok)
         {
-            Log.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
+            log.Error($"The error report {contents.Name} was not written: {written.Error}", onScreen: true);
 
             return;
         }
 
-        Log.Info($"Wrote the error report {path}.", onScreen: true);
-        if (_settings.IsFolderOpened)
-            _platform?.RevealFile(path);
+        log.Info($"Wrote the error report {path}.", onScreen: true);
+        if (settings.IsFolderOpened)
+            platform?.RevealFile(path);
     }
 
     /// <summary>
-    /// Counts a frame of the game, for a capture that waits for one. Game thread.
+    /// Counts a frame of the game, for a capture that waits for one.
     /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
     internal void Update() => Interlocked.Increment(ref _updateCount);
-
-    private static async Task AddAsync(ZipArchive archive, string name, byte[] contents, CancellationToken cancel)
-    {
-        // A PNG is compressed already.
-        CompressionLevel level = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-            ? CompressionLevel.NoCompression
-            : CompressionLevel.Fastest;
-        ZipArchiveEntry entry = archive.CreateEntry(name, level);
-        Stream stream = await entry.OpenAsync(cancel).ConfigureAwait(false);
-        await using (stream.ConfigureAwait(false))
-            await stream.WriteAsync(contents, cancel).ConfigureAwait(false);
-    }
 
     private static JsonArray ToJson(IEnumerable<string> lines) => [.. lines.Select(line => JsonValue.Create(line))];
 
     // name with _ for each character that a file name can not hold on some OS.
-    private static string MakeFileName(string name) =>
+    private static string CreateFileName(string name) =>
         string.Create(
             name.Length,
             name,
@@ -276,8 +237,8 @@ public sealed class ErrorReportWriter
             {
                 for (int i = 0; i < from.Length; i++)
                 {
-                    char c = from[i];
-                    span[i] = char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_';
+                    char letter = from[i];
+                    span[i] = char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_' or '.' ? letter : '_';
                 }
             }
         );
@@ -285,38 +246,51 @@ public sealed class ErrorReportWriter
     // Deletes the work folder of contents and its screenshots.
     private void DeleteWorkFolder(ReportContents contents)
     {
-        Result deleted = _files.Delete(contents.WorkFolder, recursive: true);
+        Result deleted = files.Delete(contents.WorkFolder, recursive: true);
         if (!deleted.Ok)
-            Log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
+            log.Warn($"The folder {contents.WorkFolder} of the error report {contents.Name} stays: {deleted.Error}");
+    }
+
+    private async Task AddAsync(ZipArchive archive, string name, byte[] contents, CancellationToken cancel)
+    {
+        // A PNG is compressed already.
+        CompressionLevel level = name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            ? CompressionLevel.NoCompression
+            : CompressionLevel.Fastest;
+        ZipArchiveEntry entry = archive.CreateEntry(name, level);
+        entry.LastWriteTime = time.GetLocalNow();
+        Stream stream = await entry.OpenAsync(cancel).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+            await stream.WriteAsync(contents, cancel).ConfigureAwait(false);
     }
 
     // The zip of the report: report.json, note.txt, the screenshots and the log of this run.
-    private async Task<Result<byte[]>> MakeZipAsync(ReportContents contents, string note, CancellationToken cancel)
+    private async Task<Result<byte[]>> CreateZipAsync(ReportContents contents, string note, CancellationToken cancel)
     {
-        byte[]? log = null;
-        if (_log.Path is { } logPath)
+        (string Name, byte[] Bytes)? runLog = null;
+        if (logPath is not null)
         {
-            Result<byte[]> read = await _files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
+            Result<byte[]> read = await files.ReadBytesAsync(logPath, cancel).ConfigureAwait(false);
             if (!read.Ok)
-                return Result.Failure($"the log {logPath} could not be read: {read.Error}");
+                return Result.Failure($"the log {logPath} was not read: {read.Error}");
 
-            log = read.Value;
+            runLog = (Path.GetFileName(logPath), read.Value);
         }
 
         using MemoryStream bytes = new();
         using (ZipArchive archive = new(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
-            byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(_indented));
+            byte[] details = Encoding.UTF8.GetBytes(contents.Details.ToJsonString(json.Indented));
             await AddAsync(archive, "report.json", details, cancel).ConfigureAwait(false);
             await AddAsync(archive, "note.txt", Encoding.UTF8.GetBytes(note), cancel).ConfigureAwait(false);
-            if (log is not null && _log.Path is { } logFile)
-                await AddAsync(archive, Path.GetFileName(logFile), log, cancel).ConfigureAwait(false);
+            if (runLog is { } entry)
+                await AddAsync(archive, entry.Name, entry.Bytes, cancel).ConfigureAwait(false);
 
             foreach (Screenshot screenshot in contents.Screenshots)
             {
-                Result<byte[]> shot = await _files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
+                Result<byte[]> shot = await files.ReadBytesAsync(screenshot.Path, cancel).ConfigureAwait(false);
                 if (!shot.Ok)
-                    return Result.Failure($"the screenshot {screenshot.Path} could not be read: {shot.Error}");
+                    return Result.Failure($"the screenshot {screenshot.Path} was not read: {shot.Error}");
 
                 await AddAsync(archive, screenshot.Entry, shot.Value, cancel).ConfigureAwait(false);
             }
@@ -325,59 +299,41 @@ public sealed class ErrorReportWriter
         return Result.Success(bytes.ToArray());
     }
 
-    // Shows view and waits until a frame that shows it can be drawn. False when the view went away,
-    // or the game did not update two times within _screenshotTimeout.
-    // A frame that the render thread draws at this time can still show the view before, and it can draw the same frame
-    // of the game again. So the screenshot waits two frames of the game: the frame that takes its event then starts
-    // only when a frame that began after the change is drawn.
+    // The render thread can still draw the view before, and can draw one frame of the game again. So the screenshot
+    // waits two frames of the game, and the frame that takes its event then starts after a frame with the new view.
     private async Task<bool> ShowAsync(string view, CancellationToken cancel)
     {
-        if (_debugViews.Shown == view)
+        if (debugViews.Shown == view)
             return true;
 
-        _debugViews.Shown = view;
+        debugViews.Shown = view;
         int updateCount = Volatile.Read(ref _updateCount);
-        long started = Stopwatch.GetTimestamp();
+        long started = time.GetTimestamp();
         while (Volatile.Read(ref _updateCount) - updateCount < 2)
         {
-            if (Stopwatch.GetElapsedTime(started) > _screenshotTimeout)
+            if (time.GetElapsedTime(started) > _screenshotTimeout)
                 return false;
 
-            await Task.Delay(1, cancel).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(1), time, cancel).ConfigureAwait(false);
         }
 
-        return _debugViews.Shown == view;
+        return debugViews.Shown == view;
     }
 
     // Whether path is there within _screenshotTimeout. The renderer writes it whole
     // and then moves it in place, so a file that is there is complete.
     private async Task<bool> WaitForFileAsync(string path, CancellationToken cancel)
     {
-        long started = Stopwatch.GetTimestamp();
-        while (!_files.FileExists(path))
+        long started = time.GetTimestamp();
+        while (!files.FileExists(path))
         {
-            if (Stopwatch.GetElapsedTime(started) > _screenshotTimeout)
+            if (time.GetElapsedTime(started) > _screenshotTimeout)
                 return false;
 
-            await Task.Delay(50, cancel).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(50), time, cancel).ConfigureAwait(false);
         }
 
         return true;
-    }
-
-    // The transform of the first entity tagged player; null when none has one.
-    private (Vector3 Position, Quaternion Rotation)? FindPlayer()
-    {
-        foreach (EcsChunk<Tags, Transform> chunk in _world.Query<Tags, Transform>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Has(Tag.Player))
-                    return (chunk.Second[i].Position, chunk.Second[i].Rotation);
-            }
-        }
-
-        return null;
     }
 
     // Each directional light, the sun and the moon: its mode, where its light goes, its height over the horizon in
@@ -385,7 +341,7 @@ public sealed class ErrorReportWriter
     private JsonArray ReadDirectionalLights()
     {
         JsonArray lights = [];
-        foreach (EcsChunk<DirectionalLight, Transform> chunk in _world.Query<DirectionalLight, Transform>())
+        foreach (EcsChunk<DirectionalLight, Transform> chunk in world.Query<DirectionalLight, Transform>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -405,14 +361,5 @@ public sealed class ErrorReportWriter
         }
 
         return lights;
-    }
-
-    private JsonObject ReadSettings()
-    {
-        JsonObject all = [];
-        foreach (SettingProperty property in _allSettings.All)
-            all[property.Key] = Json.WriteNode(property.Value, property.Type) is { Ok: true } json ? json.Value : null;
-
-        return all;
     }
 }

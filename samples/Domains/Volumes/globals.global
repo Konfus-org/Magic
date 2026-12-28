@@ -15,7 +15,7 @@
         // Its fixed floor stands for the daylight that the ground reflects. Without it, what the sky does not reach is
         // black, as no gem makes bounce light.
         {"name": "Day ambient", "tags": ["ambiance"], "components": {"Ambiance": {"floor": 1500}}},
-        // The volumes, each with an ambient light of its own colour and an edge 1 m deep: a box around the left cube,
+        // The volumes, each with an ambient light of its own color and an edge 1 m deep: a box around the left cube,
         // a sphere around the middle cube, and a small box around the right cube. The cube model is 2 m across at a
         // scale of 1.
         {"name": "Box volume", "tags": ["ambiance"], "components": {"Transform": {"position": {"x": -8, "y": 2, "z": 0}, "scale": {"x": 6, "y": 6, "z": 6}}, "Volume": {"blendDistance": 1}, "Ambiance": {"color": {"r": 1, "g": 0.35, "b": 0.1}, "luminance": 6000, "share": 0.0095, "floor": 50}}},

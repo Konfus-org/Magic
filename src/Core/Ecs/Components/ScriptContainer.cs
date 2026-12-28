@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Media;
+using Magic.Utils;
 
 namespace Magic.Ecs.Components;
 
@@ -22,7 +22,7 @@ namespace Magic.Ecs.Components;
 /// </para>
 /// </remarks>
 [InlineArray(Capacity)]
-[JsonConverter(typeof(ScriptContainerJsonConverter))]
+[JsonConverter(typeof(RunOnlyJsonConverter<ScriptContainer>))]
 public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 {
     public const int Capacity = 8;
@@ -40,18 +40,9 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 
     public override readonly bool Equals(object? obj) => obj is ScriptContainer other && Equals(other);
 
-    public override readonly int GetHashCode()
-    {
-        HashCode hash = default;
-        foreach (ScriptSlot slot in this)
-        {
-            hash.Add(slot);
-        }
+    public override readonly int GetHashCode() => SpanHash.Compute<ScriptSlot>(this);
 
-        return hash.ToHashCode();
-    }
-
-    public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && Slot(script) >= 0;
+    public readonly bool Has(AssetHandle<Script> script) => script != AssetHandle<Script>.None && FindSlot(script) >= 0;
 
     /// <summary>
     /// Adds <paramref name="script"/>, with <paramref name="values"/> for the gem of its language to set on it; false
@@ -62,7 +53,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
         Span<ScriptSlot> held = this;
 
         // A free slot holds no script.
-        int free = Slot(AssetHandle<Script>.None);
+        int free = FindSlot(AssetHandle<Script>.None);
         if (script == AssetHandle<Script>.None || Has(script) || free < 0)
             return false;
 
@@ -77,17 +68,17 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     /// the script is not there.
     /// </summary>
     /// <remarks>
-    /// The set it makes of <paramref name="state"/> belongs to this slot, so a later save frees it once no slot holds
-    /// it.
+    /// <see cref="ScriptValueSets.Add"/> makes the state, which belongs to this slot alone: a later save frees it
+    /// once no slot holds it.
     /// </remarks>
-    public bool Keep(AssetHandle<Script> script, ReadOnlySpan<KeyValuePair<string, JsonElement>> state)
+    public bool Keep(AssetHandle<Script> script, ScriptValues state)
     {
         Span<ScriptSlot> held = this;
-        int slot = Slot(script);
+        int slot = FindSlot(script);
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
-        held[slot] = new ScriptSlot(script, ScriptValues.OfSave(state), Started: true);
+        held[slot] = new ScriptSlot(script, state, IsStarted: true);
 
         return true;
     }
@@ -98,7 +89,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     public bool Remove(AssetHandle<Script> script)
     {
         Span<ScriptSlot> held = this;
-        int slot = Slot(script);
+        int slot = FindSlot(script);
         if (script == AssetHandle<Script>.None || slot < 0)
             return false;
 
@@ -108,7 +99,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
     }
 
     // The slot that holds the script, or -1 when none does.
-    private readonly int Slot(AssetHandle<Script> script)
+    private readonly int FindSlot(AssetHandle<Script> script)
     {
         ReadOnlySpan<ScriptSlot> held = this;
         for (int slot = 0; slot < held.Length; slot++)
@@ -125,4 +116,4 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 /// One script of an entity: the <see cref="Script"/> asset, the values that a prefab gives it or that a save kept of
 /// its copy, and whether that copy had started when the save took it.
 /// </summary>
-public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool Started = false);
+public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool IsStarted = false);

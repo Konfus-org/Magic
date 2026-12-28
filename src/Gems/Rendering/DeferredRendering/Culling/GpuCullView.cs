@@ -5,8 +5,8 @@ using Magic.Graphics.Views;
 namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
-/// The twin of <c>GpuCullView</c> in <c>Culling/CullView.slang</c>: a view that a gem writes on the GPU in the
-/// frame, which the culling reads (<see cref="CasterViews.GpuViews"/>).
+/// The twin of <c>GpuCullView</c> in <c>DeferredRendering/Culling/CullView.slang</c>: a view that a gem writes on
+/// the GPU in the frame, which the culling reads (<see cref="CasterViews.GpuViews"/>).
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public record struct GpuCullView

@@ -2,14 +2,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Input;
-using Magic.Projects;
 using Magic.SdlBindings;
 using Magic.Utils;
 using Magic.Worlds;
 using static Magic.SdlBindings.SDL_EventType;
 using static Magic.SdlBindings.SDL_GamepadAxis;
 using static Magic.SdlBindings.SDL_MouseWheelDirection;
-using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
 
@@ -27,7 +25,7 @@ namespace Magic.SdlPlatform;
 /// pause.
 /// </para>
 /// </remarks>
-public sealed class Input : Disposable, IInput
+internal sealed class Input : IInput
 {
     // How far a control moves before it counts as pressed, as a part of its full travel: a stick or trigger part of
     // the way, a key or button all of it.
@@ -45,9 +43,11 @@ public sealed class Input : Disposable, IInput
         (Control.GamepadRightTrigger, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1),
     ];
 
-    private readonly SdlWindow _sdl;
+    private readonly IInputDevices _inputDevices;
 
-    private readonly SdlPlatformSettings _windowSettings;
+    private readonly WindowHandoff _handoff;
+
+    private readonly WindowSettings _windowSettings;
 
     private readonly InputSettings _settings;
 
@@ -55,52 +55,39 @@ public sealed class Input : Disposable, IInput
 
     private readonly World _world;
 
+    private readonly Log _log;
+
     // The devices as of this frame, and their controls by ControlExtensions' Index, at the same indexes.
     private readonly List<InputDevice> _devices = [];
 
     private readonly List<ControlState[]> _controls = [];
 
-    // The open gamepads, by SDL's id.
-    private readonly Dictionary<uint, nint> _gamepads = [];
-
     // Whether the world is paused because the window lost the focus.
     private bool _isPausedByFocus;
 
-    internal unsafe Input(
-        SdlWindow sdl,
-        SdlPlatformSettings windowSettings,
+    internal Input(
+        IInputDevices inputDevices,
+        WindowHandoff handoff,
+        WindowSettings windowSettings,
         InputSettings settings,
         App app,
-        World world
+        World world,
+        Log log
     )
     {
-        _sdl = sdl;
+        _inputDevices = inputDevices;
+        _handoff = handoff;
         _windowSettings = windowSettings;
         _settings = settings;
         _app = app;
         _world = world;
-        Track(CloseGamepads);
-        if (sdl.Pointer == null)
-            return;
+        _log = log;
 
         // The keyboards and mice plugged in as the window opens; those plugged in later arrive as events.
-        int keyboardsCount;
-        uint* keyboards = SDL_GetKeyboards(&keyboardsCount);
-        for (int i = 0; i < keyboardsCount; i++)
+        foreach ((DeviceKind kind, uint id, string name) in inputDevices.GetKeyboardsAndMice())
         {
-            GetOrAddDevice(DeviceKind.Keyboard, keyboards[i], CString.Read(SDL_GetKeyboardNameForID(keyboards[i])));
+            GetOrAddDevice(kind, id, name);
         }
-
-        SDL_free(keyboards);
-
-        int miceCount;
-        uint* mice = SDL_GetMice(&miceCount);
-        for (int i = 0; i < miceCount; i++)
-        {
-            GetOrAddDevice(DeviceKind.Mouse, mice[i], CString.Read(SDL_GetMouseNameForID(mice[i])));
-        }
-
-        SDL_free(mice);
     }
 
     public ReadOnlySpan<InputDevice> Devices => CollectionsMarshal.AsSpan(_devices);
@@ -158,12 +145,11 @@ public sealed class Input : Disposable, IInput
     /// What happened last frame ends, the SDL events since then are applied, and sticks and triggers are read as they
     /// are now.
     /// </remarks>
-    internal unsafe void Update(in Frame frame)
+    internal void Update(in Frame frame)
     {
-        // What happened last frame is over: pressed and released clear, and a mouse's wheel goes back to 0. Its motion
-        // eases: it keeps what the frame's share of new motion leaves of last frame's, all of it gone with no
-        // smoothing. The share grows with the frame's length, so the ease is the same at any frame rate.
-        float smoothingSec = _settings.MouseSmoothing;
+        // The mouse's motion eases: it keeps what the frame's share of new motion leaves of last frame's. The share
+        // grows with the frame's length, so the ease is the same at any frame rate.
+        float smoothingSec = _settings.MouseSmoothingSec;
         float motionShare = smoothingSec > 0 ? 1 - MathF.Exp(-(float)frame.AppDeltaSec / smoothingSec) : 1;
         for (int i = 0; i < _devices.Count; i++)
         {
@@ -191,16 +177,18 @@ public sealed class Input : Disposable, IInput
         Text = string.Empty;
         ApplyEvents(motionShare);
 
-        // Sticks and triggers as they stand now, rather than added up from events. SDL's -32768 to 32767 becomes -1 to
-        // 1: 0 inside the dead zone, and past it growing from 0 to 1 at full deflection along the stick's curve, so the
-        // zone's edge is no step. Triggers only reach the positive half.
+        // Sticks and triggers as they stand now, not added up from events. Past the dead zone, the value grows from 0
+        // to 1 along the stick's curve, so that the edge of the zone is no step.
         float deadZone = _settings.StickDeadZone;
-        foreach ((uint id, nint gamepad) in _gamepads)
+        for (int i = 0; i < _devices.Count; i++)
         {
-            ControlState[] states = _controls[FindIndex(DeviceKind.Gamepad, id)];
+            if (_devices[i].Kind != DeviceKind.Gamepad)
+                continue;
+
+            ControlState[] states = _controls[i];
             foreach ((Control control, SDL_GamepadAxis axis, float sign) in _axes)
             {
-                float raw = Math.Max(SDL_GetGamepadAxis((SDL_Gamepad*)gamepad, axis) / 32767f, -1f);
+                float raw = Math.Max(_inputDevices.GetAxis(_devices[i].Id, axis) / 32767f, -1f);
                 float past = MathF.Abs(raw) - deadZone;
                 float stick =
                     past <= 0 ? 0 : MathF.CopySign(MathF.Pow(past / (1 - deadZone), _settings.StickCurve), raw);
@@ -228,39 +216,36 @@ public sealed class Input : Disposable, IInput
     private bool IsHidden(Control control) =>
         IsBlocked || (IsKeyboardTaken && control.DeviceKind == DeviceKind.Keyboard);
 
-    /// <summary>
-    /// Applies the SDL events that the platform thread handed over since the last frame to the devices, in order.
-    /// </summary>
-    /// <remarks>
-    /// The mouse's new motion is taken at <paramref name="motionShare"/>.
-    /// </remarks>
+    // Applies the SDL events that the platform thread handed over since the last frame to the devices, in order. The
+    // mouse's new motion is taken at motionShare.
     [SuppressMessage(
         "Style",
         "IDE0010:Add missing cases",
         Justification = "SDL has far more events than the input reads; the rest are ignored on purpose."
     )]
-    private unsafe void ApplyEvents(float motionShare)
+    private void ApplyEvents(float motionShare)
     {
-        while (_sdl.Events.Reader.TryRead(out (SDL_Event Event, string Text) pumped))
+        while (_handoff.Events.Reader.TryRead(out (SDL_Event Event, string Text) pumped))
         {
             SDL_Event sdlEvent = pumped.Event;
             switch ((SDL_EventType)sdlEvent.type)
             {
                 case SDL_EVENT_QUIT:
-                    Log.Info("Exiting: the window was closed or the system asked Magic to quit.");
+                    _log.Info("Exiting: the window was closed or the system asked Magic to quit.");
                     _app.Exit();
+
                     break;
                 case SDL_EVENT_WINDOW_FOCUS_GAINED:
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
-                    _sdl.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+                    _handoff.IsFocused = (SDL_EventType)sdlEvent.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
 
                     // The window ends only the pause that it made, so a world that the game paused stays paused.
-                    if (!_sdl.IsFocused && _windowSettings.IsPausedWhenUnfocused && !_world.IsPaused)
+                    if (!_handoff.IsFocused && _windowSettings.IsPausedWhenUnfocused && !_world.IsPaused)
                     {
                         _world.IsPaused = true;
                         _isPausedByFocus = true;
                     }
-                    else if (_sdl.IsFocused && _isPausedByFocus)
+                    else if (_handoff.IsFocused && _isPausedByFocus)
                     {
                         _world.IsPaused = false;
                         _isPausedByFocus = false;
@@ -269,30 +254,38 @@ public sealed class Input : Disposable, IInput
                     break;
                 case SDL_EVENT_KEYBOARD_ADDED:
                     GetOrAddDevice(DeviceKind.Keyboard, sdlEvent.kdevice.which, pumped.Text);
+
                     break;
                 case SDL_EVENT_KEYBOARD_REMOVED:
                     RemoveDevice(DeviceKind.Keyboard, sdlEvent.kdevice.which);
+
                     break;
                 case SDL_EVENT_MOUSE_ADDED:
                     GetOrAddDevice(DeviceKind.Mouse, sdlEvent.mdevice.which, pumped.Text);
+
                     break;
                 case SDL_EVENT_MOUSE_REMOVED:
                     RemoveDevice(DeviceKind.Mouse, sdlEvent.mdevice.which);
+
                     break;
                 case SDL_EVENT_GAMEPAD_ADDED:
                     OpenGamepad(sdlEvent.gdevice.which);
+
                     break;
                 case SDL_EVENT_GAMEPAD_REMOVED:
                     CloseGamepad(sdlEvent.gdevice.which);
+
                     break;
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP:
                     if (!sdlEvent.key.repeat && sdlEvent.key.scancode.Control is { } key)
+                    {
                         SetState(
                             GetOrAddDevice(DeviceKind.Keyboard, sdlEvent.key.which, string.Empty),
                             key,
                             sdlEvent.key.down ? 1 : 0
                         );
+                    }
 
                     break;
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -311,7 +304,7 @@ public sealed class Input : Disposable, IInput
                 {
                     // SDL's points as window pixels; motion and wheel count up over the frame, the motion scaled by
                     // the sensitivity and taken at the frame's share.
-                    float density = Volatile.Read(ref _sdl.PixelDensity);
+                    float density = Volatile.Read(ref _handoff.PixelDensity);
                     float motionScale = density * _settings.MouseSensitivity * motionShare;
                     ControlState[] mouse = GetOrAddDevice(DeviceKind.Mouse, sdlEvent.motion.which, string.Empty);
                     SetState(mouse, Control.MouseX, sdlEvent.motion.x * density);
@@ -352,6 +345,7 @@ public sealed class Input : Disposable, IInput
 
                 case SDL_EVENT_TEXT_INPUT:
                     Text += pumped.Text;
+
                     break;
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 case SDL_EVENT_GAMEPAD_BUTTON_UP:
@@ -398,47 +392,44 @@ public sealed class Input : Disposable, IInput
         return states;
     }
 
+    // Removes a device and its controls. SDL can report the end of a device that never came, such as a keyboard that was
+    // unplugged before the input listed what is plugged in.
     private void RemoveDevice(DeviceKind kind, uint id)
     {
         int index = FindIndex(kind, id);
+        if (index < 0)
+            return;
+
         _devices.RemoveAt(index);
         _controls.RemoveAt(index);
     }
 
-    private unsafe void OpenGamepad(uint id)
+    private void OpenGamepad(uint id)
     {
-        if (_gamepads.ContainsKey(id))
+        if (FindIndex(DeviceKind.Gamepad, id) >= 0)
             return;
 
-        SDL_Gamepad* gamepad = SDL_OpenGamepad(id);
-        if (gamepad == null)
+        Result<string> opened = _inputDevices.OpenGamepad(id);
+        if (!opened.Ok)
         {
-            Log.Warn($"A gamepad was connected but could not be opened: {Sdl.Error}");
+            _log.Warn($"SDL did not open a gamepad that was connected: {opened.Error}");
 
             return;
         }
 
-        _gamepads[id] = (nint)gamepad;
-        string name = CString.Read(SDL_GetGamepadName(gamepad));
-        AddDevice(DeviceKind.Gamepad, id, name);
-        Log.Info($"Gamepad connected: {name}");
+        AddDevice(DeviceKind.Gamepad, id, opened.Value);
+        _log.Info($"Gamepad connected: {opened.Value}");
     }
 
-    private unsafe void CloseGamepad(uint id)
+    private void CloseGamepad(uint id)
     {
-        if (!_gamepads.Remove(id, out nint gamepad))
+        // Only a pad that is open: one that could not be opened is no device.
+        int index = FindIndex(DeviceKind.Gamepad, id);
+        if (index < 0)
             return;
 
-        Log.Info($"Gamepad disconnected: {CString.Read(SDL_GetGamepadName((SDL_Gamepad*)gamepad))}");
-        SDL_CloseGamepad((SDL_Gamepad*)gamepad);
+        _log.Info($"Gamepad disconnected: {_devices[index].Name}");
+        _inputDevices.CloseGamepad(id);
         RemoveDevice(DeviceKind.Gamepad, id);
-    }
-
-    private unsafe void CloseGamepads()
-    {
-        foreach (nint gamepad in _gamepads.Values)
-        {
-            SDL_CloseGamepad((SDL_Gamepad*)gamepad);
-        }
     }
 }

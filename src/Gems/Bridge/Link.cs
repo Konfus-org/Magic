@@ -1,9 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Threading;
 using Magic.Utils;
@@ -15,146 +14,88 @@ namespace Magic.Bridge;
 /// stop.
 /// </summary>
 /// <remarks>
-/// The messages come as the terminal's lines, which it reads for the whole process. Any thread writes, one message at
-/// a time. When the input ends, as when the owner stops, Magic exits. What the handshake gave is on the
-/// <see cref="AppOwner"/>, so the link of the run after a restart goes on from it.
+/// The messages come as the terminal's lines, which it reads for the whole process. When the input ends, as when the
+/// owner stops, Magic exits. What the handshake gave is on the <see cref="AppOwner"/>, so the link of the run after a
+/// restart goes on from it.
 /// </remarks>
-[SuppressMessage(
-    "ApiDesign",
-    "RS0030:Do not use banned APIs",
-    Justification = "The owner's protocol is the process's own standard output."
-)]
-internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
+internal sealed class Link : Disposable, ILogSink
 {
-    // Lines logged before the owner is ready for them, which it gets then. The oldest go first past the limit.
-    private const int EarlyLimit = 1000;
+    private readonly App _app;
+    private readonly ITerminal _terminal;
+    private readonly Log _log;
+    private readonly CancellationTokenSource _stop = new();
 
-    private readonly Lock _writing = new();
-    private readonly Queue<Log.Entry> _early = [];
-    private readonly CancellationTokenSource _ending = new();
-    private Stream? _output;
+    // Set when the owner's messages are no longer read, and the last one that was read has its answer.
+    private readonly ManualResetEventSlim _answered = new(initialState: true);
+
+    // It reads and writes only when an owner holds the input and the output.
+    private readonly OwnerOutput? _output;
 
     /// <summary>
-    /// Starts to read the owner's messages, when an owner holds the input and the output.
+    /// Starts to read the messages of the owner, when there is one, and to write to the output that
+    /// <paramref name="openOutput"/> gives.
     /// </summary>
-    public Link Start()
+    /// <remarks>
+    /// The rest is for the <see cref="OwnerOutput"/> that it makes.
+    /// </remarks>
+    internal Link(
+        App app,
+        ITerminal terminal,
+        Func<Stream> openOutput,
+        TextWriter errors,
+        Func<Action, Subscription> registerExit,
+        TimeSpan exitLimit,
+        Log log
+    )
     {
-        if (app.Owner is not { } owner)
-            return this;
+        _app = app;
+        _terminal = terminal;
+        _log = log;
 
-        _output = Console.OpenStandardOutput();
-        ReadAsync(owner, _ending.Token).FireAndForget();
-
-        return this;
-    }
-
-    public void Write(in Log.Entry line)
-    {
         if (app.Owner is not { } owner)
             return;
 
-        // One lock for the test and the send, so that a line never passes the early lines.
-        lock (_writing)
-        {
-            if (owner.IsReady)
-            {
-                SendLog(owner, line);
-
-                return;
-            }
-
-            if (_early.Count == EarlyLimit)
-                _early.Dequeue();
-            _early.Enqueue(line);
-        }
+        _output = new OwnerOutput(owner, openOutput(), errors, registerExit, exitLimit, log);
+        _answered.Reset();
+        ReadAsync(owner, _output, _stop.Token).FireAndForget(_log);
     }
+
+    public void Write(in Log.Entry line) => _output?.Write(line);
 
     protected override void OnDispose()
     {
-        _ending.Cancel();
-        _ending.Dispose();
+        // A wait at a boundary: the answer to a message that was read still goes to the owner, and the next run's link
+        // reads the messages after it. The game and the render thread have ended.
+        _stop.Cancel();
+        _answered.Wait();
+        _output?.Dispose();
+        _answered.Dispose();
+        _stop.Dispose();
     }
 
+    private static void Fail(OwnerOutput output, JsonElement? id, int code, string text) =>
+        output.Send(new Failure(id, new RpcError(code, text)), JsonTypes.Default.Failure);
+
     // The params of a message as a T, or null when it has none or they are no T.
-    private static T? ReadParams<T>(Request message, JsonTypeInfo<T> contract)
+    private T? ReadParams<T>(Request message, JsonTypeInfo<T> jsonType)
         where T : class
     {
         try
         {
-            return message.Params?.Deserialize(contract);
+            return message.Params?.Deserialize(jsonType);
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            _log.Warn($"The params of the owner's message {message.Method} were not read: {ex.Message}");
+
             return null;
         }
     }
 
-    private async Task ReadAsync(AppOwner owner, CancellationToken ending)
-    {
-        try
-        {
-            await foreach (string line in terminal.OwnerMessages.ReadAllAsync(ending).ConfigureAwait(false))
-            {
-                if (line.Length > 0)
-                    Answer(owner, line);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The run ends, and the next run's link reads on.
-            return;
-        }
-
-        // The owner stopped or closed the input: the protocol asks the engine to exit.
-        app.Exit();
-    }
-
-    private void Answer(AppOwner owner, string line)
-    {
-        Request? message;
-        try
-        {
-            message = JsonSerializer.Deserialize(line, Contracts.Default.Request);
-        }
-        catch (JsonException ex)
-        {
-            Fail(null, -32700, $"The message is not JSON-RPC: {ex.Message}");
-
-            return;
-        }
-
-        switch (message?.Method)
-        {
-            case "initialize":
-                Initialize(owner, message);
-                break;
-            case "initialized":
-                Ready(owner);
-                break;
-            case "shutdown":
-                owner.IsStopping = true;
-                Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
-                break;
-            case "console/run":
-                RunLine(message);
-                break;
-            case "exit":
-                // The owner stops an engine that takes more than 3 s, and the end of a run can wait longer for work
-                // that cannot stop, such as a shader compile. A run's end saves nothing, so the process ends now.
-                App.ExitNow(owner.Name);
-                break;
-            default:
-                // An unknown notification is ignored, so a newer owner works with this engine.
-                if (message?.Id is not null)
-                    Fail(message.Id, -32601, $"The method {message.Method} is not known.");
-                break;
-        }
-    }
-
-    private void Initialize(AppOwner owner, Request message)
+    private void Initialize(AppOwner owner, OwnerOutput output, Request message)
     {
         // The owner offers frames on a pipe when it wants them.
-        InitializeParams? given = ReadParams(message, Contracts.Default.InitializeParams);
+        InitializeParams? given = ReadParams(message, JsonTypes.Default.InitializeParams);
         bool takesPixels = false;
         if (given?.Frames is { Pipe: { } pipe, Transports: { } transports } && transports.Contains("pixels"))
         {
@@ -162,83 +103,90 @@ internal sealed class Link(App app, ITerminal terminal) : Disposable, ILogSink
             takesPixels = true;
         }
 
-        string version = typeof(Link).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         InitializeResult result = new(
             1,
-            new EngineInfo("Magic", version),
+            new EngineInfo("Magic", BuildInfo.Version),
             new Capabilities(takesPixels ? new FrameCapability("pixels") : null)
         );
-        Send(new Reply<InitializeResult>(message.Id, result), Contracts.Default.ReplyInitializeResult);
+        output.Send(new Reply<InitializeResult>(message.Id, result), JsonTypes.Default.ReplyInitializeResult);
     }
 
-    // Gives a line to the CLI, as a typed line comes. Its results come as log lines, as the terminal writes them.
-    private void RunLine(Request message)
+    private async Task ReadAsync(AppOwner owner, OwnerOutput output, CancellationToken cancel)
     {
-        if (ReadParams(message, Contracts.Default.RunParams)?.Line is not { } line)
+        try
         {
-            Fail(message.Id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}.");
+            // When the run ends, the cancellation leaves this method here, and the next run's link reads on.
+            await foreach (string line in _terminal.OwnerMessages.ReadAllAsync(cancel).ConfigureAwait(false))
+            {
+                if (line.Length > 0)
+                    Answer(owner, output, line);
+            }
+
+            // The owner stopped or closed the input: the protocol asks the engine to exit.
+            _app.Exit();
+        }
+        finally
+        {
+            _answered.Set();
+        }
+    }
+
+    private void Answer(AppOwner owner, OwnerOutput output, string line)
+    {
+        Request? message;
+        try
+        {
+            message = JsonSerializer.Deserialize(line, JsonTypes.Default.Request);
+        }
+        catch (JsonException ex)
+        {
+            Fail(output, null, -32700, $"The message is not JSON-RPC: {ex.Message}");
 
             return;
         }
 
-        terminal.Enter(line);
-        if (message.Id is not null)
-            Send(new Reply<Done>(message.Id, new()), Contracts.Default.ReplyDone);
-    }
-
-    // The owner read the handshake: the lines logged meanwhile go to it, and the frames can start.
-    private void Ready(AppOwner owner)
-    {
-        lock (_writing)
+        switch (message?.Method)
         {
-            owner.IsReady = true;
-            while (_early.TryDequeue(out Log.Entry line))
-            {
-                SendLog(owner, line);
-            }
-        }
-    }
+            case "initialize":
+                Initialize(owner, output, message);
 
-    private void SendLog(AppOwner owner, in Log.Entry line)
-    {
-        if (owner.IsStopping)
-            return;
+                break;
+            case "initialized":
+                // The owner read the handshake: the lines logged meanwhile go to it, and the frames can start.
+                output.StartLog();
 
-        string level = line.Level switch
-        {
-            Log.Level.Verbose => "debug",
-            Log.Level.Info => "info",
-            Log.Level.Warn => "warning",
-            Log.Level.Error or Log.Level.Critical => "error",
-            _ => "info",
-        };
-        Send(
-            new Notification<LogParams>("log", new LogParams(level, line.Message)),
-            Contracts.Default.NotificationLogParams
-        );
-    }
+                break;
+            case "shutdown":
+                output.EndLog();
+                output.Send(new Reply<Done>(message.Id, new()), JsonTypes.Default.ReplyDone);
 
-    private void Fail(JsonElement? id, int code, string text) =>
-        Send(new Failure(id, new RpcError(code, text)), Contracts.Default.Failure);
+                break;
+            case "console/run":
+                if (ReadParams(message, JsonTypes.Default.RunParams)?.Line is not { } typed)
+                {
+                    Fail(output, message.Id, -32602, "console/run takes a line, as {\"line\":\"query gems\"}.");
 
-    // Writes one message, on one line, from one writer at a time.
-    private void Send<T>(T message, JsonTypeInfo<T> contract)
-    {
-        if (_output is not { } output)
-            return;
+                    break;
+                }
 
-        lock (_writing)
-        {
-            try
-            {
-                JsonSerializer.Serialize(output, message, contract);
-                output.WriteByte((byte)'\n');
-                output.Flush();
-            }
-            catch (IOException)
-            {
-                // The owner closed the output as it stops. The end of the input ends the run.
-            }
+                // The line runs as a typed line does. Its results come as log lines, as the terminal writes them.
+                _terminal.Enter(typed);
+                if (message.Id is not null)
+                    output.Send(new Reply<Done>(message.Id, new()), JsonTypes.Default.ReplyDone);
+
+                break;
+            case "exit":
+                // The owner stops an engine that takes more than 3 s, and the end of a run can wait longer for work
+                // that cannot stop, such as a shader compile. A run's end saves nothing, so the process ends now.
+                _app.ExitNow(owner.Name);
+
+                break;
+            default:
+                // An unknown notification is ignored, so a newer owner works with this engine.
+                if (message?.Id is not null)
+                    Fail(output, message.Id, -32601, $"The method {message.Method} is not known.");
+
+                break;
         }
     }
 }

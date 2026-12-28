@@ -4,8 +4,11 @@ using System.Text.Json.Serialization;
 namespace Magic.Bridge;
 
 /// <summary>
-/// A message of the owner, as JSON-RPC 2.0. With no <paramref name="Id"/>, it is a notification, which gets no answer.
+/// A message of the owner, as JSON-RPC 2.0.
 /// </summary>
+/// <remarks>
+/// With no <paramref name="Id"/>, it is a notification, which gets no answer.
+/// </remarks>
 internal sealed record Request(JsonElement? Id, string? Method, JsonElement? Params);
 
 /// <summary>
@@ -59,19 +62,3 @@ internal sealed record LogParams(string Level, string Message);
 /// The result of a request that gives nothing back.
 /// </summary>
 internal sealed record Done;
-
-/// <summary>
-/// The JSON contracts of the messages, which .NET generates, in the names of the protocol.
-/// </summary>
-[JsonSourceGenerationOptions(
-    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-)]
-[JsonSerializable(typeof(Request))]
-[JsonSerializable(typeof(InitializeParams))]
-[JsonSerializable(typeof(RunParams))]
-[JsonSerializable(typeof(Reply<InitializeResult>))]
-[JsonSerializable(typeof(Reply<Done>))]
-[JsonSerializable(typeof(Failure))]
-[JsonSerializable(typeof(Notification<LogParams>))]
-internal sealed partial class Contracts : JsonSerializerContext;

@@ -12,8 +12,8 @@ import DeferredRendering.Layers;
 import DeferredRendering.GBuffer;
 import CascadedShadows.Cascades;
 
-// The twin of SunShadowsConstants in Constants.cs.
-public struct SunShadowsConstants
+// The twin of WriteSunShadowsConstants in WriteSunShadowsConstants.cs.
+public struct WriteSunShadowsConstants
 {
     public ViewRef view;
     // The depth and the normal of the prepass.
@@ -33,8 +33,8 @@ public struct SunShadowsConstants
 
 // Writes the sun's shadow at a surface into the image, at the layer of the pixel. N is the normal that lights the
 // surface.
-void store_sun_shadow(
-    SunShadowsConstants constants,
+void StoreSunShadow(
+    WriteSunShadowsConstants constants,
     GpuView view,
     uint2 pixel,
     uint layer,
@@ -44,12 +44,12 @@ void store_sun_shadow(
 {
     float light = 1.0;
     GpuDirectionalLight sun = constants.sun;
-    bool faces_light = dot(N, sun.direction_to_light) > 0.0;
+    bool is_facing_light = dot(N, sun.direction_to_light) > 0.0;
     // Bevy's transmitted shadow: a porous face that points away from the light takes the shadow of its back, with its
     // normal turned over, for the light that goes through it (diffuse transmission,
     // DeferredRendering/PbrFunctions.slang). Bevy takes it for a mesh with TransmittedShadowReceiver; here a porous
     // mesh takes it.
-    if (faces_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
+    if (is_facing_light || (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u)
     {
         float3 world_position = get_world_position(view, int2(pixel), depth);
         float view_z = view.position_world_to_view(world_position).z;
@@ -57,7 +57,7 @@ void store_sun_shadow(
         // which costs reads of the depth, so only a surface that reads the shadow works it out.
         float3 world_normal = layer == 0u ? get_depth_normal(view, constants.depth, int2(pixel), depth) : N;
         light = fetch_directional_shadow(constants.cascades, sun, float4(world_position, 1.0),
-            faces_light ? world_normal : -world_normal, view_z, float2(pixel) + 0.5, view.frame_count);
+            is_facing_light ? world_normal : -world_normal, view_z, float2(pixel) + 0.5, view.frame_count);
     }
 
     // The shadows that are smaller than a texel of the cascades, such as the shade of a row of needles on the row
@@ -69,15 +69,15 @@ void store_sun_shadow(
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the sun's shadow at the surface.
-extension SunShadowsConstants : ISurfaceWriter
+extension WriteSunShadowsConstants : ISurfaceWriter
 {
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
         // The normal of the G-buffer, and the porous flag that it holds.
         float4 encoded_normal = normal.Load(int2(pixel), 0);
         float3 N = DecodeNormal(encoded_normal.xyz);
-        uint flags = is_porous_normal_flag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
-        store_sun_shadow(this, view, pixel, 0u, depth, N, flags);
+        uint flags = IsPorousNormalFlag(encoded_normal.a) ? MESH_FLAGS_POROUS_BIT : 0u;
+        StoreSunShadow(this, view, pixel, 0u, depth, N, flags);
     }
 
     // Where no surface is, nothing shadows the sun.
@@ -85,7 +85,7 @@ extension SunShadowsConstants : ISurfaceWriter
 
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
-        store_sun_shadow(this, view, pixel, layer, depth, N, mesh_flags);
+        StoreSunShadow(this, view, pixel, layer, depth, N, mesh_flags);
     }
 }
 
@@ -95,18 +95,18 @@ extension SunShadowsConstants : ISurfaceWriter
 [numthreads(8, 8, 1)]
 public void WriteSunShadows(uint3 id : SV_DispatchThreadID)
 {
-    SunShadowsConstants constants = LoadConstants<SunShadowsConstants>();
+    WriteSunShadowsConstants constants = LoadConstants<WriteSunShadowsConstants>();
     GpuView view = LoadConstants<GpuView>(constants.view.id);
     WriteSurfaceLayers(constants, view, constants.depth, constants.layers, id.xy);
 }
 
-// The CascadedShadows.Cascades debug view, over the base colour that the shading draws for it: Bevy's
-// cascade_debug_visualization, as the premultiplied colour of the cascade at each opaque surface. The header's x is
+// The CascadedShadows.Cascades debug view, over the base color that the shading draws for it: Bevy's
+// cascade_debug_visualization, as the premultiplied color of the cascade at each opaque surface. The header's x is
 // the constants.
 [shader("pixel")]
 public float4 DrawCascadesPixel(float4 position : SV_Position) : SV_Target0
 {
-    SunShadowsConstants constants = LoadConstants<SunShadowsConstants>();
+    WriteSunShadowsConstants constants = LoadConstants<WriteSunShadowsConstants>();
     int2 pixel = int2(position.xy);
     float depth = constants.depth.Load(pixel, 0).r;
     if (depth <= 0.0)

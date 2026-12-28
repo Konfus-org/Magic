@@ -16,7 +16,7 @@ public enum TextureFormat : byte
     Rgba8Unorm,
 
     /// <summary>
-    /// Colour, read as linear from sRGB.
+    /// Color, read as linear from sRGB.
     /// </summary>
     Rgba8Srgb,
 
@@ -25,12 +25,12 @@ public enum TextureFormat : byte
 }
 
 /// <summary>
-/// What a <see cref="Texture"/>'s pixels are, which picks its colour space.
+/// What a <see cref="Texture"/>'s pixels are, which picks its color space.
 /// </summary>
 public enum TextureUsage : byte
 {
     /// <summary>
-    /// Colour, in sRGB.
+    /// Color, in sRGB.
     /// </summary>
     Color,
 
@@ -117,19 +117,24 @@ public sealed class Texture : IAsset<Texture>
 public sealed record TextureImport
 {
     /// <summary>
-    /// What its pixels are, which picks <see cref="Texture.Format"/>'s colour space.
+    /// What its pixels are, which picks <see cref="Texture.Format"/>'s color space.
     /// </summary>
     public TextureUsage Usage { get; init; } = TextureUsage.Color;
 
     /// <summary>
-    /// Whether it has the mip chain, each level half the one above, down to one texel. Off for an image only ever shown
-    /// at its size.
+    /// Whether it has the mip chain, each level half the one above, down to one texel.
     /// </summary>
+    /// <remarks>
+    /// Turn it off for an image that only ever shows at its size.
+    /// </remarks>
     public bool HasMipmaps { get; init; } = true;
 
     /// <summary>
-    /// Whether its levels are packed into blocks. Off for an image the CPU reads, such as a window's icon.
+    /// Whether its levels are packed into blocks.
     /// </summary>
+    /// <remarks>
+    /// Turn it off for an image that the CPU reads, such as a window's icon.
+    /// </remarks>
     public bool IsCompressed { get; init; } = true;
 
     /// <summary>
@@ -149,9 +154,11 @@ public sealed record TextureImport
     public TextureWrap Wrap { get; init; } = TextureWrap.Repeat;
 
     /// <summary>
-    /// For the colour map of a masked material: the material's alpha cutoff. Each mip level then keeps the part of the
-    /// texture at or over the cutoff that the full size has, so that the cut-out does not thin out or fill in far
-    /// away. 0 for none.
+    /// For the color map of a masked material: the material's alpha cutoff.
     /// </summary>
+    /// <remarks>
+    /// Each mip level then keeps the part of the texture at or over the cutoff that the full size has, so that the
+    /// cut-out does not thin out or fill in far away. 0 is no cutoff.
+    /// </remarks>
     public float AlphaCutoff { get; init; }
 }

@@ -1,7 +1,8 @@
+using Magic.Debugging;
+using Magic.Gem;
 using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Platform;
-using Magic.Projects;
 using Magic.Threading;
 
 namespace Magic.VulkanGraphics;
@@ -9,17 +10,20 @@ namespace Magic.VulkanGraphics;
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.VulkanGraphicsSettings, "Rendering")
-            .Settings(Contracts.Default.ValidationSettings, "Rendering.Validation")
+        gem.Settings(JsonTypes.Default.VulkanGraphicsSettings, "Rendering")
+            .Settings(JsonTypes.Default.ValidationSettings, "Rendering.Validation")
             .Provides(static services => new GraphicsApi(
-                services.Get<VulkanGraphicsSettings>(),
-                services.Get<ValidationSettings>(),
                 services.Get<App>(),
                 services.Get<Threads>(),
                 services.Get<IShaderCompiler>(),
-                services.Find<IWindow>()
+                services.Get<Metrics>(),
+                services.Find<IWindow>(),
+                services.Get<VulkanGraphicsSettings>(),
+                services.Get<ValidationSettings>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
             ))
             .Provides<IGraphicsApi>(static services => services.Get<GraphicsApi>())
-            .Command(static services => services.Get<GraphicsApi>().CreateVram())
-            .Command(static services => services.Get<GraphicsApi>().CreateGpu());
+            .Command(static services => services.Get<GraphicsApi>().CreateVramQuery())
+            .Command(static services => services.Get<GraphicsApi>().CreateGpuQuery());
 }

@@ -55,8 +55,8 @@ public readonly record struct GpuWorld
     public required ReadOnlyMemory<WorldMesh> MeshList { get; init; }
 
     /// <summary>
-    /// Counts the changes of <see cref="MeshList"/>: when it changes, a mesh came, or an index holds a different mesh
-    /// or none.
+    /// Counts the changes of <see cref="MeshList"/>: when it changes, a mesh came, or an index holds a different mesh,
+    /// one that looks different (<see cref="WorldMesh"/>) or none.
     /// </summary>
     public int MeshesVersion { get; init; }
 
@@ -76,10 +76,12 @@ public readonly record struct GpuWorld
     public required GpuBuffer BatchRows { get; init; }
 
     /// <summary>
-    /// A <c>GpuDraw</c> row for each draw, by its index: the mesh and the level of detail that it draws. The
-    /// instances of one batch and one mesh are a draw group, which has a draw for each level of detail of the mesh,
-    /// from the instance's first draw on.
+    /// A <c>GpuDraw</c> row for each draw, by its index: the mesh and the level of detail that it draws.
     /// </summary>
+    /// <remarks>
+    /// The instances of one batch and one mesh are a draw group, which has a draw for each level of detail of the mesh,
+    /// from the instance's first draw on.
+    /// </remarks>
     public required GpuBuffer Draws { get; init; }
 
     public required ReadOnlyMemory<DrawBatch> Batches { get; init; }
@@ -102,16 +104,20 @@ public readonly record struct GpuWorld
     /// <summary>
     /// Counts the frames that the world on the GPU was made in.
     /// </summary>
-    public required uint FrameCount { get; init; }
+    public required uint FrameIndex { get; init; }
 
     /// <summary>
     /// How each mesh of <see cref="MeshList"/> is drawn, by the index of the mesh: its count of instances, the first of
-    /// them, and that instance's batch. Empty for a mesh past the end, which no instance draws.
+    /// them, and that instance's batch.
     /// </summary>
+    /// <remarks>
+    /// It has no entry for a mesh past the end, which no instance draws.
+    /// </remarks>
     public ReadOnlyMemory<MeshUse> MeshUses { get; init; }
 
     /// <summary>
-    /// Counts the times that the instances were made again: when it changes, <see cref="MeshUses"/> may have changed.
+    /// Counts the times that the instances were made again: when it changes, <see cref="MeshUses"/> may have changed,
+    /// or the file of a material, a shader or a texture that they draw with.
     /// </summary>
     public uint InstancesVersion { get; init; }
 
@@ -122,10 +128,12 @@ public readonly record struct GpuWorld
     public uint MovedVersion { get; init; }
 
     /// <summary>
-    /// The least corner of the world box around the instances that moved in the frame that
-    /// <see cref="MovedVersion"/> last counted, where they were and where they are. A gem that keeps something of a
-    /// part of the world makes it again only when this box reaches that part.
+    /// The least corner of the world box around the instances that moved in the frame that <see cref="MovedVersion"/>
+    /// last counted, where they were and where they are.
     /// </summary>
+    /// <remarks>
+    /// A gem that keeps something of a part of the world makes it again only when this box reaches that part.
+    /// </remarks>
     public Vector3 MovedMin { get; init; }
 
     /// <summary>
@@ -135,14 +143,20 @@ public readonly record struct GpuWorld
 
     /// <summary>
     /// Whether each mesh of <see cref="MeshList"/> waits for Core to bake the occlusion of its vertices, by the index
-    /// of the mesh. Empty for a mesh past the end.
+    /// of the mesh.
     /// </summary>
+    /// <remarks>
+    /// It has no entry for a mesh past the end.
+    /// </remarks>
     internal ReadOnlyMemory<bool> PendingOcclusion { get; init; }
 
     /// <summary>
-    /// Whether an instance moved since the caller last looked, and where. <paramref name="seenVersion"/> is the
-    /// <see cref="MovedVersion"/> that the caller last took in, and is set to the current one.
+    /// Whether an instance moved since the caller last looked, and where.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="seenVersion"/> is the <see cref="MovedVersion"/> that the caller last took in, and is set to the
+    /// current one.
+    /// </remarks>
     /// <returns>
     /// False when nothing moved. True when something moved: <paramref name="isPlaceKnown"/> is true when
     /// <see cref="MovedMin"/> and <see cref="MovedMax"/> hold the place of all the moves, and false when the caller
@@ -163,12 +177,12 @@ public readonly record struct GpuWorld
 
     /// <summary>
     /// Whether Core still bakes the occlusion of the vertices (<see cref="Vertex.Occlusion"/>) of the mesh of index
-    /// <paramref name="mesh"/> of <see cref="MeshList"/>. A gem that bakes something of a mesh from its vertices
-    /// waits until it is false.
+    /// <paramref name="mesh"/> of <see cref="MeshList"/>.
     /// </summary>
     /// <remarks>
-    /// Core bakes the occlusion of a porous mesh that an opaque or masked material draws, one mesh a frame, before the
-    /// passes of this frame that read the vertices.
+    /// A gem that bakes something of a mesh from its vertices waits until it is false. Core bakes the occlusion of a
+    /// porous mesh that an opaque or masked material draws, one mesh at a time, before the passes of this frame that read
+    /// the vertices.
     /// </remarks>
     public bool IsOcclusionPending(int mesh) =>
         (uint)mesh < (uint)PendingOcclusion.Length && PendingOcclusion.Span[mesh];

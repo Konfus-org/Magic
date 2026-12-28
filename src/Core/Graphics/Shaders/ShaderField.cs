@@ -7,4 +7,4 @@ namespace Magic.Graphics.Shaders;
 /// <paramref name="Struct"/> names the field's struct, such as <c>TextureRef</c>. It is empty for a number or a
 /// vector.
 /// </remarks>
-public readonly record struct ShaderField(string Name, uint Offset, uint Size, string Struct);
+public readonly record struct ShaderField(string Name, uint Offset, uint Bytes, string Struct);

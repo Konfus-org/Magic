@@ -3,7 +3,7 @@
        project's code is a gem). Its Run is Magic opening the samples headless. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>The samples' scripts and the day that the console holds.</Description>
+    <Description>The samples' scripts and the day that the CLI sets.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <EnableDynamicLoading>true</EnableDynamicLoading>
@@ -13,6 +13,9 @@
     <RunArguments>open "$(MSBuildProjectDirectory)/$(MagicFile)" --headless true</RunArguments>
     <RunWorkingDirectory>$(MagicRoot)</RunWorkingDirectory>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Samples.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Built against, never copied: the code uses the Magic it runs in, which holds the scripts' contract. -->
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />

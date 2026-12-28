@@ -5,7 +5,7 @@
 // Changes from the source: the material evaluates the normal-mapped normal and the alpha for any material shader, and
 // the normal, the motion and Bevy's deferred gbuffer are always written. The gbuffer is
 // deferred_gbuffer_from_pbr_input's of crates/bevy_pbr/src/deferred/functions.wesl, unpacked into targets of floats:
-// its first word (the base colour in sRGB and the perceptual roughness), its second (the emissive light, with the
+// its first word (the base color in sRGB and the perceptual roughness), its second (the emissive light, with the
 // exposure applied) and its third (the reflectance, the metallic and the occlusion, and the diffuse transmission,
 // which Bevy's does not hold), with no clearcoat. Its normal is the normal prepass's, and its one flag, porous, is
 // that target's alpha. A failure flashes over the surface here, as the deferred lighting has no instance. Bevy's
@@ -24,17 +24,17 @@ import DeferredRendering.GBuffer;
 [shader("pixel")]
 public PrepassTargets DrawPrepassPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    return Prepass<TMaterial>(in, is_front, false);
+    return CreatePrepass<TMaterial>(in, is_front, false);
 }
 
 // The prepass of a masked material: Bevy's prepass with MAY_DISCARD.
 [shader("pixel")]
 public PrepassTargets DrawMaskedPrepassPixel<TMaterial : IMaterial>(MeshVaryings in, bool is_front : SV_IsFrontFace)
 {
-    return Prepass<TMaterial>(in, is_front, true);
+    return CreatePrepass<TMaterial>(in, is_front, true);
 }
 
-PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bool may_discard)
+PrepassTargets CreatePrepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bool may_discard)
 {
     ShadingConstants constants = LoadShadingConstants();
     GpuView view = LoadView(constants.draw);
@@ -49,5 +49,5 @@ PrepassTargets Prepass<TMaterial : IMaterial>(MeshVaryings in, bool is_front, bo
     if (may_discard && IsCutOut(surface))
         discard;
 
-    return WritePrepass(constants, view, world, instance, in, surface);
+    return CreatePrepassTargets(constants, view, world, instance, in, surface);
 }

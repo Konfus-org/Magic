@@ -25,8 +25,10 @@ public readonly record struct CaptureView(
 );
 
 /// <summary>
-/// The views that gems ask the frame to draw for their own use, after the views of the cameras. One step makes it,
-/// once a frame, before the views.
+/// The views that gems ask the frame to draw for their own use, after the views of the cameras.
 /// </summary>
+/// <remarks>
+/// One step makes it, once a frame, before the views.
+/// </remarks>
 /// <param name="Views">Each view, in the order that the frame draws them.</param>
 public readonly record struct CaptureViews(ReadOnlyMemory<CaptureView> Views);

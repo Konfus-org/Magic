@@ -3,12 +3,12 @@ using Magic.Utils;
 namespace Magic.Worlds;
 
 /// <summary>
-/// Writes a <see cref="SaveData"/> as bytes and reads it back. A gem provides it, one at most for a run.
+/// Writes a <see cref="SaveData"/> as bytes and reads it back.
 /// </summary>
 /// <remarks>
-/// The bytes name the types of the components and hold no instance, because the gems and the code of the project
-/// unload between two runs, and the next run reads what this run wrote. Without a provider, the world cannot be saved,
-/// and a restart keeps no world state.
+/// A gem provides it, one at most for a run. The bytes name the types of the components and hold no instance, because
+/// the gems and the code of the project unload between two runs, and the next run reads what this run wrote. Without a
+/// provider, the world cannot be saved, and a restart keeps no world state.
 /// </remarks>
 public interface ISaveSerializer
 {

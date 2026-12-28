@@ -78,7 +78,7 @@ To stop the camera of a sample and face the spawn direction, send these lines wi
 the whole component, so it also names the camera's own script:
 
 ```powershell
-tools/Scripts/Screenshot.ps1 -Commands 'set player.scriptcontainer ''[{"id":100411,"degreesPerSec":0},{"id":100412}]''', 'set player.transform.rotation 0.2164 0 0 0.9763'
+tools/Scripts/Screenshot.ps1 -Commands 'set player.scriptcontainer ''[{"id":100411,"degreesPerSec":0},{"id":100412,"spin":{"id":100411}}]''', 'set player.transform.rotation 0.2164 0 0 0.9763'
 ```
 
 ### VisualTests.ps1
@@ -123,8 +123,7 @@ Magic new gem Foo -o src/Gems/Foo --native foo --repository https://github.com/e
 `tools/Analyzers/` holds a Roslyn analyzer with the rules of the [Code Standards](CODE_STANDARDS.md) that no built-in
 rule checks. The id of a rule is `MG` and a number. To add a rule:
 
-1. Write the analyzer, and its code fix in a class next to it. If a fix needs a decision from the author, it does
-   the mechanical part and leaves the decision visible.
+1. Write the analyzer. Write a code fix, in a class next to it, only when `Format.ps1` runs it.
 2. Name the standard that the rule checks in the summary of the analyzer.
 3. Add a line to `AnalyzerReleases.Unshipped.md`.
 4. Set the severity in `.editorconfig`.

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Magic.Debugging;
 using Magic.Graphics.Api;
@@ -14,13 +14,14 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// Builds, holds and frees the pipelines.
 /// </summary>
 /// <remarks>
-/// A draw pipeline builds on a worker, so the set of held pipelines is under a lock.
+/// A draw pipeline builds on a worker, which adds it to the held pipelines while the render thread uses them.
 ///
 /// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
 /// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
 /// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
 /// </remarks>
-internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter)
+internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
+    : IVulkanPipelines
 {
     private readonly Histogram<double> _buildDuration = meter.CreateHistogram<double>(
         "magic.gems.vulkan_graphics.pipeline.load.duration",
@@ -28,65 +29,45 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         "One pipeline's build, tagged with its kind: compute or graphics."
     );
 
-    private readonly HashSet<VulkanPipeline> _held = [];
+    // The pipelines that are held, as the keys: .NET has no concurrent set.
+    private readonly ConcurrentDictionary<VulkanPipeline, byte> _held = [];
 
-    /// <summary>
-    /// How many pipelines it holds.
-    /// </summary>
-    public int Count
-    {
-        get
-        {
-            lock (_held)
-            {
-                return _held.Count;
-            }
-        }
-    }
+    public int Count => _held.Count;
 
-    /// <summary>
-    /// Builds the pipeline of the compute entry <paramref name="compute"/>, named <paramref name="name"/> for the
-    /// debugger.
-    /// </summary>
     public Result<VulkanPipeline> Create(CompiledShader compute, string name)
     {
         Result<VkShaderModule> module = CreateModule(compute.Spirv);
         if (!module.Ok)
             return Result.Failure(module.Error);
 
-        using NativeStrings entry = new([compute.EntryPoint]);
-        VkComputePipelineCreateInfo createInfo = new()
-        {
-            stage = new VkPipelineShaderStageCreateInfo
-            {
-                stage = VkShaderStageFlags.Compute,
-                module = module.Value,
-                pName = entry.Pointers[0],
-            },
-            layout = heap.PipelineLayout,
-        };
         VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
-        VkResult result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
-        RecordBuild(buildStart, "compute");
+        VkResult result;
+        long buildStart = time.GetTimestamp();
+        fixed (byte* entry = CString.ToBytes(compute.EntryPoint))
+        {
+            VkComputePipelineCreateInfo createInfo = new()
+            {
+                stage = new VkPipelineShaderStageCreateInfo
+                {
+                    stage = VkShaderStageFlags.Compute,
+                    module = module.Value,
+                    pName = entry,
+                },
+                layout = heap.PipelineLayout,
+            };
+            result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
+        }
+
+        _buildDuration.RecordSince(buildStart, time, new KeyValuePair<string, object?>(Metrics.PhaseTag, "compute"));
         device.Api.vkDestroyShaderModule(module.Value);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not build the compute pipeline {name}: {result}.");
+            return Result.Failure($"Vulkan did not build the compute pipeline {name}: {result}.");
 
         device.NameObject(VkObjectType.Pipeline, pipeline.Handle, name);
 
         return Result.Success(Add(pipeline, VkPipelineBindPoint.Compute));
     }
 
-    /// <summary>
-    /// Builds the pipeline that draws with <paramref name="shaders"/> into targets of <paramref name="colorFormats"/>
-    /// and <paramref name="depthFormat"/>.
-    /// </summary>
-    /// <param name="vertex">The compiled vertex entry of <paramref name="shaders"/>.</param>
-    /// <param name="pixel">The compiled pixel entry of <paramref name="shaders"/>.</param>
-    /// <param name="shaders">How the pipeline tests depth, blends, culls and clamps depth, and its name.</param>
-    /// <param name="colorFormats">The colour targets it draws into, in order; none for a depth-only draw.</param>
-    /// <param name="depthFormat">The depth target it draws into; <see cref="GpuFormat.Unknown"/> for none.</param>
     public Result<VulkanPipeline> Create(
         CompiledShader vertex,
         CompiledShader pixel,
@@ -147,7 +128,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             VkFrontFace.Clockwise
         )
         {
-            depthClampEnable = shaders.DepthClamp,
+            depthClampEnable = shaders.HasDepthClamp,
         };
         VkPipelineMultisampleStateCreateInfo multisample = new(VkSampleCountFlags.Count1);
         // Depth is reversed, so nearer is greater.
@@ -179,13 +160,13 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             layout = heap.PipelineLayout,
         };
         VkPipeline pipeline;
-        long buildStart = Stopwatch.GetTimestamp();
+        long buildStart = time.GetTimestamp();
         VkResult result = device.Api.vkCreateGraphicsPipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
-        RecordBuild(buildStart, "graphics");
+        _buildDuration.RecordSince(buildStart, time, new KeyValuePair<string, object?>(Metrics.PhaseTag, "graphics"));
         device.Api.vkDestroyShaderModule(vertexModule.Value);
         device.Api.vkDestroyShaderModule(pixelModule.Value);
         if (result != VkResult.Success)
-            return Result.Failure($"Vulkan could not build the graphics pipeline {shaders.Pixel.Name}: {result}.");
+            return Result.Failure($"Vulkan did not build the graphics pipeline {shaders.Pixel.Name}: {result}.");
 
         device.NameObject(VkObjectType.Pipeline, pipeline.Handle, shaders.Pixel.Name);
 
@@ -195,13 +176,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     /// <summary>
     /// Takes a pipeline out, to free after the frames in flight are done with it.
     /// </summary>
-    public void Remove(VulkanPipeline pipeline)
-    {
-        lock (_held)
-        {
-            _held.Remove(pipeline);
-        }
-    }
+    public void Remove(VulkanPipeline pipeline) => _held.TryRemove(pipeline, out _);
 
     /// <summary>
     /// Frees a removed pipeline that no frame uses.
@@ -209,11 +184,14 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
     public void Free(VulkanPipeline pipeline) => device.Api.vkDestroyPipeline(pipeline.Pipeline);
 
     /// <summary>
-    /// Frees each pipeline that is still held. Call it only when the GPU is idle.
+    /// Frees each pipeline that is still held.
     /// </summary>
+    /// <remarks>
+    /// Call it only when the GPU is idle.
+    /// </remarks>
     public void FreeAll()
     {
-        foreach (VulkanPipeline pipeline in _held)
+        foreach ((VulkanPipeline pipeline, _) in _held)
         {
             device.Api.vkDestroyPipeline(pipeline.Pipeline);
         }
@@ -221,13 +199,10 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
 
     private VulkanPipeline Add(VkPipeline pipeline, VkPipelineBindPoint bindPoint)
     {
-        VulkanPipeline made = new() { Pipeline = pipeline, BindPoint = bindPoint };
-        lock (_held)
-        {
-            _held.Add(made);
-        }
+        VulkanPipeline created = new() { Pipeline = pipeline, BindPoint = bindPoint };
+        _held.TryAdd(created, 0);
 
-        return made;
+        return created;
     }
 
     private Result<VkShaderModule> CreateModule(ReadOnlyMemory<byte> spirv)
@@ -245,11 +220,4 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
                 : Result.Failure($"Vulkan refused the shader's SPIR-V: {result}.");
         }
     }
-
-    // Records a pipeline's build of kind, which started at startTimestamp.
-    private void RecordBuild(long startTimestamp, string kind) =>
-        _buildDuration.Record(
-            Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds,
-            new KeyValuePair<string, object?>(Metrics.PhaseTag, kind)
-        );
 }

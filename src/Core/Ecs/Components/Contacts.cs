@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Magic.Utils;
 
 namespace Magic.Ecs.Components;
 
@@ -62,16 +63,7 @@ public struct Contacts : IComponent, IEquatable<Contacts>
 
     public override readonly bool Equals(object? obj) => obj is Contacts other && Equals(other);
 
-    public override readonly int GetHashCode()
-    {
-        HashCode hash = default;
-        foreach (Contact held in this)
-        {
-            hash.Add(held);
-        }
-
-        return hash.ToHashCode();
-    }
+    public override readonly int GetHashCode() => SpanHash.Compute<Contact>(this);
 }
 
 /// <summary>

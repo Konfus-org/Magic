@@ -28,7 +28,6 @@
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
     <Project Path="Gems/Bridge/Bridge.csproj" />
-    <Project Path="Gems/Cli/Cli.csproj" />
     <Project Path="Gems/DebuggerLog/DebuggerLog.csproj" />
     <Project Path="Gems/FileLog/FileLog.csproj" />
   </Folder>
@@ -61,21 +60,47 @@
     <File Path="../docs/TOOLS.md" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="../tests/Analyzers/Analyzers.Tests.csproj" />
     <Project Path="../tests/Core/Core.Tests.csproj" />
     <Project Path="../tests/Gems/ArchEcs/ArchEcs.Tests.csproj" />
+    <Project Path="../tests/Gems/AssetWatcher/AssetWatcher.Tests.csproj" />
+    <Project Path="../tests/Gems/AssimpModelImporter/AssimpModelImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/Bridge/Bridge.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
-    <Project Path="../tests/Gems/Cli/Cli.Tests.csproj" />
+    <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
+    <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/ErrorReport/ErrorReport.Tests.csproj" />
+    <Project Path="../tests/Gems/FileLog/FileLog.Tests.csproj" />
+    <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
+    <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/AmbientOcclusion/AmbientOcclusion.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/CascadedShadows/CascadedShadows.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/DeferredRendering/DeferredRendering.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/Impostors/Impostors.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/LevelsOfDetail/LevelsOfDetail.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/PostProcessing/PostProcessing.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/ProbeReflections/ProbeReflections.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/RenderDoc/RenderDoc.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/ShadowMaps/ShadowMaps.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/Sky/Sky.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/SkyOcclusion/SkyOcclusion.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/VulkanGraphics/VulkanGraphics.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
     <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
+    <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />
+    <Project Path="../tests/Gems/SdlTextureImporter/SdlTextureImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/Terrain/Terrain.Tests.csproj" />
     <Project Path="../tests/Host/Host.Tests.csproj" />
+    <Project Path="../tests/Samples/Samples.Tests.csproj" />
     <Project Path="../tests/Testing/Testing.csproj" />
   </Folder>
   <Folder Name="/Samples/">
     <File Path="../samples/Samples.magic" />
     <Project Path="../samples/Samples.csproj" />
   </Folder>
-  <Folder Name="/Tools/">
-  </Folder>
+  <Folder Name="/Tools/"></Folder>
   <Folder Name="/Tools/Analyzers/">
     <Project Path="../tools/Analyzers/Magic.Analyzers/Magic.Analyzers.csproj" />
   </Folder>

@@ -19,6 +19,7 @@ module "CascadedShadows/Cascades";
 import Magic.Core.Noise;
 import Magic.Core.Math;
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.Lights;
 import DeferredRendering.ShadowSampling;
 import DeferredRendering.Culling.CullView;
@@ -36,7 +37,7 @@ public struct CascadesRef
     public uint id;
 }
 
-// The twin of CascadeConstants in Constants.cs: what the pass of the sun's shadow reads of the cascades.
+// The twin of CascadeConstants in CascadeConstants.cs: what the pass of the sun's shadow reads of the cascades.
 public struct CascadeConstants
 {
     // The depth of each cascade of the directional light.
@@ -49,16 +50,10 @@ public struct CascadeConstants
     public uint fitted_count;
 }
 
-CascadeConstants load_cascade_constants(CascadesRef cascades)
-{
-    BufferRef buffer = { cascades.id };
-    return buffer.Load<CascadeConstants>(0u);
-}
-
 // The depth map of a cascade of the sun. It picks one item of the array that the shader holds by value, with a loop
 // that is unrolled, so each index into the array is a constant. An index that is known only as the shader runs makes
 // the compiler keep the whole array in memory for each pixel, which makes the shading slow.
-TextureRef get_cascade_map(CascadeConstants constants, uint index)
+TextureRef GetCascadeMap(CascadeConstants constants, uint index)
 {
     TextureRef map = constants.cascades[0];
     [unroll]
@@ -78,15 +73,16 @@ float3 hsv_to_rgb(float3 hsv)
     return hsv.z - hsv.z * hsv.y * max(float3(0.0), min(k, min(4.0 - k, float3(1.0))));
 }
 
-// The part of the colour that the cascade view gives to the hue of the cascade.
+// The part of the color that the cascade view gives to the hue of the cascade.
 public static const float CASCADE_OVERLAY_ALPHA = 0.95;
 
 // Bevy's cascade_debug_visualization of crates/bevy_pbr/src/render/shadows.wesl: a hue for each cascade over the
-// colour, the CascadedShadows.Cascades debug view.
+// color, the CascadedShadows.Cascades debug view.
 public float3 cascade_debug_visualization(float3 output_color, CascadesRef cascades, float view_z)
 {
     float overlay_alpha = CASCADE_OVERLAY_ALPHA;
-    uint cascade_index = cascades.id == 0u ? 0u : get_cascade_index(load_cascade_constants(cascades), view_z);
+    uint cascade_index = cascades.id == 0u ? 0u
+        : get_cascade_index(LoadConstants<CascadeConstants>(cascades.id), view_z);
     float3 cascade_color_hsv = float3(float(cascade_index) / float(MAX_CASCADES_PER_LIGHT + 1u) * Pi * 2.0, 1.0, 0.5);
     float3 cascade_color = hsv_to_rgb(cascade_color_hsv);
     return (1.0 - overlay_alpha) * output_color + overlay_alpha * cascade_color;
@@ -104,7 +100,8 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
     float3 offset_position_ndc = offset_position_clip.xyz / offset_position_clip.w;
     // No shadow outside the orthographic projection volume
     // The far plane, at a depth of 0, is outside too.
-    if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0 || any(offset_position_ndc > float3(1.0)))
+    if (any(offset_position_ndc.xy < float2(-1.0)) || offset_position_ndc.z <= 0.0
+        || any(offset_position_ndc > float3(1.0)))
         return float4(0.0);
 
     // compute texture coordinates for shadow lookup, compensating for the Y-flip difference
@@ -118,8 +115,8 @@ float4 world_to_directional_light_local(GpuCullView cascade, float4 offset_posit
 }
 
 float sample_directional_cascade(
-    CascadeConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index, float4 frag_position,
-    float3 surface_normal)
+    CascadeConstants constants, GpuDirectionalLight light, GpuCullView cascade, uint cascade_index,
+    float4 frag_position, float3 surface_normal)
 {
     // The normal bias is scaled to the texel size. Bevy's extraction scales it by sqrt(2) for the worst-case diagonal
     // offset.
@@ -131,20 +128,20 @@ float sample_directional_cascade(
     if (light_local.w == 0.0)
         return 1.0;
 
-    TextureRef map = get_cascade_map(constants, cascade_index);
+    TextureRef map = GetCascadeMap(constants, cascade_index);
     return sample_shadow_map(map, constants.sampler, light_local.xy, light_local.z);
 }
 
 // The cascades of the sun that the gem fitted on the GPU in this frame: the depth range that they split is this
 // frame's, so a sudden move of the camera finds no surface past the last cascade. None before its passes are ready.
-uint get_cascade_count(CascadeConstants constants)
+uint GetCascadeCount(CascadeConstants constants)
 {
     return min(constants.fitted_count, MAX_CASCADES_PER_LIGHT);
 }
 
 uint get_cascade_index(CascadeConstants constants, float view_z)
 {
-    uint count = get_cascade_count(constants);
+    uint count = GetCascadeCount(constants);
     for (uint i = 0u; i < count; i = i + 1u)
     {
         if (view_z < constants.fitted[i].extra)
@@ -157,8 +154,8 @@ public float fetch_directional_shadow(
     CascadesRef cascades, GpuDirectionalLight light, float4 frag_position, float3 surface_normal, float view_z,
     float2 frag_coord_xy, uint frame)
 {
-    CascadeConstants constants = load_cascade_constants(cascades);
-    uint count = get_cascade_count(constants);
+    CascadeConstants constants = LoadConstants<CascadeConstants>(cascades.id);
+    uint count = GetCascadeCount(constants);
     uint cascade_index = get_cascade_index(constants, view_z);
     if (cascade_index >= count)
         return 1.0;

@@ -11,21 +11,36 @@ namespace Magic.Debugging;
 /// <summary>
 /// Ends the process at once, from any thread, leaving a crash file and the OS's crash report.
 /// </summary>
-public static class Assert
+/// <remarks>
+/// The host makes one for the process, because the process ends one time. A part takes it in its constructor.
+/// </remarks>
+public sealed class Assert
 {
     // The time at the start of the name of a crash file, so that the names sort by age.
     private const string TimeFormat = "yyyy-MM-dd_HH-mm-ss.fff";
 
-    private static int _crashing;
+    private readonly Folders _folders;
+
+    private readonly TimeProvider _time;
+
+    private readonly Log _log;
+
+    private int _crashing;
+
+    internal Assert(Folders folders, TimeProvider time, Log log)
+    {
+        _folders = folders;
+        _time = time;
+        _log = log;
+    }
 
     /// <summary>
-    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be. Active in
-    /// each build.
+    /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is false, a state that cannot be.
     /// </summary>
     /// <remarks>
-    /// The message is the condition's source, then <paramref name="message"/>.
+    /// It is active in each build. The message is the condition's source, then <paramref name="message"/>.
     /// </remarks>
-    public static void True(
+    public void True(
         [DoesNotReturnIf(false)] bool condition,
         string message = "",
         [CallerArgumentExpression(nameof(condition))] string expression = "",
@@ -41,7 +56,7 @@ public static class Assert
     /// <summary>
     /// Crashes the run <see cref="Now"/> when <paramref name="condition"/> is true, a state that cannot be.
     /// </summary>
-    public static void False(
+    public void False(
         [DoesNotReturnIf(true)] bool condition,
         string message = "",
         [CallerArgumentExpression(nameof(condition))] string expression = "",
@@ -55,13 +70,13 @@ public static class Assert
     }
 
     /// <summary>
-    /// Logs <paramref name="message"/> as <see cref="Log.Critical"/>, writes a crash file and ends the process. No gem
-    /// is disposed.
+    /// Logs <paramref name="message"/> as <see cref="Log.Critical"/>, writes a crash file and ends the process.
     /// </summary>
     /// <remarks>
-    /// The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the calling stack and
-    /// the id of the process, which finds the log of the run when a gem writes one. The terminal shows its path. If the
-    /// file cannot be written, the same text goes to standard error. An attached debugger breaks first.
+    /// No gem is disposed. The crash file is &lt;time&gt;.crash in <see cref="Folders.Crashes"/>, with the message, the
+    /// calling stack and the id of the process, which finds the log of the run when a gem writes one. The terminal
+    /// shows its path. If the file cannot be written, the same text goes to standard error. An attached debugger breaks
+    /// first.
     /// </remarks>
     [DoesNotReturn]
     [SuppressMessage(
@@ -70,7 +85,7 @@ public static class Assert
         Justification = "A crash prints straight to the terminal, past sinks that may be what failed, and can come "
             + "before any file system exists."
     )]
-    public static void Now(
+    public void Now(
         string message = "",
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
@@ -81,7 +96,7 @@ public static class Assert
         if (Interlocked.Exchange(ref _crashing, 1) == 1)
             Thread.Sleep(Timeout.Infinite);
 
-        Log.Critical(message, member, file, line);
+        _log.Critical(message, member, file, line);
 
         // Skips Now, so the stack starts where the crash was called.
         StringBuilder text = new();
@@ -98,20 +113,20 @@ public static class Assert
 
         text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
 
-        // Log.Critical has already written the message to the terminal.
-        string path = Path.Join(
-            Folders.Crashes,
-            DateTime.Now.ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
+        // The log has already written the message to the terminal.
+        string path = IFileSystem.Combine(
+            _folders.Crashes,
+            _time.GetLocalNow().ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
         );
         try
         {
-            Directory.CreateDirectory(Folders.Crashes);
+            Directory.CreateDirectory(_folders.Crashes);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
             Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"The crash file {path} could not be written: {ex.Message}");
+            Console.Error.WriteLine($"The crash file {path} was not written: {ex.Message}");
             Console.Error.WriteLine(text);
         }
 

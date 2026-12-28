@@ -10,7 +10,7 @@ namespace Magic.SlangShaderCompiler;
 /// </summary>
 internal static class SlangProgram
 {
-    // The most objects that one compile makes and releases: the entry point, the program, the specialised program,
+    // The most objects that one compile makes and releases: the entry point, the program, the specialized program,
     // the linked program and the code.
     private const int MaxOwned = 5;
 
@@ -19,7 +19,7 @@ internal static class SlangProgram
     /// the session and its modules after.
     /// </summary>
     /// <remarks>
-    /// It loads the modules into the session in dependency order, then finds, specialises and links the entry. It is
+    /// It loads the modules into the session in dependency order, then finds, specializes and links the entry. It is
     /// pure over its inputs, apart from the worker it drives, which only this compile uses while it runs.
     /// </remarks>
     public static unsafe Result<CompiledShader> Compile(
@@ -64,7 +64,7 @@ internal static class SlangProgram
             parts[1] = entryPoint;
             foreach (SlangModule source in modules)
             {
-                if (source.Path != entryPath && IsTypeArgumentOf(typeArguments, source.Path))
+                if (source.Path != entryPath && typeArguments.Exists(argument => argument.Path == source.Path))
                     parts[partCount++] = (void*)loadedModules[source.Path].Module;
             }
 
@@ -83,7 +83,7 @@ internal static class SlangProgram
                 void* layout = Slang.GetLayout(program, 0, &diagnostics);
                 messages = Slang.TakeDiagnostics(ref diagnostics);
                 if (layout == null)
-                    return Result.Failure($"the program has no layout to specialise from:\n{messages}");
+                    return Result.Failure($"the program has no layout to specialize from:\n{messages}");
 
                 Slang.SpecializationArg* args = stackalloc Slang.SpecializationArg[typeArguments.Count];
                 for (int i = 0; i < typeArguments.Count; i++)
@@ -104,7 +104,7 @@ internal static class SlangProgram
                 result = Slang.Specialize(program, args, typeArguments.Count, &specialized, &diagnostics);
                 messages = Slang.TakeDiagnostics(ref diagnostics);
                 if (result < 0 || specialized == null)
-                    return Result.Failure($"the entry does not specialise to those types:\n{messages}");
+                    return Result.Failure($"the entry does not specialize to those types:\n{messages}");
 
                 owned[ownedCount++] = specialized;
                 program = specialized;
@@ -122,7 +122,7 @@ internal static class SlangProgram
             result = Slang.GetEntryPointCode(linked, 0, 0, &code, &diagnostics);
             messages = Slang.TakeDiagnostics(ref diagnostics);
             if (result < 0 || code == null)
-                return Result.Failure($"the entry does not compile to SPIR-V:\n{messages}");
+                return Result.Failure($"the entry did not compile to SPIR-V:\n{messages}");
 
             owned[ownedCount++] = code;
             byte[] spirv = new ReadOnlySpan<byte>(Slang.GetBlobPointer(code), (int)Slang.GetBlobSize(code)).ToArray();
@@ -147,9 +147,7 @@ internal static class SlangProgram
                 {
                     Spirv = spirv,
                     EntryPoint = entry.Name,
-                    GroupSizeX = (uint)sizes[0],
-                    GroupSizeY = (uint)sizes[1],
-                    GroupSizeZ = (uint)sizes[2],
+                    GroupSize = ((uint)sizes[0], (uint)sizes[1], (uint)sizes[2]),
                 }
             );
         }
@@ -160,17 +158,5 @@ internal static class SlangProgram
                 Slang.Release(owned[i]);
             }
         }
-    }
-
-    // Whether the module at path declares one of typeArguments.
-    private static bool IsTypeArgumentOf(List<(string Path, string Type)> typeArguments, string path)
-    {
-        foreach ((string argumentPath, _) in typeArguments)
-        {
-            if (argumentPath == path)
-                return true;
-        }
-
-        return false;
     }
 }

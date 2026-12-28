@@ -4,10 +4,12 @@ using Magic.Graphics.Api;
 namespace Magic.Graphics.Graph;
 
 /// <summary>
-/// Puts the passes of one view into batches. The passes of a batch do not depend on each other, so the GPU provider
-/// puts in the barriers of a whole batch as one, before its first pass.
+/// Puts the passes of one view into batches, whose passes do not depend on each other.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The GPU provider puts in the barriers of a whole batch as one, before its first pass.
+/// </para>
 /// <para>
 /// Each pass goes in the batch after the last pass that it depends on: the longest path to it, which gives the fewest
 /// batches that the dependencies let. Passes run batch by batch, and in the order recorded inside a batch.
@@ -19,8 +21,9 @@ namespace Magic.Graphics.Graph;
 /// </para>
 /// <para>
 /// The order follows the declared uses alone. A pass that reads or writes a resource it does not declare can run
-/// before the pass that writes it. The approach is the "schedule as early as possible" of Ipotrick's "Practical,
-/// efficient render graphs".
+/// before the pass that writes it. The approach is the "scheduling as early as possible" of Ipotrick,
+/// "Practical, efficient render graphs", 2026
+/// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/).
 /// </para>
 /// </remarks>
 internal sealed class PassBatches
@@ -54,8 +57,10 @@ internal sealed class PassBatches
             int batch = 0;
             foreach (GpuUse use in uses)
             {
-                if (_timelines.TryGetValue(GetKey(use), out Timeline timeline))
-                    batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
+                if (!_timelines.TryGetValue(GetKey(use), out Timeline timeline))
+                    continue;
+
+                batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
             }
 
             AddUses(uses, batch);
@@ -110,9 +115,7 @@ internal sealed class PassBatches
                 _passKeys.Add(key);
             }
             else if (access != use.Access)
-            {
                 access = GpuAccess.None;
-            }
         }
 
         foreach (ulong key in _passKeys)

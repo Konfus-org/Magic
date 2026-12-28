@@ -12,7 +12,7 @@
 // - A compute pass, one thread per pixel of the display picture, in place of a full-screen draw. It reads the source
 //   at the pixel's UV with a linear sampler, so a source smaller than the display picture is stretched over it.
 // - The last upsample of the bloom (Bevy's bloom node, "Final upsample pass") is done here, before the tonemap: it
-//   reads level 0 of the bloom texture with sample_input_3x3_tent and blends it into the source colour with Bevy's
+//   reads level 0 of the bloom texture with sample_input_3x3_tent and blends it into the source color with Bevy's
 //   blend constant and destination factor. Bevy blends it into the main texture in a pass of its own.
 // - The deband dither (DEBAND_DITHER, on by default in Bevy) always runs. The output is linear, as Bevy's, and
 //   Core's output encodes it into an 8-bit sRGB target.
@@ -21,8 +21,8 @@ import Magic.Core.Heap;
 import Magic.Core.Pass;
 import PostProcessing.Bloom;
 
-// The twin of TonemappingConstants in Constants.cs.
-public struct TonemappingConstants
+// The twin of TonemapConstants in TonemapConstants.cs.
+public struct TonemapConstants
 {
     // The HDR picture, with the camera's exposure.
     public TextureRef source;
@@ -45,7 +45,7 @@ float3 powsafe(float3 color, float power)
     return pow(abs(color), float3(power)) * sign(color);
 }
 
-float3 sample_current_lut(TonemappingConstants constants, float3 p)
+float3 sample_current_lut(TonemapConstants constants, float3 p)
 {
     return constants.lut.SampleLevel(constants.sampler, p, 0.0).rgb;
 }
@@ -69,7 +69,8 @@ float3 convertOpenDomainToNormalizedLog2_(float3 color, float minimum_ev, float 
     // remove negative before log transform
     float3 normalized_color = max(float3(0.0), color);
     // avoid infinite issue with log -- ref[1]
-    normalized_color = select(normalized_color < float3(0.00003051757), 0.00001525878 + normalized_color, normalized_color);
+    normalized_color = select(
+        normalized_color < float3(0.00003051757), 0.00001525878 + normalized_color, normalized_color);
     normalized_color = clamp(log2(normalized_color / in_midgray), float3(minimum_ev), float3(maximum_ev));
     float total_exposure = maximum_ev - minimum_ev;
 
@@ -95,7 +96,7 @@ float3 applyAgXLog(float3 Image)
     return prepared_image;
 }
 
-float3 applyLUT3D(TonemappingConstants constants, float3 Image, float block_size)
+float3 applyLUT3D(TonemapConstants constants, float3 Image, float block_size)
 {
     return sample_current_lut(constants, Image * ((block_size - 1.0) / block_size) + 0.5 / block_size).rgb;
 }
@@ -109,7 +110,7 @@ float3 screen_space_dither(float2 frag_coord)
     return (dither - 0.5) / 255.0;
 }
 
-float4 tone_mapping(TonemappingConstants constants, float4 in, float exposure)
+float4 tone_mapping(TonemapConstants constants, float4 in, float exposure)
 {
     float3 color = max(in.rgb, float3(0.0));
 
@@ -129,7 +130,7 @@ float4 tone_mapping(TonemappingConstants constants, float4 in, float exposure)
 [numthreads(8, 8, 1)]
 public void Tonemap(uint3 id : SV_DispatchThreadID)
 {
-    TonemappingConstants constants = LoadConstants<TonemappingConstants>();
+    TonemapConstants constants = LoadConstants<TonemapConstants>();
     StorageRef display = { constants.display, 0u };
     uint2 size = display.GetSize();
     if (any(id.xy >= size))

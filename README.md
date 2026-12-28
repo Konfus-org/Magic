@@ -31,7 +31,7 @@ The first build also builds the native libraries, so it takes some minutes. The 
 1. Open a project with the built program. This command opens a sample:
 
    ```powershell
-   Build/bin/Debug/Magic open samples/Samples.magic
+   Build/bin/Debug/Magic open samples/Samples.magic --configure Window.Mode=Maximized
    ```
 
    A window shows the project.
@@ -45,14 +45,14 @@ new build. The world stays where it was.
 
 An editor such as Wizard hosts Magic through the Bridge gem ([Bridge](docs/GEMS.md#bridge)).
 
-[Command Line](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
+[CLI](docs/CLI.md) gives the commands and the options of Magic, its output and its exit codes.
 
 ## Folders
 
 | Folder | Holds |
 | --- | --- |
 | `src/Core/` | The engine: the parts that Magic is made from, and the API that the gems compile against |
-| `src/Host/` | The `Magic` program: the command line, the CLI commands, and the loop that runs a project |
+| `src/Host/` | The `Magic` program: the command line, the terminal, and the loop that runs a project |
 | `src/Gems/` | The gems that come with Magic ([Gems](docs/GEMS.md)) |
 | `samples/` | The samples: one project |
 | `tools/` | The scripts, the templates and the analyzer ([Tools](docs/TOOLS.md)) |

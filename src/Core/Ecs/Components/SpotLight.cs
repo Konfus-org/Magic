@@ -15,7 +15,8 @@ public record struct SpotLight : IComponent
     /// below which the light of a point or spot light is gone.
     /// </summary>
     /// <remarks>
-    /// The default range of such a light ends there.
+    /// The default range of such a light ends there. The table of Wikipedia's "Lux"
+    /// (https://en.wikipedia.org/wiki/Lux) gives 0.05 to 0.3 lux for a full moon on a clear night.
     /// </remarks>
     public const float FaintestLux = 0.02f;
 
@@ -36,7 +37,7 @@ public record struct SpotLight : IComponent
     public float Range;
 
     /// <summary>
-    /// Metres from the bulb's centre to its surface, which widens its highlights as a real bulb's are.
+    /// Metres from the bulb's center to its surface, which widens its highlights as a real bulb's are.
     /// </summary>
     public float Radius = 0.05f;
 
@@ -59,6 +60,7 @@ public record struct SpotLight : IComponent
     /// <remarks>
     /// Use it for a far light, whose shadows would not show.
     /// </remarks>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 
     public SpotLight() { }

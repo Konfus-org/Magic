@@ -27,9 +27,12 @@ public sealed class Threads
     // By EngineThread: the thread that Start made for it, until its subscription ends.
     private readonly Thread?[] _running;
 
+    private readonly Log _log;
+
     // Runs on the process's first thread. That thread is the platform thread, and each engine thread until one starts.
-    internal Threads()
+    internal Threads(Log log)
     {
+        _log = log;
         Thread.CurrentThread.Name ??= nameof(EngineThread.Platform);
         int count = Enum.GetValues<EngineThread>().Length;
         _threadIds = new int[count];
@@ -48,14 +51,25 @@ public sealed class Threads
         Environment.CurrentManagedThreadId == Volatile.Read(ref _threadIds[(int)thread]);
 
     /// <summary>
+    /// Throws when the calling thread is not <paramref name="thread"/>, for a member that only that thread can call.
+    /// </summary>
+    public void ThrowIfNotOn(EngineThread thread)
+    {
+        if (!IsCurrent(thread))
+            throw new InvalidOperationException($"Only the {thread} thread can make this call.");
+    }
+
+    /// <summary>
     /// What to await to go on on <paramref name="thread"/>; nothing to wait for when already on it.
     /// </summary>
     public ThreadEntry Enter(EngineThread thread) => new(this, thread);
 
     /// <summary>
-    /// What to await to go on on <paramref name="thread"/> the next time that it pumps, also when already on it. The
-    /// game thread pumps one time each frame, so a flow that awaits it again and again takes one frame each time.
+    /// What to await to go on on <paramref name="thread"/> the next time that it pumps, also when already on it.
     /// </summary>
+    /// <remarks>
+    /// The game thread pumps one time each frame, so a flow that awaits it again and again takes one frame each time.
+    /// </remarks>
     public ThreadEntry EnterNext(EngineThread thread) => new(this, thread, IsNext: true);
 
     // Runs the work on the thread when it next pumps.
@@ -64,29 +78,20 @@ public sealed class Threads
     // Runs the work on the thread in a pump that starts after this call.
     internal void PostNext(EngineThread thread, Action work) => _next[(int)thread].Enqueue(work);
 
-    // Makes a new thread that pumps, then runs the frame, again and again until the subscription ends.
-    internal Subscription Start(EngineThread thread, Action frame)
+    // Makes a new thread that runs the loop. The loop pumps and runs its frames for as long as IsRunning holds: the end
+    // of the subscription takes that away.
+    internal Subscription Start(EngineThread thread, Action loop)
     {
-        // The thread's loop, for as long as it is still the one running `thread`: the end of the subscription takes
-        // that away.
-        Thread made = new(() =>
-        {
-            while (Volatile.Read(ref _running[(int)thread]) == Thread.CurrentThread)
-            {
-                Pump(thread);
-                frame();
-            }
-        })
-        {
-            Name = thread.ToString(),
-            IsBackground = true,
-        };
+        Thread made = new(() => loop()) { Name = thread.ToString(), IsBackground = true };
         Volatile.Write(ref _threadIds[(int)thread], made.ManagedThreadId);
         Volatile.Write(ref _running[(int)thread], made);
         made.Start();
 
         return new Subscription(() => Stop(thread));
     }
+
+    // Whether the calling thread is still the one that Start made for the thread.
+    internal bool IsRunning(EngineThread thread) => Volatile.Read(ref _running[(int)thread]) == Thread.CurrentThread;
 
     // Call it on that thread. Work that throws is logged, and the rest still runs.
     [SuppressMessage(
@@ -116,7 +121,7 @@ public sealed class Threads
             }
             catch (Exception ex)
             {
-                Log.Error($"What was posted to the {thread} thread threw: {ex}");
+                _log.Error($"What was posted to the {thread} thread threw: {ex}");
             }
         }
     }

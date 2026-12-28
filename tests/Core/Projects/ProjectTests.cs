@@ -17,9 +17,9 @@ public sealed class ProjectTests
     public void ReadGivesTheGemsThatTheFileLists()
     {
         MemoryFileSystem files = new();
-        files.Write(ProjectPath, """{ "name": "Game", "gems": ["First", "Second"] }""");
+        files.WriteText(ProjectPath, """{ "name": "Game", "gems": ["First", "Second"] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.Equal(["First", "Second"], read.Value.Gems);
     }
@@ -28,9 +28,9 @@ public sealed class ProjectTests
     public void ReadKeepsThePathOfTheFile()
     {
         MemoryFileSystem files = new();
-        files.Write(ProjectPath, """{ "name": "Game", "gems": [] }""");
+        files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.Equal(ProjectPath, read.Value.Path);
     }
@@ -40,7 +40,7 @@ public sealed class ProjectTests
     {
         MemoryFileSystem files = new();
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }
@@ -52,9 +52,9 @@ public sealed class ProjectTests
     public void ReadFailsForAFileThatIsNotAProject(string text)
     {
         MemoryFileSystem files = new();
-        files.Write(ProjectPath, text);
+        files.WriteText(ProjectPath, text);
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }
@@ -65,9 +65,9 @@ public sealed class ProjectTests
     public void ReadFailsForAProjectWithTheNameOfTheCacheFolder(string name)
     {
         MemoryFileSystem files = new();
-        files.Write(ProjectPath, $$"""{ "name": "{{name}}", "gems": [] }""");
+        files.WriteText(ProjectPath, $$"""{ "name": "{{name}}", "gems": [] }""");
 
-        Result<Project> read = Project.Read(files, ProjectPath);
+        Result<Project> read = Project.Read(files, JsonDialect.CreateCore(), ProjectPath);
 
         Assert.False(read.Ok);
     }
@@ -76,17 +76,13 @@ public sealed class ProjectTests
     public void TheCodeOfAProjectHasTheNameOfTheCodeProjectBesideItsFile()
     {
         MemoryFileSystem files = new();
-        files.Write("Games/Game/Sources.csproj", string.Empty);
-        string built = IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll");
-        files.Write(built, string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Folders folders = TestFolders.Create();
+        files.WriteText("Games/Game/Sources.csproj", string.Empty);
+        string built = IFileSystem.Combine(folders.Projects, "Sources", "Sources.dll");
+        files.WriteText(built, string.Empty);
+        Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Equal(built, code);
     }
@@ -95,15 +91,11 @@ public sealed class ProjectTests
     public void AProjectWithNoCodeProjectBesideItsFileHasNoCode()
     {
         MemoryFileSystem files = new();
-        files.Write(ProjectPath, string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Folders folders = TestFolders.Create();
+        files.WriteText(ProjectPath, string.Empty);
+        Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Null(code);
     }
@@ -112,17 +104,13 @@ public sealed class ProjectTests
     public void AProjectWithTwoCodeProjectsBesideItsFileHasNoCode()
     {
         MemoryFileSystem files = new();
-        files.Write("Games/Game/Sources.csproj", string.Empty);
-        files.Write("Games/Game/Tools.csproj", string.Empty);
-        files.Write(IFileSystem.Combine(Folders.Projects, "Sources", "Sources.dll"), string.Empty);
-        Project project = new()
-        {
-            Name = "Game",
-            Gems = [],
-            Path = ProjectPath,
-        };
+        Folders folders = TestFolders.Create();
+        files.WriteText("Games/Game/Sources.csproj", string.Empty);
+        files.WriteText("Games/Game/Tools.csproj", string.Empty);
+        files.WriteText(IFileSystem.Combine(folders.Projects, "Sources", "Sources.dll"), string.Empty);
+        Project project = CreateProject();
 
-        string? code = project.FindCodePath(files);
+        string? code = project.FindCodePath(files, folders);
 
         Assert.Null(code);
     }
@@ -131,16 +119,20 @@ public sealed class ProjectTests
     public void AProjectWhoseCodeIsNotBuiltHasNoCode()
     {
         MemoryFileSystem files = new();
-        files.Write("Games/Game/Sources.csproj", string.Empty);
-        Project project = new()
+        Folders folders = TestFolders.Create();
+        files.WriteText("Games/Game/Sources.csproj", string.Empty);
+        Project project = CreateProject();
+
+        string? code = project.FindCodePath(files, folders);
+
+        Assert.Null(code);
+    }
+
+    private static Project CreateProject() =>
+        new()
         {
             Name = "Game",
             Gems = [],
             Path = ProjectPath,
         };
-
-        string? code = project.FindCodePath(files);
-
-        Assert.Null(code);
-    }
 }

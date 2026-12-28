@@ -7,19 +7,28 @@ using Magic.Media;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The colours of the picture as the window shows it, which the renderer reads. Game thread.
+/// The colors of the picture as the window shows it, which the renderer reads.
 /// </summary>
+/// <remarks>
+/// Game thread.
+/// </remarks>
 public sealed class OutputSettings
 {
     /// <summary>
-    /// The most colours that a palette holds.
+    /// The most colors that a palette holds.
     /// </summary>
     public const int MaxPaletteColors = PaletteColors.Capacity;
 
+    private readonly Log _log;
+
+    internal OutputSettings(Log log) => _log = log;
+
     /// <summary>
-    /// The bits of each of red, green and blue, 1 to 8. Under 8, the colours show bands. A value out of the range
-    /// becomes the nearest value in it, with a warning.
+    /// The bits of each of red, green and blue, 1 to 8.
     /// </summary>
+    /// <remarks>
+    /// Under 8, the colors show bands. A value out of the range becomes the nearest value in it, with a warning.
+    /// </remarks>
     public int ColorBits
     {
         get;
@@ -27,13 +36,16 @@ public sealed class OutputSettings
         {
             field = Math.Clamp(value, 1, 8);
             if (field != value)
-                Log.Warn($"Rendering.Output.ColorBits is 1 to 8, so {value} becomes {field}.");
+                _log.Warn($"Rendering.Output.ColorBits is 1 to 8, so {value} becomes {field}.");
         }
     } = 8;
 
     /// <summary>
-    /// How long the cover of a load takes to fade in or out, in seconds. With 0 it changes at once.
+    /// How long the cover of a load takes to fade in or out, in seconds.
     /// </summary>
+    /// <remarks>
+    /// With 0 it changes at once.
+    /// </remarks>
     public float CoverFadeSec
     {
         get;
@@ -41,14 +53,17 @@ public sealed class OutputSettings
     } = 0.4f;
 
     /// <summary>
-    /// Whether a pattern of pixels takes the place of the bands of few colour bits or of a palette.
+    /// Whether a pattern of pixels takes the place of the bands of few color bits or of a palette.
     /// </summary>
     public bool Dithering { get; set; }
 
     /// <summary>
-    /// The colours that the picture can show, 64 at most: each pixel takes the nearest of them. Empty for each colour.
-    /// With a palette, the colour bits do nothing. Each colour after the first 64 is left out, with an error.
+    /// The colors that the picture can show, 64 at most: each pixel takes the nearest of them.
     /// </summary>
+    /// <remarks>
+    /// An empty palette shows each color. With a palette, the color bits do nothing. Each color after the first 64
+    /// is left out, with an error.
+    /// </remarks>
     public ImmutableArray<Color> Palette
     {
         get;
@@ -57,8 +72,8 @@ public sealed class OutputSettings
             field = value.IsDefault ? [] : value;
             if (field.Length > MaxPaletteColors)
             {
-                Log.Error(
-                    $"Rendering.Output.Palette holds {MaxPaletteColors} colours at most, so the last {field.Length - MaxPaletteColors} are left out."
+                _log.Error(
+                    $"Rendering.Output.Palette holds {MaxPaletteColors} colors at most, so the last {field.Length - MaxPaletteColors} are left out."
                 );
                 field = field[..MaxPaletteColors];
             }
@@ -69,23 +84,24 @@ public sealed class OutputSettings
     } = [];
 
     /// <summary>
-    /// The colours of <see cref="Palette"/> that the output shows, each encoded for the screen.
+    /// The colors of <see cref="Palette"/> that the output shows, each encoded for the screen.
     /// </summary>
     internal ImmutableArray<Vector4> Encoded { get; private set; } = [];
 
     /// <summary>
-    /// The step between the colours of <see cref="Encoded"/>, which is how far the dithering moves a colour: the mean
-    /// distance from each colour to the colour nearest to it. It is 0 with fewer than two colours.
+    /// The step between the colors of <see cref="Encoded"/>, which is how far the dithering moves a color: the mean
+    /// distance from each color to the color nearest to it.
     /// </summary>
     /// <remarks>
-    /// For colours on a grid, it is the step of the grid, as the dithering of few colour bits uses.
+    /// It is 0 with fewer than two colors. For colors on a grid, it is the step of the grid, as the dithering of few
+    /// color bits uses.
     /// </remarks>
     internal float EncodedStep { get; private set; }
 
-    // The sRGB colour of a linear colour, as EncodeSrgb in Core/Output.slang: the output compares the colours as the
+    // The sRGB color of a linear color, as EncodeSrgb in Core/Output.slang: the output compares the colors as the
     // screen shows them.
     private static Vector4 Encode(Color color) =>
-        new(EncodeChannel(color.R), EncodeChannel(color.G), EncodeChannel(color.B), 1);
+        new(Color.EncodeSrgb(color.R), Color.EncodeSrgb(color.G), Color.EncodeSrgb(color.B), 1);
 
     private static float GetStep(ImmutableArray<Vector4> colors)
     {
@@ -98,20 +114,15 @@ public sealed class OutputSettings
             float nearest = float.MaxValue;
             for (int j = 0; j < colors.Length; j++)
             {
-                if (j != i)
-                    nearest = MathF.Min(nearest, Vector4.DistanceSquared(colors[i], colors[j]));
+                if (j == i)
+                    continue;
+
+                nearest = MathF.Min(nearest, Vector4.DistanceSquared(colors[i], colors[j]));
             }
 
             total += MathF.Sqrt(nearest);
         }
 
         return total / colors.Length;
-    }
-
-    private static float EncodeChannel(float linear)
-    {
-        float value = Math.Clamp(linear, 0, 1);
-
-        return value <= 0.0031308f ? value * 12.92f : (1.055f * MathF.Pow(value, 1 / 2.4f)) - 0.055f;
     }
 }

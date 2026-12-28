@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the house rules (tools/Analyzers): one class each, over source text in memory. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- The metadata of the core library is read where the runtime has it in memory, which is a pointer. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Directory.Build.props runs the rules in this project too. Here they are also a reference. -->
+    <ProjectReference
+      Update="$(MagicRoot)tools/Analyzers/Magic.Analyzers/Magic.Analyzers.csproj"
+      ReferenceOutputAssembly="true"
+    />
+  </ItemGroup>
+</Project>

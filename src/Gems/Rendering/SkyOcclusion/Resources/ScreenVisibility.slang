@@ -1,5 +1,5 @@
 // The part of the sky that each solid surface of the view sees, at half the size of the view. The pass that writes
-// the EnvironmentVisibility image reads it with a depth-aware filter (get_screen_sky_visibility in
+// the EnvironmentVisibility image reads it with a depth-aware filter (GetScreenSkyVisibility in
 // SkyOcclusion/Occlusion.slang) in place of a march for each pixel. The passes run each frame, after the prepass.
 //
 // The normal of the surface comes from the depths (DeferredRendering/DepthNormal.slang). The prepass keeps only the
@@ -14,7 +14,7 @@ import DeferredRendering.Layers;
 import Magic.World.World;
 import DeferredRendering.GBuffer;
 
-// The twin of ScreenVisibilityConstants in Constants.cs.
+// The twin of ScreenVisibilityConstants in ScreenVisibilityConstants.cs.
 public struct ScreenVisibilityConstants
 {
     public ViewRef view;
@@ -22,8 +22,8 @@ public struct ScreenVisibilityConstants
     public TextureRef depth;
     // The constants of the sky's occlusion.
     public uint occlusion;
-    // The half-size target: the part of the sky in red, and the depth along the view in green, 0 for none.
-    public uint target;
+    // The half-size picture: the part of the sky in red, and the depth along the view in green, 0 for none.
+    public uint output;
     // The normal of the prepass, whose alpha holds the flags of DeferredRendering/GBuffer.slang: a porous surface and a
     // stand-in are not solid, so they do not read this pass: the full-size pass gives each the porous path.
     public TextureRef normal;
@@ -32,7 +32,7 @@ public struct ScreenVisibilityConstants
 }
 
 // Whether the earlier writes of the image leave the opaque surface of a pixel any of the sky's light.
-bool is_sky_left(ImageRef image, uint2 pixel)
+bool IsSkyLeft(ImageRef image, uint2 pixel)
 {
     float4 earlier = image.LoadEarlier(pixel, 0u);
     return earlier.r > 0.0 || earlier.g > 0.0;
@@ -49,12 +49,12 @@ public void WriteScreenVisibility(uint3 id : SV_DispatchThreadID)
     if (any(float2(pixel) >= view.viewport.zw))
         return;
 
-    StorageRef target = { constants.target, 0u };
+    StorageRef output = { constants.output, 0u };
     float depth = constants.depth.Load(pixel, 0).r;
     // The sky has no surface, and a surface that does not read the pass needs no march.
-    if (depth <= 0.0 || is_not_solid_normal_flag(constants.normal.Load(pixel, 0).a))
+    if (depth <= 0.0 || IsNotSolidNormalFlag(constants.normal.Load(pixel, 0).a))
     {
-        target.Store(id.xy, float4(0.0));
+        output.Store(id.xy, float4(0.0));
         return;
     }
 
@@ -62,9 +62,9 @@ public void WriteScreenVisibility(uint3 id : SV_DispatchThreadID)
     // y, z and w are the image's table, slot and write.
     GpuConstants header = GetPassHeader();
     ImageRef image = { header.y, header.z, header.w, 0u };
-    if (!is_sky_left(image, uint2(pixel)))
+    if (!IsSkyLeft(image, uint2(pixel)))
     {
-        target.Store(id.xy, float4(0.0));
+        output.Store(id.xy, float4(0.0));
         return;
     }
 
@@ -77,10 +77,10 @@ public void WriteScreenVisibility(uint3 id : SV_DispatchThreadID)
     {
         float3 N = get_depth_normal(view, constants.depth, pixel, depth);
 
-        visibility = get_sky_horizons(occlusion, center, N, uv);
+        visibility = GetSkyHorizons(occlusion, center, N, uv);
     }
 
-    target.Store(id.xy, float4(visibility, view_z, 0.0, 0.0));
+    output.Store(id.xy, float4(visibility, view_z, 0.0, 0.0));
 }
 
 // What WriteSurfaceLayers writes at each layer of a pixel: the part of the sky that the surface sees, in each channel
@@ -95,17 +95,18 @@ struct SkyVisibilityWriter : ISurfaceWriter
     void StoreOpaque(GpuView view, uint2 pixel, float depth)
     {
         float visibility = 0.0;
-        if (is_sky_left(image, pixel))
+        if (IsSkyLeft(image, pixel))
         {
             float3 world_position = get_world_position(view, int2(pixel), depth);
             // A stand-in is not solid in the depths, as the half-size pass has it: it takes the porous path of
-            // get_sky_occlusion, as a porous surface does, with a normal from the world's geometry, not from the
+            // GetSkyOcclusion, as a porous surface does, with a normal from the world's geometry, not from the
             // depths or the prepass.
             float alpha = constants.normal.Load(pixel, 0).a;
-            bool is_stand_in = is_stand_in_normal_flag(alpha);
-            bool is_porous = is_stand_in || is_porous_normal_flag(alpha);
-            float3 N = is_stand_in ? get_stand_in_normal() : get_depth_normal(view, constants.depth, int2(pixel), depth);
-            visibility = get_sky_occlusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
+            bool is_stand_in = IsStandInNormalFlag(alpha);
+            bool is_porous = is_stand_in || IsPorousNormalFlag(alpha);
+            float3 N = is_stand_in ? GetStandInNormal()
+                : get_depth_normal(view, constants.depth, int2(pixel), depth);
+            visibility = GetSkyOcclusion(occlusion, world_position, N, is_porous, float2(pixel) + 0.5,
                 view.depth_ndc_to_view_z(depth));
         }
 
@@ -119,7 +120,7 @@ struct SkyVisibilityWriter : ISurfaceWriter
     void StoreLayer(GpuView view, uint2 pixel, uint layer, float depth, float3 N, uint mesh_flags)
     {
         float3 world_position = get_world_position(view, int2(pixel), depth);
-        float visibility = get_sky_occlusion(occlusion, world_position, N,
+        float visibility = GetSkyOcclusion(occlusion, world_position, N,
             (mesh_flags & MESH_FLAGS_POROUS_BIT) != 0u, float2(pixel) + 0.5,
             view.depth_ndc_to_view_z(depth));
         image.Store(pixel, layer, float4(visibility, visibility, visibility, 1.0));

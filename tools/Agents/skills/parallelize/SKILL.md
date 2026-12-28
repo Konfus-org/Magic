@@ -4,7 +4,7 @@
 | --- | --- |
 | swarm | Workers that build slices at the same time for one coordinator. |
 | coordinator | The session that plans a swarm, gives slices to its workers and merges the root branch. |
-| worker | A session that a coordinator starts: a coder that builds one slice. |
+| worker | A session that a coordinator starts, which builds one slice. |
 
 An effort is a swarm when the user asks for one, or when its list has four or more slices that do not depend on each
 other. A smaller effort runs one slice after the other (the slice skill).
@@ -45,7 +45,7 @@ together, as "Agree on a plan" of the [slice skill](../slice/SKILL.md) says:
 
 ## Split
 
-A slice of a swarm is what a coder writes and builds in one run of one hour. Give each slice:
+A slice of a swarm is what a worker writes and builds in one run of one hour. Give each slice:
 
 - Its mode and its check.
 - Its scope: the files and folders that it changes.
@@ -104,17 +104,17 @@ Keep the same `--model`. When the worker stops, its result comes to you as a new
 
 This is a hard rule.
 
-| Worker | Model and effort |
+| Agent | Model and effort |
 | --- | --- |
-| A coder or a fix | `--model sonnet --effort medium` |
-| A coder of a slice that the plan marks hard, such as shader or renderer work | `--model opus --effort medium` |
+| A worker, also for a fix | `--model sonnet --effort medium` |
+| A worker of a slice that the plan marks hard, such as shader or renderer work | `--model opus --effort medium` |
 | QA, the `qa` subagent | `opus`, set in its agent file |
 
 Give `--model` on each `claude -p`, also with `--resume`, and give each background agent a model of the table. Never
 give a worker a Fable or Mythos model, also when you run on one, and also for a hard slice. An agent hook refuses
 such a `claude -p`.
 
-Mark a slice hard in the plan before you start it. If a coder on `sonnet` fails a slice two times, mark the slice
+Mark a slice hard in the plan before you start it. If a worker on `sonnet` fails a slice two times, mark the slice
 hard.
 
 ## Read the state
@@ -130,7 +130,7 @@ Do what each stopped worker needs, by its state:
 | --- | --- |
 | `done` | Merge it into the root (below). |
 | `answered` | Do [Follow-ups](#follow-ups). |
-| `conflict` or `broken`, from your merge | Resume the coder with the reason: "Pull the root into your branch, apply both changes (Branches and Merges), fix the build, commit, and end with `done`." |
+| `conflict` or `broken`, from your merge | Resume the worker with the reason: "Pull the root into your branch, apply both changes (Branches and Merges), fix the build, commit, and end with `done`." |
 | `blocked` | Add its proposal and its questions to the queue for the user. If the block is a failure with a cause that is not proved, first start a spike that finds the cause. Give the user the choice of a fix only with that cause. |
 | `needs-profiling` | Add it to the profiling queue. |
 | `profiling-done` | End its turn. Resume it with "Continue your slice." |
@@ -149,8 +149,8 @@ Merge one slice at a time, fixes first. In your worktree, on the root:
 
 ### Profiling turns
 
-Only profiling waits for a turn. Give the turns one at a time, in the order of the queue. Resume the first coder
-with "Your profiling turn starts now." The turn ends when that coder stops. If it stopped without a release, release the turn
+Only profiling waits for a turn. Give the turns one at a time, in the order of the queue. Resume the first worker
+with "Your profiling turn starts now." The turn ends when that worker stops. If it stopped without a release, release the turn
 in its worktree (PROJECT.md "Profiling").
 
 ## Status
@@ -194,7 +194,7 @@ When a slice merges or answers, compare the plan with the result:
 - You can put slices in a new order or split them without a question.
 - Add a question to the queue before you drop a slice or change a decision. Do the same before you take a follow-up
   that needs a decision that is hard to reverse.
-- If a ready slice is in the same area, you can resume the same coder with it. Do this only while the coder built
+- If a ready slice is in the same area, you can resume the same worker with it. Do this only while the worker built
   fewer than three slices and its `CONTEXT` is less than half.
 
 ## Clean up and QA the root
@@ -204,7 +204,7 @@ For each swarm, when each slice merged or answered, do the steps "Clean up" and 
 These parts differ:
 
 - You do not write code. The branch pass is a fix slice, and its brief sets the scope to
-  `git diff <main checkout's branch>...<root>`. Each `REJECT:` line, each `ISSUE:` line and each `ASK:` line that
+  `git diff <merge target>...<root>`. Each `REJECT:` line, each `ISSUE:` line and each `ASK:` line that
   the user selects is a fix slice, without a question. Its brief is the fix of the cause.
 - QA is the `qa` subagent, not a `claude -p` worker.
 - Put the `ASK:` lines in the queue for the user as one multiple-select question. Give the place, the doubt and the

@@ -72,15 +72,15 @@ Compares with a stored reference that the scene has moved on from, which the tab
 knows that their change to the scene does not reach the picture.
 
 .PARAMETER Configuration
-The build configuration whose Magic runs. Optimize when not given: the waits count frames, and a Debug build draws
-about a third of them in the same time.
+The build configuration whose Magic runs: Debug, Optimize or Release. Optimize when not given: the waits count frames,
+and a Debug build draws about a third of them in the same time.
 
 .PARAMETER Blender
 The path of blender.exe.
 
 .PARAMETER Configure
-Settings for each load of Magic, as Key=Value, such as Rendering.Shadows.MaxSpotMaps=0: an A/B of a setting, or a tier,
-is a run with it and a run without, not a rebuild.
+Settings for each load of Magic, as `Category.Member=value`, such as `Rendering.Shadows.MaxSpotMaps=0`: an A/B of a
+setting, or a tier, is a run with it and a run without, not a rebuild.
 
 .EXAMPLE
 tools/Scripts/VisualTests.ps1 -View cabin-outside -Hour 12 -Tier Quick
@@ -182,70 +182,70 @@ function Get-LightCommands([double] $At) { return @("set Day.Hour $(Format-Numbe
 # Starts the measures of a job, each in a Blender of its own, and returns them for Complete-Measure: Magic against
 # its reference, with the frames of the two camera angles beside the view in the same call, and the settling and the
 # noise of each move. Each measure writes its rows and the pictures it wrote; this script judges none of them.
-function Start-Measure([object] $job) {
+function Start-Measure([object] $Job) {
     $notes = @()
-    $pose = @($job.Pose.position + $job.Pose.rotation | ForEach-Object { Format-Number $_ })
-    $metrics = Join-Path $job.Paths.Out 'metrics.json'
-    $angles = Join-Path $job.Work 'angles.json'
-    Write-JsonList $angles @($job.Places | Where-Object { $_.ContainsKey('side') } | ForEach-Object {
-        @{ label = $_.label; pose = @($_.pose); frames = @($job.Frames[$_.side]) }
+    $pose = @($Job.Pose.position + $Job.Pose.rotation | ForEach-Object { Format-Number $_ })
+    $metrics = Join-Path $Job.Paths.Out 'metrics.json'
+    $angles = Join-Path $Job.Work 'angles.json'
+    Write-JsonList $angles @($Job.Places | Where-Object { $_.ContainsKey('side') } | ForEach-Object {
+        @{ label = $_.label; pose = @($_.pose); frames = @($Job.Frames[$_.side]) }
     })
     # Magic's terms are compared with the reference's Cycles passes when the reference has them
     # (UpdateReferences.ps1 -Passes).
-    $terms = Join-Path $job.Work 'terms.json'
-    [IO.File]::WriteAllText($terms, ($job.Terms | ConvertTo-Json))
+    $terms = Join-Path $Job.Work 'terms.json'
+    [IO.File]::WriteAllText($terms, ($Job.Terms | ConvertTo-Json))
     $withTerms = @()
-    if (-not (Test-Path $job.Paths.Passes)) {
-        $notes += "   no Cycles passes of $($job.Paths.Name), so no term rows: render them with " +
+    if (-not (Test-Path $Job.Paths.Passes)) {
+        $notes += "   no Cycles passes of $($Job.Paths.Name), so no term rows: render them with " +
             'tools/Scripts/UpdateReferences.ps1 -Passes.'
     }
-    elseif (-not (Test-Path $job.Paths.Glass)) {
-        $notes += "   no glass mask of $($job.View.name), so no term rows: write it with " +
+    elseif (-not (Test-Path $Job.Paths.Glass)) {
+        $notes += "   no glass mask of $($Job.View.name), so no term rows: write it with " +
             'tools/Scripts/UpdateReferences.ps1 -Masks.'
     }
-    else { $withTerms = @('--terms', $terms, '--passes', $job.Paths.Passes, '--glass', $job.Paths.Glass) }
+    else { $withTerms = @('--terms', $terms, '--passes', $Job.Paths.Passes, '--glass', $Job.Paths.Glass) }
     # The measurements of a job go before the measure writes them, so that no run reads the rows of an older run.
     Remove-Item -Force -ErrorAction Ignore $metrics
-    $compare = Start-Blender $Blender 'Compare.py' (@('--view', $job.View.name, '--pose') + $pose +
-        @('--reference', $job.Paths.Picture, '--mask', $job.Paths.Mask, '--out', $job.Paths.Out,
+    $compare = Start-Blender $Blender 'Compare.py' (@('--view', $Job.View.name, '--pose') + $pose +
+        @('--reference', $Job.Paths.Picture, '--mask', $Job.Paths.Mask, '--out', $Job.Paths.Out,
             '--json', $metrics) +
-        @(if ($job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
-        @('--magic') + @($job.Frames['still'])) 900
+        @(if ($Job.Places.Count -gt 1) { @('--angles', $angles) }) + $withTerms +
+        @('--magic') + @($Job.Frames['still'])) 900
 
     # The Quick tier makes no move, so nothing measures the settling or the noise of one.
     $denoise = $null
     $settled = $null
-    if ($job.Moves.Count -gt 0) {
-        $list = Join-Path $job.Work 'moves.json'
-        Write-JsonList $list @($job.Moves | ForEach-Object {
+    if ($Job.Moves.Count -gt 0) {
+        $list = Join-Path $Job.Work 'moves.json'
+        Write-JsonList $list @($Job.Moves | ForEach-Object {
             @{ label = $_.label; revealed = $_.revealed
-                moving = @(if ($_.moving) { $job.Frames[$_.moving] })
-                held = @($job.Frames[$_.held]); still = @($job.Frames[$_.still]) }
+                moving = @(if ($_.moving) { $Job.Frames[$_.moving] })
+                held = @($Job.Frames[$_.held]); still = @($Job.Frames[$_.still]) }
         })
         # The frames of the moves take the same look as the comparison's pictures, and AgX is Blender's own curve,
         # so this measure runs under Blender too.
-        $settled = Join-Path $job.Paths.Out 'denoise.json'
+        $settled = Join-Path $Job.Paths.Out 'denoise.json'
         Remove-Item -Force -ErrorAction Ignore $settled
-        $denoise = Start-Blender $Blender 'MeasureDenoise.py' @('--moves', $list, '--out', $job.Paths.Out,
+        $denoise = Start-Blender $Blender 'MeasureDenoise.py' @('--moves', $list, '--out', $Job.Paths.Out,
             '--json', $settled) 1800
     }
-    return [pscustomobject]@{ Job = $job; Notes = $notes; Metrics = $metrics; Compare = $compare; Settled = $settled
+    return [pscustomobject]@{ Job = $Job; Notes = $notes; Metrics = $metrics; Compare = $compare; Settled = $settled
         Denoise = $denoise }
 }
 
 # Waits for the measures of a job that Start-Measure started, and adds their rows and the two rows that Magic
 # measures itself to the rows of the run.
-function Complete-Measure([object] $started) {
-    $job = $started.Job
+function Complete-Measure([object] $Started) {
+    $job = $Started.Job
     $pictures = [Collections.Generic.List[object]]::new()
-    $started.Notes | Write-Output
-    Wait-Blender $started.Compare |
+    $Started.Notes | Write-Output
+    Wait-Blender $Started.Compare |
         Where-Object { $_ -match '^(ratio|side|preview|flip|metrics|terms|noise|suspects|exposure)' } | Write-Output
-    $measured = @(Read-Json $started.Metrics)
-    if ($started.Denoise) {
-        Wait-Blender $started.Denoise | Out-Null
-        if (-not (Test-Path $started.Settled)) { throw "MeasureDenoise.py wrote no measurements for '$($job.Name)'." }
-        $measured += @(Read-Json $started.Settled)
+    $measured = @(Read-Json $Started.Metrics)
+    if ($Started.Denoise) {
+        Wait-Blender $Started.Denoise | Out-Null
+        if (-not (Test-Path $Started.Settled)) { throw "MeasureDenoise.py wrote no measurements for '$($job.Name)'." }
+        $measured += @(Read-Json $Started.Settled)
     }
 
     foreach ($written in $measured) {
@@ -259,15 +259,15 @@ function Complete-Measure([object] $started) {
     }
 
     # The two measures that Magic makes itself: the warnings and errors that `query log` counted during the job, and
-    # the GPU time that `query stats gpu` wrote.
+    # the GPU time that `query metrics gpu` wrote.
     $rows.Add([pscustomobject]@{ job = $job.Name; run = $job.Run; name = 'warnings and errors in the log'
         limit = 'logWarnings'; value = [double] $job.Warnings; note = '' })
     if ($job.Warnings -gt 0) { Write-Output "    see $(Join-Path $job.Paths.Out 'magic.log')" }
 
     # The GPU time of a frame, the mean of one second at the view before the first screenshot. A load that went at
     # the same time as another load of the run shared the GPU with it, so it has no such row.
-    $stats = (Get-Content -Raw (Join-Path $job.Work 'stats.json') | ConvertFrom-Json).stats
-    $frame = @($stats | Where-Object { $_ -like '*gpu.frame.duration: *' })
+    $gpuMetrics = (Get-Content -Raw (Join-Path $job.Work 'gpu-metrics.json') | ConvertFrom-Json).metrics
+    $frame = @($gpuMetrics | Where-Object { $_ -like '*gpu.frame.duration: *' })
     if ($frame.Count -gt 0 -and $job.Alone) {
         $rows.Add([pscustomobject]@{ job = $job.Name; run = $job.Run; name = 'GPU time of a frame in ms'
             limit = 'gpuFrameMs'; value = [double] (($frame[0] -split ': ')[1] -split ' ')[0]; note = '' })
@@ -299,15 +299,15 @@ function Wait-Load {
     return $load
 }
 
-# Gives each job of a load of Magic that ended its frames and its pictures, and measures the jobs. $isAlone is false
+# Gives each job of a load of Magic that ended its frames and its pictures, and measures the jobs. $IsAlone is false
 # when other loads of this run went at the same time.
-function Complete-Load([object] $load, [bool] $isAlone) {
-    $here = $load.Here
-    $names = $load.Names
-    $log = $load.Log
-    $pass = $load.Pass
-    $text = $load.Text
-    $seconds = ($load.Run.Process.ExitTime - $load.Run.Process.StartTime).TotalSeconds
+function Complete-Load([object] $Load, [bool] $IsAlone) {
+    $here = $Load.Here
+    $names = $Load.Names
+    $log = $Load.Log
+    $pass = $Load.Pass
+    $text = $Load.Text
+    $seconds = ($Load.Run.Process.ExitTime - $Load.Run.Process.StartTime).TotalSeconds
     Write-Output ([string]::Format($script:Invariant, '   the load of Magic took {0:0} s for {1} job(s).',
         $seconds, $here.Count))
 
@@ -409,7 +409,7 @@ function Complete-Load([object] $load, [bool] $isAlone) {
             Seconds = $seconds / $here.Count
             Warnings = $warnings
             Stale = $states[$paths.Name] -eq 'stale'
-            Alone = $isAlone
+            Alone = $IsAlone
         })
         $loaded.Add($jobs[$jobs.Count - 1])
     }
@@ -477,7 +477,7 @@ try {
                         "wait $(Format-Number $settings.waitSeconds.light)s")
                 }
                 $capture = Get-RunCommands $each $poses[$each.name] $settings $Tier $lights `
-                    (Join-Path $work 'stats.json') $changed
+                    (Join-Path $work 'gpu-metrics.json') $changed
                 # `open` returns before the domain is in, so the job's commands wait for it to load and to draw. A job
                 # whose domain the load holds opens nothing.
                 $domain = Get-ViewDomain $each
@@ -509,8 +509,8 @@ try {
 
             # Screenshot.ps1 runs in a process of its own, so that what the run prints is kept in a file. Magic stops
             # at the first error it logs, such as a shader that does not compile, and the run stops with it: a picture
-            # drawn with a part left out measures nothing. -Settle 0: the run settles after the commands have put the
-            # camera at a view, not before them. The time limit grows with the jobs of the load.
+            # drawn with a part left out measures nothing. -SettleFrames 0: the run settles after the commands have put
+            # the camera at a view, not before them. The time limit grows with the jobs of the load.
             $quoted = ($lines | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
             $runner = Join-Path $here[0].Work 'run.ps1'
             # Not $configure: PowerShell's names ignore case, so it would be the parameter itself.
@@ -520,7 +520,7 @@ try {
                 " -Configure @($asked)"
             } else { '' }
             Set-Content $runner ("& '$(Join-Path $scripts 'Screenshot.ps1')' -Configuration $Configuration " +
-                "-Settle 0 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
+                "-SettleFrames 0 -Seconds $(600 + 600 * $here.Count) -Size $($picture -join ',') " +
                 "-Project '$project'$settingsArgument -Commands @($quoted)")
             # When as many loads go as the machine lets, the next load starts as soon as one of them ends, and the
             # jobs of the load that ended are measured while Magic runs the next.

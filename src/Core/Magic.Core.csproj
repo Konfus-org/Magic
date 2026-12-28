@@ -11,19 +11,19 @@
     <InternalsVisibleTo Include="Magic" />
     <!-- The tests drive the render steps' order directly. -->
     <InternalsVisibleTo Include="Core.Tests" />
+    <!-- The tests of the host make a registered gem, which the host orders. -->
+    <InternalsVisibleTo Include="Host.Tests" />
     <!-- The test support makes Core's objects for the test of a gem, which cannot make them. -->
     <InternalsVisibleTo Include="Testing" />
   </ItemGroup>
   <ItemGroup>
     <!-- Where Magic's own assets are in the source, so that a development run reads them there. Empty in a release. -->
     <MagicBuildInfo Include="Resources" Value="$(MagicResourcesPath)" />
+    <MagicBuildInfo Include="ShadersFolder" Value="$(MagicShadersFolder)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Magic's own: no gem compiles against them or inherits them. The host carries them. -->
+    <PackageReference Include="System.CommandLine" PrivateAssets="all" />
     <PackageReference Include="System.IO.Hashing" PrivateAssets="all" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- The gems build their CLI commands with it, so it flows to them. -->
-    <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 </Project>

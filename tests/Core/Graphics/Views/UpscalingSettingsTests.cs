@@ -5,9 +5,12 @@ using Xunit;
 namespace Magic.Tests.Graphics.Views;
 
 /// <summary>
-/// The size of the picture that a view draws: the temporal filter draws at a scale of the target, each other filter
-/// draws a smaller picture, and the picture keeps the shape of the target.
+/// The size of the picture that a view draws, for each filter.
 /// </summary>
+/// <remarks>
+/// The temporal filter draws at a scale of the target, and each other filter draws a smaller picture. The picture keeps
+/// the shape of the target.
+/// </remarks>
 public sealed class UpscalingSettingsTests
 {
     [Fact]

@@ -1,15 +1,19 @@
 // The sun's screen-space shadow: a port of WriteScreenSpaceShadow in bend_sss_gpu.h of Bend Studio's screen-space
-// shadows (THIRD-PARTY-NOTICES.md), which Days Gone shipped for its sun. Each wave of 64 threads marches one ray of the
-// screen towards the sun through the depth buffer, and each thread writes the shadow of one pixel of it. It finds the
-// shadows that are smaller than a texel of the sun's cascades, such as the shade of a row of needles on the row below
-// it. ScreenSpaceShadows.cs gives the dispatches. Bend's options that are off by default (IgnoreEdgePixels,
-// UsePrecisionOffset, BilinearSamplingOffsetMode, UseEarlyOut and the debug outputs) are left out.
+// shadows, the download of 2 August 2023, Apache-2.0 (THIRD-PARTY-NOTICES.md), which Days Gone shipped for its sun.
+// Each wave of 64 threads marches one ray of the screen towards the sun through the depth buffer, and each thread
+// writes the shadow of one pixel of it. It finds the shadows that are smaller than a texel of the sun's cascades, such
+// as the shade of a row of needles on the row below it. ScreenSpaceShadows.cs gives the dispatches.
+//
+// Changes from the source:
+// - The options that are off by default (IgnoreEdgePixels, UsePrecisionOffset, BilinearSamplingOffsetMode, UseEarlyOut
+//   and the debug outputs) are left out.
+// - The depth is read with a load, where the source samples it with a border.
 module "CascadedShadows/ScreenSpaceShadows";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 
-// The twin of ScreenSpaceShadowsConstants in Constants.cs.
-public struct ScreenSpaceShadowsConstants
+// The twin of WriteScreenSpaceShadowConstants in WriteScreenSpaceShadowConstants.cs.
+public struct WriteScreenSpaceShadowConstants
 {
     // Bend's LightCoordinate: the sun's pixel, its depth, and the direction of the rays.
     public float4 light_coordinate;
@@ -40,7 +44,7 @@ static const float NEAR_DEPTH_VALUE = 1.0;
 groupshared float DepthData[READ_COUNT * WAVE_SIZE];
 
 // The depth at a pixel, or the far depth off the view: Bend's PointBorderSampler, whose border is the far depth.
-float load_depth(ScreenSpaceShadowsConstants constants, int2 pixel)
+float load_depth(WriteScreenSpaceShadowConstants constants, int2 pixel)
 {
     if (any(pixel < 0) || any(pixel >= int2(constants.size)))
         return FAR_DEPTH_VALUE;
@@ -106,7 +110,7 @@ void compute_wavefront_extents(float4 light_coordinate, int2 wave_offset, int3 g
 [numthreads(64, 1, 1)]
 public void WriteScreenSpaceShadow(uint3 group_id : SV_GroupID, uint3 group_thread : SV_GroupThreadID)
 {
-    ScreenSpaceShadowsConstants constants = LoadConstants<ScreenSpaceShadowsConstants>();
+    WriteScreenSpaceShadowConstants constants = LoadConstants<WriteScreenSpaceShadowConstants>();
     GpuConstants header = GetPassHeader();
     float4 light_coordinate = constants.light_coordinate;
     uint group_thread_id = group_thread.x;

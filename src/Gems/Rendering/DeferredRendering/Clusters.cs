@@ -4,12 +4,16 @@ using Magic.Graphics.Views;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The clusters of a view and the lights in each: a port of the CPU path of Bevy's
-/// <c>crates/bevy_light/src/cluster/assign.rs</c> (<c>assign_objects_to_clusters</c> and its helpers) and of
-/// <c>Clusters</c> and <c>ClusterConfig</c> in <c>crates/bevy_light/src/cluster/mod.rs</c>, Bevy v0.20.1, MIT or
-/// Apache-2.0 (THIRD-PARTY-NOTICES.md).
+/// The clusters of a view and the lights in each: a port of the CPU path of Bevy's light clusters.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The sources are <c>assign_objects_to_clusters</c> and its helpers in <c>cluster/assign.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_light/src/cluster/assign.rs), and
+/// <c>Clusters</c> and <c>ClusterConfig</c> in <c>cluster/mod.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_light/src/cluster/mod.rs), Bevy v0.20.1, MIT or
+/// Apache-2.0 (THIRD-PARTY-NOTICES.md).
+/// </para>
 /// <para>
 /// Changes from the source: the views are perspective and have no scale; the lights are the world's point, spot and
 /// rect lights, with no render layers; the cluster config is Bevy's default (<c>FixedZ</c> of 4096 clusters in 24
@@ -69,23 +73,6 @@ internal sealed class Clusters
 
     private float? _lastFrameFarthestZ;
 
-    private Vector2 _tileSize;
-
-    public UInt3 Dimensions { get; private set; }
-
-    /// <summary>
-    /// The cluster factors that the shader reads: xy the clusters per pixel, zw Bevy's
-    /// <c>calculate_cluster_factors</c>.
-    /// </summary>
-    public Vector4 Factors { get; private set; }
-
-    public int ClusterCount => (int)(Dimensions.X * Dimensions.Y * Dimensions.Z);
-
-    /// <summary>
-    /// How many light indices the clusters hold.
-    /// </summary>
-    public int IndexCount { get; private set; }
-
     /// <summary>
     /// Assigns each light of <paramref name="lights"/> to the clusters of the view that it reaches.
     /// </summary>
@@ -97,7 +84,11 @@ internal sealed class Clusters
     /// <param name="hasAreaLightLuts">
     /// Whether the shading has the table of the rect lights. Without it, no cluster gets a rect light.
     /// </param>
-    public void Assign(
+    /// <returns>
+    /// The clusters along each axis of the view, the cluster factors that the shader reads (xy the clusters per pixel,
+    /// zw Bevy's <c>calculate_cluster_factors</c>), and how many light indices the clusters hold.
+    /// </returns>
+    public (UInt3 Dimensions, Vector4 Factors, int IndexCount) Assign(
         Matrix4x4 viewFromWorld,
         Matrix4x4 clipFromView,
         Vector2 screenSize,
@@ -111,22 +102,13 @@ internal sealed class Clusters
         Matrix4x4 clipFromViewBevy = _flipZ * clipFromView;
         Matrix4x4.Invert(clipFromViewBevy, out Matrix4x4 viewFromClip);
 
-        UInt3 requested = DimensionsForScreenSize(screenSize);
+        UInt3 requested = GetRequestedDimensions(screenSize);
         float farZ = _lastFrameFarthestZ ?? DefaultFarDepth;
         // NOTE: Ensure the far_z is at least as far as the first_depth_slice to avoid clustering problems.
         farZ = MathF.Max(farZ, FirstSliceDepth);
         Vector2 clusterFactors = CalculateClusterFactors(FirstSliceDepth, farZ, requested.Z);
-        Update(screenSize, requested);
-        UInt3 dimensions = Dimensions;
-        Factors = new Vector4(
-            dimensions.X / screenSize.X,
-            dimensions.Y / screenSize.Y,
-            clusterFactors.X,
-            clusterFactors.Y
-        );
-
-        int clusterCount = ClusterCount;
-        ResetForNewFrame(clusterCount, lights.Length);
+        (UInt3 dimensions, Vector2 tileSize) = GetDimensions(screenSize, requested);
+        ResetForNewFrame(dimensions, lights.Length);
         float farthestZ = 0;
         Vector4 viewFromWorldRow2 = new(
             viewFromWorldBevy.M13,
@@ -188,7 +170,7 @@ internal sealed class Clusters
             Vector3 centerView = Vector3.Transform(clusterableObjectSphere.Center, viewFromWorldBevy);
 
             // note: caching seems to be slower than calling twice for this aabb calculation
-            (Vector3 aabbMin, Vector3 aabbMax) = ClusterSpaceClusterableObjectAabb(
+            (Vector3 aabbMin, Vector3 aabbMax) = GetClusterSpaceAabb(
                 viewFromWorldBevy,
                 clipFromViewBevy,
                 clusterableObjectSphere
@@ -234,10 +216,12 @@ internal sealed class Clusters
                 viewClusterableObjectSphere.Center.Z
             );
             uint? zCenter = objectCenterNdc.Z <= 1 ? clusterCoordinates.Z : null;
-            uint? yCenter =
-                objectCenterNdc.Y > 1 ? null
-                : objectCenterNdc.Y < -1 ? dimensions.Y + 1
-                : clusterCoordinates.Y;
+            uint? yCenter = objectCenterNdc.Y switch
+            {
+                > 1 => null,
+                < -1 => dimensions.Y + 1,
+                _ => clusterCoordinates.Y,
+            };
             _lightBounds[_lightBoundCount++] = new LightBounds(
                 light,
                 viewClusterableObjectSphere,
@@ -253,52 +237,59 @@ internal sealed class Clusters
         _lastFrameFarthestZ = farthestZ;
 
         // The z slices, in order: each writes only its own clusters, and takes the lights in their order.
+        ClusterGrid grid = new(farZ, screenSize, viewFromClip, dimensions, tileSize);
         for (int z = 0; z < dimensions.Z; z++)
         {
-            AssignSlice(z, farZ, screenSize, viewFromClip);
+            AssignSlice(z, grid);
         }
-        IndexCount = 0;
+
+        int indexCount = 0;
         for (int z = 0; z < dimensions.Z; z++)
         {
-            IndexCount += _slicePairCounts[z];
+            indexCount += _slicePairCounts[z];
         }
+
+        Vector4 factors = new(
+            dimensions.X / screenSize.X,
+            dimensions.Y / screenSize.Y,
+            clusterFactors.X,
+            clusterFactors.Y
+        );
+
+        return (dimensions, factors, indexCount);
     }
 
     /// <summary>
     /// Writes the offset and the counts of each cluster, two <c>uint4</c> each, and the light indices of all of them,
     /// as Bevy's <c>prepare_clusters</c> does.
     /// </summary>
-    public void Write(Span<UInt4> offsetsAndCounts, Span<uint> indices)
+    /// <remarks>
+    /// <paramref name="dimensions"/> is what <see cref="Assign"/> returned.
+    /// </remarks>
+    public void Write(UInt3 dimensions, Span<UInt4> offsetsAndCounts, Span<uint> indices)
     {
         // Most clusters have no light, and a cluster with no light reads no index: one clear writes them all, and only
         // the clusters of the pairs get an offset, at their first pair. A cluster's run of indices can be anywhere, as
         // the shader reads its offset.
-        offsetsAndCounts[..(ClusterCount * 2)].Clear();
-        _nextIndex.AsSpan(0, ClusterCount).Fill(-1);
+        offsetsAndCounts.Clear();
+        _nextIndex.AsSpan(0, offsetsAndCounts.Length / 2).Fill(-1);
         int offset = 0;
 
         // The pairs are in the order added, and a cluster is in one slice only, so each cluster's lights keep their
         // order.
-        for (int z = 0; z < Dimensions.Z; z++)
+        for (int z = 0; z < dimensions.Z; z++)
         {
             ReadOnlySpan<(int Cluster, int Light)> pairs = _slicePairs[z].AsSpan(0, _slicePairCounts[z]);
             foreach ((int cluster, int light) in pairs)
             {
-                if (_nextIndex[cluster] < 0)
-                {
-                    (uint points, uint spots, uint rects) = _counts[cluster];
-                    offsetsAndCounts[cluster * 2] = new UInt4((uint)offset, points, spots, rects);
-                    _nextIndex[cluster] = offset;
-                    offset += (int)(points + spots + rects);
-                }
-
+                EnsureOffset(cluster, offsetsAndCounts, ref offset);
                 indices[_nextIndex[cluster]++] = (uint)light;
             }
         }
     }
 
     // Bevy's ClusterConfig::dimensions_for_screen_size for FixedZ.
-    private static UInt3 DimensionsForScreenSize(Vector2 screenSize)
+    private static UInt3 GetRequestedDimensions(Vector2 screenSize)
     {
         float aspectRatio = screenSize.X / screenSize.Y;
         float perLayer = TotalClusters / (float)ZSlices;
@@ -320,6 +311,25 @@ internal sealed class Clusters
         }
 
         return new UInt3(x, y, ZSlices);
+    }
+
+    // Bevy's Clusters::update: the clusters along each axis of the view, and the pixels of a tile of them.
+    private static (UInt3 Dimensions, Vector2 TileSize) GetDimensions(Vector2 screenSize, UInt3 requestedDimensions)
+    {
+        Vector2 tileSize = Vector2.Max(
+            new Vector2(
+                MathF.Ceiling(screenSize.X / requestedDimensions.X),
+                MathF.Ceiling(screenSize.Y / requestedDimensions.Y)
+            ),
+            Vector2.One
+        );
+        UInt3 dimensions = new(
+            Math.Max((uint)MathF.Ceiling(screenSize.X / tileSize.X), 1),
+            Math.Max((uint)MathF.Ceiling(screenSize.Y / tileSize.Y), 1),
+            Math.Max(requestedDimensions.Z, 1)
+        );
+
+        return (dimensions, tileSize);
     }
 
     private static Vector2 CalculateClusterFactors(float near, float far, float zSlices)
@@ -360,10 +370,10 @@ internal sealed class Clusters
             clusterDimensions.Z == 1 ? -zFar : -zNear * MathF.Pow(zFarOverZNear, ijkf.Z / (clusterDimensions.Z - 1));
 
         // Calculate the four intersection points of the min and max points with the cluster near and far planes
-        Vector3 pMinNear = LineIntersectionToZPlane(Vector3.Zero, ToVector3(pMin4), clusterNear);
-        Vector3 pMinFar = LineIntersectionToZPlane(Vector3.Zero, ToVector3(pMin4), clusterFar);
-        Vector3 pMaxNear = LineIntersectionToZPlane(Vector3.Zero, ToVector3(pMax4), clusterNear);
-        Vector3 pMaxFar = LineIntersectionToZPlane(Vector3.Zero, ToVector3(pMax4), clusterFar);
+        Vector3 pMinNear = IntersectZPlane(Vector3.Zero, ToVector3(pMin4), clusterNear);
+        Vector3 pMinFar = IntersectZPlane(Vector3.Zero, ToVector3(pMin4), clusterFar);
+        Vector3 pMaxNear = IntersectZPlane(Vector3.Zero, ToVector3(pMax4), clusterNear);
+        Vector3 pMaxFar = IntersectZPlane(Vector3.Zero, ToVector3(pMax4), clusterFar);
 
         Vector3 clusterMin = Vector3.Min(Vector3.Min(pMinNear, pMinFar), Vector3.Min(pMaxNear, pMaxFar));
         Vector3 clusterMax = Vector3.Max(Vector3.Max(pMinNear, pMinFar), Vector3.Max(pMaxNear, pMaxFar));
@@ -399,10 +409,11 @@ internal sealed class Clusters
         return UInt3.Min(new UInt3(x, y, zSlice), clusterDimensions - new UInt3(1, 1, 1));
     }
 
+    // Bevy's cluster_space_clusterable_object_aabb.
     // Calculate bounds for the clusterable object using a view space aabb.
     // Returns: A `(Vec3, Vec3)` containing minimum and maximum with `X` and `Y` in normalized device coordinates with
     // range `[-1, 1]` and `Z` in view space, with range `[-inf, -f32::MIN_POSITIVE]`.
-    private static (Vector3 Min, Vector3 Max) ClusterSpaceClusterableObjectAabb(
+    private static (Vector3 Min, Vector3 Max) GetClusterSpaceAabb(
         Matrix4x4 viewFromWorld,
         Matrix4x4 clipFromView,
         Sphere clusterableObjectSphere
@@ -452,7 +463,8 @@ internal sealed class Clusters
         return ToVector3(clip) / clip.W;
     }
 
-    private static Vector3 LineIntersectionToZPlane(Vector3 origin, Vector3 p, float z)
+    // Bevy's line_intersection_to_z_plane.
+    private static Vector3 IntersectZPlane(Vector3 origin, Vector3 p, float z)
     {
         Vector3 v = p - origin;
         float t = (z - Vector3.Dot(Vector3.UnitZ, origin)) / Vector3.Dot(Vector3.UnitZ, v);
@@ -528,7 +540,7 @@ internal sealed class Clusters
         return true;
     }
 
-    private static Vector3 ToVector3(Vector4 v) => new(v.X, v.Y, v.Z);
+    private static Vector3 ToVector3(Vector4 value) => new(value.X, value.Y, value.Z);
 
     private static Sphere ToSphere(Aabb aabb) => new(aabb.Center, aabb.HalfExtents.Length());
 
@@ -548,36 +560,37 @@ internal sealed class Clusters
         pairs[count++] = (cluster, light);
     }
 
+    // Gives a cluster its offset and its counts, and moves offset past its lights, when it has none yet.
+    private void EnsureOffset(int cluster, Span<UInt4> offsetsAndCounts, ref int offset)
+    {
+        if (_nextIndex[cluster] >= 0)
+            return;
+
+        (uint points, uint spots, uint rects) = _counts[cluster];
+        offsetsAndCounts[cluster * 2] = new UInt4((uint)offset, points, spots, rects);
+        _nextIndex[cluster] = offset;
+        offset += (int)(points + spots + rects);
+    }
+
     // The z loop of Bevy's light loop for slice zIndex: the clusters of the slice, which no other slice writes.
-    private void AssignSlice(int zIndex, float farZ, Vector2 screenSize, Matrix4x4 viewFromClip)
+    private void AssignSlice(int zIndex, in ClusterGrid grid)
     {
         uint z = (uint)zIndex;
-        UInt3 dimensions = Dimensions;
         (int Cluster, int Light)[] pairs = _slicePairs[zIndex];
         int pairCount = 0;
         for (int i = 0; i < _lightBoundCount; i++)
         {
-            (
-                int light,
-                Sphere viewClusterableObjectSphere,
-                UInt3 minCluster,
-                UInt3 maxCluster,
-                uint? zCenter,
-                uint? yCenter,
-                (Vector3 Direction, float Sin, float Cos)? spotLightDirSinCos,
-                bool isRect
-            ) = _lightBounds[i];
-            if (z < minCluster.Z || z > maxCluster.Z)
+            ref readonly LightBounds bounds = ref _lightBounds[i];
+            if (z < bounds.MinCluster.Z || z > bounds.MaxCluster.Z)
                 continue;
 
-            float range = viewClusterableObjectSphere.Radius;
-            Sphere zObject = viewClusterableObjectSphere;
-            if (zCenter is not { } zc || z != zc)
+            Sphere zObject = bounds.ViewSphere;
+            if (bounds.ZCenter is not { } zc || z != zc)
             {
                 // The z plane closer to the clusterable object has the
                 // larger radius circle where the light sphere
                 // intersects the z plane.
-                HalfSpace zPlane = zCenter is { } zcLess && z < zcLess ? _zPlanes[z + 1] : _zPlanes[z];
+                HalfSpace zPlane = bounds.ZCenter is { } zcLess && z < zcLess ? _zPlanes[z + 1] : _zPlanes[z];
 
                 // Project the sphere to this z plane and use its radius as the radius of a
                 // new, refined sphere.
@@ -585,100 +598,9 @@ internal sealed class Clusters
                     continue;
             }
 
-            for (uint y = minCluster.Y; y <= maxCluster.Y; y++)
+            for (uint y = bounds.MinCluster.Y; y <= bounds.MaxCluster.Y; y++)
             {
-                Sphere yObject = zObject;
-                if (yCenter is not { } yc || y != yc)
-                {
-                    // The y plane closer to the clusterable object has
-                    // the larger radius circle where the light sphere
-                    // intersects the y plane.
-                    HalfSpace yPlane = yCenter is { } ycLess && y < ycLess ? _yPlanes[y + 1] : _yPlanes[y];
-
-                    // Project the refined sphere to this y plane and use its radius as the
-                    // radius of a new, even more refined sphere.
-                    if (!ProjectToPlaneY(ref yObject, yPlane))
-                        continue;
-                }
-
-                // Loop from the left to find the first affected cluster
-                uint minX = minCluster.X;
-                while (minX < maxCluster.X && -GetDistanceX(_xPlanes[minX + 1], yObject.Center) + yObject.Radius <= 0)
-                {
-                    minX++;
-                }
-
-                // Loop from the right to find the last affected cluster
-                uint maxX = maxCluster.X;
-                while (maxX > minX && GetDistanceX(_xPlanes[(int)maxX], yObject.Center) + yObject.Radius <= 0)
-                {
-                    maxX--;
-                }
-
-                int clusterIndex = (int)((((y * dimensions.X) + minX) * dimensions.Z) + z);
-                if (spotLightDirSinCos is { } spot)
-                {
-                    for (uint x = minX; x <= maxX; x++)
-                    {
-                        // further culling for spot lights
-                        // get or initialize cluster bounding sphere
-                        if (!_hasClusterAabbSphere[clusterIndex])
-                        {
-                            _clusterAabbSpheres[clusterIndex] = ToSphere(
-                                ComputeAabbForCluster(
-                                    FirstSliceDepth,
-                                    farZ,
-                                    _tileSize,
-                                    screenSize,
-                                    viewFromClip,
-                                    dimensions,
-                                    new UInt3(x, y, z)
-                                )
-                            );
-                            _hasClusterAabbSphere[clusterIndex] = true;
-                        }
-
-                        Sphere clusterAabbSphere = _clusterAabbSpheres[clusterIndex];
-
-                        // test -- based on https://bartwronski.com/2017/04/13/cull-that-cone/
-                        Vector3 spotLightOffset = viewClusterableObjectSphere.Center - clusterAabbSphere.Center;
-                        float spotLightDistSq = spotLightOffset.LengthSquared();
-                        float v1Len = Vector3.Dot(spotLightOffset, spot.Direction);
-                        float distanceClosestPoint =
-                            (spot.Cos * MathF.Sqrt(spotLightDistSq - (v1Len * v1Len))) - (v1Len * spot.Sin);
-                        bool angleCull = distanceClosestPoint > clusterAabbSphere.Radius;
-                        bool frontCull = v1Len > clusterAabbSphere.Radius + range;
-                        bool backCull = v1Len < -clusterAabbSphere.Radius;
-                        if (!angleCull && !frontCull && !backCull)
-                        {
-                            // this cluster is affected by the spot light
-                            Add(ref pairs, ref pairCount, clusterIndex, light);
-                            _counts[clusterIndex].Spots++;
-                        }
-
-                        clusterIndex += (int)dimensions.Z;
-                    }
-                }
-                else if (isRect)
-                {
-                    // This might be worth refining to cull clusters behind the light
-                    for (uint x = minX; x <= maxX; x++)
-                    {
-                        Add(ref pairs, ref pairCount, clusterIndex, light);
-                        _counts[clusterIndex].Rects++;
-                        clusterIndex += (int)dimensions.Z;
-                    }
-                }
-                else
-                {
-                    for (uint x = minX; x <= maxX; x++)
-                    {
-                        // all clusters within range are affected by point lights
-                        Add(ref pairs, ref pairCount, clusterIndex, light);
-                        _counts[clusterIndex].Points++;
-                        clusterIndex += (int)dimensions.Z;
-                    }
-                }
+                AssignRow(y, z, bounds, zObject, grid, ref pairs, ref pairCount);
             }
         }
 
@@ -686,34 +608,141 @@ internal sealed class Clusters
         _slicePairCounts[zIndex] = pairCount;
     }
 
-    // Bevy's Clusters::update.
-    private void Update(Vector2 screenSize, UInt3 requestedDimensions)
+    // The y loop's body of Bevy's light loop: the clusters of row y of slice z that a light reaches. zObject is the
+    // light's sphere, refined to the slice.
+    private void AssignRow(
+        uint y,
+        uint z,
+        in LightBounds bounds,
+        Sphere zObject,
+        in ClusterGrid grid,
+        ref (int Cluster, int Light)[] pairs,
+        ref int pairCount
+    )
     {
-        Vector2 tileSize = Vector2.Max(
-            new Vector2(
-                MathF.Ceiling(screenSize.X / requestedDimensions.X),
-                MathF.Ceiling(screenSize.Y / requestedDimensions.Y)
-            ),
-            Vector2.One
-        );
-        _tileSize = tileSize;
-        Dimensions = new UInt3(
-            Math.Max((uint)MathF.Ceiling(screenSize.X / tileSize.X), 1),
-            Math.Max((uint)MathF.Ceiling(screenSize.Y / tileSize.Y), 1),
-            Math.Max(requestedDimensions.Z, 1)
-        );
+        Sphere yObject = zObject;
+        if (bounds.YCenter is not { } yc || y != yc)
+        {
+            // The y plane closer to the clusterable object has
+            // the larger radius circle where the light sphere
+            // intersects the y plane.
+            HalfSpace yPlane = bounds.YCenter is { } ycLess && y < ycLess ? _yPlanes[y + 1] : _yPlanes[y];
+
+            // Project the refined sphere to this y plane and use its radius as the
+            // radius of a new, even more refined sphere.
+            if (!ProjectToPlaneY(ref yObject, yPlane))
+                return;
+        }
+
+        // Loop from the left to find the first affected cluster
+        uint minX = bounds.MinCluster.X;
+        while (minX < bounds.MaxCluster.X && -GetDistanceX(_xPlanes[minX + 1], yObject.Center) + yObject.Radius <= 0)
+        {
+            minX++;
+        }
+
+        // Loop from the right to find the last affected cluster
+        uint maxX = bounds.MaxCluster.X;
+        while (maxX > minX && GetDistanceX(_xPlanes[(int)maxX], yObject.Center) + yObject.Radius <= 0)
+        {
+            maxX--;
+        }
+
+        int clusterIndex = (int)((((y * grid.Dimensions.X) + minX) * grid.Dimensions.Z) + z);
+        if (bounds.Spot is { } spot)
+        {
+            AddSpotLight(clusterIndex, minX, maxX, y, z, bounds, spot, grid, ref pairs, ref pairCount);
+        }
+        else if (bounds.IsRect)
+        {
+            // This might be worth refining to cull clusters behind the light
+            for (uint x = minX; x <= maxX; x++)
+            {
+                Add(ref pairs, ref pairCount, clusterIndex, bounds.Light);
+                _counts[clusterIndex].Rects++;
+                clusterIndex += (int)grid.Dimensions.Z;
+            }
+        }
+        else
+        {
+            for (uint x = minX; x <= maxX; x++)
+            {
+                // all clusters within range are affected by point lights
+                Add(ref pairs, ref pairCount, clusterIndex, bounds.Light);
+                _counts[clusterIndex].Points++;
+                clusterIndex += (int)grid.Dimensions.Z;
+            }
+        }
+    }
+
+    // Adds a spot light to the clusters from minX to maxX of row y of slice z that its cone reaches. clusterIndex is
+    // the cluster at minX.
+    private void AddSpotLight(
+        int clusterIndex,
+        uint minX,
+        uint maxX,
+        uint y,
+        uint z,
+        in LightBounds bounds,
+        (Vector3 Direction, float Sin, float Cos) spot,
+        in ClusterGrid grid,
+        ref (int Cluster, int Light)[] pairs,
+        ref int pairCount
+    )
+    {
+        for (uint x = minX; x <= maxX; x++)
+        {
+            // further culling for spot lights
+            // get or initialize cluster bounding sphere
+            if (!_hasClusterAabbSphere[clusterIndex])
+            {
+                _clusterAabbSpheres[clusterIndex] = ToSphere(
+                    ComputeAabbForCluster(
+                        FirstSliceDepth,
+                        grid.FarZ,
+                        grid.TileSize,
+                        grid.ScreenSize,
+                        grid.ViewFromClip,
+                        grid.Dimensions,
+                        new UInt3(x, y, z)
+                    )
+                );
+                _hasClusterAabbSphere[clusterIndex] = true;
+            }
+
+            Sphere clusterAabbSphere = _clusterAabbSpheres[clusterIndex];
+
+            // test -- based on https://bartwronski.com/2017/04/13/cull-that-cone/
+            Vector3 spotLightOffset = bounds.ViewSphere.Center - clusterAabbSphere.Center;
+            float spotLightDistSq = spotLightOffset.LengthSquared();
+            float v1Len = Vector3.Dot(spotLightOffset, spot.Direction);
+            float distanceClosestPoint =
+                (spot.Cos * MathF.Sqrt(spotLightDistSq - (v1Len * v1Len))) - (v1Len * spot.Sin);
+            bool angleCull = distanceClosestPoint > clusterAabbSphere.Radius;
+            bool frontCull = v1Len > clusterAabbSphere.Radius + bounds.ViewSphere.Radius;
+            bool backCull = v1Len < -clusterAabbSphere.Radius;
+            if (!angleCull && !frontCull && !backCull)
+            {
+                // this cluster is affected by the spot light
+                Add(ref pairs, ref pairCount, clusterIndex, bounds.Light);
+                _counts[clusterIndex].Spots++;
+            }
+
+            clusterIndex += (int)grid.Dimensions.Z;
+        }
     }
 
     // Bevy's Clusters::reset_for_new_frame, with the arrays kept to be filled again, and the cluster bounding spheres
     // of Bevy's assign_objects_to_clusters made empty.
-    private void ResetForNewFrame(int clusterCount, int lightCount)
+    private void ResetForNewFrame(UInt3 dimensions, int lightCount)
     {
+        int clusterCount = (int)(dimensions.X * dimensions.Y * dimensions.Z);
         EnsureLength(ref _lightBounds, lightCount);
         _lightBoundCount = 0;
-        if (_slicePairs.Length < Dimensions.Z)
+        if (_slicePairs.Length < dimensions.Z)
         {
-            Array.Resize(ref _slicePairs, (int)Dimensions.Z);
-            Array.Resize(ref _slicePairCounts, (int)Dimensions.Z);
+            Array.Resize(ref _slicePairs, (int)dimensions.Z);
+            Array.Resize(ref _slicePairCounts, (int)dimensions.Z);
             for (int z = 0; z < _slicePairs.Length; z++)
             {
                 _slicePairs[z] ??= [];
@@ -744,6 +773,16 @@ internal sealed class Clusters
         uint? YCenter,
         (Vector3 Direction, float Sin, float Cos)? Spot,
         bool IsRect
+    );
+
+    // The view that a frame divides into clusters: the far z of the slices, the pixels of the view, and the pixels of a
+    // tile of clusters.
+    private readonly record struct ClusterGrid(
+        float FarZ,
+        Vector2 ScreenSize,
+        Matrix4x4 ViewFromClip,
+        UInt3 Dimensions,
+        Vector2 TileSize
     );
 
     private readonly record struct Aabb(Vector3 Center, Vector3 HalfExtents)

@@ -164,7 +164,7 @@ def kill_tree(process):
 
 
 def run_magic(project_path, lines, seconds=600, magic=None):
-    """Runs Magic on the project with no window and gives it the console lines. The run ends at the first error that
+    """Runs Magic on the project with no window and gives it the CLI lines. The run ends at the first error that
     Magic logs, and that is an error here too. A line that needs an answer writes it to a file with --out. A run still
     going at the time limit is killed."""
     arguments = [magic_path(magic), 'open', os.path.abspath(project_path), '--headless', 'true', '--fail-on-error']
@@ -174,7 +174,7 @@ def run_magic(project_path, lines, seconds=600, magic=None):
         printed = started.communicate('\n'.join([*lines, 'exit']) + '\n', timeout=seconds)[0]
     except subprocess.TimeoutExpired:
         kill_tree(started)
-        raise ValueError(f'Magic ran {lines} on {project_path} for more than {seconds} s, so the run was ended.')
+        raise ValueError(f'Magic ran {lines} on {project_path} for more than {seconds} s, so it was killed.')
     if started.returncode != 0:
         raise ValueError(f'Magic did not run {lines} on {project_path}:\n{printed[-4000:]}')
 
@@ -205,7 +205,7 @@ def file_state(paths, under):
 
 def program_state(program):
     """What an answer of Magic depends on in the build that answers it: the program, and each .dll under its folder,
-    which is where the gems and the project's own code stand (Projects/GemRegistry.cs). A gem that was built again
+    which is where the gems and the project's own code stand (`GemRegistry`). A gem that was built again
     answers another way, and the program's own file does not change with it."""
     folder = os.path.dirname(os.path.abspath(program))
     found = [os.path.abspath(program)]
@@ -216,7 +216,7 @@ def program_state(program):
 
 def settings_state(project_path):
     """What an answer of Magic depends on in the settings of the project: the file that the engine keeps for this
-    user under the project's name, Settings.json (Projects/Settings.cs). A setting saved in a run before this one
+    user under the project's name, Settings.json (`Settings`). A setting saved in a run before this one
     stands there, and a query answers by it."""
     name = json.load(open(project_path, encoding='utf-8-sig')).get('name', '')
     folder = os.path.join(user_folder(), name)
@@ -257,8 +257,8 @@ def write_answers(entry, answers):
 
 
 def run_queries(project_path, steps):
-    """What each query of Magic answers, in the order asked. A step is the console lines to run and the query to
-    answer, as ('query components',) or ('set Day.Hour 12', 'wait 2s', 'query Sky.Sun'). One headless
+    """What each query of Magic answers, in the order asked. A step is the CLI lines to run and the query to
+    answer, as ('query components',) or ('set Day.Hour 12', 'wait 2s', 'query Rendering.Sky.Sun'). One headless
     run of Magic answers every step: each query writes its JSON to a file with --out, and this reads it back. The
     answers are kept, so the same steps on a project that nothing changed start Magic no second time."""
     program = magic_path()

@@ -1,23 +1,23 @@
 // The pass that runs one pixel effect (Effect/IPixelEffect.slang) over the picture of a view: it reads the picture
-// before the effect, and writes the effect's colour mixed with it by the weight of the effect at the camera.
+// before the effect, and writes the effect's color mixed with it by the weight of the effect at the camera.
 module "PostProcessing/PixelEffect";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import PostProcessing.Effect.IPixelEffect;
 
-// The twin of PixelEffectConstants in Constants.cs. The pass header's x is the buffer of these rows, and
-// its y the row of this pass.
-public struct PixelEffectConstants
+// The twin of ApplyPixelEffectConstants in ApplyPixelEffectConstants.cs. The pass header's x is the buffer of
+// these rows, and its y the row of this pass.
+public struct ApplyPixelEffectConstants
 {
     // The picture before the effect.
     public TextureRef source;
     // Linear, clamped.
     public SamplerRef sampler;
     // The picture after the effect, which the pass writes.
-    public uint destination;
+    public uint output;
     // The params of the effect, as the volumes at the camera blend them, and where they start in bytes.
     public BufferRef params;
-    public uint paramsOffset;
+    public uint params_offset;
     // How much of the effect holds at the camera, from 0 to 1.
     public float weight;
 }
@@ -27,10 +27,10 @@ public struct PixelEffectConstants
 public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThreadID)
 {
     GpuConstants header = GetPassHeader();
-    ArrayRef<PixelEffectConstants> rows = { header.x };
-    PixelEffectConstants constants = rows[header.y];
-    StorageRef destination = { constants.destination, 0u };
-    uint2 size = destination.GetSize();
+    ArrayRef<ApplyPixelEffectConstants> rows = { header.x };
+    ApplyPixelEffectConstants constants = rows[header.y];
+    StorageRef output = { constants.output, 0u };
+    uint2 size = output.GetSize();
     if (any(id.xy >= size))
         return;
 
@@ -41,6 +41,6 @@ public void ApplyPixelEffect<TEffect : IPixelEffect>(uint3 id : SV_DispatchThrea
     inputs.size = float2(size);
     inputs.source = constants.source;
     inputs.sampler = constants.sampler;
-    TEffect effect = constants.params.Load<TEffect>(constants.paramsOffset);
-    destination.Store(id.xy, lerp(inputs.color, effect.Apply(inputs), constants.weight));
+    TEffect effect = constants.params.Load<TEffect>(constants.params_offset);
+    output.Store(id.xy, lerp(inputs.color, effect.Apply(inputs), constants.weight));
 }

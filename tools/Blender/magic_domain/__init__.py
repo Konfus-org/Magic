@@ -19,22 +19,22 @@
 # - The disc of the sun and of the moon. Magic draws it in the light's luminance, which is its illuminance over the
 #   solid angle of the disc (Sky/ProceduralSky.slang). This add-on draws no disc, so the sun in frame is black here and
 #   bright in Magic.
-# - The sky's colour and brightness. Magic's sky is the colours of the sky material, times 30 000 nits, the Sky
+# - The sky's color and brightness. Magic's sky is the colors of the sky material, times 30 000 nits, the Sky
 #   component's brightness and the luminance of the light over that of the full sun (Renderer.cs of the Sky gem).
 #   Blender's sky is Blender's air, and only its brightness can be set, so its tint is its own. The brightness here is
 #   the light's brightest channel times the Sky component's brightness (lights.sky_strength).
 # - The light of the sun through the air. This add-on dims the sun lamp by the transmittance of the Earth's air
-#   (lights.air_transmittance). Magic does not: its light is the colour of the light times its intensity, and nothing
+#   (lights.air_transmittance). Magic does not: its light is the color of the light times its intensity, and nothing
 #   when the light is below the horizon (Sun.cs, Pick).
-# - A point light near its bulb. Magic takes the distance to the bulb's centre (DeferredRendering/PbrLighting.slang);
+# - A point light near its bulb. Magic takes the distance to the bulb's center (DeferredRendering/PbrLighting.slang);
 #   Cycles takes the distance to a point on the bulb's face. Past about ten radii the two agree to under a percent.
 # - The reach of a rect light. Magic fades the light of the whole rectangle by the distance from the surface to the
-#   centre of the rectangle (Bevy's getRangeFalloff, DeferredRendering/PbrLighting.slang). Cycles fades each ray of the
+#   center of the rectangle (Bevy's getRangeFalloff, DeferredRendering/PbrLighting.slang). Cycles fades each ray of the
 #   area lamp by the ray's own length, from the surface to a point of the rectangle (lights.place_rect_light), so the
 #   fade is not one value for the whole rectangle.
-# - The shadow of a rect light. Magic casts it from the centre of the rectangle, as a point light's, and softens it as a
-#   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, ToRect). Cycles traces a shadow ray to
-#   each point of the rectangle, so its shadow is softer along the long side of the rectangle.
+# - The shadow of a rect light. Magic casts it from the center of the rectangle, as a point light's, and softens it as a
+#   disc with the area of the rectangle does (LightRows.cs of DeferredRendering, CreateRectRow). Cycles traces a shadow
+#   ray to each point of the rectangle, so its shadow is softer along the long side of the rectangle.
 # - The soft edge of a shadow. Magic draws its shadows with shadow maps, and softens the sun's by the angle of the sun
 #   (CascadedShadows/Cascades.slang). Cycles traces each shadow. This add-on gives the sun lamp the same angle across
 #   (lights.SHADOW_DISC_DEGREES), for the sun and for the moon.
@@ -84,8 +84,8 @@ OBJECTS = [
 TICK = 0.05
 SLICE = 0.2
 
-# The progress bar of an import: its width and height in pixels at a UI scale of 1, the colour that dims the 3D
-# viewport behind it, the colour of the bar's track and of the part that is done.
+# The progress bar of an import: its width and height in pixels at a UI scale of 1, the color that dims the 3D
+# viewport behind it, the color of the bar's track and of the part that is done.
 BAR_SIZE = (480, 20)
 SHADE = (0.0, 0.0, 0.0, 0.5)
 TRACK = (0.16, 0.16, 0.16, 1.0)
@@ -186,7 +186,7 @@ def redraw_views(context):
 
 
 def fill(x, y, width, height, color):
-    """Draws one rectangle of one colour in the pixels of the region that Blender draws now."""
+    """Draws one rectangle of one color in the pixels of the region that Blender draws now."""
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
     batch = batch_for_shader(shader, 'TRIS', {'pos': [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]},
                              indices=[(0, 1, 2), (0, 2, 3)])

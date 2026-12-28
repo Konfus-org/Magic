@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Scripting;
 using Magic.Utils;
@@ -15,17 +14,16 @@ namespace Magic.ScriptStreamer;
 /// or a save.
 /// </summary>
 /// <remarks>
-/// A copy that is an <see cref="IScriptPropertyTable"/> reads and sets its own values. Of any other copy, it reads and
-/// sets the members of the JSON contract of its class that can be read and set. Each is saved by
-/// its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
+/// It reads and sets the members of the JSON type of the class of the copy that can be read and set. Each is saved
+/// by its camelCase name. A member that JSON cannot hold, that the class no longer has, or whose getter throws, goes to
 /// the log one time. Game thread.
 /// </remarks>
-internal sealed class ScriptState
+internal sealed class ScriptState(JsonDialect json, Log log)
 {
     // The members that did not go into a save or come back out of one, as Class.member, each logged one time.
     private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
 
-    // The members of each script class by name, whatever the case of its first letter, found the first time a copy
+    // The members of each script type by name, whatever the case of its first letter, found the first time a copy
     // of it is read or set.
     private readonly Dictionary<Type, Dictionary<string, Member>> _members = [];
 
@@ -39,9 +37,6 @@ internal sealed class ScriptState
     )]
     public List<KeyValuePair<string, JsonElement>> Read(IScript script)
     {
-        if (script is IScriptPropertyTable table)
-            return [.. table.Read()];
-
         Type type = script.GetType();
         List<KeyValuePair<string, JsonElement>> state = [];
 
@@ -52,13 +47,13 @@ internal sealed class ScriptState
             {
                 value = member.Get(script);
             }
-            catch (Exception exception)
+            catch (Exception ex)
             {
                 if (IsFirst(type, member.Name))
                 {
-                    Log.Warn(
+                    log.Warn(
                         $"Script {type.Name}'s {member.Name} threw when the save read it, so it is left out: "
-                            + exception.Message
+                            + ex.Message
                     );
                 }
 
@@ -79,18 +74,11 @@ internal sealed class ScriptState
     /// A value that the script has no member of that name for, or that the member's type cannot hold, goes to the log
     /// and is left out, so the rest of the script still runs.
     /// </remarks>
-    public void Set(ScriptValues values, IScript script, Entity entity)
+    public void Set(IReadOnlyList<KeyValuePair<string, JsonElement>> values, IScript script, Entity entity)
     {
-        if (script is IScriptPropertyTable table)
-        {
-            table.Write(values);
-
-            return;
-        }
-
         Type type = script.GetType();
         Dictionary<string, Member> members = GetMembers(type);
-        foreach ((string name, JsonElement value) in values.All)
+        foreach ((string name, JsonElement value) in values)
         {
             if (!members.TryGetValue(name, out Member? member))
             {
@@ -104,30 +92,27 @@ internal sealed class ScriptState
         }
     }
 
-    // The members of the script class type that a save keeps: found the first time, and the same
-    // ones for every copy after.
+    // The members of the script type that a save keeps: found the first time, and the same ones for every copy after.
     private Dictionary<string, Member> GetMembers(Type type)
     {
         if (_members.TryGetValue(type, out Dictionary<string, Member>? found))
             return found;
 
         Dictionary<string, Member> members = [with(StringComparer.OrdinalIgnoreCase)];
-        Result<JsonTypeInfo> contract = Json.FindContract(type);
-        if (contract.Ok)
+        Result<JsonTypeInfo> jsonType = json.FindJsonType(type);
+        foreach (JsonPropertyInfo member in jsonType.Ok ? jsonType.Value.Properties : [])
         {
-            foreach (JsonPropertyInfo member in contract.Value.Properties)
-            {
-                string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
-                if (member is { Get: { } get, Set: { } set })
-                    members.TryAdd(name, new Member(name, member.PropertyType, get, set));
-            }
+            string name = JsonNamingPolicy.CamelCase.ConvertName(member.Name);
+            if (member is { Get: { } get, Set: { } set })
+                members.TryAdd(name, new Member(name, member.PropertyType, get, set));
         }
-        else
+
+        if (!jsonType.Ok)
         {
-            Log.Error(
-                $"Script {type.Name} has no JSON contract, so a save keeps none of its values and a file sets none of "
+            log.Error(
+                $"Script {type.Name} has no JSON type, so a save keeps none of its values and a file sets none of "
                     + $"them. List {type.Name} in the [JsonSerializable] list of its assembly: "
-                    + contract.Error
+                    + jsonType.Error
             );
         }
 
@@ -141,10 +126,10 @@ internal sealed class ScriptState
     private void Add(List<KeyValuePair<string, JsonElement>> state, Type type, Member member, object? value)
     {
         string name = member.Name;
-        Result<JsonElement> json = Json.Write(value, member.Type);
-        if (json.Ok)
+        Result<JsonElement> written = json.Write(value, member.Type);
+        if (written.Ok)
         {
-            state.Add(KeyValuePair.Create(name, json.Value));
+            state.Add(KeyValuePair.Create(name, written.Value));
 
             return;
         }
@@ -152,23 +137,22 @@ internal sealed class ScriptState
         LogOnce(
             type,
             name,
-            $"Script {type.Name}'s {name} is not saved, so a copy from the save starts over without it: {json.Error}"
+            $"Script {type.Name}'s {name} was not saved, so a copy from the save starts over without it: {written.Error}"
         );
     }
 
-    // Reads json, the saved member name of type, as
-    // memberType; false, logged one time, when it no longer fits.
-    private bool TryRead(Type type, string name, JsonElement json, Type memberType, out object? value)
+    // Reads held, the saved member name of type, as memberType; false, logged one time, when it no longer fits.
+    private bool TryRead(Type type, string name, JsonElement held, Type memberType, out object? value)
     {
         // A reference that the copy held none of: what it is set back to.
-        if (json.ValueKind == JsonValueKind.Null && !memberType.IsValueType)
+        if (held.ValueKind == JsonValueKind.Null && !memberType.IsValueType)
         {
             value = null;
 
             return true;
         }
 
-        Result<object> read = Json.Read(json, memberType);
+        Result<object> read = json.Read(held, memberType);
         if (read.Ok)
         {
             value = read.Value;
@@ -176,7 +160,7 @@ internal sealed class ScriptState
             return true;
         }
 
-        LogOnce(type, name, $"Script {type.Name} cannot read {json} as its {name}: {read.Error}");
+        LogOnce(type, name, $"Script {type.Name}'s {name} was not read from {held}: {read.Error}");
         value = null;
 
         return false;
@@ -187,7 +171,7 @@ internal sealed class ScriptState
     private void LogOnce(Type type, string name, string message)
     {
         if (IsFirst(type, name))
-            Log.Error(message);
+            log.Error(message);
     }
 
     // Whether the member name of type is told of for the first time.

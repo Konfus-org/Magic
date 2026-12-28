@@ -33,11 +33,11 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
     /// read in parallel.
     /// </remarks>
-    public AssetDirectory Read(IFileSystem files)
+    public AssetDirectory Read(IFileSystem files, JsonDialect json, Log log)
     {
-        Result<IndexedFile[]> read = ReadUnder(files, Folder);
+        Result<IndexedFile[]> read = ReadUnder(files, json, Folder, log);
         if (!read.Ok)
-            Log.Error($"The assets under {Folder} could not be listed: {read.Error}");
+            log.Error($"The assets under {Folder} were not listed: {read.Error}");
 
         return this with
         {
@@ -52,7 +52,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// <remarks>
     /// A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
     /// </remarks>
-    public AssetDirectory Refresh(IFileSystem files, IReadOnlySet<string> touched)
+    public AssetDirectory Refresh(IFileSystem files, JsonDialect json, IReadOnlySet<string> touched, Log log)
     {
         // Most changes are in one directory: each other one stays as it is, with no sort.
         if (!touched.Any(path => FindFile(path) is not null))
@@ -68,18 +68,8 @@ internal sealed record AssetDirectory(string Folder, string Root)
         foreach (string path in touched)
         {
             // A path under another root is not in this directory.
-            if (FindFile(path) is not { } full)
-                continue;
-
-            if (files.FileExists(full + IndexedFile.Sidecar))
-            {
-                if (ReadOne(files, full + IndexedFile.Sidecar) is { } read)
-                    now.Add(read);
-            }
-            else if (files.DirectoryExists(full) && ReadUnder(files, full) is { Ok: true } read)
-            {
-                now.AddRange(read.Value);
-            }
+            if (FindFile(path) is { } full)
+                now.AddRange(ReadAt(files, json, full, log));
         }
 
         return this with
@@ -97,10 +87,13 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// <summary>
     /// The file or folder on disk at asset path <paramref name="path"/>, or null when the path is not under the root.
     /// </summary>
-    public string? FindFile(string path) =>
-        path.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase) ? $"{Folder}/{path[(Root.Length + 1)..]}"
-        : path.Equals(Root, StringComparison.OrdinalIgnoreCase) ? Folder
-        : null;
+    public string? FindFile(string path)
+    {
+        if (path.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase))
+            return $"{Folder}/{path[(Root.Length + 1)..]}";
+
+        return path.Equals(Root, StringComparison.OrdinalIgnoreCase) ? Folder : null;
+    }
 
     /// <summary>
     /// Whether <paramref name="file"/> is under <see cref="Folder"/>.
@@ -108,7 +101,7 @@ internal sealed record AssetDirectory(string Folder, string Root)
     /// <remarks>
     /// The separator is part of the comparison, so that an Assets2 folder does not count as an Assets one.
     /// </remarks>
-    public bool Holds(string file) =>
+    public bool HasFile(string file) =>
         file.Replace('\\', '/').StartsWith(Folder.Replace('\\', '/') + "/", StringComparison.OrdinalIgnoreCase);
 
     // Whether path is one of paths, or under one.
@@ -135,34 +128,48 @@ internal sealed record AssetDirectory(string Folder, string Root)
     private static ImmutableArray<IndexedFile> Sort(IEnumerable<IndexedFile> found) =>
         [.. found.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
 
+    // The assets at full on disk now: the file there when a sidecar makes it an asset, or those under the folder there.
+    private IndexedFile[] ReadAt(IFileSystem files, JsonDialect json, string full, Log log)
+    {
+        string sidecar = full + IndexedFile.Sidecar;
+        if (files.FileExists(sidecar))
+            return ReadOne(files, json, sidecar, log) is { } read ? [read] : [];
+
+        return files.DirectoryExists(full) && ReadUnder(files, json, full, log) is { Ok: true } under
+            ? under.Value
+            : [];
+    }
+
     // The assets that the sidecars under folder make, read in parallel, or why the folder could not be listed.
-    private Result<IndexedFile[]> ReadUnder(IFileSystem files, string folder)
+    private Result<IndexedFile[]> ReadUnder(IFileSystem files, JsonDialect json, string folder, Log log)
     {
         Result<string[]> sidecars = files.EnumerateFiles(folder, "*" + IndexedFile.Sidecar, recursive: true);
         if (!sidecars.Ok)
             return Result.Failure(sidecars.Error);
 
         IndexedFile?[] read = new IndexedFile?[sidecars.Value.Length];
-        Parallel.For(0, read.Length, i => read[i] = ReadOne(files, sidecars.Value[i]));
+        Parallel.For(0, read.Length, i => read[i] = ReadOne(files, json, sidecars.Value[i], log));
 
         return Result.Success(read.OfType<IndexedFile>().ToArray());
     }
 
     // The file that sidecar makes an asset, or null, with a log, when it is not one.
-    private IndexedFile? ReadOne(IFileSystem files, string sidecar)
+    private IndexedFile? ReadOne(IFileSystem files, JsonDialect json, string sidecar, Log log)
     {
         string file = sidecar[..^IndexedFile.Sidecar.Length];
         string path = GetPath(file);
         if (!files.FileExists(file))
         {
-            Log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
+            log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
+
             return null;
         }
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, sidecar, path, file);
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, json, sidecar, path, file);
         if (!read.Ok)
         {
-            Log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
+            log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
+
             return null;
         }
 

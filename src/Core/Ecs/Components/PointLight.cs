@@ -27,7 +27,7 @@ public record struct PointLight : IComponent
     public float Range;
 
     /// <summary>
-    /// Metres from the bulb's centre to its surface, which widens its highlights as a real bulb's are.
+    /// Metres from the bulb's center to its surface, which widens its highlights as a real bulb's are.
     /// </summary>
     public float Radius = 0.05f;
 
@@ -37,6 +37,7 @@ public record struct PointLight : IComponent
     /// <remarks>
     /// Use it for a far light, whose shadows would not show.
     /// </remarks>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 
     public PointLight() { }

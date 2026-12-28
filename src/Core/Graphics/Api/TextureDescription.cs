@@ -34,7 +34,7 @@ public enum TextureUsages : byte
     Storage = 1 << 1,
 
     /// <summary>
-    /// Drawn into by a draw pass as a colour target.
+    /// Drawn into by a draw pass as a color target.
     /// </summary>
     ColorTarget = 1 << 2,
 
@@ -61,18 +61,18 @@ public enum TextureUsages : byte
 /// Level 0 is the full size, and each level is half the size of the level before it.
 /// </remarks>
 public readonly record struct TextureDescription(
-    ResourceHandle<GpuTexture> Id,
+    ResourceHandle<GpuTexture> Handle,
     int Width,
     int Height,
     GpuFormat Format,
     TextureUsages Usage = TextureUsages.Storage | TextureUsages.Sampled,
-    int Levels = 1
+    int LevelCount = 1
 )
 {
     /// <summary>
     /// The name that a GPU debugger shows the texture as.
     /// </summary>
-    public string Name => Id.Name;
+    public string Name => Handle.Name;
 
     public TextureKind Kind { get; init; } = TextureKind.Texture2D;
 
@@ -84,5 +84,5 @@ public readonly record struct TextureDescription(
     /// <summary>
     /// How many levels a texture of <paramref name="width"/> by <paramref name="height"/> has down to one texel.
     /// </summary>
-    public static int GetFullLevels(int width, int height) => 1 + BitOperations.Log2((uint)Math.Max(width, height));
+    public static int GetFullLevelCount(int width, int height) => 1 + BitOperations.Log2((uint)Math.Max(width, height));
 }

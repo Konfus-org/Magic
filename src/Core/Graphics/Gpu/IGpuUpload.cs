@@ -1,10 +1,11 @@
+using Magic.Graphics.Steps;
 using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
 
 /// <summary>
 /// The code of one asset type for a <see cref="GpuResourceCache{TSource, T}"/>: how to load an asset, put it on the
-/// GPU and free it.
+/// GPU and destroy it.
 /// </summary>
 /// <remarks>
 /// After Bevy's <c>RenderAsset</c> (<c>crates/bevy_render/src/render_asset.rs</c>, Bevy v0.20.1,
@@ -22,14 +23,17 @@ internal interface IGpuUpload<TSource, T>
     Task<Result<TSource>> LoadAsync(ulong id, CancellationToken cancel);
 
     /// <summary>
-    /// Puts <paramref name="source"/> on the GPU. <see cref="Api.GpuState.Loading"/> tells that there was no room in
-    /// this frame: the cache calls again in the next frame with the same source.
+    /// Puts <paramref name="source"/> on the GPU.
     /// </summary>
-    GpuResource<T> Upload(ulong id, TSource source);
+    /// <remarks>
+    /// <see cref="Api.GpuState.Loading"/> tells that there was no room in this frame: the cache calls again in the next
+    /// frame with the same source.
+    /// </remarks>
+    GpuResource<T> Upload(in RenderFrame frame, ulong id, TSource source);
 
     /// <summary>
-    /// Frees what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and when
-    /// a new upload of it took its place.
+    /// Destroys what <see cref="Upload"/> made for the asset with <paramref name="id"/>: when the asset unloads, and
+    /// when a new upload of it took its place.
     /// </summary>
-    void Free(ulong id, T value);
+    void Destroy(ulong id, T value);
 }

@@ -10,7 +10,7 @@ namespace Magic.Media.Pipeline;
 internal enum AssetStage : byte
 {
     /// <summary>
-    /// To be read once the gem expected to read its type registers, or is not made.
+    /// To be read once the gem expected to read its type registers, or is not started.
     /// </summary>
     Wanted,
 
@@ -143,7 +143,7 @@ internal sealed record AssetEntry
 /// What has been asked for and made.
 /// </summary>
 /// <remarks>
-/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetTypes"/> what reads them. It is a
+/// <see cref="AssetIndex"/> knows which assets there are, and <see cref="AssetParts"/> what reads them. It is a
 /// value: it is replaced whole under the assets' lock, and any thread can read it.
 /// </remarks>
 internal sealed record AssetLoads
@@ -175,9 +175,11 @@ internal sealed record AssetLoads
     public AssetLoads AddMadeFrom(ulong id, ulong source) => Add(id, new AssetDependency(source, true));
 
     /// <summary>
-    /// These loads with asset <paramref name="id"/> holding a handle to each of <paramref name="handles"/>. One that
-    /// it is made from stays so.
+    /// These loads with asset <paramref name="id"/> holding a handle to each of <paramref name="handles"/>.
     /// </summary>
+    /// <remarks>
+    /// One that it is made from stays so.
+    /// </remarks>
     public AssetLoads AddHandles(ulong id, ImmutableArray<ulong> handles)
     {
         AssetLoads loads = this;
@@ -204,34 +206,27 @@ internal sealed record AssetLoads
     /// <summary>
     /// The assets whose importers listed a folder one of <paramref name="touched"/> is in.
     /// </summary>
-    public IEnumerable<ulong> GetListersOf(IReadOnlySet<string> touched)
+    public IEnumerable<ulong> GetListers(IReadOnlySet<string> touched)
     {
         HashSet<string> folders = new(touched.Select(AssetIndex.GetFolder), StringComparer.OrdinalIgnoreCase);
 
         foreach ((ulong id, AssetEntry entry) in Entries)
         {
-            foreach (string folder in entry.Folders)
-            {
-                if (folders.Contains(folder))
-                {
-                    yield return id;
-                    break;
-                }
-            }
+            if (entry.Folders.Any(folders.Contains))
+                yield return id;
         }
     }
 
-    // What is reached from start through neighbours, however far, each one time.
-    private static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbours)
+    // What is reached from start through neighbors, however far, each one time.
+    private static HashSet<ulong> Walk(IEnumerable<ulong> start, Func<ulong, IEnumerable<ulong>> neighbors)
     {
         HashSet<ulong> found = [];
         Stack<ulong> next = new(start);
         while (next.TryPop(out ulong id))
         {
-            foreach (ulong neighbour in neighbours(id))
+            foreach (ulong neighbor in neighbors(id).Where(found.Add))
             {
-                if (found.Add(neighbour))
-                    next.Push(neighbour);
+                next.Push(neighbor);
             }
         }
 

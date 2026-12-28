@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -10,56 +11,69 @@ namespace Magic.Debugging;
 /// Logs from any thread to the terminal and to each registered sink.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The host makes one for the process, because its lines and its counts, which give the exit code, outlive a run. A
+/// part takes it in its constructor, and a script takes it from the services in its start.
+/// </para>
+/// <para>
 /// With <c>onScreen</c>, the debug UI also shows a line on screen, for <c>showForSec</c> seconds, or for the time that
 /// its settings give when that is null.
+/// </para>
 /// </remarks>
-public static class Log
+public sealed class Log
 {
     // The most lines that the log keeps for the sinks of the next run. The oldest go first.
     private const int KeptLines = 10_000;
 
-    // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
-    private static readonly Lock _lock = new();
+    private readonly TimeProvider _time;
 
-    private static readonly List<ILogSink> _sinks = [];
+    // Guards the sinks, so that a sink gets each line one time, in order, and never two at a time.
+    private readonly Lock _lock = new();
+
+    private readonly List<ILogSink> _sinks = [];
 
     // The lines logged while no run has its gems, for the sinks that the gems of the next run add; null while a run
     // has its gems.
-    private static Queue<Entry>? _kept = new();
+    private Queue<Entry>? _kept = new();
 
-    private static int _errorCount;
+    private int _errorCount;
 
-    private static int _warningCount;
+    private int _warningCount;
+
+    internal Log(TimeProvider time) => _time = time;
 
     /// <summary>
-    /// The lowest level that the log writes. A lower line is dropped, but a warning or an error is still counted.
+    /// The lowest level that the log writes.
     /// </summary>
-    public static Level MinLevel { get; set; } = Level.Info;
+    /// <remarks>
+    /// A lower line is dropped, but a warning or an error is still counted.
+    /// </remarks>
+    public Level MinLevel { get; internal set; } = Level.Info;
 
     /// <summary>
     /// Whether the process exits with code 2 once an error is logged, as <c>--fail-on-error</c> asks.
     /// </summary>
-    public static bool IsErrorFatal { get; set; }
+    public bool IsErrorFatal { get; internal set; }
 
     /// <summary>
     /// How many errors were logged, at any level of <see cref="MinLevel"/>.
     /// </summary>
-    public static int ErrorCount => Volatile.Read(ref _errorCount);
+    public int ErrorCount => Volatile.Read(ref _errorCount);
 
     /// <summary>
     /// How many warnings were logged, at any level of <see cref="MinLevel"/>.
     /// </summary>
-    public static int WarningCount => Volatile.Read(ref _warningCount);
+    public int WarningCount => Volatile.Read(ref _warningCount);
 
     /// <summary>
     /// Whether an error was logged while <see cref="IsErrorFatal"/> is set, which ends the process.
     /// </summary>
-    internal static bool HasFatalError => IsErrorFatal && ErrorCount > 0;
+    internal bool HasFatalError => IsErrorFatal && ErrorCount > 0;
 
     /// <summary>
     /// Detail that is usually noise: logged only when <see cref="MinLevel"/> is <see cref="Level.Verbose"/>.
     /// </summary>
-    public static void Verbose(
+    public void Verbose(
         string message,
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
@@ -69,7 +83,7 @@ public static class Log
     /// <summary>
     /// What happened, as it goes.
     /// </summary>
-    public static void Info(
+    public void Info(
         string message,
         bool onScreen = false,
         float? showForSec = null,
@@ -81,7 +95,7 @@ public static class Log
     /// <summary>
     /// Something works, only worse.
     /// </summary>
-    public static void Warn(
+    public void Warn(
         string message,
         bool onScreen = false,
         float? showForSec = null,
@@ -97,7 +111,7 @@ public static class Log
     /// <summary>
     /// Something failed, and is skipped or replaced, and the frame goes on.
     /// </summary>
-    public static void Error(
+    public void Error(
         string message,
         bool onScreen = false,
         float? showForSec = null,
@@ -111,9 +125,12 @@ public static class Log
     }
 
     /// <summary>
-    /// Something failed that the run cannot recover from. The caller decides what happens next.
+    /// Something failed that the run cannot recover from.
     /// </summary>
-    public static void Critical(
+    /// <remarks>
+    /// The caller decides what happens next.
+    /// </remarks>
+    public void Critical(
         string message,
         [CallerMemberName] string member = "",
         [CallerFilePath] string file = "",
@@ -139,13 +156,13 @@ public static class Log
     /// subscription inside the sink's <see cref="ILogSink.Write"/>.
     /// </para>
     /// </remarks>
-    public static Subscription Register(ILogSink sink)
+    public Subscription Register(ILogSink sink)
     {
         lock (_lock)
         {
             foreach (Entry line in _kept ?? Enumerable.Empty<Entry>())
             {
-                if (TryWrite(sink, line) is { } failed)
+                if (WriteTo(sink, line) is { } failed)
                 {
                     Error($"The log sink {sink.GetType().FullName} threw and was not added: {failed}");
 
@@ -164,7 +181,7 @@ public static class Log
     }
 
     // The gems of a run are made, and their sinks have the kept lines.
-    internal static void DropKeptLines()
+    internal void DropKeptLines()
     {
         lock (_lock)
             _kept = null;
@@ -172,7 +189,7 @@ public static class Log
 
     // The gems of a run have ended. In one step, their sinks stop and the sinks of the next run get the lines from
     // now on, so that no line is lost and none goes to both.
-    internal static void KeepLines(IEnumerable<Subscription> endedSinks)
+    internal void KeepLines(IEnumerable<Subscription> endedSinks)
     {
         lock (_lock)
         {
@@ -184,7 +201,28 @@ public static class Log
         }
     }
 
-    private static void Write(
+    // Gives the line to the sink, and returns what it threw. The caller drops a sink that throws before it logs why,
+    // so that the sink does not get the line about itself.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
+    )]
+    private static Exception? WriteTo(ILogSink sink, in Entry line)
+    {
+        try
+        {
+            sink.Write(line);
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    private void Write(
         Level level,
         string message,
         string member,
@@ -198,7 +236,7 @@ public static class Log
             return;
 
         Entry logged = new(
-            DateTime.Now,
+            _time.GetLocalNow().DateTime,
             level,
             message,
             Environment.CurrentManagedThreadId,
@@ -222,33 +260,12 @@ public static class Log
             for (int i = _sinks.Count - 1; i >= 0; i--)
             {
                 ILogSink sink = _sinks[i];
-                if (TryWrite(sink, logged) is { } failed)
+                if (WriteTo(sink, logged) is { } failed)
                 {
                     _sinks.RemoveAt(i);
                     Error($"The log sink {sink.GetType().FullName} threw and was removed: {failed}");
                 }
             }
-        }
-    }
-
-    // Gives the line to the sink, and returns what it threw. The caller drops a sink that throws before it logs why,
-    // so that the sink does not get the line about itself.
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Whatever a sink throws, it is logged and the sink is dropped; the log goes on."
-    )]
-    private static Exception? TryWrite(ILogSink sink, in Entry line)
-    {
-        try
-        {
-            sink.Write(line);
-
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return ex;
         }
     }
 
@@ -280,7 +297,9 @@ public static class Log
     )
     {
         public override string ToString() =>
-            $"[{Timestamp:HH:mm:ss.fff}] [{Level}] [thread {ThreadId}] {Message} "
-            + $"({Path.GetFileName(CallerFile)}:{CallerFileLineNumber} in {CallerMemberName})";
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"[{Timestamp:HH:mm:ss.fff}] [{Level}] [thread {ThreadId}] {Message} ({Path.GetFileName(CallerFile)}:{CallerFileLineNumber} in {CallerMemberName})"
+            );
     }
 }

@@ -10,7 +10,7 @@ namespace Magic.CSharpScripting.Tests;
 /// A <c>.cs</c> file as a script asset: it makes copies of the class that has the name of the file.
 /// </summary>
 /// <remarks>
-/// Each test has a run with this gem and a gem that declares the script class of the tests.
+/// Each test has a run with this gem and a gem that declares the script type of the tests.
 /// </remarks>
 public sealed class ImporterTests
 {
@@ -33,7 +33,7 @@ public sealed class ImporterTests
 
         Result<IScript> made = script.Create();
 
-        Assert.False(made.Ok);
+        Assert.Contains("Spinner", made.Error, StringComparison.Ordinal);
     }
 
     private static Script Load(TestRun run, string file)
@@ -44,6 +44,5 @@ public sealed class ImporterTests
         return loaded.Value ?? throw new InvalidOperationException($"{file} did not load: {loaded.Error}");
     }
 
-    // A script that does nothing.
     private sealed class Spinner : IScript;
 }

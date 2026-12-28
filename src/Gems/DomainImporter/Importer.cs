@@ -15,12 +15,8 @@ namespace Magic.DomainImporter;
 /// Each <c>.chunk</c> file in the folder, named <c>x_y_z</c>, is that chunk, and each <c>.global</c> file is at the
 /// domain's origin. The file holds the domain's settings, such as <c>chunkSize</c>, so <c>{}</c> is enough.
 /// </remarks>
-public sealed class Importer : IAssetImporter<Domain>
+internal sealed class Importer(Assets assets, JsonDialect json) : IAssetImporter<Domain>
 {
-    private readonly Assets _assets;
-
-    internal Importer(Assets assets) => _assets = assets;
-
     public ImmutableArray<string> Extensions { get; } = [".domain"];
 
     public int Version => 2;
@@ -29,11 +25,11 @@ public sealed class Importer : IAssetImporter<Domain>
         AssetFile file,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
-    ) => Task.FromResult(Read(file));
+    ) => Task.FromResult(Import(file));
 
-    private Result<Domain> Read(AssetFile file)
+    private Result<Domain> Import(AssetFile file)
     {
-        Result<Domain> settings = Json.Read<Domain>(file.Bytes.Span);
+        Result<Domain> settings = json.Read<Domain>(file.Bytes.Span);
         if (!settings.Ok)
             return Result.Failure(settings.Error);
 
@@ -43,9 +39,9 @@ public sealed class Importer : IAssetImporter<Domain>
 
         ImmutableArray<Chunk>.Builder chunks = ImmutableArray.CreateBuilder<Chunk>();
         ImmutableArray<AssetHandle<Prefab>>.Builder globals = ImmutableArray.CreateBuilder<AssetHandle<Prefab>>();
-        foreach (string path in _assets.GetNeighbors(file))
+        foreach (string path in assets.GetNeighbors(file))
         {
-            AssetHandle<Prefab> prefab = _assets.Find<Prefab>(path);
+            AssetHandle<Prefab> prefab = assets.Find<Prefab>(path);
             if (prefab == AssetHandle<Prefab>.None)
                 continue;
 
@@ -66,7 +62,9 @@ public sealed class Importer : IAssetImporter<Domain>
                 || !int.TryParse(ys, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int y)
                 || !int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
             )
+            {
                 return Result.Failure($"the chunk {path} is not named x_y_z.");
+            }
 
             chunks.Add(new Chunk(x, y, z, prefab));
         }

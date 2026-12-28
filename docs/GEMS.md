@@ -11,11 +11,29 @@ reflection: a part that `Register` does not name stays inside the gem.
 
 ## The JSON types of a gem
 
-Magic reads and writes JSON only through the contracts that .NET generates at build time. So a gem that has its own
-settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
-`Contracts`. List each such type in it with `[JsonSerializable]`. A call that takes a contract, such as `Settings` or
-`Component`, adds the context itself. When the gem's files hold a type that no such call names, name the context in
-`Register` with `gem.Json(Contracts.Default)`. A type that no context lists fails when Magic reads or writes it.
+Magic reads and writes JSON only through the code that .NET generates for each type at build time. So a gem that has its
+own settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
+`JsonTypes`. List each such type in it with `[JsonSerializable]`. A call that takes one of these types, such as
+`Settings` or `Component`, adds the context itself. When the gem's files hold a type that no such call names, name the
+context in `Register` with `gem.Json(JsonTypes.Default)`. A type that no context lists fails when Magic reads or writes
+it.
+
+A part that reads or writes JSON takes the `JsonDialect` of the run from the services, with
+`services.Get<JsonDialect>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
+the run has, so a run does not know the types of a gem of another run. Do not keep it after the run ends.
+
+A part that finds a component type by its name, or by its struct, takes the `ComponentTypes` of the run the same
+way.
+
+A part that logs takes the `Log` the same way. The host makes it one time for the process, so its lines and its counts
+of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it was made.
+
+A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
+`Add` of the run's `TagNames`, so that an export and `query domain` can write the name.
+
+A `Renderer` holds only the number of its materials, and a `ScriptContainer` the numbers of the values of its
+scripts. The run holds the materials and the values, in `world.MaterialSets` and `world.ScriptValueSets`. So only the
+dialect of the same run reads and writes such a component.
 
 ## Gems that use other gems
 
@@ -44,36 +62,49 @@ code builds against its types. The code needs a `Registration` class only to giv
 
 ## CLI commands
 
-The Cli gem runs the CLI, so a project that wants commands lists it. Without it, the commands that the gems
-add are kept and nothing runs them. A gem adds to the CLI what only that gem knows. Build a System.CommandLine
-`Command` in `Register` with `gem.Command`, from the services or one of the gem's parts:
+Each run has the [CLI](CLI.md). A gem adds to it what only that gem knows. Make a `Command` in
+`Register` with `gem.Command`, from the services or one of the gem's parts:
 
 ```csharp
-gem.Provides(static services => new Captures(services.Get<App>())).Command(static services =>
-{
-    Captures captures = services.Get<Captures>();
-    Option<int> frames = new("--frames") { Description = "How many frames it captures", DefaultValueFactory = _ => 1 };
-    Command command = new("render-doc", "Captures the next frames with RenderDoc") { frames };
-    command.SetAction(parsed => captures.Capture(parsed.GetRequiredValue(frames)));
-
-    return command;
-});
+gem.Provides(static services => new Captures(services.Get<App>()))
+    .Command(static services => services.Get<Captures>().CreateCommand());
 ```
 
-- The action starts on the game thread. An action that returns a task completes only after its work ends. The CLI
-  waits before it runs the next command.
+The part that does the work makes the command:
+
+```csharp
+internal Command CreateCommand()
+{
+    Parameter<int> frames = new("--frames", "How many frames it captures", 1);
+
+    return new Command(
+        "render-doc",
+        "Captures the next frames with RenderDoc",
+        arguments => Capture(arguments.Get(frames))
+    )
+    {
+        Parameters = [frames],
+    };
+}
+```
+
+- The work gives a `Result`: `Command.Done`, an answer as a `JsonObject`, or a failure that says why. The CLI prints
+  the answer, and logs the failure as an error.
+- The work starts on the game thread. For work that takes longer than a frame, give the command a method that returns
+  a task. The CLI waits for the task before it runs the next command.
+- A parameter with a fallback is optional. A line gives a parameter by its position, or by its name when the name
+  starts with `--`. A `bool` with such a name is a flag, and a `string[]` takes each word that follows.
 - To show the progress of a load in the terminal, take `ITerminal` from the services, and pass its `Progress` to
   each load that the command starts.
-- A `CliQuery` in place of a `Command` lets a tool read values as JSON, through `query`
-  ([Queries](CLI.md#queries)). Its answer is a `JsonObject`, or null when it logs why it has none.
-- Give a command a name that no other has. The first that Magic adds keeps the name. Two commands of one name join
-  when at most one of them has an action: the one with the action takes the subcommands of the other. So the
-  console's `save settings` joins the SaveFiles gem's `save`.
+- To let a tool read values, start the name with `query`, as in `query vram` ([Queries](CLI.md#queries)). Such a
+  command also takes `--out`.
+- A name of two words puts the command under the first word, so `save settings` of Core is under the `save` of the
+  SaveFiles gem. Give a command a name that no other has: the first that Magic adds keeps the name.
 
 To let `set` and `query` reach the properties of a part, name the part in `Register` with
-`gem.Settings(static services => services.Get<Part>(), Contracts.Default.Part, "Category")`. The values of such a part
+`gem.Settings(static services => services.Get<Part>(), JsonTypes.Default.Part, "Category")`. The values of such a part
 are not saved. A value that the user keeps is a setting, in a settings class, that `Register` provides with
-`gem.Settings(Contracts.Default.GemSettings, "Category")`.
+`gem.Settings(JsonTypes.Default.GemSettings, "Category")`.
 
 ## Native libraries
 
@@ -109,6 +140,8 @@ Reloads an asset when its file changes on disk, while Magic runs. It is for deve
 folder, and a changed file loads at the next restart.
 
 - It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
+- The entities of an open domain, the entities that the game spawned from a prefab and the player take what changes in
+  their files. What the game changed in them stays.
 - A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
 - Each changed asset gets `AssetChanged`, also one that nothing on the CPU holds, such as a texture that only the GPU
   holds. The GPU loads its textures and materials again by id. A changed shader file compiles again the shaders
@@ -128,42 +161,41 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 - What the handshake gave is on `App.Owner`, so the Bridge of the run after a `restart` goes on from it, and sends
   its frames on the same pipe connection.
 - `console/run` with `{"line": "..."}` enters a line in the terminal, as a typed line comes. Wizard sends
-  `console/run` with `restart` after a build. The project must list the Cli gem, which runs the line.
+  `console/run` with `restart` after a build.
 - It answers the handshake, sends the log as `log` notifications, and sends the picture of the window on the pixel
   pipe that the owner names. A frame that the owner has not read yet makes it skip the next frames, so the render
   loop never waits.
 - At the owner's `exit`, the process ends at once, as `exit --now` does: the end of a run can wait longer than the
   owner allows for work that cannot stop, such as a shader compile, and it saves nothing. When the input ends, the
   run ends as usual.
-
-### Cli
-
-Runs the CLI: the lines of the terminal, which a person types or pipes in, or which another gem enters, as
-Bridge does for `console/run`. The host reads the command line that Magic starts with, and the terminal, which
-outlasts the runs ([Command Line](CLI.md)).
-
-- It holds the typed lines until the world has started.
-- It uses only the public API of Core, as each gem does. Core adds the commands that need its internals, such as
-  `flush`, `wait drawn` and `query stats`.
+- One task writes to the output, so an owner that reads slowly does not hold up Magic. An exit or a crash first waits
+  a short time for the lines that are not written yet. A process that is killed loses them.
 
 ### CSharpScripting
 
-Makes the copies of the C# scripts of the entities. It needs ScriptStreamer, which runs them. To write a script:
+Makes the copies of the C# scripts of the entities. Provides `IAssetImporter<Script>`. It needs ScriptStreamer, which
+runs them. To write a script:
 
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
-2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game cannot
-   find a class by its name.
+2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game
+   cannot find a class by its name. A class that takes parts or settings in its constructor needs a function that
+   makes it: `gem.Script(static services => new DayCycle(services.Get<Day>()))`.
 3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
 4. Give the file a `.meta` file with an id and `"type": "Script"`.
 5. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets
    each one on the public settable property of that name.
 
-- A script has no constructor. Each entity gets its own copy, and `Start` gives the copy its entity, the world and
-  the services, from which it takes what it needs.
+- Each entity gets its own copy. The constructor takes what the script needs, such as the log. A part that can be
+  absent is null: use `services.Find<IInput>()` in the declaration.
+- Make a constructor with parameters `internal`. The JSON code that .NET generates reads the types of the parameters of
+  a public constructor, and a part is no JSON. Magic makes no copy from JSON: it sets the values on a copy.
+- `Start` gives the copy its entity and the world, after its values are set. Each frame hook of `IBehavior` gets
+  them too, with the frame, so a copy does not keep them.
 - Each private property marked `[JsonInclude]` is data of the copy's own, which a save keeps. A copy from a save gets
   `Start` too, after its values are set, so a first-time job checks that its data is not there yet.
-- `Stop` undoes what `Start` made, such as a subscription to an event.
+- `Stop` undoes what `Start` made, such as a subscription to an event. It is also called when `Start` throws, so it
+  must not assume that `Start` ended.
 
 ### ScriptStreamer
 
@@ -172,12 +204,13 @@ for the files of its extension, and the script that it makes gives each copy.
 
 - It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
   entity goes, and when the run ends.
-- A behaviour far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
+- When the file of a script changes, new copies take the place of its copies and keep their values.
+- A behavior far from each camera updates less often. One on an entity tagged `global`, or with no `Transform`,
   updates each frame.
-- If a script cannot start, or a hook throws, the error goes to the log and the script leaves the entity. A script that
+- If a script cannot start, or a hook throws, the error goes to the log one time and the script stays idle on its
+  entity. It starts again when its file or its values change, or after a `restart` with repaired code. A script that
   no gem makes copies of goes to the log one time.
-- A save holds the values of each copy. A copy whose values are not C# properties, such as a table of another
-  language, gives them as an `IScriptPropertyTable`.
+- A save holds the values of each copy.
 
 ### DebuggerLog
 
@@ -209,24 +242,28 @@ Reads and writes `.prefab`, `.chunk` and `.global` files. Provides `IAssetImport
 `IAssetExporter<Prefab>`.
 
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
-  can name a prefab, whose parts then go under it.
+  can name a prefab. The parts of the prefab then go under it.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it.
 - If a prefab that a file names does not load, the file fails.
 
 ### SaveFiles
 
-Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`, and adds `save` and `load` to the
-console.
+Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`, and adds the CLI commands
+`save` and `load`.
 
 - A save is the open domains and what the world changed in them: only the components that differ from what the
-  files of the domains make.
+  files of the domains make. For an entity that was spawned from a prefab, it is also the prefab and the place, so
+  the entity follows the file of the prefab after a load too.
+- If the prefab of an entity does not load, a load of the save logs an error and goes without the entity.
 - Without this gem, a restart of the run keeps no world state.
+- A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it, so
+  a change of the code does not cost the rest of the world.
 - A change of the format is a new version. Old saves do not load.
 
 ### ErrorReport
 
-Writes an error report: one zip that holds what a person needs to see a fault again. It adds `report` to the
-console.
+Writes an error report: one zip that holds what a person needs to see a fault again. It adds the CLI command
+`report`.
 
 ### AssimpModelImporter
 
@@ -245,19 +282,22 @@ Captures frames with RenderDoc, through the CLI command `render-doc`
 
 ### SdlPlatform
 
-Gives the window, the clipboard and the input, through [SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`,
-`IClipboard` and `IInput`. A gem that needs SDL references the SDL bindings project.
+Gives the window, the clipboard, the input and the events of the OS, through
+[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput` and `IPlatform`. A gem that needs
+SDL references the SDL bindings project.
 
 - Keys are physical keys, the same on each keyboard layout. Typed text follows the layout.
 - Use the members of the window and the clipboard only on the game thread. On other threads, a set throws.
 - Without a window, the gem needs no display, and only gamepads give input.
+- The bindings to the system libraries `kernel32` and `libproc` are written by hand. .NET and SDL do not give the memory
+  that only this process holds, or the real place of a file for Explorer.
 
 ### SdlTextureImporter
 
 Reads PNG, JPEG, TGA, BMP, SVG and ICO files into textures, and writes a PNG. Provides `IAssetImporter<Texture>` and
 `IAssetExporter<Texture>`.
 
-- The usage in the `.meta` file sets sRGB for colour, or linear for a normal map or a mask.
+- The usage in the `.meta` file sets sRGB for color, or linear for a normal map or a mask.
 - A `.meta` file with `isCompressed` off keeps plain pixels, for an image that the CPU reads. The image of a window
   icon must have it off.
 

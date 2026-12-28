@@ -20,21 +20,27 @@ public readonly record struct GBuffer
     public required RenderView View { get; init; }
 
     /// <summary>
-    /// The lit picture of the view, HDR, with the camera's exposure: the lighting writes the light of the surfaces
-    /// into it, with their emissive light. A gem that draws over the lit surfaces writes it.
+    /// The lit picture of the view, HDR, with the camera's exposure: the lighting writes the light of the surfaces into
+    /// it, with their emissive light.
     /// </summary>
+    /// <remarks>
+    /// A gem that draws over the lit surfaces writes it.
+    /// </remarks>
     public required GpuTexture Final { get; init; }
 
     /// <summary>
     /// The prepass normal, as n * 0.5 + 0.5, and in its 2 bits of alpha the flags of
     /// <c>DeferredRendering/GBuffer.slang</c>: 2/3 for a porous instance (<see cref="InstanceBits.Porous"/>), and 1/3
-    /// more for a stand-in such as a proxy. A pass that rebuilds the surfaces from the depths leaves the pixels with a
-    /// flag, as they are not solid in the depths.
+    /// more for a stand-in such as a proxy.
     /// </summary>
+    /// <remarks>
+    /// A pass that rebuilds the surfaces from the depths leaves the pixels with a flag, as they are not solid in the
+    /// depths.
+    /// </remarks>
     public required GpuTexture Normal { get; init; }
 
     /// <summary>
-    /// The prepass's first word of the G-buffer: the base colour in sRGB, and in alpha the perceptual roughness.
+    /// The prepass's first word of the G-buffer: the base color in sRGB, and in alpha the perceptual roughness.
     /// </summary>
     public required GpuTexture Albedo { get; init; }
 
@@ -42,13 +48,15 @@ public readonly record struct GBuffer
     /// The prepass's third word of the G-buffer: the reflectance, the metallic and the occlusion, and in alpha the
     /// diffuse transmission.
     /// </summary>
-    public required GpuTexture Metallic { get; init; }
+    public required GpuTexture Metalness { get; init; }
 
     /// <summary>
-    /// The prepass's second word of the G-buffer: the emissive light, with the exposure. In a debug view it holds what
-    /// the prepass shows of the emissive light.
+    /// The prepass's second word of the G-buffer: the emissive light, with the exposure.
     /// </summary>
-    public required GpuTexture Emission { get; init; }
+    /// <remarks>
+    /// In a debug view it holds what the prepass shows of the emissive light.
+    /// </remarks>
+    public required GpuTexture Emissive { get; init; }
 
     /// <summary>
     /// The prepass motion, in UV units since the last frame.
@@ -56,8 +64,11 @@ public readonly record struct GBuffer
     public required GpuTexture Motion { get; init; }
 
     /// <summary>
-    /// The depth of the view, <see cref="RenderView.Depth"/>, reversed. The prepass draws it.
+    /// The depth of the view, <see cref="RenderView.Depth"/>, reversed.
     /// </summary>
+    /// <remarks>
+    /// The prepass draws it.
+    /// </remarks>
     public GpuTexture Depth => View.Depth;
 
     /// <summary>
@@ -67,13 +78,16 @@ public readonly record struct GBuffer
     public GpuBuffer Constants { get; init; }
 
     /// <summary>
-    /// The constants of the transparency's layers, a <see cref="TransparencyConstants"/> row, or none when the view
-    /// has no transparent surface. <c>LoadLayerPoint</c> takes its heap id, and a pass that reads the layers reads it.
+    /// The constants of the transparency's layers, a <see cref="TransparencyConstants"/> row, or none when the view has
+    /// no transparent surface.
     /// </summary>
+    /// <remarks>
+    /// <c>LoadLayerPoint</c> takes its heap id, and a pass that reads the layers reads it.
+    /// </remarks>
     public GpuBuffer Layers { get; init; }
 
     /// <summary>
-    /// The colour targets of a pass that draws over <see cref="Final"/> and keeps what it holds.
+    /// The color targets of a pass that draws over <see cref="Final"/> and keeps what it holds.
     /// </summary>
     public required ImmutableArray<GpuTarget> FinalTargets { get; init; }
 
@@ -84,17 +98,17 @@ public readonly record struct GBuffer
     internal GpuBuffer LayerTiles { get; init; }
 
     /// <summary>
-    /// The colour targets of a pass that clears <see cref="Final"/> and draws into it.
+    /// The color targets of a pass that clears <see cref="Final"/> and draws into it.
     /// </summary>
     internal ImmutableArray<GpuTarget> ClearedFinalTargets { get; init; }
 
     /// <summary>
-    /// The colour targets of <see cref="GetTargets"/> that keep what they hold.
+    /// The color targets of <see cref="GetTargets"/> that keep what they hold.
     /// </summary>
     internal ImmutableArray<GpuTarget> KeptSurfaceTargets { get; init; }
 
     /// <summary>
-    /// The colour targets of <see cref="GetTargets"/> that are cleared.
+    /// The color targets of <see cref="GetTargets"/> that are cleared.
     /// </summary>
     internal ImmutableArray<GpuTarget> ClearedSurfaceTargets { get; init; }
 
@@ -113,28 +127,5 @@ public readonly record struct GBuffer
             Colors = load == TargetLoad.Clear ? ClearedSurfaceTargets : KeptSurfaceTargets,
             Depth = new GpuTarget { Texture = Depth, Load = load },
         };
-    }
-
-    /// <summary>
-    /// The colour targets of a pass that draws surfaces into the G-buffer, with the load <paramref name="load"/>: the
-    /// targets of <c>PrepassTargets</c> of <c>DeferredRendering/GBuffer.slang</c>, in its order.
-    /// </summary>
-    internal static ReadOnlySpan<GpuTarget> GetSurfaceTargets(
-        Span<GpuTarget> targets,
-        GpuTexture normal,
-        GpuTexture motion,
-        GpuTexture albedo,
-        GpuTexture metallic,
-        GpuTexture emission,
-        TargetLoad load
-    )
-    {
-        targets[0] = new GpuTarget { Texture = normal, Load = load };
-        targets[1] = new GpuTarget { Texture = motion, Load = load };
-        targets[2] = new GpuTarget { Texture = albedo, Load = load };
-        targets[3] = new GpuTarget { Texture = metallic, Load = load };
-        targets[4] = new GpuTarget { Texture = emission, Load = load };
-
-        return targets[..5];
     }
 }

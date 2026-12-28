@@ -1,6 +1,8 @@
 using Magic.Graphics.Output;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Output;
 
@@ -13,9 +15,9 @@ public sealed class DebugViewsTests
     [Fact]
     public void ARegisteredViewIsShownByItsKey()
     {
-        DebugViews views = new();
+        DebugViews views = new(new Log(new FakeTime()));
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
 
         views.Shown = depth.Key;
 
@@ -25,9 +27,9 @@ public sealed class DebugViewsTests
     [Fact]
     public void AKeyThatNoViewHasKeepsWhatIsShown()
     {
-        DebugViews views = new();
+        DebugViews views = new(new Log(new FakeTime()));
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         views.Shown = "Tests.Absent";
@@ -38,9 +40,9 @@ public sealed class DebugViewsTests
     [Fact]
     public void TheFinalPictureShowsNoView()
     {
-        DebugViews views = new();
+        DebugViews views = new(new Log(new FakeTime()));
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        using Subscription registered = views.Register(depth);
+        using Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         views.Shown = DebugViews.Final;
@@ -51,19 +53,23 @@ public sealed class DebugViewsTests
     [Fact]
     public void ASecondViewWithTheSameKeyIsRefused()
     {
-        DebugViews views = new();
-        using Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+        DebugViews views = new(new Log(new FakeTime()));
+        DebugView depth = new("Tests", "Depth", "The depth of the output");
+        using Subscription first = views.Register("Shed", [depth]);
 
-        Assert.Throws<InvalidOperationException>(() =>
-            views.Register(new DebugView("Tests", "Depth", "Another view of the depth"))
+        using Subscription second = views.Register(
+            "Barn",
+            [new DebugView("Tests", "Depth", "Another view of the depth")]
         );
+
+        Assert.Equal([depth], views.All);
     }
 
     [Fact]
     public void AViewThatItsGemTakesAwayIsNotListed()
     {
-        DebugViews views = new();
-        Subscription registered = views.Register(new DebugView("Tests", "Depth", "The depth of the output"));
+        DebugViews views = new(new Log(new FakeTime()));
+        Subscription registered = views.Register("Tests", [new DebugView("Tests", "Depth", "The depth of the output")]);
 
         registered.Dispose();
 
@@ -73,9 +79,9 @@ public sealed class DebugViewsTests
     [Fact]
     public void TheFinalPictureIsShownWhenTheShownViewIsTakenAway()
     {
-        DebugViews views = new();
+        DebugViews views = new(new Log(new FakeTime()));
         DebugView depth = new("Tests", "Depth", "The depth of the output");
-        Subscription registered = views.Register(depth);
+        Subscription registered = views.Register("Tests", [depth]);
         views.Shown = depth.Key;
 
         registered.Dispose();

@@ -8,9 +8,9 @@ a0577b5c6a7b208719dd761c5c6a7a539e472a97). Bevy is under MIT or Apache-2.0. Magi
 | File | Source |
 | --- | --- |
 | `Resources/AutoExposure.slang` | `crates/bevy_post_process/src/auto_exposure/auto_exposure.wesl` |
-| `AutoExposure.cs`, `Constants.cs` | `crates/bevy_post_process/src/auto_exposure/settings.rs`, `buffers.rs`, `compensation_curve.rs` |
+| `AutoExposure.cs`, `AutoExposureConstants.cs` | `crates/bevy_post_process/src/auto_exposure/settings.rs`, `buffers.rs`, `compensation_curve.rs` |
 | `Resources/Bloom.slang` | `crates/bevy_post_process/src/bloom/bloom.wesl` |
-| `Bloom.cs`, `Constants.cs` | `crates/bevy_post_process/src/bloom/mod.rs`, `settings.rs`, `upsampling_pipeline.rs` |
+| `Bloom.cs`, `BloomConstants.cs` | `crates/bevy_post_process/src/bloom/mod.rs`, `settings.rs`, `upsampling_pipeline.rs` |
 | `Resources/Tonemapping.slang` | `crates/bevy_core_pipeline/src/tonemapping.wesl`, `tonemapping/tonemapping_frag.wesl`, `crates/bevy_render/src/maths.wesl` |
 | `Resources/Luts/AgX-default_contrast.ktx2` | `crates/bevy_core_pipeline/src/tonemapping/luts/AgX-default_contrast.ktx2`, with its supercompression taken off |
 
@@ -41,5 +41,5 @@ SOFTWARE.
 Bevy made `AgX-default_contrast.ktx2` from `obs/obs-script/AgX-default_contrast.lut.png` of AgXc by Liam Collod
 (https://github.com/MrLixm/AgXc, commit 898198e0490b0551ed81412a0c22e0b72fffb7cd), a form of Troy Sobotka's AgX
 (https://github.com/sobotka/AgX). Bevy's `luts/info.txt` tells how. Bevy ships the file in its crate, under its
-licence above. AgXc and sobotka/AgX have no licence file at that commit, so the licence of the LUT's data upstream is
+license above. AgXc and sobotka/AgX have no license file at that commit, so the license of the LUT's data upstream is
 not stated.

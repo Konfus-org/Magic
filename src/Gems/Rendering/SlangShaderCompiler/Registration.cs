@@ -1,18 +1,26 @@
-using Magic.Files;
+using Magic.Debugging;
+using Magic.Gem;
 using Magic.Graphics.Shaders;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.SlangShaderCompiler;
 
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.SlangShaderCompilerSettings, "Rendering")
-            .Provides<IShaderCompiler>(static services => new ShaderCompiler(
+        gem.Settings(JsonTypes.Default.SlangShaderCompilerSettings, "Rendering")
+            .Provides(static services => new ShaderCompiler(
                 services.Get<App>(),
                 services.Get<Assets>(),
-                services.Get<BuildCache>(),
-                services.Get<SlangShaderCompilerSettings>()
-            ));
+                services.Get<AssetCache>(),
+                services.Get<Metrics>(),
+                services.Get<SlangShaderCompilerSettings>(),
+                SlangWorkers.GetWorkerCount(
+                    Environment.ProcessorCount,
+                    services.Get<SlangShaderCompilerSettings>().MaxCompileWorkers
+                ),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
+            .Provides<IShaderCompiler>(static services => services.Get<ShaderCompiler>());
 }

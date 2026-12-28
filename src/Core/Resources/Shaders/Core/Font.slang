@@ -35,6 +35,12 @@ static const uint2 Font[95] = {
     uint2(0x08421084u, 1u), uint2(0x88441082u, 0u), uint2(0x008A8800u, 0u),                         // |}~
 };
 
+// How a failure's text is drawn: the pixels that a dot covers, the width of a character's cell in dots, and how often
+// the color behind the text flashes, in pulses a second.
+public static const uint DotPixels = 2u;
+public static const uint CellWidth = 6u;
+public static const float PulsesPerSecond = 1.5;
+
 // Whether the font has a dot at `dot` of the cell of the character `code`, counted from the cell's top left. A dot
 // outside the 5 by 7 dots is empty, and a code outside the font has no dot.
 public bool IsFontDot(uint code, uint2 dot)

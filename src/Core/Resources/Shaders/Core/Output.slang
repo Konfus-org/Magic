@@ -52,13 +52,13 @@ public enum OutputMode : uint
     Depth = 2,
     // A motion in UV units.
     Motion = 3,
-    // A value that is not a colour, such as a normal: stored in the sRGB target as it is, so a tool reads it back
+    // A value that is not a color, such as a normal: stored in the sRGB target as it is, so a tool reads it back
     // with no curve.
     RawValue = 4,
 }
 
-// The twin of OutputConstants in OutputConstants.cs.
-public struct OutputConstants
+// The twin of EncodeOutputConstants in EncodeOutputConstants.cs.
+public struct EncodeOutputConstants
 {
     public TextureRef source;
     public SamplerRef sampler;
@@ -69,16 +69,16 @@ public struct OutputConstants
     public uint colorBits;
     // Whether a pattern of pixels takes the place of the bands.
     public uint isDithered;
-    // How many colours of the palette the picture can show; 0 for each colour.
+    // How many colors of the palette the picture can show; 0 for each color.
     public uint paletteCount;
-    // How far the threshold of a pixel moves its colour before the palette is read: the step between the colours of
+    // How far the threshold of a pixel moves its color before the palette is read: the step between the colors of
     // the palette.
     public float paletteStep;
-    // The colours of the palette, each encoded for the screen.
+    // The colors of the palette, each encoded for the screen.
     public float4 palette[64];
 }
 
-// The sRGB colour of a linear colour, for the screen: the inverse of DecodeSrgb, with the constants of the same
+// The sRGB color of a linear color, for the screen: the inverse of DecodeSrgb, with the constants of the same
 // standard (0.0031308, 12.92, 1.055, 0.055 and 2.4).
 float3 EncodeSrgb(float3 color)
 {
@@ -97,9 +97,9 @@ float GetDitherThreshold(float2 position)
     return (float(index) + 0.5) / 16.0;
 }
 
-// The picture with few colours: the nearest colour of the palette, or else the colour with fewer bits. With
-// dithering, the pixel's threshold moves the colour first, so an area between two colours shows a pattern of both.
-float3 ApplyStyle(float3 color, float2 position, OutputConstants constants)
+// The picture with few colors: the nearest color of the palette, or else the color with fewer bits. With
+// dithering, the pixel's threshold moves the color first, so an area between two colors shows a pattern of both.
+float3 ApplyStyle(float3 color, float2 position, EncodeOutputConstants constants)
 {
     if (constants.paletteCount == 0u && constants.colorBits >= 8u)
         return color;
@@ -136,7 +136,7 @@ static const float DepthViewFar = 100.0;
 [shader("pixel")]
 public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
 {
-    OutputConstants constants = LoadConstants<OutputConstants>();
+    EncodeOutputConstants constants = LoadConstants<EncodeOutputConstants>();
     float4 source = constants.source.SampleLevel(constants.sampler, in.uv, 0.0);
     switch ((OutputMode)constants.mode)
     {
@@ -159,8 +159,8 @@ public float4 EncodeOutputPixel(FullscreenVaryings in) : SV_Target0
     }
 }
 
-// One colour over the window, premultiplied by its opacity, which Rendering writes as one Vector4.
-public struct CoverConstants
+// One color over the window, premultiplied by its opacity. The twin of DrawCoverConstants in DrawCoverConstants.cs.
+public struct DrawCoverConstants
 {
     public float4 color;
 }
@@ -168,6 +168,6 @@ public struct CoverConstants
 [shader("pixel")]
 public float4 DrawCoverPixel(FullscreenVaryings in) : SV_Target0
 {
-    CoverConstants constants = LoadConstants<CoverConstants>();
+    DrawCoverConstants constants = LoadConstants<DrawCoverConstants>();
     return constants.color;
 }

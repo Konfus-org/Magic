@@ -9,7 +9,7 @@ The Sky gem contains ports of the code below. It fills the constants that Core's
 - File: scene/resources/3d/sky_material.cpp: the shader code of `ProceduralSkyMaterial` that `_update_shader` writes,
   its setters and its defaults.
 - Ported into: Resources/ProceduralSky.slang and Renderer.cs.
-- Licence: MIT.
+- License: MIT.
 
 ```text
 Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
@@ -43,7 +43,7 @@ SOFTWARE.
 - File of the sky's light: crates/bevy_pbr/src/light_probe/generate.rs, the sky cube in place of its copy of level
   0. Its filter is the DeferredRendering gem's port, whose notices name it.
 - Ported into: SkyLight.cs.
-- Licence: MIT or Apache-2.0, used under MIT.
+- License: MIT or Apache-2.0, used under MIT.
 
 ```text
 MIT License

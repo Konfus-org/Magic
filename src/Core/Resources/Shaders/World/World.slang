@@ -8,7 +8,7 @@
 module "Magic/World/World";
 import Magic.Core.Heap;
 
-// A vertex as the shaders use it, unpacked from a GpuVertex (unpack_vertex).
+// A vertex as the shaders use it, decoded from a GpuVertex (DecodeVertex).
 public struct Vertex
 {
     public float3 position;
@@ -20,7 +20,7 @@ public struct Vertex
 }
 
 // The twin of GpuVertex in GpuVertex.cs: a vertex as the vertex pool holds it, 24 bytes. The position is 3 16-bit
-// counts of steps from the centre of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
+// counts of steps from the center of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
 // octahedral, 2 16-bit snorm values each, as meshoptimizer's meshopt_encodeFilterOct with 16 bits; the high half of
 // position_z_flags is the sign of the tangent in bit 15 and the occlusion in the other 15 bits, unorm. A normal or a
 // tangent of 0x80008000 is the zero vector.
@@ -40,7 +40,7 @@ public struct GpuMesh
     public uint index_count;
     public int vertex_offset;
     public uint vertex_count;
-    // Bevy's Aabb: the centre and the half extents, in the mesh's own space.
+    // Bevy's Aabb: the center and the half extents, in the mesh's own space.
     public float3 aabb_center;
     public float bounding_radius;
     public float3 aabb_half_extents;
@@ -48,12 +48,12 @@ public struct GpuMesh
     public uint position_steps;
 }
 
-static const uint ZERO_OCTAHEDRAL = 0x80008000u;
+static const uint ZeroOctahedral = 0x80008000u;
 
 // The vector of an octahedral pair of 16-bit snorm values: meshoptimizer's decodeFilterOct (vertexfilter.cpp, v1.3).
-float3 unpack_octahedral(uint packed)
+float3 DecodeOctahedral(uint packed)
 {
-    if (packed == ZERO_OCTAHEDRAL)
+    if (packed == ZeroOctahedral)
         return float3(0.0);
 
     float2 e = float2(int(packed << 16u) >> 16, int(packed) >> 16) / 32767.0;
@@ -65,7 +65,7 @@ float3 unpack_octahedral(uint packed)
 }
 
 // The vertex as the shaders use it, from its packed form and the bounds of its mesh.
-public Vertex unpack_vertex(GpuVertex packed, GpuMesh mesh)
+public Vertex DecodeVertex(GpuVertex packed, GpuMesh mesh)
 {
     Vertex vertex;
     float3 count = float3(
@@ -77,10 +77,10 @@ public Vertex unpack_vertex(GpuVertex packed, GpuMesh mesh)
     uint3 exponents = uint3(mesh.position_steps, mesh.position_steps >> 8u, mesh.position_steps >> 16u) & 0xFFu;
     float3 steps = asfloat((exponents - 1u) << 23u);
     vertex.position = mesh.aabb_center + count * steps;
-    vertex.normal = unpack_octahedral(packed.normal);
+    vertex.normal = DecodeOctahedral(packed.normal);
     float sign = (packed.position_z_flags & 0x80000000u) != 0u ? -1.0 : 1.0;
-    vertex.tangent = float4(unpack_octahedral(packed.tangent), sign);
-    if (packed.tangent == ZERO_OCTAHEDRAL)
+    vertex.tangent = float4(DecodeOctahedral(packed.tangent), sign);
+    if (packed.tangent == ZeroOctahedral)
         vertex.tangent = float4(0.0);
     vertex.uv = packed.uv;
     vertex.occlusion = float((packed.position_z_flags >> 16u) & 0x7FFFu) / 32767.0;
@@ -88,7 +88,7 @@ public Vertex unpack_vertex(GpuVertex packed, GpuMesh mesh)
 }
 
 // The packed vertex with a new occlusion.
-public GpuVertex with_occlusion(GpuVertex packed, float occlusion)
+public GpuVertex CreateVertexWithOcclusion(GpuVertex packed, float occlusion)
 {
     GpuVertex result = packed;
     uint bits = uint(saturate(occlusion) * 32767.0 + 0.5);
@@ -169,14 +169,17 @@ public struct GpuBatch
     // The batch's first key and its keys: a draw for each level of detail of the mesh of each of its draw groups.
     public uint first_draw;
     public uint max_draws;
-    // The BATCH_PHASE_* of the batch.
+    // The BatchPhase of the batch.
     public uint phase;
     // Half the batch's first slot in each list: the culling gives each of its instances two slots.
     public uint first_slot;
 }
 
-// The twins of BatchPhase in BatchPhase.cs: where in the frame a batch draws.
-public static const uint BATCH_PHASE_OPAQUE = 0u;
-public static const uint BATCH_PHASE_MASKED = 1u;
-public static const uint BATCH_PHASE_TRANSMISSIVE = 2u;
-public static const uint BATCH_PHASE_TRANSPARENT = 3u;
+// The twin of BatchPhase in BatchPhase.cs: where in the frame a batch draws.
+public enum BatchPhase : uint
+{
+    Opaque = 0,
+    Masked = 1,
+    Transmissive = 2,
+    Transparent = 3,
+}

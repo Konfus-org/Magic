@@ -34,12 +34,12 @@ static const float3 RGB_TO_LUM = float3(0.2125, 0.7154, 0.0721);
 // The weight of each pixel: what Bevy's metering_weight gives for its default white mask, u32(1.0 * 16.0).
 static const uint METERING_WEIGHT = 16u;
 
-// The twin of AutoExposureConstants in Constants.cs: Bevy's AutoExposure and CompensationCurve uniforms,
+// The twin of AutoExposureConstants in AutoExposureConstants.cs: Bevy's AutoExposure and CompensationCurve uniforms,
 // and the resources of the two passes.
 public struct AutoExposureConstants
 {
     // The picture that is metered.
-    public TextureRef color;
+    public TextureRef source;
     // The 256 compensation values of the curve, 0 to 1 over its range.
     public TextureRef compensation;
     // 64 bins of 32-bit counts.
@@ -60,7 +60,7 @@ public struct AutoExposureConstants
     public float min_compensation;
     public float compensation_range;
     // Seconds since the last frame.
-    public float delta_time;
+    public float delta_time_sec;
 }
 
 groupshared uint histogram_shared[64];
@@ -85,7 +85,8 @@ uint color_to_bin(AutoExposureConstants settings, float3 hdr)
 // Bevy's compute_histogram.
 [shader("compute")]
 [numthreads(16, 16, 1)]
-public void ComputeHistogram(uint3 global_invocation_id : SV_DispatchThreadID, uint local_invocation_index : SV_GroupIndex)
+public void ComputeHistogram(
+    uint3 global_invocation_id : SV_DispatchThreadID, uint local_invocation_index : SV_GroupIndex)
 {
     AutoExposureConstants settings = LoadConstants<AutoExposureConstants>();
 
@@ -96,10 +97,10 @@ public void ComputeHistogram(uint3 global_invocation_id : SV_DispatchThreadID, u
     // Wait for all workgroup threads to clear the shared histogram
     GroupMemoryBarrierWithGroupSync();
 
-    uint2 dim = settings.color.GetSize(0u);
+    uint2 dim = settings.source.GetSize(0u);
     if (global_invocation_id.x < dim.x && global_invocation_id.y < dim.y)
     {
-        float3 col = settings.color.Load(int2(global_invocation_id.xy), 0).rgb;
+        float3 col = settings.source.Load(int2(global_invocation_id.xy), 0).rgb;
         uint index = color_to_bin(settings, col);
 
         // Increment the shared histogram bin by the weight of the pixel
@@ -179,13 +180,13 @@ public void ComputeAverage()
     float delta = target_exposure - exposure;
     if (target_exposure > exposure)
     {
-        float speed_down = settings.speed_down * settings.delta_time;
+        float speed_down = settings.speed_down * settings.delta_time_sec;
         float exp_down = speed_down / settings.exponential_transition_distance;
         exposure = exposure + min(speed_down, delta * min(exp_down, 1.0));
     }
     else
     {
-        float speed_up = settings.speed_up * settings.delta_time;
+        float speed_up = settings.speed_up * settings.delta_time_sec;
         float exp_up = speed_up / settings.exponential_transition_distance;
         exposure = exposure + max(-speed_up, delta * min(exp_up, 1.0));
     }

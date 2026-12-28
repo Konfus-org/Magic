@@ -14,31 +14,15 @@ namespace Magic.DeferredRendering;
 public record struct GpuLight
 {
     /// <summary>
-    /// The metres from a point or spot light, or from the centre of a rect light, at which a view of its casters
-    /// starts, which the light rows hold for the shading's depth test. What is nearer to the light casts no shadow.
+    /// The metres from a point or spot light, or from the center of a rect light, at which a view of its casters
+    /// starts, which the light rows hold for the shading's depth test.
     /// </summary>
     /// <remarks>
-    /// Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1 m, the body of a lantern around its own light
-    /// cast no shadow, and the parts of it that were farther cast thin pieces of one. With 32-bit depth and the far
-    /// plane at 0, the nearer start costs no precision that shows.
+    /// What is nearer to the light casts no shadow. Bevy's <c>PointLight::DEFAULT_SHADOW_MAP_NEAR_Z</c> is 0.1. At 0.1
+    /// m, the body of a lantern around its own light cast no shadow, and the parts of it that were farther cast thin
+    /// pieces of one. With 32-bit depth and the far plane at 0, the nearer start costs no precision that shows.
     /// </remarks>
     public const float DefaultShadowMapNearZ = 0.02f;
-
-    /// <summary>
-    /// The bit of <see cref="Flags"/> of a light that casts shadows: <c>POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT</c>.
-    /// </summary>
-    public const uint ShadowsEnabled = 1u << 0;
-
-    /// <summary>
-    /// The bit of <see cref="Flags"/> of a spot light that shines down, whose direction has a negative y:
-    /// <c>POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE</c>.
-    /// </summary>
-    public const uint SpotLightYNegative = 1u << 1;
-
-    /// <summary>
-    /// The bit of <see cref="Flags"/> of a rect light: <c>POINT_LIGHT_FLAGS_RECT_LIGHT_BIT</c>.
-    /// </summary>
-    public const uint RectLight = 1u << 6;
 
     /// <summary>
     /// A spot light's direction (x, z), spot scale and spot offset; a point light's lower right 2x2 of its cube face
@@ -47,15 +31,19 @@ public record struct GpuLight
     public Vector4 LightCustomData;
 
     /// <summary>
-    /// The colour times the intensity, and 1 over the square of the metres that the light reaches. A rect light holds
-    /// its colour times its luminance in nits, and its height in metres.
+    /// The color times the intensity, and 1 over the square of the metres that the light reaches.
     /// </summary>
+    /// <remarks>
+    /// A rect light holds its color times its luminance in nits, and its height in metres.
+    /// </remarks>
     public Vector4 ColorInverseSquareRange;
 
     /// <summary>
-    /// The position in the world, and the metres from the bulb's centre to its surface. A rect light holds its width
-    /// in metres in place of the bulb.
+    /// The position in the world, and the metres from the bulb's center to its surface.
     /// </summary>
+    /// <remarks>
+    /// A rect light holds its width in metres in place of the bulb.
+    /// </remarks>
     public Vector4 PositionRadius;
     public uint Flags;
     public float ShadowDepthBias;
@@ -67,7 +55,7 @@ public record struct GpuLight
     public float SpotLightTanAngle;
 
     /// <summary>
-    /// The size of the light that softens its shadow: the metres from the centre of a point or spot light's bulb to its
+    /// The size of the light that softens its shadow: the metres from the center of a point or spot light's bulb to its
     /// surface, and the radius in metres of a disc with the area of a rect light.
     /// </summary>
     public float SoftShadowSize;
@@ -78,6 +66,22 @@ public record struct GpuLight
     /// Metres that its light reaches.
     /// </summary>
     public float Range;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a light that casts shadows: <c>POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT</c>.
+    /// </summary>
+    internal const uint ShadowsEnabled = 1u << 0;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a spot light that shines down, whose direction has a negative y:
+    /// <c>POINT_LIGHT_FLAGS_SPOT_LIGHT_Y_NEGATIVE</c>.
+    /// </summary>
+    internal const uint SpotLightYNegative = 1u << 1;
+
+    /// <summary>
+    /// The bit of <see cref="Flags"/> of a rect light: <c>POINT_LIGHT_FLAGS_RECT_LIGHT_BIT</c>.
+    /// </summary>
+    internal const uint RectLight = 1u << 6;
 
     /// <summary>
     /// Its position in the world.

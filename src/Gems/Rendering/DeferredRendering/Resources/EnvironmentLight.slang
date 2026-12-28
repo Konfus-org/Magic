@@ -29,6 +29,7 @@
 // - Bevy's sample_cube_dir is in the gem that makes the environment and filters it, which alone calls it.
 module "DeferredRendering/EnvironmentLight";
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.PbrLighting;
 
 // The most mip levels of the specular map: a face of 4096 texels.
@@ -40,7 +41,7 @@ public struct EnvironmentMapRef
     public uint id;
 }
 
-// The twin of EnvironmentLightConstants in Constants.cs: Bevy's light_probes fields of the view's
+// The twin of EnvironmentLightConstants in EnvironmentLightConstants.cs: Bevy's light_probes fields of the view's
 // environment map, and its maps.
 public struct EnvironmentLightConstants
 {
@@ -174,15 +175,20 @@ float3 sample_specular_environment_map(EnvironmentLightConstants constants, floa
     uint level0 = uint(clamped);
     uint level1 = min(level0 + 1u, smallest);
     float3 radiance0 = get_specular_environment_map(constants, level0)
-        .SampleLevel(constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level0), 0.0)
+        .SampleLevel(
+            constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level0),
+            0.0)
         .rgb;
     float3 radiance1 = get_specular_environment_map(constants, level1)
-        .SampleLevel(constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level1), 0.0)
+        .SampleLevel(
+            constants.environment_map_sampler, get_bordered_cube_uv(direction, constants.specular_face_size >> level1),
+            0.0)
         .rgb;
     return lerp(radiance0, radiance1, clamped - float(level0));
 }
 
-EnvironmentMapRadiances compute_radiances(EnvironmentLightConstants constants, LayerLightingInput input, float3 irradiance_N)
+EnvironmentMapRadiances compute_radiances(
+    EnvironmentLightConstants constants, LayerLightingInput input, float3 irradiance_N)
 {
     // Unpack.
     float3 N = input.N;
@@ -233,7 +239,8 @@ MultiscatterResult compute_multiscatter(float3 F0, float2 F_ab, float Ems, float
     return result;
 }
 
-public EnvironmentMapLight environment_map_light(EnvironmentMapRef environment, LightingInput input, float3 irradiance_N)
+public EnvironmentMapLight environment_map_light(
+    EnvironmentMapRef environment, LightingInput input, float3 irradiance_N)
 {
     EnvironmentMapLight out;
     out.diffuse = float3(0.0);
@@ -243,8 +250,7 @@ public EnvironmentMapLight environment_map_light(EnvironmentMapRef environment, 
     if (environment.id == 0u)
         return out;
 
-    BufferRef buffer = { environment.id };
-    EnvironmentLightConstants constants = buffer.Load<EnvironmentLightConstants>(0u);
+    EnvironmentLightConstants constants = LoadConstants<EnvironmentLightConstants>(environment.id);
 
     // Unpack.
     float3 diffuse_color = input.diffuse_color;

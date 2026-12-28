@@ -11,8 +11,8 @@ The plan names the QA size of the branch, and the user's yes to the plan confirm
 | Size | What counts | Agent QA | Human QA |
 | --- | --- | --- | --- |
 | Small | Docs and tool files alone, or one code file with 20 changed lines or fewer, with no public API change and no new dependency | No | No |
-| Medium | More than Small, with no behaviour that a person must try | Yes | No |
-| Big | A new feature, a behaviour change that a person can run, play or see, or a change at the `Visual` level | Yes | Yes |
+| Medium | More than Small, with no behavior that a person must try | Yes | No |
+| Big | A new feature, a behavior change that a person can run, play or see, or a change at the `Visual` level | Yes | Yes |
 
 The merge guard refuses a `git merge` in the main checkout until the branch has a stamp and a QA `PASS`. A branch
 whose diff is Small by this table needs no `PASS`. The guard counts only files and lines: the plan, not the guard,
@@ -20,7 +20,7 @@ rules out a public API change or a new dependency.
 
 ## Dependencies
 
-- Dependencies come from NuGet. Never vendor or copy an external library. A port of a technique, with its licence,
+- Dependencies come from NuGet. Never vendor or copy an external library. A port of a technique, with its license,
   is allowed (the rendering skill).
 - A new gem is a decision that needs the user's yes (the slice skill, "Decisions").
 - Generated code comes from a generator, a headers list or a csproj item. Change that, not the code.
@@ -35,7 +35,7 @@ The rules for each doc and comment are in the [ste-docs skill](ste-docs/SKILL.md
 - A gem has no README. It has a section in [Gems](../../../docs/GEMS.md), which says what a user of the gem must
   know.
 - The area docs are in `docs/` ([AGENTS.md](../../../AGENTS.md), "Before You Edit").
-- Each gem with ported code has a `THIRD-PARTY-NOTICES.md` that names each source, its commit and its licence.
+- Each gem with ported code has a `THIRD-PARTY-NOTICES.md` that names each source, its commit and its license.
 
 ## Branches and Merges
 
@@ -198,24 +198,24 @@ The check run. The first two commands remove the caps on the frame rate. Keep `R
 
 ```powershell
 tools/Scripts/Run.ps1 -Configuration Optimize -Project <project> -Seconds 150 -Commands `
-  'set Window.UnfocusedMaxFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query stats all --every 20', 'wait 61s', 'exit'
+  'set Window.UnfocusedMaxFrameRate 0', 'set Window.MaxFrameRate 0', 'wait loaded', 'wait 10s', 'query metrics all --every 20', 'wait 61s', 'exit'
 ```
 
 Magic measures itself on its `Magic.*` meters and the `System.Runtime` meter of .NET
-([Debugging](../../../docs/DEBUGGING.md#measuring)). The CLI command `query stats <category> --every <seconds>`
+([Debugging](../../../docs/DEBUGGING.md#measuring)). The CLI command `query metrics <category> --every <seconds>`
 logs them. Read `magic.core.*`, `magic.gems.<gem>.*` and `dotnet.*`.
 
 | Area | Instruments | Commands |
 | --- | --- | --- |
 | Frame | `frame.duration`, `frame.work.duration`, `render.frame.duration` | |
 | CPU | `step.duration`, `gem.hook.duration` | |
-| GPU | `gpu.frame.duration`, `gpu.pass.duration` | `query stats gpu` lists the passes |
+| GPU | `gpu.frame.duration`, `gpu.pass.duration` | `query metrics gpu` lists the passes |
 | VRAM | `gpu.memory.usage`, `gpu.memory.host`, `gpu.memory.driver_usage`, `gpu.memory.driver_budget`, `gpu.memory.blocks`, `gpu.memory.limit` | `query vram` lists the resources that hold the most |
 | RAM | `process.memory.usage`, `gc.last_collection.memory.committed_size`, `gc.last_collection.heap.size` | |
 | Allocations | `gc.heap.total_allocated`, `gc.collections`, `gc.pause.time` | |
 
 For VRAM, compare `usage` with `limit`, and `driver_usage` with `driver_budget` where the driver gives them. `host`
-is the system RAM of the blocks. The driver limits `blocks` to a few thousand.
+is the host memory of the blocks. The driver limits `blocks` to a few thousand.
 
 ## Rendering
 
@@ -281,7 +281,7 @@ and the Blender script both read their values from the scene's data.
 
 | Value | Where |
 | --- | --- |
-| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Sky.Brightness` prints it |
+| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Rendering.Sky.Brightness` prints it |
 | The fire and the lantern | The cabin's prefab. A run holds them at `fireIntensity` and `lanternIntensity` of the limits file |
 | The grade of the pictures | `grade` in the limits file. Magic's own window shows no grade |
 
@@ -301,13 +301,13 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 | A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'go-to ReferenceView.<Name>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
 | Magic's light before the exposure, as a PFM | The CLI command `screenshot --hdr`, in place of `screenshot` |
 | The light at a point of a picture, in nits | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `<Blender>/<version>/python/bin/python.exe` |
-| The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Sky.Sun` |
+| The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` |
 | A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -View <view> -Hour <hour>`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc>` ([RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture)) |
 
 ### The engine's own commands
 
-A tool asks the engine with `query domain`, `query components`, `query asset`, `query Sky.Sun`,
-`query Sky.Brightness` and `go-to`. `help` gives the form of each, and the rules of the JSON are in
+A tool asks the engine with `query domain`, `query components`, `query asset`, `query Rendering.Sky.Sun`,
+`query Rendering.Sky.Brightness` and `go-to`. `help` gives the form of each, and the rules of the JSON are in
 [Queries](../../../docs/CLI.md#queries). Each `query` takes `--out <file>`. Get the JSON from a headless run:
 
 ```powershell
@@ -317,8 +317,8 @@ tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait l
 ### Debug views and stage settings
 
 Read a stage with `set` and `query`, in `tools/Scripts/Run.ps1 -Commands`, a script or the CLI.
-`query DebugViews.All` lists the debug views. `set DebugViews.Shown <Owner.Name>` shows one in place of the
-picture, and `set DebugViews.Shown Final` shows the picture again. The summary of each view says what it shows. A
+`query Debug.Views.All` lists the debug views. `set Debug.Views.Shown <Gem.Name>` shows one in place of the
+picture, and `set Debug.Views.Shown Final` shows the picture again. The summary of each view says what it shows. A
 new debug view is a view of the gem that owns the data ([Debug views](../../../docs/RENDERING.md#debug-views)).
 
 These settings turn off one stage. Set one with `set <setting> <off>`, or at the launch with
@@ -387,20 +387,20 @@ gives. "No row" means that no row measures the fault: do the manual check that t
 | --- | --- | --- |
 | Light leak | `leak at <point>` and `leak at the brightest pixel` of `leak-room` (`leakNits`). The `terms/indirect/` crops. The inside views at hour 22 | `SkyOcclusion.Visibility`, `CascadedShadows.SunVisibility`, `DeferredRendering.IndirectDiffuse` |
 | Too dark or too bright | `patch ratio 10th, relative` (`patchRelativeLow`), `patch ratio 90th, relative` (`patchRelativeHigh`), `contrast`. `patch ratio median` is information only | `DeferredRendering.LightingOnly`, `DeferredRendering.IndirectDiffuse`, the `indirect` rows |
-| The wrong light for the hour | No row. `set Day.Hour <hour>`, then `query Sky.Sun` | The directional lights of the domain, in `query domain` |
-| Light or shadows that do not fit a room | No row. `side.png` and `ratio.png` of the inside views | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Raw`, the stage settings |
-| Wrong colour | `colour of <point>` (`pointColour`) | `DeferredRendering.Albedo` and the `albedo colour off, median` row, then the light's colour in `query Sky.Sun` |
-| Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Raw`, the `Share` of the world's `Ambiance` |
-| Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Raw`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
+| The wrong light for the hour | No row. `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` | The directional lights of the domain, in `query domain` |
+| Light or shadows that do not fit a room | No row. `side.png` and `ratio.png` of the inside views | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Visibility`, the stage settings |
+| Wrong color | `color of <point>` (`pointColor`) | `DeferredRendering.Albedo` and the `albedo color off, median` row, then the light's color in `query Rendering.Sky.Sun` |
+| Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Visibility`, the `Share` of the world's `Ambiance` |
+| Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Visibility`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
 | Soft or lit contact | No row. `side.png` at full size, close up and far | `CascadedShadows.SunVisibility`, which shows the maps' shadow |
 | Texel steps on the edge of a sun patch | No row. A screenshot of the edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `Rendering.Shadows.DirectionalMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
 | A bright rim at a silhouette | No row. `side.png` at full size | `CascadedShadows.SunVisibility` |
 | Shadow acne and peter-panning | No row. `side.png`, close up, with the sun at a grazing angle | `CascadedShadows.SunVisibility`, `CascadedShadows.Cascades` |
 | Streaks and dashes in motion | No row. (Full) The frames of each turn and of the strafe, at full size | `DeferredRendering.Motion`, the TemporalAntiAliasing gem |
 | Shadow swim and flicker | `flicker` (`flickerPart`), `flicker map 99th` (`noiseFlickerHigh`), the `flicker/` crops. (Full) The frames of each turn | `CascadedShadows.Cascades`: the cascades fit the depth of each frame |
-| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaximumDistance` |
+| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaxDistance` |
 | A missing shadow | No row. `ratio.png` of the inside views shows a missing shadow as a bright shape | `Rendering.Shadows.MaxPointMaps`, `Rendering.Shadows.MaxSpotMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
-| Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Raw` |
+| Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Visibility` |
 | Noise at the screen's edges | (Full) `turn<speed> edge noise`, `strafe whole picture noise` (`edgeNoise`) | The TemporalAntiAliasing gem: the count of the frames of its history |
 | Smearing and ghosting | `mean FLIP` (`meanFlip`) and `flip.png`. (Full) The frames of each turn and of the strafe | `DeferredRendering.Motion`: a surface that writes no motion leaves a trail |
 | Slow settle, or light that holds after a change | (Full) `<move> settle frames` and `light change settle frames` (`settleFrames`) | The TemporalAntiAliasing gem, then the filter of the Sky gem, which runs when the sky changes |

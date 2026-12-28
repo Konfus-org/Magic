@@ -1,4 +1,3 @@
-using Magic.Files;
 using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
@@ -26,22 +25,21 @@ public interface IAssetGenerator
 /// part is made, and removes it when the run ends. A generated asset is named by its source, the generator's tag and a
 /// name that the generator reads (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T}, string, string)"/>), and
 /// loads as any asset does. It has its source's tags, so a generator can make assets from another generator's assets.
-/// <see cref="Assets"/> keeps it in <see cref="BuildCache"/> under its own id and a version made from its source's
-/// version and <see cref="ICache{T}.Version"/>, so a load reads it there and the generator runs only when that is
-/// dirty.
+/// <see cref="Assets"/> keeps it in <see cref="AssetCache"/> under its own id and a version made from its source's
+/// version and <see cref="IAssetCacheFormat{T}.Version"/>, so a load reads it there and the generator runs only when
+/// that is dirty.
 /// </remarks>
-public interface IAssetGenerator<T, TMade> : IAssetGenerator, ICache<TMade>
+public interface IAssetGenerator<T, TMade> : IAssetGenerator, IAssetCacheFormat<TMade>
     where T : IAsset<T>
     where TMade : IAsset<TMade>
 {
     /// <summary>
-    /// The tag in the <c>.meta</c> of the assets that it makes assets from, such as <c>"tags": ["terrain"]</c>. Empty
-    /// when it makes one asset from each asset of the type.
+    /// The tag in the <c>.meta</c> of the assets that it makes assets from, such as <c>"tags": ["terrain"]</c>.
     /// </summary>
     /// <remarks>
-    /// The one asset of a generator with no tag is named for its type
-    /// (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T})"/>). <see cref="Assets"/> has the generator make it as
-    /// its source is imported, so that a bake caches it.
+    /// It is empty when it makes one asset from each asset of the type. The one asset of a generator with no tag is
+    /// named for its type (<see cref="Assets.GetGenerated{T, TMade}(AssetHandle{T})"/>). <see cref="Assets"/> has the
+    /// generator make it as its source is imported, so that a bake caches it.
     /// </remarks>
     string Tag { get; }
 
@@ -51,7 +49,12 @@ public interface IAssetGenerator<T, TMade> : IAssetGenerator, ICache<TMade>
     /// <remarks>
     /// It runs on a worker thread, for several assets at the same time.
     /// </remarks>
-    Result<TMade> Generate(T source, string name);
+    /// <param name="source">The asset to make it from.</param>
+    /// <param name="sourceName">
+    /// What <paramref name="source"/> is called in a log line: its path, or the name of a generated asset.
+    /// </param>
+    /// <param name="name">Which of its assets to make.</param>
+    Result<TMade> Generate(T source, string sourceName, string name);
 
     Subscription IAssetGenerator.RegisterWith(Assets assets) => assets.RegisterGenerator(this);
 }

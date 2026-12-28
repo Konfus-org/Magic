@@ -7,8 +7,10 @@ using Arch.Core;
 using Magic.Ecs;
 using Magic.Threading;
 using Magic.Utils;
+using ArchComponentType = Arch.Core.ComponentType;
 using ArchEntity = Arch.Core.Entity;
 using ArchWorld = Arch.Core.World;
+using ComponentType = Magic.Ecs.ComponentType;
 using Entity = Magic.Ecs.Entity;
 
 namespace Magic.ArchEcs;
@@ -21,15 +23,20 @@ namespace Magic.ArchEcs;
 /// allocates nothing. Arch trusts its caller. Thus this part throws for what Arch would let go wrong silently: a dead
 /// entity, a structural change during a loop, or a call from another thread.
 /// </remarks>
-public sealed class Ecs : Disposable, IEcs
+internal sealed class Ecs : Disposable, IEcs
 {
     private readonly ArchWorld _world;
 
     // Which thread is the game thread, the only one that may change the world.
     private readonly Threads _threads;
 
+    private readonly ComponentTypes _componentTypes;
+
     // One walk per query, by the type of chunk it hands out, made the first time the query is asked for and reused.
     private readonly Dictionary<Type, object> _queryWalks = [];
+
+    // The column of each component type that the world was given. Game thread.
+    private readonly Dictionary<Type, Column> _columns = [];
 
     // When each chunk was last written, by archetype then by the chunk's index in it: the version written then, none
     // for a chunk never written.
@@ -42,7 +49,7 @@ public sealed class Ecs : Disposable, IEcs
     // The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
     private long _version = 1;
 
-    internal Ecs(Threads threads)
+    internal Ecs(Threads threads, ComponentTypes componentTypes)
     {
         // An entity becomes Arch's and back by reinterpreting its bits, so an Arch that laid its own out differently
         // would scramble every handle.
@@ -55,6 +62,7 @@ public sealed class Ecs : Disposable, IEcs
         }
 
         _threads = threads;
+        _componentTypes = componentTypes;
         _world = ArchWorld.Create();
         Track(_world);
     }
@@ -62,11 +70,11 @@ public sealed class Ecs : Disposable, IEcs
     public Entity Create(ReadOnlySpan<IComponent> components)
     {
         ThrowIfCannotChange();
-        ComponentType[] types = new ComponentType[components.Length];
+        ArchComponentType[] types = new ArchComponentType[components.Length];
         object[] values = new object[components.Length];
         for (int i = 0; i < components.Length; i++)
         {
-            types[i] = Column.Get(components[i].GetType()).Type;
+            types[i] = GetTypedColumn(components[i].GetType()).Type;
             values[i] = components[i];
         }
 
@@ -93,36 +101,16 @@ public sealed class Ecs : Disposable, IEcs
             long key = 17;
             foreach (IComponent component in components)
             {
-                key = unchecked((key * 31) + Column.Get(component.GetType()).Type.Id + 1);
+                key = unchecked((key * 31) + GetTypedColumn(component.GetType()).Type.Id + 1);
             }
 
-            Group? found = null;
-            if (groups.TryGetValue(key, out List<Group>? candidates))
-            {
-                foreach (Group candidate in candidates)
-                {
-                    if (candidate.Matches(components))
-                    {
-                        found = candidate;
-                        break;
-                    }
-                }
-            }
+            if (!groups.TryGetValue(key, out List<Group>? candidates))
+                groups[key] = candidates = [];
 
+            Group? found = FindGroup(candidates, components);
             if (found is null)
             {
-                ComponentType[] types = new ComponentType[components.Length];
-                Type[] clrTypes = new Type[components.Length];
-                for (int c = 0; c < types.Length; c++)
-                {
-                    clrTypes[c] = components[c].GetType();
-                    types[c] = Column.Get(clrTypes[c]).Type;
-                }
-
-                found = new Group(types, clrTypes);
-                if (candidates is null)
-                    groups[key] = candidates = [];
-
+                found = CreateGroup(components);
                 candidates.Add(found);
                 order.Add(found);
             }
@@ -132,29 +120,7 @@ public sealed class Ecs : Disposable, IEcs
 
         foreach (Group group in order)
         {
-            Archetype? archetype = null;
-            int lastChunk = -1;
-            foreach (int member in group.Members)
-            {
-                ArchEntity entity = _world.Create(group.Types);
-                EntityData data = _world.GetEntityData(entity);
-                archetype ??= data.Archetype;
-                if (data.Slot.ChunkIndex != lastChunk)
-                {
-                    lastChunk = data.Slot.ChunkIndex;
-                    Stamp(archetype, lastChunk);
-                }
-
-                Chunk chunk = archetype.GetChunk(data.Slot.ChunkIndex);
-                ImmutableArray<IComponent> components = entities[member];
-                for (int c = 0; c < components.Length; c++)
-                {
-                    Array column = chunk.GetArray(group.Types[c]);
-                    Column.Get(group.ClrTypes[c]).Write(column, data.Slot.Index, components[c]);
-                }
-
-                created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
-            }
+            CreateEntities(group, entities, created);
         }
     }
 
@@ -173,12 +139,7 @@ public sealed class Ecs : Disposable, IEcs
 
             Archetype archetype = _world.GetEntityData(arch).Archetype;
             if (stamped.Add(archetype))
-            {
-                for (int index = 0; index < archetype.ChunkCount; index++)
-                {
-                    Stamp(archetype, index);
-                }
-            }
+                Stamp(archetype);
 
             _world.Destroy(arch);
         }
@@ -199,7 +160,7 @@ public sealed class Ecs : Disposable, IEcs
 
     public bool IsAlive(Entity entity)
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
 
         return _world.IsAlive(Unsafe.BitCast<Entity, ArchEntity>(entity));
     }
@@ -207,7 +168,7 @@ public sealed class Ecs : Disposable, IEcs
     public void Set<T>(Entity entity, in T component)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         ref T existing = ref _world.TryGetRef<T>(alive, out bool has);
         if (has)
@@ -227,16 +188,17 @@ public sealed class Ecs : Disposable, IEcs
 
     public void Set(Entity entity, ReadOnlySpan<IComponent> components)
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         Stamp(alive);
         foreach (IComponent component in components)
         {
             object[] value = [component];
-            if (_world.Has(alive, Column.Get(component.GetType()).Type))
+            if (_world.Has(alive, GetTypedColumn(component.GetType()).Type))
             {
                 // Not structural, so it is fine inside a loop.
                 _world.SetRange(alive, value);
+
                 continue;
             }
 
@@ -250,7 +212,7 @@ public sealed class Ecs : Disposable, IEcs
     public ref readonly T Get<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ref T component = ref _world.TryGetRef<T>(GetAlive(entity), out bool has);
         if (!has)
             throw new InvalidOperationException($"{entity} has no {typeof(T).Name}.");
@@ -261,7 +223,7 @@ public sealed class Ecs : Disposable, IEcs
     public ref T Mutate<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         ref T component = ref _world.TryGetRef<T>(alive, out bool has);
         if (!has)
@@ -278,7 +240,7 @@ public sealed class Ecs : Disposable, IEcs
     public void Remove<T>(Entity entity)
         where T : unmanaged, IComponent
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ArchEntity alive = GetAlive(entity);
         if (!_world.Has<T>(alive))
             return;
@@ -338,19 +300,90 @@ public sealed class Ecs : Disposable, IEcs
 
     private static Span<T> GetColumn<T>(Chunk chunk) => chunk.GetArray<T>().AsSpan(0, chunk.Count);
 
+    private static Group? FindGroup(List<Group> candidates, ImmutableArray<IComponent> components)
+    {
+        foreach (Group candidate in candidates)
+        {
+            if (candidate.Matches(components))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    // The column of the component struct type, made the first time that the world is given one.
+    private Column GetTypedColumn(Type type)
+    {
+        if (_columns.TryGetValue(type, out Column? column))
+            return column;
+
+        Result<ComponentType> declared = _componentTypes.Find(type);
+        if (!declared.Ok)
+        {
+            throw new InvalidOperationException(
+                $"{type.Name} is not a declared component: declare it in Register of its gem with "
+                    + $"Component(JsonTypes.Default.{type.Name})."
+            );
+        }
+
+        column = Column.Create(declared.Value);
+        _columns[type] = column;
+
+        return column;
+    }
+
+    private Group CreateGroup(ImmutableArray<IComponent> components)
+    {
+        ArchComponentType[] types = new ArchComponentType[components.Length];
+        Type[] clrTypes = new Type[components.Length];
+        for (int i = 0; i < types.Length; i++)
+        {
+            clrTypes[i] = components[i].GetType();
+            types[i] = GetTypedColumn(clrTypes[i]).Type;
+        }
+
+        return new Group(types, clrTypes);
+    }
+
+    // Creates the entities of the group, each in its slot of created.
+    private void CreateEntities(Group group, ReadOnlySpan<ImmutableArray<IComponent>> entities, Span<Entity> created)
+    {
+        Archetype? archetype = null;
+        int lastChunk = -1;
+        foreach (int member in group.Members)
+        {
+            ArchEntity entity = _world.Create(group.Types);
+            EntityData data = _world.GetEntityData(entity);
+            archetype ??= data.Archetype;
+            if (data.Slot.ChunkIndex != lastChunk)
+            {
+                lastChunk = data.Slot.ChunkIndex;
+                Stamp(archetype, lastChunk);
+            }
+
+            Chunk chunk = archetype.GetChunk(data.Slot.ChunkIndex);
+            ImmutableArray<IComponent> components = entities[member];
+            for (int i = 0; i < components.Length; i++)
+            {
+                Array column = chunk.GetArray(group.Types[i]);
+                GetTypedColumn(group.ClrTypes[i]).Write(column, data.Slot.Index, components[i]);
+            }
+
+            created[member] = Unsafe.BitCast<ArchEntity, Entity>(entity);
+        }
+    }
+
     private IEnumerable<TChunk> GetWalk<TChunk>(in QueryDescription description, Func<Chunk, long, TChunk> cut)
         where TChunk : allows ref struct
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         ref object? walk = ref CollectionsMarshal.GetValueRefOrAddDefault(_queryWalks, typeof(TChunk), out _);
         walk ??= new Walk<TChunk>(this, description, cut);
 
         return (Walk<TChunk>)walk;
     }
 
-    // Runs run over the chunks that description matches, each on a thread of
-    // the thread pool, and returns once every chunk is done.
-    // The chunks are gathered first, because a worker thread may not walk the world. They stay current: a structural
+    // The chunks are gathered first, because a worker thread cannot walk the world. They stay current: a structural
     // change throws while the run is open, as it does during a loop.
     private void RunParallel<TState, TChunk>(
         in QueryDescription description,
@@ -360,7 +393,7 @@ public sealed class Ecs : Disposable, IEcs
     )
         where TChunk : allows ref struct
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         if (_openLoops != 0)
         {
             throw new InvalidOperationException(
@@ -407,10 +440,16 @@ public sealed class Ecs : Disposable, IEcs
     {
         foreach (Archetype archetype in _world.Query(in description).GetArchetypeIterator())
         {
-            for (int index = 0; index < archetype.ChunkCount; index++)
-            {
-                Stamp(archetype, index);
-            }
+            Stamp(archetype);
+        }
+    }
+
+    // Marks every chunk of archetype as written now.
+    private void Stamp(Archetype archetype)
+    {
+        for (int index = 0; index < archetype.ChunkCount; index++)
+        {
+            Stamp(archetype, index);
         }
     }
 
@@ -433,7 +472,7 @@ public sealed class Ecs : Disposable, IEcs
         return arch;
     }
 
-    private void ThrowIfNotWorldThread()
+    private void ThrowIfNotOnGame()
     {
         if (_threads.IsCurrent(EngineThread.Game))
             return;
@@ -443,11 +482,11 @@ public sealed class Ecs : Disposable, IEcs
         );
     }
 
-    // Throws if the caller cannot change which components an entity has.
-    // Only the world's thread can change them, and never while a loop is open.
+    // Throws if the caller cannot change which components an entity has. Only the game thread can change them, and
+    // never while a loop is open.
     private void ThrowIfCannotChange()
     {
-        ThrowIfNotWorldThread();
+        ThrowIfNotOnGame();
         if (_openLoops == 0)
             return;
 
@@ -491,9 +530,8 @@ public sealed class Ecs : Disposable, IEcs
             new(GetEntities(chunk), GetColumn<T1>(chunk), GetColumn<T2>(chunk));
     }
 
-    // A query's walk over its chunks, gathered as a loop starts.
-    // The chunks stay current, because nothing can move an entity until the loop ends. Each query has one walk that is
-    // used again, so a loop allocates nothing. A loop over the same query inside one gets a walk of its own.
+    // The chunks are gathered as a loop starts and stay current, because nothing can move an entity until it ends. Each
+    // query uses its one walk again, so a loop allocates nothing, but a loop inside a loop over it gets its own walk.
     private sealed class Walk<TChunk>(Ecs ecs, QueryDescription description, Func<Chunk, long, TChunk> cut)
         : IEnumerable<TChunk>,
             IEnumerator<TChunk>
@@ -550,15 +588,13 @@ public sealed class Ecs : Disposable, IEcs
     }
 
     // The entities of one bulk create that have the same components.
-    private sealed class Group(ComponentType[] types, Type[] clrTypes)
+    private sealed class Group(ArchComponentType[] types, Type[] clrTypes)
     {
-        public ComponentType[] Types { get; } = types;
+        public ArchComponentType[] Types { get; } = types;
 
         public Type[] ClrTypes { get; } = clrTypes;
 
-        /// <summary>
-        /// The indexes of the entities in the call's input.
-        /// </summary>
+        // The indexes of the entities in the call's input.
         public List<int> Members { get; } = [];
 
         public bool Matches(ImmutableArray<IComponent> components)
@@ -576,31 +612,13 @@ public sealed class Ecs : Disposable, IEcs
         }
     }
 
-    // The typed work on a component that the ECS holds only as IComponent: its ECS type, and a write
-    // into a column of its type.
-    // The type argument comes from the component's declaration, as a published game cannot make a generic type at run
-    // time. Thus the struct is also measured the same way as the typed calls measure it.
-    private abstract class Column(ComponentType type)
+    // The typed work on a component that the ECS holds only as IComponent. The type argument comes from the component's
+    // declaration, because a published game cannot make a generic type at run time.
+    private abstract class Column(ArchComponentType type)
     {
-        private static readonly Dictionary<Type, Column> _columns = [];
+        public ArchComponentType Type { get; } = type;
 
-        public ComponentType Type { get; } = type;
-
-        public static Column Get(Type type)
-        {
-            if (_columns.TryGetValue(type, out Column? column))
-                return column;
-
-            ComponentDefinition declared =
-                ComponentDefinitions.Find(type)
-                ?? throw new InvalidOperationException(
-                    $"{type.Name} is not a declared component: declare it in its gem with Component<{type.Name}>()."
-                );
-            column = declared.Visit(new Maker());
-            _columns[type] = column;
-
-            return column;
-        }
+        public static Column Create(ComponentType declared) => declared.Visit(new Maker());
 
         public abstract void Write(Array column, int index, IComponent value);
 

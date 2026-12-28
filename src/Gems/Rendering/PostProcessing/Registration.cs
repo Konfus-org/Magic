@@ -1,11 +1,12 @@
+using Magic.Debugging;
 using Magic.DeferredRendering;
+using Magic.Gem;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.PostProcessing;
 
@@ -15,12 +16,16 @@ public static class Registration
         gem.Provides(static services => new VolumeEffects(
                 services.Get<GpuMaterials>(),
                 services.Get<IShaderCompiler>(),
-                services.Get<Assets>()
+                services.Get<Assets>(),
+                services.Get<Log>()
             ))
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<GpuMaterials>()))
-            .Render<VolumeEffects, GpuWorld>(static part => part.RenderWorld)
-            .Render<VolumeEffects, RenderView, CameraView>(static part => part.RenderCameraView)
-            .Render<VolumeEffects, VolumesViewInputs>(
+            .Render<VolumeEffects, GpuWorld, WorldEffects>(static part => part.RenderWorld)
+            .Render<VolumeEffects, CameraViewInputs, CameraView>(
+                static part => part.RenderCameraView,
+                static inputs => new(inputs.Get<RenderView>(), inputs.Find<WorldEffects>())
+            )
+            .Render<VolumeEffects, VolumeSurfaceInputs>(
                 static part => part.RenderVolumes,
                 static inputs => new(inputs.Get<GBuffer>(), inputs.Get<GpuWorld>(), inputs.Get<CameraView>())
             )

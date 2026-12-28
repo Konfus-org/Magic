@@ -1,5 +1,5 @@
 using Magic.Debugging;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.Graphics.Gpu;
 
@@ -8,6 +8,10 @@ namespace Magic.Graphics.Gpu;
 /// </summary>
 public sealed class TextureSettings
 {
+    private readonly Log _log;
+
+    internal TextureSettings(Log log) => _log = log;
+
     /// <summary>
     /// How each texture is sampled: as its asset says, in hard texels, or smooth.
     /// </summary>
@@ -15,9 +19,11 @@ public sealed class TextureSettings
     public TextureFilterChoice Filter { get; set; }
 
     /// <summary>
-    /// The most samples along a surface seen at a slant, for a texture sampled smooth, 1 to 16. At 1, a texture is
-    /// soft at a slant. A value out of the range becomes the nearest value in it, with a warning.
+    /// The most samples along a surface seen at a slant, for a texture sampled smooth, 1 to 16.
     /// </summary>
+    /// <remarks>
+    /// At 1, a texture is soft at a slant. A value out of the range becomes the nearest value in it, with a warning.
+    /// </remarks>
     [Restart]
     public int Anisotropy
     {
@@ -26,7 +32,7 @@ public sealed class TextureSettings
         {
             field = Math.Clamp(value, 1, 16);
             if (field != value)
-                Log.Warn($"Rendering.Textures.Anisotropy is 1 to 16, so {value} becomes {field}.");
+                _log.Warn($"Rendering.Textures.Anisotropy is 1 to 16, so {value} becomes {field}.");
         }
     } = 16;
 }

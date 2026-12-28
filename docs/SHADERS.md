@@ -20,7 +20,7 @@ asset directory. The engine adds the root, so no folder on disk holds it:
 - A module is in the gem that makes what it describes, in the folder of its concept. A gem imports the modules of
   Core and of the gems that it references ([Rendering](RENDERING.md)).
 - A module that holds the twin of a C# struct is in the folder that matches the folder of that struct.
-- Call a helper of the library. Do not write its maths again in a module. Look in Core's `Core/Math` first.
+- Call a helper of the library. Do not write its math again in a module. Look in Core's `Core/Math` first.
 - The shader of the failure banner and its font are in Core's assembly, so the banner builds when no shader file is
   found.
 
@@ -45,7 +45,7 @@ To add a material to a game:
 To add a pixel effect, which changes the picture and fades in as the camera goes into a volume:
 
 1. Write a struct that implements `IPixelEffect`, in a module with the name of the struct. Its fields are the params
-   of the effect: numbers only. Its `Apply` returns the colour of a pixel after the effect.
+   of the effect: numbers only. Its `Apply` returns the color of a pixel after the effect.
 2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing`: on an entity with a
    `Volume` to hold inside it, or with no `Volume` to hold everywhere.
 

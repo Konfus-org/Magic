@@ -7,7 +7,7 @@
 // - The light rows and the table of the rect lights are passed in, as Magic reads them from the heap, where Bevy reads
 //   its view bindings.
 // - The table of the rect lights is a 3D texture of two slices, where Bevy's is a 2D array of two layers
-//   (DeferredRendering/Lights.slang). rect_light reads a layer at the centre of its slice.
+//   (DeferredRendering/Lights.slang). rect_light reads a layer at the center of its slice.
 // - Bevy's matrices are column-major and multiply a column vector. The same constructor here gives the transpose,
 //   which multiplies a row vector, so each product of ltc_integrate_quad has its operands in the other order.
 // - ltc_integrate_quad takes a tangent of its own where the view vector is along the normal, and rect_light keeps the
@@ -196,7 +196,8 @@ public float4 compute_specular_layer_values_for_point_light(
 
 // Cook-Torrance approximation of the microfacet model integration using Fresnel law F to model f_m
 // f_r(v,l) = { D(h,α) G(v,l,α) F(v,h,f0) } / { 4 (n⋅v) (n⋅l) }
-public float3 specular(LightingInput input, DerivedLightingInput derived_input, float roughness, float specular_intensity)
+public float3 specular(
+    LightingInput input, DerivedLightingInput derived_input, float roughness, float specular_intensity)
 {
     // Unpack.
     float NdotV = input.layers[LAYER_BASE].NdotV;
@@ -306,7 +307,8 @@ public float3 point_light(GpuLight light, LightingInput input, bool enable_diffu
     if (light_radius > 0.0)
     {
         float solid_angle = light_radius * light_radius / (distance * distance);
-        specular_light *= saturate(specular_derived_input.NdotL / max(specular_derived_input.NdotL + solid_angle, 1e-4));
+        specular_light *= saturate(
+            specular_derived_input.NdotL / max(specular_derived_input.NdotL + solid_angle, 1e-4));
     }
 
     // Diffuse.
@@ -438,7 +440,7 @@ public float ltc_integrate_quad(float3 N, float3 V, float3 P, float3x3 Minv, flo
     return sum;
 }
 
-// Decodes a rect light packed into a `GpuLight` (see `LightRows.ToRect` in LightRows.cs).
+// Decodes a rect light packed into a `GpuLight` (see `LightRows.CreateRectRow` in LightRows.cs).
 public RectLight unpack_clustered_rect_light(GpuLight light)
 {
     float4 rotation = light.light_custom_data;
@@ -496,7 +498,7 @@ public float3 rect_light(
     const float LUT_BIAS = 0.5 / 64.0;
     // Magic: NdotV can be a little more than 1 from the rounding of its two unit vectors.
     float2 uv = float2(perceptual_roughness, sqrt(max(1.0 - NdotV, 0.0))) * LUT_SCALE + LUT_BIAS;
-    // Magic: the layers 0 and 1 of Bevy's array are the two slices of a 3D texture, whose centres are at 0.25 and
+    // Magic: the layers 0 and 1 of Bevy's array are the two slices of a 3D texture, whose centers are at 0.25 and
     // 0.75.
     float4 t1 = area_light_luts.SampleLevel(area_light_luts_sampler, float3(uv, 0.25), 0.0);
     float4 t2 = area_light_luts.SampleLevel(area_light_luts_sampler, float3(uv, 0.75), 0.0);

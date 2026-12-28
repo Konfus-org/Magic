@@ -4,29 +4,32 @@ using Magic.DeferredRendering;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Media;
-using Magic.Utils;
 
 namespace Magic.AmbientOcclusion;
 
 /// <summary>
-/// The gem: it finds how much of the ambient light reaches each pixel of each view, with AMD's CACAO, and writes it at
-/// each surface into the renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// The ambient occlusion of each view, from AMD's CACAO: how much of the ambient light reaches each surface.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The result goes into the renderer's <see cref="SurfaceImages.SurfaceOcclusion"/>, which its shading reads.
+/// </para>
+/// <para>
 /// A port of <c>cacaoDispatch</c> and <c>ffxCacaoUpdateConstants</c> in sdk/src/components/cacao/ffx_cacao.cpp of the
-/// FidelityFX SDK, version 1.1.4, commit c6efa6bf (CACAO 1.4), MIT (THIRD-PARTY-NOTICES.md). Its passes run in the
-/// lighting stage, after the prepass: the depths of four layers in 4 levels, the generation with quality level High,
-/// the blur that keeps to the edges, and the pass that puts the layers together. They run at half the view's size, as
-/// the source's downsampled mode. Changes from the source: the pass of the surfaces brings the result to each pixel,
-/// in place of the bilateral upscale, and the generation reads the normals of the prepass, so no pass prepares them.
-/// The sample pattern is the same in each frame, so the result does not need a temporal gem.
+/// FidelityFX SDK (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), version 1.1.4, commit c6efa6bf (CACAO
+/// 1.4), MIT (THIRD-PARTY-NOTICES.md). Its passes run in the lighting stage, after the prepass: the depths of four
+/// layers in 4 levels, the generation with quality level High, the blur that keeps to the edges, and the pass that puts
+/// the layers together. They run at half the view's size, as the source's downsampled mode. Changes from the source:
+/// the pass of the surfaces brings the result to each pixel, in place of the bilateral upscale, and the generation
+/// reads the normals of the prepass, so no pass prepares them. The sample pattern is the same in each frame, so the
+/// result does not need a temporal gem.
+/// </para>
 /// </remarks>
-public sealed class Renderer : Disposable
+internal sealed class Renderer
 {
     // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
@@ -34,38 +37,13 @@ public sealed class Renderer : Disposable
     // The layers that hold each a pixel of each 2 by 2 pixels.
     private const int LayerCount = 4;
 
-    // The settings are FFX_CACAO_DEFAULT_SETTINGS of sdk/include/FidelityFX/host/ffx_cacao.h, at the commit of the
-    // port. ffxCacaoUpdateConstants turns them into the constants.
-
-    // The metres of the sphere around a point in which a surface occludes its ambient light.
-    private const float Radius = 1.2f;
-
-    // The strength of the occlusion, as the host multiplies it: shadowMultiplier, 1, times 4.3.
-    private const float ShadowStrength = 1 * 4.3f;
-
-    // The power that the visibility is raised to before the blur.
-    private const float ShadowPower = 1.5f;
-
-    // The most occlusion, before ShadowPower.
-    private const float ShadowClamp = 0.98f;
-
-    // Limits the occlusion of a surface by itself.
-    private const float HorizonAngleThreshold = 0.06f;
-
-    // The metres from the camera at which the occlusion starts to fade out.
-    private const float FadeOutFrom = 50;
-
-    // The metres from the camera at which no occlusion is left.
-    private const float FadeOutTo = 300;
-
-    // How well the blur keeps to the edges, from 0 to 1.
-    private const float Sharpness = 0.98f;
-
-    // The strength of the occlusion by the pixels side by side.
-    private const float DetailShadowStrength = 0.5f;
+    // What the host multiplies shadowMultiplier by in ffxCacaoUpdateConstants.
+    private const float StrengthScale = 4.3f;
 
     // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
+
+    private readonly AmbientOcclusionSettings _settings;
 
     private readonly ShaderEntry _prepareDepths;
 
@@ -75,30 +53,16 @@ public sealed class Renderer : Disposable
 
     private readonly ShaderEntry _apply;
 
-    private readonly ShaderEntry _surfaces;
+    private readonly ShaderEntry _surfaceOcclusion;
 
-    /// <summary>
-    /// Makes the gem, and registers its debug view, <c>AmbientOcclusion.Raw</c>, which a renderer's shading draws from
-    /// the image that the gem writes.
-    /// </summary>
-    public Renderer(Assets assets, DebugViews debugViews)
+    internal Renderer(AmbientOcclusionSettings settings, Assets assets)
     {
-        Track(
-            debugViews.Register(
-                new SurfaceDebugView(
-                    "AmbientOcclusion",
-                    "Raw",
-                    "The visibility that CACAO gives each pixel, before the material.",
-                    SurfaceDebugView.SurfaceOcclusion,
-                    OutputMode.RawValue
-                )
-            )
-        );
+        _settings = settings;
         _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
         _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
         _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
         _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
-        _surfaces = ShaderEntry.Create(assets, "AmbientOcclusion/Surfaces", "WriteSurfaceOcclusion");
+        _surfaceOcclusion = ShaderEntry.Create(assets, "AmbientOcclusion/SurfaceOcclusion", "WriteSurfaceOcclusion");
     }
 
     /// <summary>
@@ -112,9 +76,11 @@ public sealed class Renderer : Disposable
     {
         if (
             gbuffer.View.CaptureOf is not null
-            || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaces)
+            || !graph.IsReady(frame, _prepareDepths, _generate, _blur, _apply, _surfaceOcclusion)
         )
+        {
             return;
+        }
 
         RenderView view = gbuffer.View;
 
@@ -131,7 +97,7 @@ public sealed class Renderer : Disposable
                 stride.Width * 2,
                 stride.Height * 2,
                 GpuFormat.R32Sfloat,
-                Levels: DepthMipLevels
+                LevelCount: DepthMipLevels
             )
         );
         GpuTexture ping = graph.GetTexture(
@@ -161,7 +127,7 @@ public sealed class Renderer : Disposable
                 GpuFormat.R8Unorm
             )
         );
-        CacaoConstants row = CreateConstants(view.Matrices.ClipFromView) with
+        CacaoConstants row = CreateConstants(_settings, view.Matrices.ClipFromView) with
         {
             ViewWidth = (uint)view.Size.Width,
             ViewHeight = (uint)view.Size.Height,
@@ -169,24 +135,24 @@ public sealed class Renderer : Disposable
             LayerHeight = (uint)layer.Height,
             LayerStrideX = (uint)stride.Width,
             LayerStrideY = (uint)stride.Height,
-            View = view.Row.Id,
-            DepthIn = gbuffer.Depth.Id,
-            NormalIn = gbuffer.Normal.Id,
-            DeinterleavedDepth = depths.Id,
-            SsaoBufferPing = ping.Id,
-            SsaoBufferPong = pong.Id,
-            Output = output.Id,
-            LinearClampSampler = graph.GetSampler(frame, Samplers.LinearClamp).Id,
+            View = view.Row,
+            DepthIn = gbuffer.Depth,
+            NormalIn = gbuffer.Normal,
+            DeinterleavedDepth = depths,
+            SsaoBufferPing = ping,
+            SsaoBufferPong = pong,
+            Output = output,
+            LinearClampSampler = graph.GetSampler(frame, Samplers.LinearClamp),
         };
-        ImageRef surfaceOcclusion = graph.Write(SurfaceImages.SurfaceOcclusion, view.Size);
-        SurfaceOcclusionConstants occlusion = new()
+        ImageRef surfaceOcclusion = graph.Write(frame, SurfaceImages.SurfaceOcclusion, view.Size);
+        WriteSurfaceOcclusionConstants occlusion = new()
         {
-            View = view.Row.Id,
-            Depth = gbuffer.Depth.Id,
-            Normal = gbuffer.Normal.Id,
-            Layers = gbuffer.Layers.Id,
-            Occlusion = output.Id,
-            DeinterleavedDepth = depths.Id,
+            View = view.Row,
+            Depth = gbuffer.Depth,
+            Normal = gbuffer.Normal,
+            Layers = gbuffer.Layers,
+            Occlusion = output,
+            DeinterleavedDepth = depths,
             LayerStrideX = (uint)stride.Width,
             LayerStrideY = (uint)stride.Height,
             OcclusionWidth = (uint)half.Width,
@@ -196,7 +162,7 @@ public sealed class Renderer : Disposable
         GpuBuffer passConstants = graph.GetConstants(frame, AmbientOcclusionResources.CacaoConstants, row);
         GpuBuffer occlusionConstants = graph.GetConstants(
             frame,
-            AmbientOcclusionResources.SurfaceOcclusionConstants,
+            AmbientOcclusionResources.WriteSurfaceOcclusionConstants,
             occlusion
         );
         if (frame.LacksResource)
@@ -204,19 +170,19 @@ public sealed class Renderer : Disposable
 
         GpuConstants header = new(passConstants.Id);
         graph
-            .Compute("CACAO prepare depths", _prepareDepths, header, DeferredStage.Lighting)
+            .Compute("Prepare CACAO depths", _prepareDepths, header, DeferredStage.Lighting)
             .Reads(passConstants, gbuffer.Depth)
             .Writes(depths)
             .DispatchOver(layer.Width, layer.Height);
         graph
-            .Compute("CACAO generate", _generate, header, DeferredStage.Lighting)
+            .Compute("Generate CACAO occlusion", _generate, header, DeferredStage.Lighting)
             .Reads(passConstants, view.Row, gbuffer.Normal, depths)
             .Writes(ping)
             .DispatchOver(layer.Width, layer.Height, LayerCount);
 
         // A group of the blur reads 64 by 48 pixels. Its outer pixels miss what is past them, so it writes fewer.
         graph
-            .Compute("CACAO blur", _blur, header, DeferredStage.Lighting)
+            .Compute("Blur CACAO occlusion", _blur, header, DeferredStage.Lighting)
             .Reads(passConstants, ping)
             .Writes(pong)
             .Dispatch(
@@ -225,7 +191,7 @@ public sealed class Renderer : Disposable
                 LayerCount
             );
         graph
-            .Compute("CACAO apply", _apply, header, DeferredStage.Lighting)
+            .Compute("Apply CACAO occlusion", _apply, header, DeferredStage.Lighting)
             .Reads(passConstants, pong)
             .Writes(output)
             .DispatchOver(half.Width, half.Height);
@@ -233,8 +199,8 @@ public sealed class Renderer : Disposable
         // The visibility at each surface, into the image that the shading reads.
         graph
             .Compute(
-                "Occlusion of the surfaces",
-                _surfaces,
+                "Write surface occlusion",
+                _surfaceOcclusion,
                 new GpuConstants(occlusionConstants.Id),
                 DeferredStage.Lighting
             )
@@ -251,35 +217,39 @@ public sealed class Renderer : Disposable
     // ffxCacaoUpdateConstants in ffx_cacao.cpp, without the sizes and the resources.
     // Magic's projection is reversed with no far plane, so the depth unpacks to near / depth: the first
     // constant is -near and the second 0. Its view space is CACAO's, so the rest applies as it is.
-    private static CacaoConstants CreateConstants(in Matrix4x4 proj)
+    private static CacaoConstants CreateConstants(AmbientOcclusionSettings settings, in Matrix4x4 proj)
     {
+        // Read one time each, as a setting can change during the frame.
+        float radius = Math.Max(settings.Radius, 0.01f);
+        float fadeOutFrom = settings.FadeOutFrom;
+        float fadeOutTo = Math.Max(settings.FadeOutTo, fadeOutFrom + 0.01f);
         float tanHalfFovY = 1 / proj.M22;
         float tanHalfFovX = 1 / proj.M11;
 
         // 1.2 seems to be around the best trade off - 1.0 means on-screen radius will stop/slow growing when the
         // camera is at 1.0 distance, so, depending on FOV, basically filling up most of the screen
-        float effectSamplingRadiusNearLimit = Radius * 1.2f / tanHalfFovY; // to keep the effect same regardless of FOV
+        float effectSamplingRadiusNearLimit = radius * 1.2f / tanHalfFovY; // to keep the effect same regardless of FOV
 
         return new CacaoConstants
         {
             DepthUnpackConsts = new Vector2(-proj.M43, proj.M33),
             NdcToViewMul = new Vector2(tanHalfFovX * 2, tanHalfFovY * -2),
             NdcToViewAdd = new Vector2(tanHalfFovX * -1, tanHalfFovY * 1),
-            EffectRadius = Radius,
-            EffectShadowStrength = ShadowStrength,
-            EffectShadowPow = ShadowPower,
-            EffectShadowClamp = ShadowClamp,
-            EffectFadeOutMul = -1 / (FadeOutTo - FadeOutFrom),
-            EffectFadeOutAdd = (FadeOutFrom / (FadeOutTo - FadeOutFrom)) + 1,
-            EffectHorizonAngleThreshold = HorizonAngleThreshold,
+            EffectRadius = radius,
+            EffectShadowStrength = settings.Strength * StrengthScale,
+            EffectShadowPow = settings.Power,
+            EffectShadowClamp = settings.MaxOcclusion,
+            EffectFadeOutMul = -1 / (fadeOutTo - fadeOutFrom),
+            EffectFadeOutAdd = (fadeOutFrom / (fadeOutTo - fadeOutFrom)) + 1,
+            EffectHorizonAngleThreshold = settings.HorizonAngleThreshold,
             EffectSamplingRadiusNearLimitRec = 1 / effectSamplingRadiusNearLimit,
 
             // if the depth precision is switched to 32bit float, this can be set to something closer to 1
             // (0.9999 is fine)
             DepthPrecisionOffsetMod = 0.9999f,
-            NegRecEffectRadius = -1 / Radius,
-            InvSharpness = 1 - Sharpness,
-            DetailAOStrength = DetailShadowStrength,
+            NegRecEffectRadius = -1 / radius,
+            InvSharpness = 1 - settings.Sharpness,
+            DetailAOStrength = settings.DetailStrength,
         };
     }
 }

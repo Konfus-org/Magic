@@ -1,12 +1,10 @@
-using System.Buffers;
-using System.Diagnostics;
 using Magic.Debugging;
+using Magic.Events;
 using Magic.Media;
 using Magic.Platform;
-using Magic.SdlBindings;
 using Magic.Threading;
 using Magic.Utils;
-using static Magic.SdlBindings.SDL_PixelFormat;
+using Magic.Worlds;
 using static Magic.SdlBindings.SDL3;
 
 namespace Magic.SdlPlatform;
@@ -23,11 +21,14 @@ namespace Magic.SdlPlatform;
 /// window has the focus, and another while it does not.
 /// </para>
 /// </remarks>
-public sealed class Window : IWindow
+internal sealed class Window : IWindow
 {
-    private readonly SdlWindow _sdl;
+    // Null when headless.
+    private readonly SdlWindow? _sdl;
 
-    private readonly SdlPlatformSettings _settings;
+    private readonly WindowHandoff _handoff;
+
+    private readonly WindowSettings _settings;
 
     private readonly App _app;
 
@@ -35,7 +36,20 @@ public sealed class Window : IWindow
 
     private readonly Assets _assets;
 
+    private readonly TimeProvider _time;
+
+    private readonly Action<TimeSpan> _wait;
+
+    private readonly Log _log;
+
+    // The window is made with the app's name, which it shows until another title is set.
     private string _title;
+
+    // The image that the file of the icon names, or none before the file loaded.
+    private AssetHandle<Texture> _iconImage;
+
+    // Counts the times that the icon was to be shown: only the last one is shown, as an earlier load can end later.
+    private int _iconShows;
 
     // What the window was last given, to show a change of the settings.
     private Placement _shown;
@@ -43,19 +57,39 @@ public sealed class Window : IWindow
     // When the last frame the frame cap held back was let go, 0 before the first.
     private long _pacedTimestamp;
 
-    internal unsafe Window(SdlWindow sdl, SdlPlatformSettings settings, App app, Threads threads, Assets assets)
+    /// <summary>
+    /// Shows <paramref name="sdl"/>, which is null when headless.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="wait"/> holds the game thread back for a time, for the frame cap.
+    /// </remarks>
+    internal Window(
+        SdlWindow? sdl,
+        WindowHandoff handoff,
+        WindowSettings settings,
+        App app,
+        Threads threads,
+        Assets assets,
+        TimeProvider time,
+        Action<TimeSpan> wait,
+        Log log
+    )
     {
         _sdl = sdl;
+        _handoff = handoff;
         _settings = settings;
-        _title = app.Name;
         _app = app;
+        _title = app.Name;
         _threads = threads;
         _assets = assets;
+        _time = time;
+        _wait = wait;
+        _log = log;
         _shown = new Placement(settings.Mode, settings.Display, settings.IsResizable);
-        if (sdl.Pointer == null)
+        if (sdl is null)
             return;
 
-        Handle = ReadHandle();
+        Handle = ReadHandle(sdl);
         Icon = assets.GetDefault<Icon>();
     }
 
@@ -64,9 +98,9 @@ public sealed class Window : IWindow
         get => _title;
         set
         {
-            SdlWindow.ThrowIfNotOnGame(_threads);
+            WindowHandoff.ThrowIfNotOnGame(_threads);
             _title = value;
-            Volatile.Write(ref _sdl.TitleToShow, value);
+            Volatile.Write(ref _handoff.TitleToShow, value);
         }
     }
 
@@ -75,61 +109,68 @@ public sealed class Window : IWindow
     /// </summary>
     /// <remarks>
     /// Set it only on the game thread. It reaches the window after it and its image load, unless another icon was set
-    /// meanwhile.
+    /// meanwhile, and again when one of the two files changed.
     /// </remarks>
-    public unsafe AssetHandle<Icon> Icon
+    public AssetHandle<Icon> Icon
     {
         get;
         set
         {
-            SdlWindow.ThrowIfNotOnGame(_threads);
+            WindowHandoff.ThrowIfNotOnGame(_threads);
             field = value;
-            if (_sdl.Pointer != null)
-                ShowIconAsync(value).FireAndForget();
+            _iconImage = AssetHandle<Texture>.None;
+            ShowIconAsync(value).FireAndForget(_log);
         }
     }
 
     /// <summary>
     /// 0 when headless.
     /// </summary>
-    public int Width => Volatile.Read(ref _sdl.Width);
+    public int Width => Volatile.Read(ref _handoff.Width);
 
     /// <summary>
     /// 0 when headless.
     /// </summary>
-    public int Height => Volatile.Read(ref _sdl.Height);
+    public int Height => Volatile.Read(ref _handoff.Height);
 
     /// <summary>
     /// 1 when headless.
     /// </summary>
-    public float DisplayScale => Volatile.Read(ref _sdl.DisplayScale);
+    public float DisplayScale => Volatile.Read(ref _handoff.DisplayScale);
 
     public WindowHandle Handle { get; }
 
     /// <summary>
-    /// Shows a changed window mode, display or resizability on the platform thread, then waits out the frame cap.
+    /// Shows a changed window mode, display, resizability or icon on the platform thread, then waits out the frame cap.
     /// </summary>
     /// <remarks>
     /// Call it only on the game thread.
     /// </remarks>
-    internal void Update()
+    internal void Update(in Frame frame)
     {
+        // The icon file or its image changed: the window shows the icon again as the files are now.
+        foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
+        {
+            if (changed.Id == Icon.Id || changed.Id == _iconImage.Id)
+                ShowIconAsync(Icon).FireAndForget(_log);
+        }
+
         Placement settings = new(_settings.Mode, _settings.Display, _settings.IsResizable);
-        if (settings != _shown && _app.Window is not null)
-            ShowWindowAsync(_shown, settings).FireAndForget();
+        if (settings != _shown && _sdl is { } sdl)
+            ShowWindowAsync(sdl, _shown, settings).FireAndForget(_log);
 
         _shown = settings;
 
         // The frame is held back until a frame at the cap's rate is due after the last one held back, so frames start
         // no faster than the cap; a frame already late is let go at once, and the next is due a whole frame after it.
-        int framesPerSecond = _sdl.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
+        int framesPerSecond = _handoff.IsFocused ? _settings.MaxFrameRate : _settings.UnfocusedMaxFrameRate;
         if (framesPerSecond <= 0)
             return;
 
-        long now = Stopwatch.GetTimestamp();
-        long due = _pacedTimestamp + (Stopwatch.Frequency / framesPerSecond);
+        long now = _time.GetTimestamp();
+        long due = _pacedTimestamp + (_time.TimestampFrequency / framesPerSecond);
         if (due > now)
-            SDL_DelayPrecise((ulong)Stopwatch.GetElapsedTime(now, due).Ticks * 100);
+            _wait(_time.GetElapsedTime(now, due));
 
         _pacedTimestamp = Math.Max(due, now);
     }
@@ -143,106 +184,24 @@ public sealed class Window : IWindow
         }
     }
 
-    // Loads icon and its image on workers, then gives the image's first level to the window on the
-    // platform thread.
-    // SDL copies the image. It does nothing if the run ended or another icon was set meanwhile. If the icon does not
-    // load or is compressed, it logs a warning, and the window keeps its icon.
-    private async Task ShowIconAsync(AssetHandle<Icon> icon)
+    // Maximized and windowed leave fullscreen first, because a fullscreen window neither maximizes nor restores.
+    // Windowed returns the window to its last size.
+    private static unsafe void SetMode(SdlWindow sdl, WindowMode mode)
     {
-        if (icon == AssetHandle<Icon>.None)
-            return;
-
-        CancellationToken lifetime = _app.Lifetime;
-        Result<Icon> loaded = await _assets.LoadAsync(icon, null, lifetime).ConfigureAwait(false);
-        Result<Texture> image = loaded.Ok
-            ? await _assets.LoadAsync(loaded.Value.Image, null, lifetime).ConfigureAwait(false)
-            : Result.Failure(loaded.Error);
-        if (!image.Ok)
-        {
-            Log.Warn($"The window's icon is not shown: {image.Error}");
-
-            return;
-        }
-
-        await _threads.Enter(EngineThread.Platform);
-        if (lifetime.IsCancellationRequested || Icon != icon)
-            return;
-
-        Texture texture = image.Value;
-        if (texture.Format is not (TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm))
-        {
-            Log.Warn($"The window's icon is not shown: its image is {texture.Format}, not uncompressed.");
-
-            return;
-        }
-
-        TextureLevel top = texture.Levels[0];
-        using MemoryHandle pixels = texture.Pixels.Pin();
-        unsafe
-        {
-            SDL_Surface* surface = SDL_CreateSurfaceFrom(
-                top.Width,
-                top.Height,
-                SDL_PIXELFORMAT_RGBA32,
-                pixels.Pointer,
-                top.Width * 4
-            );
-            if (surface == null || !SDL_SetWindowIcon(_sdl.Pointer, surface))
-                Log.Warn($"The window's icon is not shown: {Sdl.Error}");
-
-            SDL_DestroySurface(surface);
-        }
-    }
-
-    // Gives the window the display, mode and resizability settings change from
-    // old, on the platform thread, unless the run ended meanwhile.
-    private async Task ShowWindowAsync(Placement old, Placement settings)
-    {
-        CancellationToken lifetime = _app.Lifetime;
-        await _threads.Enter(EngineThread.Platform);
-        if (lifetime.IsCancellationRequested)
-            return;
-
-        // It moves to another display as a window, as one fullscreen or maximized can't be moved: once it is a window,
-        // which some systems finish later, centred there, then back in its mode.
-        bool isMoving = settings.Display != old.Display;
-        unsafe
-        {
-            if (isMoving)
-            {
-                SetMode(WindowMode.Windowed);
-                SDL_SyncWindow(_sdl.Pointer);
-                int centered = (int)(SDL_WINDOWPOS_CENTERED_MASK | SdlWindow.FindDisplay(settings.Display));
-                SDL_SetWindowPosition(_sdl.Pointer, centered, centered);
-            }
-
-            if (isMoving || settings.Mode != old.Mode)
-                SetMode(settings.Mode);
-
-            if (settings.IsResizable != old.IsResizable)
-                SDL_SetWindowResizable(_sdl.Pointer, settings.IsResizable);
-        }
-    }
-
-    // Sets the window's mode.
-    // Fullscreen fills the display without a border. Maximized and windowed leave fullscreen first, because a
-    // fullscreen window neither maximizes nor restores. Windowed returns the window to its last size.
-    private unsafe void SetMode(WindowMode mode)
-    {
-        SDL_SetWindowFullscreen(_sdl.Pointer, mode == WindowMode.Fullscreen);
+        SDL_SetWindowFullscreen(sdl.Pointer, mode == WindowMode.Fullscreen);
         if (mode == WindowMode.Maximized)
-            SDL_MaximizeWindow(_sdl.Pointer);
+            SDL_MaximizeWindow(sdl.Pointer);
         else if (mode == WindowMode.Windowed)
-            SDL_RestoreWindow(_sdl.Pointer);
+            SDL_RestoreWindow(sdl.Pointer);
     }
 
     // Reads what the OS knows the window by, from SDL's properties.
-    private unsafe WindowHandle ReadHandle()
+    private static unsafe WindowHandle ReadHandle(SdlWindow sdl)
     {
         if (OperatingSystem.IsMacOS())
-            return new WindowHandle(WindowSystem.Cocoa, 0, (nint)SDL_Metal_GetLayer(_sdl.MetalView));
+            return new WindowHandle(WindowSystem.Cocoa, 0, (nint)SDL_Metal_GetLayer(sdl.MetalView));
 
-        uint properties = SDL_GetWindowProperties(_sdl.Pointer);
+        uint properties = SDL_GetWindowProperties(sdl.Pointer);
         if (OperatingSystem.IsWindows())
         {
             return new WindowHandle(
@@ -255,11 +214,13 @@ public sealed class Window : IWindow
         // Linux runs on either, whichever SDL found.
         nint wayland = GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER);
         if (wayland != 0)
+        {
             return new WindowHandle(
                 WindowSystem.Wayland,
                 wayland,
                 GetPointer(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)
             );
+        }
 
         fixed (byte* window = SDL_PROP_WINDOW_X11_WINDOW_NUMBER)
         {
@@ -268,6 +229,79 @@ public sealed class Window : IWindow
                 GetPointer(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER),
                 (nint)SDL_GetNumberProperty(properties, window, 0)
             );
+        }
+    }
+
+    // Game thread. It does nothing if the run ended, or if another icon was set or a file of this one changed
+    // meanwhile. If the icon does not load or is compressed, it logs a warning, and the window keeps its icon.
+    private async Task ShowIconAsync(AssetHandle<Icon> icon)
+    {
+        int show = ++_iconShows;
+        if (icon == AssetHandle<Icon>.None || !_handoff.HasWindow)
+            return;
+
+        CancellationToken lifetime = _app.Lifetime;
+        Result<Icon> loaded = await _assets.LoadAsync(icon, null, lifetime).ConfigureAwait(false);
+        await _threads.Enter(EngineThread.Game);
+        if (lifetime.IsCancellationRequested || show != _iconShows)
+            return;
+
+        // Before the image loads, so that a change during its load, or after it failed, shows the icon again.
+        if (loaded.Ok)
+            _iconImage = loaded.Value.Image;
+
+        Result<Texture> image = loaded.Ok
+            ? await _assets.LoadAsync(loaded.Value.Image, null, lifetime).ConfigureAwait(false)
+            : Result.Failure(loaded.Error);
+        if (!image.Ok)
+        {
+            _log.Warn($"The window's icon was not shown: {image.Error}");
+
+            return;
+        }
+
+        await _threads.Enter(EngineThread.Game);
+        if (lifetime.IsCancellationRequested || show != _iconShows)
+            return;
+
+        Texture texture = image.Value;
+        if (texture.Format is not (TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm))
+        {
+            _log.Warn($"The window's icon was not shown: its image is {texture.Format}, not uncompressed.");
+
+            return;
+        }
+
+        Volatile.Write(ref _handoff.IconToShow, texture);
+    }
+
+    // Gives the window the display, mode and resizability settings change from
+    // old, on the platform thread, unless the run ended meanwhile.
+    private async Task ShowWindowAsync(SdlWindow sdl, Placement old, Placement settings)
+    {
+        CancellationToken lifetime = _app.Lifetime;
+        await _threads.Enter(EngineThread.Platform);
+        if (lifetime.IsCancellationRequested)
+            return;
+
+        // It moves to another display as a window, as one fullscreen or maximized can't be moved: once it is a window,
+        // which some systems finish later, centered there, then back in its mode.
+        bool isMoving = settings.Display != old.Display;
+        unsafe
+        {
+            if (isMoving)
+            {
+                SetMode(sdl, WindowMode.Windowed);
+                SDL_SyncWindow(sdl.Pointer);
+                int centered = (int)(SDL_WINDOWPOS_CENTERED_MASK | SdlWindow.FindDisplay(settings.Display, _log));
+                SDL_SetWindowPosition(sdl.Pointer, centered, centered);
+            }
+
+            if (isMoving || settings.Mode != old.Mode)
+                SetMode(sdl, settings.Mode);
+
+            if (settings.IsResizable != old.IsResizable)
+                SDL_SetWindowResizable(sdl.Pointer, settings.IsResizable);
         }
     }
 

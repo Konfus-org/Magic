@@ -18,7 +18,6 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -35,12 +34,12 @@ namespace Magic.Graphics;
 /// </remarks>
 internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 {
+    // The frames that a new world draws with all it needs before it counts as settled.
     private const int SettleFrames = 30;
 
-    // The frames that a new world draws with all it needs before it counts as settled.
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
-    private readonly Resources _gpu;
+    private readonly GpuResources _gpu;
 
     private readonly GpuMeshes _meshes;
 
@@ -72,6 +71,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private readonly OutputSettings _outputSettings;
 
+    private readonly Log _log;
+
     private readonly FailureBanner _banner;
 
     private readonly RendererPublisher _publisher = new();
@@ -82,7 +83,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private ImmutableArray<AssetHandle<Domain>> _domains = [];
 
-    private uint _frameCount;
+    private uint _frameIndex;
 
     // The row of the world's constants that the buffer holds.
     private WorldConstants _sentRow;
@@ -99,7 +100,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     // What each view keeps from its last frame, by its index.
     private readonly List<ViewHistory> _histories = [];
 
-    // The shaders that fill the window with one colour: black behind the views, and the cover of a load.
+    // The shaders that fill the window with one color: black behind the views, and the cover of a load.
     private readonly DrawShaders _cover;
 
     // The shaders that encode the picture of a view into its output.
@@ -132,7 +133,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     private GpuTexture _window;
 
-    // The light that lights the world in this frame, as Core's world step picked it, for the colour of the cover.
+    // The light that lights the world in this frame, as Core's world step picked it, for the color of the cover.
     private Sun? _sun;
 
     internal Rendering(
@@ -142,14 +143,15 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         World world,
         FrameHandoff frames,
         Cover cover,
-        Resources gpu,
+        GpuResources gpu,
         GpuMeshes meshes,
         GpuTextures textures,
         GpuMaterials materials,
         GpuFailures failures,
         ViewSettings settings,
         UpscalingSettings upscaling,
-        OutputSettings output
+        OutputSettings output,
+        Log log
     )
     {
         _assets = assets;
@@ -166,7 +168,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         _settings = settings;
         _upscaling = upscaling;
         _outputSettings = output;
-        _instances = new Instances(assets, meshes, materials, failures);
+        _log = log;
+        _instances = new Instances(assets, world.MaterialSets, meshes, materials, failures);
         _occlusion = new OcclusionBaker(assets);
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
@@ -183,7 +186,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (_worldFrames.TakeNewest() is not { } worldFrame)
             return null;
 
-        _frameCount++;
+        _frameIndex++;
         bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
         _domains = worldFrame.Domains;
         // What the renderers keep from the frames before shows the world that is gone.
@@ -191,12 +194,15 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _gpu.Flush();
 
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
-        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - Resources.AssetUnusedSec;
+        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
         _lastSec = frame.AppSec;
         // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
         while (_changed.Reader.TryRead(out ulong changed))
         {
             _gpu.Reload(changed);
+            _textures.Reload(changed);
+            _meshes.Reload(changed);
+            _materials.Reload(changed);
         }
 
         _textures.Update(frame, keepSinceSec);
@@ -250,8 +256,11 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw. Game thread.
+    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
     /// </summary>
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
     internal void Publish(in Frame frame)
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
@@ -290,7 +299,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph _, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
-        uint frameCount = input.World.FrameCount;
+        uint frameIndex = input.World.FrameIndex;
         // A capture view draws at its own size, with no jitter: nothing resolves it.
         bool isCapture = target.CaptureOf is not null;
         TemporalJitter? jitterInput = isCapture ? null : input.Jitter;
@@ -304,7 +313,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuTexture depth = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                Resources.Textures.Depth,
+                CoreResources.Depth,
                 size.Width,
                 size.Height,
                 GpuFormat.D32Sfloat,
@@ -339,7 +348,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             _gpu.Frame
         );
         ViewHistory previous = isReset ? current : history;
-        // Bevy's Exposure::exposure: what the light is multiplied by at the EV100.
+        // What the light is multiplied by at the EV100. Source: Exposure::exposure, Bevy v0.20.1
+        // (https://github.com/bevyengine/bevy).
         float exposure = MathF.Pow(2, -_settings.Exposure) / 1.2f;
         GpuView row = new()
         {
@@ -360,12 +370,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Frustum = GpuFrustum.FromClipFromWorld(unjitteredClipFromWorld),
             Jitter = jitter,
             MipBias = mipBias,
-            FrameCount = frameCount,
+            FrameCount = frameIndex,
             RenderScale = scale,
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer view = _gpu.GetConstants(frame, Resources.Constants.View, row);
+        GpuBuffer viewRow = _gpu.GetConstants(frame, CoreResources.GpuView, row);
         if (frame.LacksResource)
             return null;
 
@@ -374,11 +384,11 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Index = frame.View,
             Size = size,
             OutputSize = target.Size,
-            Row = view,
+            Row = viewRow,
             Depth = depth,
             Matrices = matrices,
             Exposure = exposure,
-            FrameCount = frameCount,
+            FrameIndex = frameIndex,
             RenderTexture = target.RenderTexture,
             Section = target.Section,
             CaptureOf = target.CaptureOf,
@@ -387,9 +397,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     /// <summary>
     /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
-    /// of the window. It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug
-    /// view of the depth shows the view's depth.
+    /// of the window.
     /// </summary>
+    /// <remarks>
+    /// It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
+    /// shows the view's depth.
+    /// </remarks>
     internal void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
@@ -412,7 +425,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             into = _gpu.GetTransientTexture(
                 frame,
                 new TextureDescription(
-                    Resources.Textures.Output,
+                    CoreResources.Output,
                     view.OutputSize.Width,
                     view.OutputSize.Height,
                     GpuFormat.R8G8B8A8Srgb,
@@ -423,7 +436,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
         // A debug view shows its values as they are.
         bool isStyled = mode is OutputMode.Display or OutputMode.Clamped && frame.DebugView is null;
-        OutputConstants row = new()
+        EncodeOutputConstants row = new()
         {
             Source = picture.Id,
             Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
@@ -443,13 +456,13 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             }
         }
 
-        GpuBuffer constants = _gpu.GetConstants(frame, Resources.Constants.OutputConstants, row);
+        GpuBuffer constants = _gpu.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
         if (frame.LacksResource)
             return;
 
         graph
             .Draw(
-                "Output",
+                "Encode output",
                 _output,
                 new GpuRenderTargets
                 {
@@ -498,15 +511,15 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
             GpuBuffer cover = _gpu.GetConstants(
                 frame,
-                Resources.Constants.Cover,
-                new Vector4(color * _coverOpacity, _coverOpacity)
+                CoreResources.DrawCoverConstants,
+                new DrawCoverConstants { Color = new Vector4(color * _coverOpacity, _coverOpacity) }
             );
             TextureDescription window = _gpu.GetDescription(_window);
             if (!frame.LacksResource)
             {
                 graph
                     .Draw(
-                        "Cover",
+                        "Draw cover",
                         _cover with
                         {
                             Blend = BlendMode.Alpha,
@@ -546,13 +559,13 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         Span<float> floats = MemoryMarshal.Cast<byte, float>(file.AsSpan(header.Length));
         for (int y = 0; y < height; y++)
         {
-            int row = (height - 1 - y) * width;
+            ReadOnlySpan<Half> from = halves.Slice((height - 1 - y) * width * 4, width * 4);
+            Span<float> into = floats.Slice(y * width * 3, width * 3);
             for (int x = 0; x < width; x++)
             {
-                for (int c = 0; c < 3; c++)
-                {
-                    floats[(((y * width) + x) * 3) + c] = (float)halves[((row + x) * 4) + c] / exposure;
-                }
+                into[x * 3] = (float)from[x * 4] / exposure;
+                into[(x * 3) + 1] = (float)from[(x * 4) + 1] / exposure;
+                into[(x * 3) + 2] = (float)from[(x * 4) + 2] / exposure;
             }
         }
 
@@ -613,8 +626,10 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         {
             foreach (IComponent component in components)
             {
-                if (component is RendererComponent renderer && renderer.Model != AssetHandle<Model>.None)
-                    drawn.Add(renderer.Model);
+                if (component is not RendererComponent renderer || renderer.Model == AssetHandle<Model>.None)
+                    continue;
+
+                drawn.Add(renderer.Model);
             }
         }
 
@@ -640,9 +655,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // A buffer of rows, which holds at least one row.
-    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> id, List<T> rows)
+    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, List<T> rows)
         where T : struct =>
-        _gpu.GetBuffer(frame, BufferDescription.CreateGrowing(id, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>()));
+        _gpu.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(handle, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
+        );
 
     private void CheckSettled()
     {
@@ -653,7 +671,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         // hit the settle limit says why. This thread owns the counts, so the line comes with the frame after the end.
         if (settled.Task.IsCanceled)
         {
-            Log.Warn(
+            _log.Warn(
                 $"The wait for the renderer to settle ended: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
                     + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
                     + "frames in a row drew with all of them."
@@ -675,12 +693,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRows(frame, Resources.Buffers.Instances, _instances.Rows);
-        GpuBuffer batches = GetRows(frame, Resources.Buffers.Batches, _instances.BatchRows);
-        GpuBuffer draws = GetRows(frame, Resources.Buffers.Draws, _instances.Draws);
+        GpuBuffer instances = GetRows(frame, CoreResources.Instances, _instances.Rows);
+        GpuBuffer batches = GetRows(frame, CoreResources.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRows(frame, CoreResources.Draws, _instances.Draws);
         GpuBuffer constants = _gpu.GetBuffer(
             frame,
-            new BufferDescription(Resources.Constants.World, Unsafe.SizeOf<WorldConstants>())
+            new BufferDescription(CoreResources.WorldConstants, Unsafe.SizeOf<WorldConstants>())
         );
         _failures.Update(frame);
         if (frame.LacksResource)
@@ -698,7 +716,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         // The row changes only when a table is made again. A buffer that was made again holds no row.
         bool isRowSent = row == _sentRow && _gpu.IsUploaded(constants);
         bool isSent =
-            _instances.Update(_gpu, instances, batches, draws) && (isRowSent || _gpu.Upload(constants, [row]));
+            _instances.Update(frame, _gpu, instances, batches, draws)
+            && (isRowSent || _gpu.Upload(frame, constants, [row]));
         if (!isSent)
             return false;
 
@@ -722,7 +741,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             DrawCount = _instances.Draws.Count,
             Sun = Sun.Pick(worldFrame.DirectionalLights),
             Illuminance = Sun.GetGroundIlluminance(worldFrame.DirectionalLights),
-            FrameCount = _frameCount,
+            FrameIndex = _frameIndex,
             MeshUses = ToMemory(_instances.MeshUses, ref _meshUseArray),
             InstancesVersion = _instances.Version,
             MovedVersion = _instances.MovedVersion,
@@ -746,7 +765,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
-    // window, whose size is window, the full window first, so a part of the window draws over it.
+    // window, whose size is window, the full window first, so a section of the window draws over it.
     // With no camera for the window, one at the origin draws into it.
     private void FindViews(WorldFrame worldFrame, Size window)
     {
@@ -758,6 +777,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
             (GpuTexture texture, TextureDescription description) = _textures.GetRenderTarget(camera.Target.Texture);
             if (!texture.IsNone)
+            {
                 _views.Add(
                     new ViewTarget(
                         entity,
@@ -768,6 +788,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                         default
                     )
                 );
+            }
         }
 
         int windowViews = 0;
@@ -778,7 +799,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 if (!camera.Target.IsWindow || camera.Target.Section == ScreenSection.Full != (pass == 0))
                     continue;
 
-                Rectangle section = camera.Target.GetWindowPart(window);
+                Rectangle section = camera.Target.GetWindowSection(window);
                 _views.Add(new ViewTarget(entity, transform, camera, section.Size, GpuTexture.None, section));
                 windowViews++;
             }
@@ -867,7 +888,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuBuffer readback = _gpu.GetBuffer(
             frame,
             new BufferDescription(
-                isHdr ? Resources.Buffers.HdrScreenshot : Resources.Buffers.Screenshot,
+                isHdr ? CoreResources.HdrScreenshot : CoreResources.Screenshot,
                 (long)description.Width * description.Height * texelBytes,
                 BufferUsages.Readback
             )
@@ -880,7 +901,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         }
 
         graph.ReadBack(shot, readback, RenderStage.Cover);
-        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget();
+        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget(_log);
     }
 
     // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
@@ -888,7 +909,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     private void FillBlack(RenderGraph graph, GpuTexture texture, RenderStage stage) =>
         graph
             .Draw(
-                "Window black",
+                "Clear window",
                 _cover,
                 new GpuRenderTargets
                 {
@@ -899,8 +920,8 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             )
             .DrawTriangle(Rectangle.Empty);
 
-    // Puts the light of each view of the window, or its output, in its part of one picture, as the window shows them.
-    // A part that no view draws is black.
+    // Puts the light of each view of the window, or its output, in its section of one picture, as the window shows
+    // them. A section that no view draws is black.
     // Returns: The picture, or none when no view draws into the window or it was not made.
     private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
     {
@@ -910,7 +931,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         GpuTexture composed = _gpu.GetTransientTexture(
             frame,
             new TextureDescription(
-                isHdr ? Resources.Textures.HdrWindow : Resources.Textures.ComposedWindow,
+                isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,
                 _windowSize.Width,
                 _windowSize.Height,
                 isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,
@@ -952,7 +973,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         if (isHdr)
         {
             written = await _files
-                .WriteAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
+                .WriteBytesAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
                 .ConfigureAwait(false);
         }
         else
@@ -962,9 +983,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 .ConfigureAwait(false);
         }
         if (written.Ok)
-        {
             _events.Publish(new ScreenshotSaved(path));
-        }
         else
             FailScreenshot(path, written.Error);
     }
@@ -972,12 +991,12 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
     private void FailScreenshot(string path, string error)
     {
-        Log.Error($"The screenshot {path} could not be saved: {error}");
+        _log.Error($"The screenshot {path} was not saved: {error}");
         _events.Publish(new ScreenshotFailed(path, error));
     }
 
     // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
-    // at, its render texture or its part of the window, and for a capture view the camera's view whose shadows and
+    // at, its render texture or its section of the window, and for a capture view the camera's view whose shadows and
     // light it uses. A capture view has the entity of that view's camera.
     private readonly record struct ViewTarget(
         Entity Entity,
@@ -998,9 +1017,9 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Matrix4x4.Invert(worldFromCamera, out Matrix4x4 viewFromWorld);
             Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
 
-            float fieldOfView = Camera.FieldOfView * (MathF.PI / 180);
+            float fieldOfViewRadians = Camera.FieldOfView * (MathF.PI / 180);
             Matrix4x4 clipFromView = ViewMatrices.CreatePerspectiveInfiniteReverse(
-                fieldOfView,
+                fieldOfViewRadians,
                 size.Width / (float)size.Height,
                 Camera.Near
             );
@@ -1012,14 +1031,14 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
                 viewFromWorld * clipFromView,
                 Transform.Position,
                 Camera.Near,
-                fieldOfView,
+                fieldOfViewRadians,
                 jitter
             );
         }
     }
 
     // What a view keeps from its last frame: its size, its camera, whether it was a capture view, its matrices for the
-    // motion, and the frame that it drew in, as Resources.Frame counts it.
+    // motion, and the frame that it drew in, as GpuResources.Frame counts it.
     private readonly record struct ViewHistory(
         Size Size,
         Entity Entity,

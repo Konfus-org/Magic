@@ -13,11 +13,17 @@ using Magic.Media;
 namespace Magic.DeferredRendering.Culling;
 
 /// <summary>
-/// The culling of each view: a port of Bevy's GPU mesh preprocessing with two-phase occlusion culling
-/// (<c>bevy_pbr/src/render/gpu_preprocess.rs</c>) and its depth pyramid
-/// (<c>bevy_core_pipeline/src/mip_generation/experimental/depth.rs</c>), Bevy v0.20.1, MIT or Apache-2.0.
+/// The culling of each view: a port of Bevy's GPU mesh preprocessing with two-phase occlusion culling, and of its depth
+/// pyramid.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The sources are <c>render/gpu_preprocess.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/render/gpu_preprocess.rs) and
+/// <c>mip_generation/experimental/depth.rs</c>,
+/// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs,
+/// Bevy v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md).
+/// </para>
 /// <para>
 /// The passes run in Bevy's order. The early culling tests each instance against the depth pyramid that the last
 /// frame left, and the early prepass draws what it keeps. Then the early pyramid is built from that depth, and the
@@ -30,7 +36,7 @@ namespace Magic.DeferredRendering.Culling;
 /// the view (<see cref="CasterViews.Frustums"/>, <see cref="AuxiliaryViews.Frustums"/>). Render thread.
 /// </para>
 /// </remarks>
-public sealed class Renderer
+internal sealed class Renderer
 {
     // Threads in a group of the culling passes, as the shaders' numthreads.
     private const int CullGroupSize = 64;
@@ -44,7 +50,7 @@ public sealed class Renderer
     // The levels of the pyramid that the first downsample writes: the second writes the rest.
     private const int FirstDownsampleLevels = 6;
 
-    // The texels of one shadow view's receiver mask with its pyramid, as MASK_TEXELS in
+    // The texels of one caster view's receiver mask with its pyramid, as MASK_TEXELS in
     // Culling/ReceiverMask.slang.
     private const int ReceiverMaskTexels = 1365;
 
@@ -112,7 +118,9 @@ public sealed class Renderer
                 _downsampleSecond
             )
         )
+        {
             return null;
+        }
 
         RenderView view = input.View;
         GpuWorld world = input.World;
@@ -128,7 +136,7 @@ public sealed class Renderer
         if (world.InstanceCount > MaxInstances)
         {
             frame.Fail(
-                RenderFailure.Resource,
+                RenderFailureKind.Resource,
                 "The world was not culled",
                 $"it has more than {MaxInstances} instances."
             );
@@ -142,7 +150,7 @@ public sealed class Renderer
 
         // Bevy's ViewDepthPyramid::new: the size of the depth buffer rounded down to the previous power of two.
         Size pyramidSize = new(GetPreviousPowerOfTwo(view.Size.Width), GetPreviousPowerOfTwo(view.Size.Height));
-        int pyramidLevels = TextureDescription.GetFullLevels(pyramidSize.Width, pyramidSize.Height);
+        int pyramidLevels = TextureDescription.GetFullLevelCount(pyramidSize.Width, pyramidSize.Height);
         const BufferUsages Indirect = BufferUsages.Storage | BufferUsages.Indirect;
         GpuBuffer arguments = graph.GetBuffer(
             frame,
@@ -253,37 +261,37 @@ public sealed class Renderer
         ReceiverMasks? masks = GetReceiverMasks(frame, graph, view, casters, casterViews[..maskedCount]);
         CullConstants row = new()
         {
-            View = view.Row.Id,
-            Instances = world.Instances.Id,
-            Meshes = world.Meshes.Id,
-            Batches = world.BatchRows.Id,
-            Lods = input.Lods?.Levels.Id ?? 0,
-            Arguments = arguments.Id,
-            Counts = counts.Id,
-            Draws = world.Draws.Id,
-            KeyCounts = keyCounts.Id,
-            KeyBases = keyBases.Id,
-            Kept = kept.Id,
-            Slots = slots.Id,
-            LateWorkItems = workItems.Id,
-            LateDispatch = lateDispatch.Id,
-            LightViews = lightFrustums.Id,
-            LightTexels = lightTexels.Id,
-            LightModes = lightModes.Id,
+            View = view.Row,
+            Instances = world.Instances,
+            Meshes = world.Meshes,
+            Batches = world.BatchRows,
+            MeshLevels = input.MeshLevels?.Levels ?? GpuBuffer.None,
+            Arguments = arguments,
+            Counts = counts,
+            Draws = world.Draws,
+            KeyCounts = keyCounts,
+            KeyBases = keyBases,
+            Kept = kept,
+            Slots = slots,
+            LateWorkItems = workItems,
+            LateDispatch = lateDispatch,
+            LightFrustums = lightFrustums,
+            LightTexels = lightTexels,
+            LightModes = lightModes,
             InstanceCount = (uint)world.InstanceCount,
             DrawCount = (uint)world.DrawCount,
             BatchCount = (uint)batchCount,
-            ShadowViewCount = (uint)casterViews.Length,
+            CasterViewCount = (uint)casterViews.Length,
             DepthPyramidLevels = (uint)pyramidLevels,
             DetailTolerance = _settings.DetailTolerance,
             PicturePixelScale = (float)view.Size.Height / Math.Max(view.OutputSize.Height, 1),
-            ProxyArguments = proxyArguments.Id,
-            ProxyCounts = proxyCounts.Id,
-            ProxyTexels = input.Proxies?.Texels.Id ?? 0,
-            GpuViews = casters.GpuViews.Id,
+            ProxyArguments = proxyArguments,
+            ProxyCounts = proxyCounts,
+            ProxyTexels = input.Proxies?.Texels ?? GpuBuffer.None,
+            GpuViews = casters.GpuViews,
             GpuViewCount = (uint)casters.GpuViewCount,
-            ReceiverMasks = masks?.Masks.Id ?? 0,
-            LightClipFromWorld = masks?.ClipFromWorld.Id ?? 0,
+            ReceiverMasks = masks?.Masks ?? GpuBuffer.None,
+            LightClipFromWorld = masks?.ClipFromWorld ?? GpuBuffer.None,
             MaskedViewCount = (uint)maskedCount,
         };
 
@@ -292,12 +300,12 @@ public sealed class Renderer
         graph.Clear(keyCounts);
         graph.Clear(counts);
 
-        Span<GpuFrustum> frustums = graph.Upload<GpuFrustum>(lightFrustums, lightViewCount);
-        Span<float> texels = graph.Upload<float>(lightTexels, lightViewCount);
-        Span<uint> modes = graph.Upload<uint>(lightModes, lightViewCount);
+        Span<GpuFrustum> frustums = graph.Upload<GpuFrustum>(frame, lightFrustums, lightViewCount);
+        Span<float> texels = graph.Upload<float>(frame, lightTexels, lightViewCount);
+        Span<uint> modes = graph.Upload<uint>(frame, lightModes, lightViewCount);
         GpuBuffer constants = graph.GetConstants(frame, DeferredRenderingResources.CullConstants, row);
-        graph.Upload(workItems, [0u]);
-        graph.Upload(lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
+        graph.Upload(frame, workItems, [0u]);
+        graph.Upload(frame, lateDispatch, [new LatePreprocessWorkItemIndirectParameters(0, 1, 1)]);
         if (frame.LacksResource)
             return null;
 
@@ -306,7 +314,9 @@ public sealed class Renderer
         casterTexels.CopyTo(texels);
         modes.Clear();
         for (int i = 0; i < casters.Modes.Length; i++)
+        {
             modes[i] = (uint)casters.Modes.Span[i];
+        }
 
         // The auxiliary views after them.
         auxiliaryFrustums.CopyTo(frustums[casterViews.Length..]);
@@ -319,7 +329,7 @@ public sealed class Renderer
             world.Instances,
             world.Meshes,
             world.BatchRows,
-            input.Lods?.Levels ?? GpuBuffer.None,
+            input.MeshLevels?.Levels ?? GpuBuffer.None,
             world.Draws,
             input.Proxies?.Texels ?? GpuBuffer.None,
         ];
@@ -346,7 +356,7 @@ public sealed class Renderer
         // the same stage, so that the culling reads the GPU views of this frame.
         GpuBuffer gpuViews = casters.GpuViews;
 
-        // The receivers that the camera sees, marked into each shadow view's mask, then each mask's pyramid.
+        // The receivers that the camera sees, marked into each caster view's mask, then each mask's pyramid.
         if (masks is { } receivers)
         {
             GpuConstants receiverHeader = new(receivers.Constants.Id);
@@ -376,7 +386,15 @@ public sealed class Renderer
         }
 
         // Bevy's early_downsample_depth, from the early prepass, then the late culling against it.
-        BuildDepthPyramid(graph, "Depth pyramid early", view, sampler, pyramid, pyramidLevels, CullStage.DepthPyramid);
+        BuildDepthPyramid(
+            graph,
+            "Downsample depth early",
+            view,
+            sampler,
+            pyramid,
+            pyramidLevels,
+            CullStage.DepthPyramid
+        );
         graph
             .Compute("Cull instances late", _cullLate, new GpuConstants(constants.Id, pyramid.Id), CullStage.Late)
             .Reads(reads)
@@ -384,7 +402,12 @@ public sealed class Renderer
             .Writes(keyCounts, kept)
             .DispatchIndirect(lateDispatch, 0);
         graph
-            .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, DrawLists.LateList), CullStage.Late)
+            .Compute(
+                "Build indirect parameters",
+                _buildIndirect,
+                new GpuConstants(constants.Id, DrawLists.LateList),
+                CullStage.Late
+            )
             .Reads(reads)
             .Reads(keyCounts)
             .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
@@ -399,7 +422,7 @@ public sealed class Renderer
         // Bevy's late_downsample_depth, from the whole prepass, for the next frame's early culling.
         BuildDepthPyramid(
             graph,
-            "Depth pyramid late",
+            "Downsample depth late",
             view,
             sampler,
             pyramid,
@@ -427,7 +450,12 @@ public sealed class Renderer
         void BuildDraws(ReadOnlySpan<Resource> read, GpuBuffer views, int first, int count, RenderStage stage)
         {
             graph
-                .Compute("Build draws", _buildIndirect, new GpuConstants(constants.Id, (uint)first), stage)
+                .Compute(
+                    "Build indirect parameters",
+                    _buildIndirect,
+                    new GpuConstants(constants.Id, (uint)first),
+                    stage
+                )
                 .Reads(read)
                 .Reads(keyCounts, views)
                 .Writes(arguments, counts, proxyArguments, proxyCounts, keyBases)
@@ -444,7 +472,7 @@ public sealed class Renderer
     // Bevy's previous_power_of_two: x rounded down to a power of two.
     private static int GetPreviousPowerOfTwo(int x) => 1 << BitOperations.Log2((uint)x);
 
-    // The buffers of the shadow views' receiver masks, with each view's matrix and the constants of their passes; null
+    // The buffers of the caster views' receiver masks, with each view's matrix and the constants of their passes; null
     // when no view casts shadows, a shader is not ready or a buffer was not made or sent.
     private ReceiverMasks? GetReceiverMasks(
         in RenderFrame frame,
@@ -470,12 +498,12 @@ public sealed class Renderer
         GpuBuffer matrices = graph.GetRows(frame, DeferredRenderingResources.CasterViewMatrices, casterViews);
         ReceiverMaskConstants row = new()
         {
-            View = view.Row.Id,
-            Depth = view.Depth.Id,
-            ClipFromWorld = matrices.Id,
-            GpuViews = casters.GpuViews.Id,
+            View = view.Row,
+            Depth = view.Depth,
+            ClipFromWorld = matrices,
+            GpuViews = casters.GpuViews,
             GpuViewCount = (uint)casters.GpuViewCount,
-            Masks = masks.Id,
+            Masks = masks,
             ViewCount = (uint)casterViews.Length,
             PixelStep = ReceiverPixelStep,
         };
@@ -520,7 +548,7 @@ public sealed class Renderer
             graph.Compute(name, _downsampleSecond, header, stage).Writes(pyramid).Dispatch(1);
     }
 
-    // The buffers of the shadow views' receiver masks: the masks, each view's matrix and the constants of their
+    // The buffers of the caster views' receiver masks: the masks, each view's matrix and the constants of their
     // passes.
     private readonly record struct ReceiverMasks(
         GpuBuffer Masks,
@@ -534,11 +562,11 @@ public sealed class Renderer
 /// What the culling takes: the view, the world, the views of the lights, the levels of detail of the meshes, the
 /// auxiliary views, and the proxies of the meshes.
 /// </summary>
-public readonly record struct CullInputs(
+internal readonly record struct CullInputs(
     RenderView View,
     GpuWorld World,
     CasterViews? Casters,
-    MeshLods? Lods,
+    MeshLevels? MeshLevels,
     AuxiliaryViews? Auxiliary,
     MeshProxies? Proxies
 );

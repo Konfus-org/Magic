@@ -1,33 +1,31 @@
-using Magic.Projects;
+using Magic.Worlds;
 
 namespace Magic;
 
 /// <summary>
 /// Makes the frames of one thread from the time of its clock, each from the one before.
 /// </summary>
-internal sealed class FrameClock
+internal static class FrameClock
 {
-    private Frame _last;
-
-    private bool _hasFrame;
-
     /// <summary>
-    /// The frame at <paramref name="nowSec"/> on the clock of the thread. The first one has the index 0. The simulation
-    /// moves by the real time since the last frame, times <paramref name="timeScale"/>.
+    /// The frame at <paramref name="nowSec"/> on the clock of the thread, after <paramref name="last"/>.
     /// </summary>
-    public Frame Next(double nowSec, float timeScale)
+    /// <remarks>
+    /// The first one has the index 0. The simulation moves by the real time since the last frame, times
+    /// <paramref name="timeScale"/>.
+    /// </remarks>
+    public static Frame Advance(Frame? last, double nowSec, float timeScale)
     {
-        double simDeltaSec = (nowSec - _last.AppSec) * timeScale;
-        _last = new()
+        Frame before = last ?? default;
+        double simDeltaSec = (nowSec - before.AppSec) * timeScale;
+
+        return new()
         {
-            Index = _hasFrame ? _last.Index + 1 : 0,
+            Index = last is null ? 0 : before.Index + 1,
             AppSec = nowSec,
-            AppDeltaSec = nowSec - _last.AppSec,
-            SimSec = _last.SimSec + simDeltaSec,
+            AppDeltaSec = nowSec - before.AppSec,
+            SimSec = before.SimSec + simDeltaSec,
             SimDeltaSec = simDeltaSec,
         };
-        _hasFrame = true;
-
-        return _last;
     }
 }

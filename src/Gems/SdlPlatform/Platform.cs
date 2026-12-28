@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Platform;
 using Magic.SdlBindings;
@@ -15,7 +16,7 @@ namespace Magic.SdlPlatform;
 /// <remarks>
 /// It also measures the RAM that the process holds.
 /// </remarks>
-public sealed class Platform : Disposable, IPlatform
+internal sealed class Platform : Disposable, IPlatform
 {
     // The longest a pump waits for the OS's next event, so what was handed to the platform thread is never kept
     // longer.
@@ -23,18 +24,21 @@ public sealed class Platform : Disposable, IPlatform
 
     private readonly SdlWindow _sdl;
 
+    private readonly WindowHandoff _handoff;
+
     private readonly Meter _meter;
 
-    private readonly IFileSystem _files;
+    private readonly Log _log;
 
-    internal Platform(SdlWindow sdl, IFileSystem files)
+    internal Platform(SdlWindow sdl, WindowHandoff handoff, IFileSystem files, Metrics metrics, Log log)
     {
         _sdl = sdl;
-        _files = files;
+        _handoff = handoff;
+        _log = log;
 
         // The gem's meter goes with it, so nothing holds the gem's code once it unloads. The OS is asked only when the
         // meter is read, as the number is the process's rather than a frame's.
-        _meter = new Meter("Magic.Gems.SdlPlatform");
+        _meter = metrics.CreateMeter("Magic.Gems.SdlPlatform");
         Track(_meter);
         _meter.CreateObservableGauge<long>(
             "magic.gems.sdl_platform.process.memory.usage",
@@ -55,7 +59,7 @@ public sealed class Platform : Disposable, IPlatform
     {
         if (_sdl.Pointer != null)
         {
-            if (Interlocked.Exchange(ref _sdl.TitleToShow, null) is { } title)
+            if (Interlocked.Exchange(ref _handoff.TitleToShow, null) is { } title)
             {
                 fixed (byte* text = CString.ToBytes(title))
                 {
@@ -63,7 +67,10 @@ public sealed class Platform : Disposable, IPlatform
                 }
             }
 
-            if (Interlocked.Exchange(ref _sdl.ClipboardToSet, null) is { } clipboard)
+            if (Interlocked.Exchange(ref _handoff.IconToShow, null) is { } icon)
+                _sdl.ShowIcon(icon, _log);
+
+            if (Interlocked.Exchange(ref _handoff.ClipboardToSet, null) is { } clipboard)
             {
                 fixed (byte* text = CString.ToBytes(clipboard))
                 {
@@ -71,7 +78,7 @@ public sealed class Platform : Disposable, IPlatform
                 }
             }
 
-            Volatile.Write(ref _sdl.PixelDensity, SDL_GetWindowPixelDensity(_sdl.Pointer));
+            Volatile.Write(ref _handoff.PixelDensity, SDL_GetWindowPixelDensity(_sdl.Pointer));
             _sdl.ReadSize();
         }
 
@@ -90,11 +97,11 @@ public sealed class Platform : Disposable, IPlatform
             else if (type == SDL_EVENT_TEXT_INPUT)
                 text = CString.Read(sdlEvent.text.text);
             else if (type == SDL_EVENT_CLIPBOARD_UPDATE)
-                Volatile.Write(ref _sdl.Clipboard, SdlWindow.ReadClipboard());
+                Volatile.Write(ref _handoff.Clipboard, SdlWindow.ReadClipboard());
 
-            _sdl.Events.Writer.TryWrite((sdlEvent, text));
+            _handoff.Events.Writer.TryWrite((sdlEvent, text));
         } while (SDL_PollEvent(&sdlEvent));
     }
 
-    public void RevealFile(string file) => FileManager.Show(file, IFileSystem.GetParent(file));
+    public void RevealFile(string file) => FileManager.Reveal(file, IFileSystem.GetParent(file), _log);
 }

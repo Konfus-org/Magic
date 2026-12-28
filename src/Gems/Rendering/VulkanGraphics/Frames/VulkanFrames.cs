@@ -24,6 +24,8 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private readonly VulkanReadbacks _readbacks;
 
+    private readonly Log _log;
+
     private readonly VulkanFrame[] _frames = new VulkanFrame[InFlight];
 
     private int _current;
@@ -32,11 +34,25 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     private ulong _completedSerial;
 
-    public VulkanFrames(VulkanDevice device, VulkanResources resources, VulkanReadbacks readbacks, Meter meter)
+    // The result of the last wait for a frame: a failure is logged when it differs from the one before.
+    private VkResult _lastWait = VkResult.Success;
+
+    // The result of the last submit of a frame: a refusal is logged when it differs from the one before.
+    private VkResult _lastSubmit = VkResult.Success;
+
+    public VulkanFrames(
+        VulkanDevice device,
+        VulkanResources resources,
+        VulkanReadbacks readbacks,
+        Meter meter,
+        TimeProvider time,
+        Log log
+    )
     {
         _device = device;
         _resources = resources;
         _readbacks = readbacks;
+        _log = log;
         Histogram<double> passDuration = meter.CreateHistogram<double>(
             "magic.gems.vulkan_graphics.gpu.pass.duration",
             "s",
@@ -49,7 +65,7 @@ internal sealed unsafe class VulkanFrames : Disposable
         );
         for (int i = 0; i < InFlight; i++)
         {
-            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration);
+            _frames[i] = new VulkanFrame(device, resources.Buffers, i, frameDuration, passDuration, time, log);
         }
     }
 
@@ -69,8 +85,10 @@ internal sealed unsafe class VulkanFrames : Disposable
         if (frame.Serial > 0)
         {
             VkResult waited = _device.Api.vkWaitForFences(frame.Fence, true, ulong.MaxValue);
-            if (waited != VkResult.Success)
-                Log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
+            if (waited != VkResult.Success && waited != _lastWait)
+                _log.Error($"Waiting for frame {frame.Serial} failed: {waited}.");
+
+            _lastWait = waited;
 
             if (waited == VkResult.ErrorDeviceLost)
                 _device.ReportLoss($"while it drew frame {frame.Serial}");
@@ -92,19 +110,19 @@ internal sealed unsafe class VulkanFrames : Disposable
     }
 
     /// <summary>
-    /// Ends the commands of the current frame and gives them to the GPU. False when the GPU refused them: then the
-    /// window's image is not drawn, and <paramref name="rendered"/> is not signalled.
+    /// Ends the commands of the current frame and gives them to the GPU.
     /// </summary>
     /// <remarks>
-    /// A refused frame still waits for the window's image and signals its fence through a batch with no commands, so
-    /// that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses that batch too,
-    /// the frame holds no submission.
+    /// It gives false when the GPU refused them: then the window's image is not drawn, and <paramref name="rendered"/>
+    /// is not signaled. A refused frame still waits for the window's image and signals its fence through a batch with
+    /// no commands, so that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses
+    /// that batch too, the frame holds no submission.
     /// </remarks>
     /// <param name="rendered">
     /// What the GPU signals when the frame has drawn the window's image. Null for a frame that has no window's image:
     /// such a frame also does not wait for one.
     /// </param>
-    public bool Submit(VkSemaphore? rendered)
+    public bool TrySubmit(VkSemaphore? rendered)
     {
         VulkanFrame frame = Current;
         _device.Api.vkEndCommandBuffer(frame.CommandBuffer).ThrowIfFailed("a frame's commands complete");
@@ -130,10 +148,14 @@ internal sealed unsafe class VulkanFrames : Disposable
             pSignalSemaphoreInfos = &signal,
         };
         VkResult result = _device.Api.vkQueueSubmit2(_device.Queue, 1, &submit, frame.Fence);
+        VkResult lastSubmit = _lastSubmit;
+        _lastSubmit = result;
         if (result == VkResult.Success)
             return true;
 
-        Log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+        if (result != lastSubmit)
+            _log.Error($"The GPU refused frame {frame.Serial}, so it draws nothing: {result}.");
+
         if (result == VkResult.ErrorDeviceLost)
             _device.ReportLoss($"before it took frame {frame.Serial}");
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -12,15 +11,17 @@ namespace Magic.DebugTools;
 /// of the world does.
 /// </summary>
 /// <remarks>
-/// The key of <see cref="DebugToolsSettings.CounterKey"/> shows and hides the line of the frame rate. Without input, no
-/// key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
+/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. Without input,
+/// no key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
 /// </remarks>
 internal sealed class DebugLines(
     DebugToolsSettings settings,
     IDebugUI ui,
     World world,
     DebugViews debugViews,
-    IInput? input
+    Metrics metrics,
+    IInput? input,
+    TimeProvider time
 ) : Disposable
 {
     // Seconds between two reads of the meters.
@@ -31,7 +32,7 @@ internal sealed class DebugLines(
 
     private long _collectedTimestamp;
 
-    private string _counterLine = string.Empty;
+    private string _frameRateLine = string.Empty;
 
     // The key of the debug view that _debugViewLine names, so the line is made one time for each view.
     private string _debugView = DebugViews.Final;
@@ -53,31 +54,31 @@ internal sealed class DebugLines(
     /// </remarks>
     internal void Report()
     {
-        if (ui.IsEnabled && input is not null && input[settings.CounterKey].WasPressed)
-            settings.IsCounterShown = !settings.IsCounterShown;
+        if (ui.IsEnabled && input is not null && input[settings.FrameRateKey].WasPressed)
+            settings.IsFrameRateShown = !settings.IsFrameRateShown;
 
-        if (!ui.IsEnabled || !settings.IsCounterShown)
+        if (!ui.IsEnabled || !settings.IsFrameRateShown)
         {
             _meter?.Dispose();
             _meter = null;
-            _counterLine = string.Empty;
+            _frameRateLine = string.Empty;
         }
         else if (_meter is null)
         {
-            _meter = new FrameMeter();
-            _collectedTimestamp = Stopwatch.GetTimestamp();
+            _meter = new FrameMeter(metrics, time);
+            _collectedTimestamp = time.GetTimestamp();
         }
-        else if (Stopwatch.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)
+        else if (time.GetElapsedTime(_collectedTimestamp).TotalSeconds >= CollectSec)
         {
-            _collectedTimestamp = Stopwatch.GetTimestamp();
-            _counterLine = _meter.ReadLine();
+            _collectedTimestamp = time.GetTimestamp();
+            _frameRateLine = _meter.ReadLine();
         }
 
         if (!ui.IsEnabled)
             return;
 
-        if (_counterLine.Length > 0)
-            ui.Text(_counterLine);
+        if (_frameRateLine.Length > 0)
+            ui.DrawText(_frameRateLine);
 
         string debugView = debugViews.Shown;
         if (debugView != DebugViews.Final)
@@ -88,7 +89,7 @@ internal sealed class DebugLines(
                 _debugViewLine = $"View: {debugView}";
             }
 
-            ui.Text(_debugViewLine);
+            ui.DrawText(_debugViewLine);
         }
 
         if (world.Loading is not { } loading)
@@ -100,8 +101,8 @@ internal sealed class DebugLines(
             _loadingStepLine = $"    {loading.Step}";
         }
 
-        ui.Text(loading.What);
-        ui.Text(_loadingStepLine);
+        ui.DrawText(loading.What);
+        ui.DrawText(_loadingStepLine);
     }
 
     protected override void OnDispose() => _meter?.Dispose();

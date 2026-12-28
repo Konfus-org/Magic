@@ -5,11 +5,14 @@ namespace Magic.Ecs.Components;
 /// <summary>
 /// How a <see cref="Physics"/> body moves.
 /// </summary>
-public enum Motion : byte
+public enum PhysicsMotion : byte
 {
     /// <summary>
-    /// Never, of itself: ground and walls. Moving its transform moves it, at no cost while it stays.
+    /// A body that never moves of itself, such as the ground or a wall.
     /// </summary>
+    /// <remarks>
+    /// Moving its transform moves it, at no cost while it stays.
+    /// </remarks>
     Static,
 
     /// <summary>
@@ -32,7 +35,7 @@ public enum Motion : byte
 /// and width, and a mesh takes the triangles. Only a static body can be a mesh. Without a model, the shape fits a unit
 /// cube.
 /// </remarks>
-public enum Shape : byte
+public enum PhysicsShape : byte
 {
     Box,
 
@@ -63,12 +66,12 @@ public record struct Physics : IComponent
     /// <summary>
     /// Whether the body stays put, falls and is pushed, or is moved by code and pushes others.
     /// </summary>
-    public Motion Motion;
+    public PhysicsMotion Motion;
 
     /// <summary>
     /// What collides, fitted to the model: a box by default.
     /// </summary>
-    public Shape Shape;
+    public PhysicsShape Shape;
 
     /// <summary>
     /// Kilograms; 0 is the mass of its volume in water, so a 1 m cube is a tonne and a 10 cm one a kilogram.

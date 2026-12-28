@@ -21,26 +21,28 @@ public sealed class Mailbox<T>
     private T? _taken;
 
     /// <summary>
-    /// The value the writer fills next, holding whatever it held last time. The writer's thread.
+    /// The value the writer fills next, holding whatever it held last time.
     /// </summary>
+    /// <remarks>
+    /// Only the writer's thread uses it.
+    /// </remarks>
     public T Back { get; private set; } = new();
 
     /// <summary>
-    /// Gives <see cref="Back"/> to the reader. The writer's thread.
+    /// Gives <see cref="Back"/> to the reader.
     /// </summary>
     /// <remarks>
-    /// It replaces a value that the reader has not taken, and that value becomes the next back. Else the next back is a
-    /// returned value or a new one.
+    /// Call it on the writer's thread. It replaces a value that the reader has not taken, and that value becomes the
+    /// next back. Else the next back is a returned value or a new one.
     /// </remarks>
     public void Publish() =>
         Back = Interlocked.Exchange(ref _published, Back) ?? (_returned.TryDequeue(out T? value) ? value : new T());
 
     /// <summary>
-    /// The newest published value, or the one taken before when none is newer; null until one is published. The
-    /// reader's thread.
+    /// The newest published value, or the one taken before when none is newer; null until one is published.
     /// </summary>
     /// <remarks>
-    /// The value that it replaces goes back to the writer to fill again.
+    /// Call it on the reader's thread. The value that it replaces goes back to the writer to fill again.
     /// </remarks>
     public T? TakeNewest()
     {
@@ -51,6 +53,7 @@ public sealed class Mailbox<T>
             _returned.Enqueue(_taken);
 
         _taken = newest;
+
         return _taken;
     }
 }

@@ -16,17 +16,24 @@ using Magic.Utils;
 namespace Magic.DeferredRendering;
 
 /// <summary>
-/// The transparency list of a view, ported from Bevy's order-independent transparency: the transmissive and
-/// transparent surfaces append their rows to a list for each pixel, and a resolve keeps the two nearest of each pixel
-/// as its layers. After the light of the opaque surfaces, each layer is lit and composed over the picture, the far one
-/// first.
+/// The transparency list of a view, ported from Bevy's order-independent transparency: the transmissive and transparent
+/// surfaces append their rows to a list for each pixel, and a resolve keeps the two nearest of each pixel as its
+/// layers.
 /// </summary>
 /// <remarks>
-/// The rows are in one pool for the view, of <see cref="RowsPerPixel"/> rows for each pixel; a fragment past it is
-/// dropped and counted, and the log tells the count. A row past the two nearest of its pixel is not drawn. Render
-/// thread, but for the read of the counts.
+/// <para>
+/// The source is <c>bevy_core_pipeline/src/oit</c>
+/// (https://github.com/bevyengine/bevy/tree/v0.20.1/crates/bevy_core_pipeline/src/oit), Bevy v0.20.1, MIT or Apache-2.0
+/// (THIRD-PARTY-NOTICES.md).
+/// </para>
+/// <para>
+/// After the light of the opaque surfaces, each layer is lit and composed over the picture, the far one first. The rows
+/// are in one pool for the view, of <see cref="RowsPerPixel"/> rows for each pixel; a fragment past it is dropped and
+/// counted, and the log tells the count. A row past the two nearest of its pixel is not drawn. Render thread, but for
+/// the read of the counts.
+/// </para>
 /// </remarks>
-internal sealed class Transparency(Assets assets)
+internal sealed class Transparency(Assets assets, ShaderEntry meshVertex, Log log)
 {
     // The rows of the pool for each pixel of the view. The pool has a fixed size for the view, as Bevy's linked list of
     // order-independent transparency (bevy_core_pipeline/src/oit/mod.rs, fragments_per_pixel_average):
@@ -47,13 +54,6 @@ internal sealed class Transparency(Assets assets)
 
     // The frames between two reads of the counts.
     private const int ReadFrames = 60;
-
-    private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Mesh",
-        "DrawMeshVertex",
-        ShaderStage.Vertex
-    );
 
     private readonly AssetHandle<Shader> _module = assets.Find<Shader>("DeferredRendering/Transparency.slang");
 
@@ -87,36 +87,31 @@ internal sealed class Transparency(Assets assets)
     private readonly Dictionary<(ShaderTypeArgument, bool), DrawShaders> _shaders = [];
 
     // What each view keeps of its list from frame to frame, by the view's index.
-    private readonly List<ViewList> _lists = [];
+    private readonly List<ViewState> _views = [];
 
     /// <summary>
     /// Records the list and the resolve of the view of <paramref name="gbuffer"/>, after its prepass, with the
-    /// constants that the prepass read and the draws <paramref name="draws"/> that the culling kept. Shows the layer
-    /// count in the picture when its debug view shows.
+    /// constants that the prepass read and the draws <paramref name="draws"/> that the culling kept.
     /// </summary>
     /// <remarks>
-    /// The view makes no list while a shader of the list is not built. A batch whose shader is not built appends
-    /// nothing. <paramref name="frame"/> is told when a shader failed.
+    /// Shows the layer count in the picture when its debug view shows. The view makes no list while a shader of the
+    /// list is not built. A batch whose shader is not built appends nothing. <paramref name="frame"/> is told when a
+    /// shader failed.
     /// </remarks>
     /// <returns>
     /// The G-buffer with the layers that the view appended, or none when a buffer of the list was not made or not
     /// sent, which the frame is told.
     /// </returns>
     public GBuffer? Draw(
-        RenderGraph graph,
         in RenderFrame frame,
+        RenderGraph graph,
         in GBuffer gbuffer,
         in GpuWorld world,
         in DrawLists draws
     )
     {
         RenderView view = gbuffer.View;
-        while (_lists.Count <= view.Index)
-        {
-            _lists.Add(new ViewList());
-        }
-
-        ViewList list = _lists[view.Index];
+        ViewState viewState = GetState(view.Index);
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         bool isShowingCount = frame.DebugView == DeferredDebugViews.LayerCount;
         bool hasBatch = false;
@@ -183,15 +178,16 @@ internal sealed class Transparency(Assets assets)
             Height = (uint)height,
             RowCapacity = (uint)(pixels * RowsPerPixel),
             TilesX = (uint)tilesX,
-            Heads = heads.Id,
-            Rows = rows.Id,
-            Counters = counters.Id,
-            TileCounts = tileCounts.Id,
-            Tiles = tileList.Id,
-            Layers = layers.Id,
+            Heads = heads,
+            Rows = rows,
+            Counters = counters,
+            TileCounts = tileCounts,
+            Tiles = tileList,
+            Layers = layers,
         };
         GpuBuffer listConstants = graph.GetConstants(frame, DeferredRenderingResources.TransparencyConstants, row);
         graph.Upload(
+            frame,
             tileList,
             [new UInt4(0, 1, 1, 0), new UInt4(6, 0, 0, 0), new UInt4(6, 0, 0, 0), new UInt4(0, 1, 1, 0)]
         );
@@ -219,13 +215,17 @@ internal sealed class Transparency(Assets assets)
             DrawShaders shaders = GetShaders(batch);
             GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
             if (state == GpuState.Failed)
-                frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its transparency shader was not built.");
+                frame.Fail(
+                    RenderFailureKind.Shader,
+                    Renderer.MaterialNotDrawn,
+                    "its transparency shader did not build."
+                );
 
             if (!state.IsUsable)
                 continue;
 
             graph
-                .Draw("Append transparency", shaders, depthOnly, appendHeader, DeferredStage.Lighting)
+                .Draw("Draw transparency", shaders, depthOnly, appendHeader, DeferredStage.Lighting)
                 .Reads(gbuffer.Constants, view.Row, world.Failures, draws.Slots)
                 .Reads(world.Constants)
                 .Reads(listConstants)
@@ -246,7 +246,7 @@ internal sealed class Transparency(Assets assets)
             GpuConstants header = new(listConstants.Id);
             graph
                 .Draw(
-                    "Show layer count",
+                    "Draw layer count",
                     _layerCount,
                     new GpuRenderTargets { Colors = gbuffer.FinalTargets },
                     header,
@@ -256,11 +256,15 @@ internal sealed class Transparency(Assets assets)
                 .DrawTriangle(new Rectangle(Point.Empty, view.Size));
         }
 
-        if (view.FrameCount % ReadFrames == 0 && !Volatile.Read(ref list.IsReading))
+        // Told here and not by the read, so that a read that the end of the run stops tells nothing.
+        if (Volatile.Read(ref viewState.ReadError) is { } error)
+            frame.Fail(RenderFailureKind.Resource, "The dropped transparency was not counted", error);
+
+        if (view.FrameIndex % ReadFrames == 0 && !Volatile.Read(ref viewState.IsReading))
         {
-            Volatile.Write(ref list.IsReading, true);
+            Volatile.Write(ref viewState.IsReading, true);
             graph.ReadBack(counters, DeferredStage.Lighting);
-            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, list).FireAndForget();
+            ReadCountsAsync(graph, counters, row.RowCapacity, view.Index, viewState, log).FireAndForget(log);
         }
 
         return hasBatch ? gbuffer with { Layers = listConstants, LayerTiles = tileList } : gbuffer;
@@ -269,9 +273,12 @@ internal sealed class Transparency(Assets assets)
     /// <summary>
     /// Records the light of the layers of the view, over the opaque surfaces that <paramref name="lit"/> lit: for each
     /// layer, the far one first, a copy of the picture that the layer refracts, then the pass that lights the layer and
-    /// composes it over the copy. Nothing when the view appended nothing, or when what it reads or writes is not made,
-    /// which <paramref name="frame"/> is told.
+    /// composes it over the copy.
     /// </summary>
+    /// <remarks>
+    /// It records nothing when the view appended nothing, or when what it reads or writes is not made, which
+    /// <paramref name="frame"/> is told.
+    /// </remarks>
     public void Compose(in RenderFrame frame, RenderGraph graph, in GBuffer gbuffer, in LitSurfaces lit)
     {
         RenderView view = gbuffer.View;
@@ -292,9 +299,9 @@ internal sealed class Transparency(Assets assets)
             )
         );
         ShadingConstants constants = lit.Constants;
-        constants.TransmissionBackground = background.Id;
-        constants.TransmissionDepth = gbuffer.Depth.Id;
-        constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id;
+        constants.TransmissionBackground = background;
+        constants.TransmissionDepth = gbuffer.Depth;
+        constants.TransmissionSampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         GpuBuffer buffer = graph.GetConstants(frame, DeferredRenderingResources.LayerConstants, constants);
         if (frame.LacksResource)
             return;
@@ -304,7 +311,7 @@ internal sealed class Transparency(Assets assets)
         // layers. After it draws, only its tiles of the background differ from the picture, and only they are copied
         // again.
         GpuRenderTargets targets = new() { Colors = gbuffer.FinalTargets };
-        ShadingImages images = ShadingImages.Read(graph);
+        ShadingImages images = ShadingImages.Read(frame, graph);
         graph.Copy(gbuffer.Final, background, DeferredStage.Transmissive);
         for (int layer = 1; layer >= 0; layer--)
         {
@@ -341,7 +348,8 @@ internal sealed class Transparency(Assets assets)
         GpuBuffer counters,
         uint capacity,
         int view,
-        ViewList list
+        ViewState state,
+        Log log
     )
     {
         try
@@ -349,23 +357,24 @@ internal sealed class Transparency(Assets assets)
             Result<ReadOnlyMemory<byte>> read = await graph
                 .ReadBackAsync(counters, 0, 12, CancellationToken.None)
                 .ConfigureAwait(false);
+            Volatile.Write(ref state.ReadError, read.Ok ? null : read.Error);
             if (!read.Ok)
                 return;
 
             ReadOnlySpan<uint> words = MemoryMarshal.Cast<byte, uint>(read.Value.Span);
             uint dropped = words[1];
-            if (dropped != 0 && dropped != list.DroppedLogged)
+            if (dropped != 0 && dropped != state.DroppedLogged)
             {
-                Log.Warn(
+                log.Warn(
                     $"The transparency list of view {view} dropped {dropped} fragments in a frame: its pool of {capacity} rows was full. The most rows at one pixel were {words[2]}."
                 );
             }
 
-            list.DroppedLogged = dropped;
+            state.DroppedLogged = dropped;
         }
         finally
         {
-            Volatile.Write(ref list.IsReading, false);
+            Volatile.Write(ref state.IsReading, false);
         }
     }
 
@@ -384,7 +393,7 @@ internal sealed class Transparency(Assets assets)
             Stage = ShaderStage.Pixel,
             TypeArguments = [batch.Material],
         };
-        shaders = new DrawShaders(_meshVertex, pixel)
+        shaders = new DrawShaders(meshVertex, pixel)
         {
             Depth = DepthMode.Test,
             Cull = batch.IsDoubleSided ? CullMode.None : CullMode.Back,
@@ -394,18 +403,28 @@ internal sealed class Transparency(Assets assets)
         return shaders;
     }
 
-    // What a view keeps of its list from frame to frame.
-    private sealed class ViewList
+    private ViewState GetState(int view)
     {
-        /// <summary>
-        /// Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
-        /// clears it, so each of them reads and writes it with <see cref="Volatile"/>.
-        /// </summary>
+        while (_views.Count <= view)
+        {
+            _views.Add(new ViewState());
+        }
+
+        return _views[view];
+    }
+
+    // What a view keeps of its list from frame to frame.
+    private sealed class ViewState
+    {
+        // Whether a read of the counts is not done yet. The render thread sets it and the thread that ends the read
+        // clears it, so each of them reads and writes it with Volatile.
         public bool IsReading;
 
-        /// <summary>
-        /// The dropped fragments of the last read. Only the task of the read uses it, one at a time.
-        /// </summary>
+        // Why the last read of the counts failed, or null. The thread that ends the read sets it and the render thread
+        // reads it, so each of them uses Volatile.
+        public string? ReadError;
+
+        // The dropped fragments of the last read. Only the task of the read uses it, one at a time.
         public uint DroppedLogged;
     }
 }

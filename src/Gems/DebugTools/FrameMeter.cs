@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Magic.Debugging;
@@ -7,8 +6,8 @@ using Magic.Utils;
 namespace Magic.DebugTools;
 
 /// <summary>
-/// Reads from the meters what the line of the frame rate shows: the frames that the render thread drew, and the memory
-/// of the process and of the GPU.
+/// Reads from the meters of the run what the line of the frame rate shows: the frames that the render thread drew, and
+/// the memory of the process and of the GPU.
 /// </summary>
 /// <remarks>
 /// It listens from when it is made until it is disposed. A measurement comes on the thread that made it.
@@ -30,7 +29,9 @@ internal sealed class FrameMeter : Disposable
 
     private readonly Lock _lock = new();
 
-    private long _readTimestamp = Stopwatch.GetTimestamp();
+    private readonly TimeProvider _time;
+
+    private long _readTimestamp;
 
     private int _frames;
 
@@ -42,15 +43,20 @@ internal sealed class FrameMeter : Disposable
 
     private long _gpuBytes;
 
-    public FrameMeter()
+    public FrameMeter(Metrics metrics, TimeProvider time)
     {
-        _listener.InstrumentPublished = static (instrument, listener) =>
+        _time = time;
+        _readTimestamp = time.GetTimestamp();
+        _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (
-                instrument.Name is Metrics.RenderFrameDuration or WorkingSet
-                || instrument.Name.EndsWith(ProcessMemory, StringComparison.Ordinal)
-                || instrument.Name.EndsWith(GpuMemory, StringComparison.Ordinal)
-            )
+            bool isOfRun =
+                metrics.Has(instrument)
+                && (
+                    instrument.Name == Metrics.RenderFrameDuration
+                    || instrument.Name.EndsWith(ProcessMemory, StringComparison.Ordinal)
+                    || instrument.Name.EndsWith(GpuMemory, StringComparison.Ordinal)
+                );
+            if (isOfRun || instrument.Name == WorkingSet)
                 listener.EnableMeasurementEvents(instrument);
         };
         _listener.SetMeasurementEventCallback<double>(
@@ -88,8 +94,8 @@ internal sealed class FrameMeter : Disposable
     {
         // The gauges that are read only when asked.
         _listener.RecordObservableInstruments();
-        double seconds = Stopwatch.GetElapsedTime(_readTimestamp).TotalSeconds;
-        _readTimestamp = Stopwatch.GetTimestamp();
+        double seconds = _time.GetElapsedTime(_readTimestamp).TotalSeconds;
+        _readTimestamp = _time.GetTimestamp();
         int frames;
         double framesSec;
         lock (_lock)

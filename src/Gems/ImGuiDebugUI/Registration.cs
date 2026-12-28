@@ -1,16 +1,16 @@
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Gem;
 using Magic.Input;
 using Magic.Media;
 using Magic.Platform;
-using Magic.Projects;
 
 namespace Magic.ImGuiDebugUI;
 
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.ImGuiDebugUISettings, "Debug")
+        gem.Settings(JsonTypes.Default.ImGuiDebugUISettings, "Debug")
             .Provides(static _ => new ScreenText())
             .Provides(static services => new DebugUI(
                 services.Get<ImGuiDebugUISettings>(),

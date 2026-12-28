@@ -34,8 +34,8 @@ skill, follow this skill. The aim of the project is in [Aim and frame budget](..
    difference from a capture of the merge target: a change of the picture is often on purpose. The control only
    measures how far each row of the merge target is from its reference, and the frame time to compare.
 6. **Ported techniques only** (hard). Each technique is a port of a named, shipped implementation with a permissive
-   licence: MIT, BSD, Apache 2.0 or zlib. Never port GPL or LGPL code. Before you write the code, name the source,
-   its file, its commit and its licence ([cite-sources skill](../cite-sources/SKILL.md)). Keep the port close to the
+   license: MIT, BSD, Apache 2.0 or zlib. Never port GPL or LGPL code. Before you write the code, name the source,
+   its file, its commit and its license ([cite-sources skill](../cite-sources/SKILL.md)). Keep the port close to the
    source: its names, its structure and its constants. A technique with no shipped source is the user's decision:
    ask before you write it.
 7. **No hacks** (hard). Never hide a fault with a clamp, a constant of light, a shorter ray, more occlusion, a
@@ -170,7 +170,7 @@ that you see in the box, or "none":
 - light where the reference is dark
 - a bright line at a seam or a corner
 - a flat shade where the reference has a shape or a gradient
-- a wrong colour
+- a wrong color
 - grain or dots
 - a part that changes between the first and the last frame
 - a shadow that does not fit the object that casts it
@@ -182,8 +182,8 @@ pictures show.
 
 ## Decisions that are the user's
 
-Do not choose these for the user: a value that changes how the picture looks, a tonemap, an exposure behaviour, a
-colour grade, a pass limit, a tolerance and a new dependency. Ask with two to four choices, the recommended one first,
+Do not choose these for the user: a value that changes how the picture looks, a tonemap, an exposure behavior, a
+color grade, a pass limit, a tolerance and a new dependency. Ask with two to four choices, the recommended one first,
 each with a picture and its measured cost.
 
 ## Report
@@ -198,5 +198,5 @@ Give the user:
 5. The pictures: the side-by-side picture, still and in motion, at full size.
 6. The frame time in each configuration that the budget names: the mean, the 99th percentile and the worst frame,
    against the budget. The GPU time of each pass that the change touched, before and after.
-7. The source of each technique that the change ports: its name, file, commit and licence.
+7. The source of each technique that the change ports: its name, file, commit and license.
 8. What you did not check. Name each fault that the eye sees as a FAIL ("No visible fault").

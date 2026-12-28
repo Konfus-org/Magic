@@ -14,17 +14,12 @@ namespace Magic.DeferredRendering;
 /// into the G-buffer, with their emissive light, and their depth into the view's depth.
 /// </summary>
 /// <remarks>
-/// Each batch is one pass of indirect draws, with the draws that the culling kept. Render thread.
+/// The source is <c>prepass/</c> (https://github.com/bevyengine/bevy/tree/v0.20.1/crates/bevy_pbr/src/prepass), Bevy
+/// v0.20.1, MIT or Apache-2.0 (THIRD-PARTY-NOTICES.md). Each batch is one pass of indirect draws, with the draws that
+/// the culling kept. Render thread.
 /// </remarks>
-internal sealed class Prepass(Assets assets)
+internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
 {
-    private readonly ShaderEntry _meshVertex = ShaderEntry.Create(
-        assets,
-        "Magic/Shading/Mesh",
-        "DrawMeshVertex",
-        ShaderStage.Vertex
-    );
-
     private readonly AssetHandle<Shader> _prepass = assets.Find<Shader>("DeferredRendering/Prepass.slang");
 
     private readonly Dictionary<(ShaderTypeArgument, BatchPhase, bool), (DrawShaders Shaders, string Name)> _shaders =
@@ -41,15 +36,17 @@ internal sealed class Prepass(Assets assets)
     };
 
     /// <summary>
-    /// Records the prepass of <paramref name="gbuffer"/>'s view, and returns the constants that it read. A batch whose
-    /// shader is not built is not drawn, and <paramref name="frame"/> is told when the shader failed.
+    /// Records the prepass of <paramref name="gbuffer"/>'s view, and returns the constants that it read.
     /// </summary>
+    /// <remarks>
+    /// A batch whose shader is not built is not drawn, and <paramref name="frame"/> is told when the shader failed.
+    /// </remarks>
     /// <returns>
     /// No buffer when an ask of the step failed, which the frame is told.
     /// </returns>
     public GpuBuffer Draw(
-        RenderGraph graph,
         in RenderFrame frame,
+        RenderGraph graph,
         in GBuffer gbuffer,
         in GpuWorld world,
         in DrawLists draws,
@@ -79,11 +76,7 @@ internal sealed class Prepass(Assets assets)
                     continue;
 
                 (DrawShaders shaders, string name) = GetShaders(batch);
-                GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
-                if (state == GpuState.Failed)
-                    frame.Fail(RenderFailure.Shader, Renderer.MaterialNotDrawn, "its prepass shader was not built.");
-
-                if (!state.IsUsable)
+                if (!CanDraw(frame, graph, shaders))
                     continue;
 
                 graph
@@ -101,7 +94,7 @@ internal sealed class Prepass(Assets assets)
         {
             graph
                 .Draw(
-                    "Clear",
+                    "Clear G-buffer",
                     _clear,
                     gbuffer.GetTargets(TargetLoad.Clear),
                     new GpuConstants(0),
@@ -111,6 +104,16 @@ internal sealed class Prepass(Assets assets)
         }
 
         return buffer;
+    }
+
+    // Whether the shaders are built, so that a batch can draw with them. The frame is told when they failed.
+    private static bool CanDraw(in RenderFrame frame, RenderGraph graph, in DrawShaders shaders)
+    {
+        GpuState state = graph.GetState(shaders.Vertex, shaders.Pixel);
+        if (state == GpuState.Failed)
+            frame.Fail(RenderFailureKind.Shader, Renderer.MaterialNotDrawn, "its prepass shader did not build.");
+
+        return state.IsUsable;
     }
 
     // The prepass shaders of a batch, Bevy's prepass pipeline for its phase and its sides, and the name of its pass,
@@ -128,15 +131,15 @@ internal sealed class Prepass(Assets assets)
             Stage = ShaderStage.Pixel,
             TypeArguments = [batch.Material],
         };
-        string phase = batch.Phase == BatchPhase.Masked ? " masked" : string.Empty;
+        string name = batch.Phase == BatchPhase.Masked ? "Draw masked prepass" : "Draw prepass";
         string material = $" {batch.Material.Type}{(batch.IsDoubleSided ? " two-sided" : string.Empty)}";
         shaders = (
-            new DrawShaders(_meshVertex, pixel)
+            new DrawShaders(meshVertex, pixel)
             {
                 Depth = DepthMode.TestAndWrite,
                 Cull = batch.IsDoubleSided ? CullMode.None : CullMode.Back,
             },
-            "Prepass" + phase + material
+            name + material
         );
         _shaders[key] = shaders;
 

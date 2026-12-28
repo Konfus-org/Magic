@@ -2,10 +2,10 @@
 
 The rules for C# and build files in Magic. [Shader Standards](SHADER_STANDARDS.md) has the rules for Slang.
 `.editorconfig` and the `BannedSymbols` files enforce the rules that a tool can check. `BannedSymbols.Reflection.txt`
-holds Core, the gems and project code to no reflection. The host's development loader and the tests are the
-exceptions. A value that the build knows, such as a folder or a version tag, comes as a constant in `BuildInfo`
-(`MagicBuildInfo` items), not from an assembly's attributes. This page has the other rules. New
-code follows these rules. Old code changes to follow them when you change it.
+holds Core, the gems and project code to no reflection. The host's development loader is the one exception.
+The tests use no reflection too ([Tests](TESTS.md#what-a-test-covers)). A value that the build knows, such as a folder
+or a version tag, comes as a constant in `BuildInfo` (`MagicBuildInfo` items), not from an assembly's attributes. This
+page has the other rules. New code follows these rules. Old code changes to follow them when you change it.
 
 Each warning fails the build. The exceptions are the warnings of unused code and of unreachable code, which stay
 warnings (`Directory.Build.props`).
@@ -25,6 +25,8 @@ things:
   Call a thing by its name, so that go-to-definition and a stack trace lead to it. No events that fire into handlers
   that fire more events.
 - **Stateless by default.** A function takes what it needs and returns a result.
+- **No static mutable state.** What a run holds is a part of the run. What the process holds is made one time by the
+  host and passed down. A static field holds only a value that nothing changes after its initializer.
 - **Functions over objects.** Records, plain data and static functions. No objects that guard their own fields.
 - **Composition over inheritance.** If you use inheritance, keep it shallow.
 - **Shallow.** Flat methods, flat folders, short call chains.
@@ -54,7 +56,8 @@ things:
   `Register(GemDescription gem)`, and its parts. The build finds it by its name and writes the code that calls it.
 - `Register` says in plain code what the gem adds. It only describes: it holds no state, and nothing makes it. A
   published game is one program that cannot search its gems, so nothing is found by reflection:
-  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part.
+  - `Json`, `Settings`, `Asset`, `Component` and `Script` give data, and need no part. For a script
+    whose constructor takes parts, `Script` takes the function that makes a copy.
   - `Provides<T>` makes a part from what it takes, with `services.Get<T>()`, or `services.Find<T>()` for an optional
     part. Core and the other gems get the part as `T`. Core also uses a part for what it is: it reads or writes
     assets, writes the log, or hooks into a save or a change of the world.
@@ -64,9 +67,10 @@ things:
   parts that it asks for, and disposes the parts in the reverse order at the end of the run. A gem that keeps
   nothing gives a static method to a hook, and has no part.
 - Name a part for its interface: `Renderer`, `Ecs`, `Window`, `Input`, `Clipboard`, `Platform`, `GraphicsApi`,
-  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. Its constructor is `internal`, and it takes everything that
-  the part depends on: Core's services and other parts. Provide a part as its class, and also as an interface when
-  Core or another gem uses it through one. Parts that share native state take one shared part from the services.
+  `ShaderCompiler`, `DebugUI`, `Importer`, `Exporter`. A part is `internal`: only its gem makes it. Its constructor
+  takes everything that the part depends on: Core's services and other parts. Provide a part as its class, and also as
+  an interface when Core or another gem uses it through one. Parts that share native state take one shared part from
+  the services.
 - The hooks `Update`, `FixedUpdate` and `LateUpdate` run in that order on the game thread. The hooks of one kind run
   over the gems in the order that the project lists them, and in a gem in the order of its calls. The render steps
   run on the render thread, each after the steps that make its inputs.
@@ -84,7 +88,8 @@ things:
 - Gems pass what they draw to one another as the data of these steps. They never pass it through a gem in a
   constructor.
 - A step that runs one time for each view keeps what it holds for a view by the view of its frame.
-- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
+- A `LateUpdate` hook of `Renderer` publishes what `Render` draws, as data. `Renderer` owns the hand-off. The newest
+  value goes through a `Mailbox<T>`, and what must not be lost goes through a `Channel<T>`.
 - `Render` reads the gem's settings directly. Core writes them one member at a time, so a frame can see one old
   member and one new member.
 - A gem implements the hooks that it needs. If a gem throws in `Update`, `FixedUpdate` or `LateUpdate`, Core logs it,
@@ -115,21 +120,21 @@ things:
   `#if DEBUG` choice, a toggle on a key or a CLI string. The settings are a `sealed class` with settable
   properties, and a default and a doc comment for each property. `[Restart]` marks a property that the gem reads only
   when it is made, and `[NotSaved]` marks one that the settings file does not keep. `Register` provides the settings
-  and gives the category of their keys, with `Settings(Contracts.Default.GemSettings, "Category")`: the generated
-  contract is the declaration, so a type that the JSON context does not list does not compile. A part takes the
+  and gives the category of their keys, with `Settings(JsonTypes.Default.GemSettings, "Category")`: the generated
+  JSON type is the declaration, so a type that the JSON context does not list does not compile. A part takes the
   settings in its constructor. Core changes a member on that same object. Game code takes the settings class of the
   gem from the services, and sets its properties. The CLI and tools use the key, as `Rendering.DetailTolerance`.
-- The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World` or `Debug`. A
-  group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
-  not repeat the words of its category.
+- The category of a setting is its subject, not its gem: `Rendering`, `Window`, `Input`, `World`, `Scripts` or `Debug`.
+  A group of settings about one feature has a category under its subject, as `Rendering.Shadows`, and a property does
+  not repeat the words of its category. The code of a project names its own subjects, as `Day` of the samples.
 - A setting that turns a feature on is `Enabled` in the category of the feature, as `Rendering.Validation.Enabled`.
   When the feature has no category of its own, the setting has the name of the feature, as `Rendering.VSync`. Each
   other boolean setting is `Is<Adjective>`, as `Window.IsResizable`.
 - Gems can depend on each other and reference one another. A gem throws when a dependency that it needs is not there.
   A gem stays swappable only for the gems that use it through Core's interfaces alone.
 - A component is an unmanaged struct with public fields that implements `IComponent`, and members for what follows from
-  those fields. A gem declares each of its components with `Component(Contracts.Default.Spin)` in `Register`, so that a file can
-  name it.
+  those fields. A gem declares each of its components with `Component(JsonTypes.Default.Spin)` in `Register`, so that a
+  file can name it.
 - Work over many entities is a system: a function over chunks that a gem calls from a hook, on its own thread. It
   reads through `IEcs.Query` and writes through `IEcs.Mutate`.
 - A game is its assets and scripts, never a gem.
@@ -146,11 +151,12 @@ things:
   from any thread. Never report less than the last time for the same work.
 
 - A method that returns `Task` or `ValueTask` ends in `Async`, also a private method. No other method ends in `Async`.
+  A test is the exception: nothing calls it, and its name is a sentence ([Tests](TESTS.md)).
   Its synchronous twin drops the suffix and is written synchronously, never as a wait on the async one.
 - Every `await` has `.ConfigureAwait(false)`. The exceptions are `await threads.Enter(...)`, which has none, and the
   awaits in tests.
-- Await every task, keep it to check later, or call `.FireAndForget()`. Never drop it or discard it with `_ =`. No
-  `async void`.
+- Await every task, keep it to check later, or call `.FireAndForget(log)`, which logs its failure. Never drop it or
+  discard it with `_ =`. No `async void`.
 - Cancellation ends the task with `OperationCanceledException`, never a failed `Result`.
 - Nothing blocks the game or render thread: no `.Result`, `.Wait()` or `.GetAwaiter().GetResult()`, and no wait on
   the other engine thread. Two waits are permitted, each with a comment that says so:
@@ -160,14 +166,19 @@ things:
   The render thread never waits for the game thread. The platform thread waits on the OS for its next event.
 - A worker gives an engine thread data: a message, a `Channel<T>` or a value written whole. No locks on collections
   that two threads share.
-- Background work is a task. `Threads` is for the engine's own threads.
+- Background work is a task. `Threads` is for the engine's own threads. A part can own a thread only when a native
+  library ties its state to the thread that made it: a task can run on any thread, where that state is not valid.
 - A timeout is the caller's, through a linked token source.
 
 ## Failures and null
 
 - Return a `Result` for anything that content or the machine can break: I/O, import, compile, readback.
-- Broken content logs `Log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
-  worse, logs `Log.Warn`.
+- The host makes the one `Log`. A class that logs takes it in its constructor, a gem's part from
+  `services.Get<Log>()`, and a static function takes it as its last parameter, with only a `CancellationToken`
+  after it. No static field or property gives it. When a small function would take it only to say that it failed,
+  return a `Result`, and let the caller log it.
+- Broken content logs with `log.Error` and shows a visible stand-in. It never stops the frame. What still works, but
+  worse, logs with `log.Warn`.
 - A step of `Render` that can't draw returns for this frame and tries again in the next. It reports only a failure
   of its own, never logs the failure itself and never stops for the run
   ([Failures](DEBUGGING.md#report-a-failure-from-a-gem)).
@@ -177,9 +188,9 @@ things:
 - Never catch and drop. Log what you catch with what failed and on what, or `throw;`. Catch `Exception` only where one
   failure must not stop the run (a gem's hook, an importer, a forgotten task). In other places, catch what you expect
   or filter with `when`.
-- A log line says what happened and to what, once. Anything that repeats every frame is `Log.Verbose` or a metric.
-- `Assert` is for impossible state and ends the process with a crash file, or with the crash on standard error when
-  the file cannot be written.
+- A log line says what happened and to what, once. Anything that repeats every frame is `log.Verbose` or a metric.
+- `Assert` is for impossible state. The host makes it, and a class takes it as it takes the log. It ends the
+  process with a crash file, or with the crash on standard error when the file cannot be written.
 - No null-forgiving `!` (MG0002). It and every nullable warning fail the build. Do not make a value nullable when it is
   always there: pass it in, make it `required`, or group the optional parts into one object.
 - Handle a missing value where you read it, with a guard clause, `is not { } value`, `??` or a `throw` that says what
@@ -187,7 +198,7 @@ things:
 
 ## Performance
 
-- Outside the frame loop, write the simple version first. Optimise only after you measure.
+- Outside the frame loop, write the simple version first. Optimize only after you measure.
 - Measure in an `Optimize` build. The one exception is `tools/Scripts/FrameBudget.ps1`, which also holds a budget for
   a `Debug` build.
 - Nothing that runs every frame uses LINQ, closures or string formatting. Use plain loops and delegates made once.
@@ -232,7 +243,8 @@ things:
   assets that every project can use from the `Resources/` of Core.
 - Name a file for its main type. Small types that belong with it can share the file.
 - Extension members are for a type that the project doesn't own, or for an interface. Anything else is a member of its
-  type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class.
+  type. They go in `extension(T x) { }` blocks in an `XExtensions` class. Related types share one class. Where an
+  analyzer refuses a member in such a block, write it as a `this` method, with a comment that names the rule.
 
 ### Assets
 
@@ -241,10 +253,10 @@ things:
 - An asset type that gems share is Core's. One that only a gem reads is that gem's, and its `Register` declares it
   with `Asset<T>()`.
 - To read a file format is the one job of its importer, and to write one is the one job of its exporter. Anything else
-  known about an asset, also its sidecar, is Core's.
+  known about an asset, also its `.meta` file, is Core's.
 - What a gem makes from each asset of a type, such as the levels of detail of a model, is an
   `IAssetGenerator<T, TMade>` with no tag, which the gem provides as a part. It runs when the asset is imported, so
-  `bake` runs every one on every asset. What it made is an asset in `BuildCache`, which the gem loads with
+  `bake` runs every one on every asset. What it made is an asset in `AssetCache`, which the gem loads with
   `Assets.GetGenerated(source)`.
 - Assets that a gem makes from a source asset and that other things refer to, such as the sections of a terrain, come
   from an `IAssetGenerator<T, TMade>` that the gem provides as a part. It makes them from each asset whose `.meta`
@@ -257,9 +269,10 @@ things:
   static `ImportSettings`. Each default is the initializer of its property and is nowhere else. Core reads the record
   from the `.meta`, and the importer takes it with `file.Import<TextureImport>()`. A key that the record does not have
   is an error.
-- A key that the file must have is `required { get; init; }`. One with a default is `{ get; set; }`, with the default
+- A key that the file must have is `required { get; init; }`. One with a default is `{ get; init; }`, with the default
   as its initializer and nowhere else. What code sets, not the file, has no public setter.
-- Read and write all JSON with Core's one dialect. No options for each type.
+- Read and write all JSON with Core's one dialect, the `JsonDialect` that the caller or the services give. No options
+  for each type, and no static one: which types it reads depends on the gems of the run.
 - A default asset, when its type has one, is found by convention, never by a path in code or settings.
 - Refer to an asset by its typed handle, never a path, except in code that starts from a name.
 - A "nothing" value is a static `None` on its type. The fallback of an implementation lives once in that
@@ -280,13 +293,15 @@ rules below that no built-in rule checks.
 
 - A method reads from top to bottom: guard clauses, setup with `using` declarations, the main path kept flat with
   early `continue` and `return`, the result, then local functions.
-- A method can be long when it is one flow. Split it into sections under short comments, not into methods with one
-  caller. A step becomes a method of its own when a second caller needs it. A method that is one big `switch` stays
+- A method can be long when it is one flow. Split it into sections under short comments, not into short methods
+  with one caller. A step becomes a method of its own when a second caller needs it, when its name tells the reader
+  what a long step does, or when it keeps the flow from nesting three deep. A method that is one big `switch` stays
   whole.
 - Nothing nests three deep: use a guard clause, an early `continue`, or a method named for the step.
 - Two values: `?:`. More: a switch expression or early returns. Never a `?:` inside a `?:`.
-- A one-statement body uses `=>`, which ends its line when the body wraps. A primary constructor only keeps its
-  parameters. A constructor that does work is explicit.
+- A one-statement body uses `=>`, which ends its line when the body wraps. Use a primary
+  constructor also when a field initializer computes a value from its parameters. A constructor is explicit only when
+  its body must run statements, such as a check or a call.
 - One-statement `if` and `else` bodies have no braces and go on the line below. Longer bodies, wrapped conditions
   and every loop have braces. Each branch decides for itself. A blank line goes before `return`, `continue`, `break`
   or `throw`, unless it opens its block.
@@ -318,7 +333,7 @@ by what the caller does:
 
 ### Naming
 
-- A name reads well as `Class.Member(arguments)`: `FileSystem.ReadText(path)`, `App.Exit()`. Put the action
+- A name reads well as `Class.Member(arguments)`: `FileSystem.ReadLines(path)`, `App.Exit()`. Put the action
   first and the subject second (`ReadDomain`). Name what it acts on, also if the name gets longer. If a name doesn't
   make sense without its summary (`Process()`, `_scratch`), rename it.
 - Each verb means one thing:
@@ -360,7 +375,7 @@ All code runs on Windows, Linux and macOS.
   differ only by case.
 - **Disk.** All disk access goes through `IFileSystem`, never `File` or `Directory`. Only the `Debugging` folder of
   Core is exempt. Engine output goes next to Magic in a folder for each kind (`Logs`, `Screenshots`), never a temp,
-  home or AppData path. The exceptions are the cache, the error reports under `Magic/Bug Reports`, and the settings
+  home or AppData path. The exceptions are the cache, the error reports under `Magic/Error Reports`, and the settings
   and saves of each project under `Magic/<project>` in the user's local application data. Treat a file watch event
   as "something changed here": collect the events in one place and check what exists.
 - **Text.** Write files and generated shader source with `\n`, never `Environment.NewLine`, as UTF-8 without a BOM.

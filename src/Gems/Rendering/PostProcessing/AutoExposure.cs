@@ -1,5 +1,5 @@
 // Ported from Bevy's crates/bevy_post_process/src/auto_exposure/ (settings.rs, buffers.rs, compensation_curve.rs),
-// Bevy v0.20.1, MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
+// Bevy v0.20.1 (https://github.com/bevyengine/bevy), MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - The values are those of AutoExposureEffect, Bevy's defaults where no volume sets them, read each frame, in place
@@ -30,7 +30,7 @@ internal static class AutoExposure
     public const int HistogramBinCount = 64;
 
     // The compensation curve: x is the average log luminance, y the compensation in stops. It adds -2.5 stops at each
-    // light: the mean light becomes 0.18, the middle grey that a camera's light meter is set to and that AgX keeps
+    // light: the mean light becomes 0.18, the middle gray that a camera's light meter is set to and that AgX keeps
     // in the middle of the display.
     private static readonly CompensationCurve _compensation = CreateCompensationCurve([new(-8, -2.5f), new(8, -2.5f)]);
 
@@ -43,16 +43,16 @@ internal static class AutoExposure
     /// <summary>
     /// The exposure in stops that a view starts at, as Bevy's <c>prepare_buffers</c> sets it.
     /// </summary>
-    public static float GetInitialState(in AutoExposureEffect eye) => Math.Clamp(0f, eye.MinEv, eye.MaxEv);
+    public static float GetInitialState(in AutoExposureEffect effect) => Math.Clamp(0f, effect.MinEv, effect.MaxEv);
 
     /// <summary>
     /// The constants of the two passes, as Bevy's <c>prepare_buffers</c> makes them from the eye's values and the
     /// extents of the compensation curve.
     /// </summary>
-    public static AutoExposureConstants CreateConstants(in AutoExposureEffect eye)
+    public static AutoExposureConstants CreateConstants(in AutoExposureEffect effect)
     {
-        float minLogLum = eye.MinEv;
-        float maxLogLum = eye.MaxEv;
+        float minLogLum = effect.MinEv;
+        float maxLogLum = effect.MaxEv;
         CompensationCurve curve = _compensation;
         float curveRange = curve.MaxLogLum - curve.MinLogLum;
 
@@ -61,11 +61,11 @@ internal static class AutoExposure
             MinLogLum = minLogLum,
             InvLogLumRange = 1 / (maxLogLum - minLogLum),
             LogLumRange = maxLogLum - minLogLum,
-            LowPercent = eye.FilterLow,
-            HighPercent = eye.FilterHigh,
-            SpeedUp = eye.SpeedBrighten,
-            SpeedDown = eye.SpeedDarken,
-            ExponentialTransitionDistance = eye.TransitionDistance,
+            LowPercent = effect.FilterLow,
+            HighPercent = effect.FilterHigh,
+            SpeedUp = effect.SpeedBrighten,
+            SpeedDown = effect.SpeedDarken,
+            ExponentialTransitionDistance = effect.TransitionDistance,
             CurveMinLogLum = curve.MinLogLum,
             CurveInvLogLumRange = curveRange > 0 ? 1 / curveRange : 0,
             MinCompensation = curve.MinCompensation,

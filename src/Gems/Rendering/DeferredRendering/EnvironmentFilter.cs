@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.Graphics.Api;
@@ -11,13 +12,16 @@ namespace Magic.DeferredRendering;
 
 /// <summary>
 /// Filters a cube of light into the <see cref="EnvironmentLight"/> that the shading reads: a specular radiance map with
-/// a mip level for each roughness, and a diffuse irradiance map when it is asked for. A gem writes level 0 of
-/// the environment, the cube, and records the filter: all of it in one frame, or a part of it in each frame of a few
-/// (<see cref="FilterPart"/>). Render thread.
+/// a mip level for each roughness, and a diffuse irradiance map when it is asked for.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A port of Bevy's <c>GeneratedEnvironmentMapLight</c> in crates/bevy_pbr/src/light_probe/generate.rs, Bevy v0.20.1,
+/// A gem writes level 0 of the environment, the cube, and records the filter: all of it in one frame, or a part of it
+/// in each frame of a few (<see cref="FilterPart"/>). Render thread.
+/// </para>
+/// <para>
+/// A port of Bevy's <c>GeneratedEnvironmentMapLight</c> in <c>light_probe/generate.rs</c>
+/// (https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_pbr/src/light_probe/generate.rs), Bevy v0.20.1,
 /// MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md): <c>downsampling_system</c> and
 /// <c>filtering_system</c> with the constants of <c>prepare_generated_environment_map_bind_groups</c>. Its passes run
 /// in Bevy's order: the two passes of the single-pass downsampling, the GGX filter of each level of the specular map,
@@ -31,7 +35,16 @@ namespace Magic.DeferredRendering;
 /// leaves it out. The intensity is 1, as the cube is in nits.
 /// </para>
 /// </remarks>
-public sealed class EnvironmentFilter
+/// <param name="assets">The assets that hold the filter's shaders.</param>
+/// <param name="name">The start of the names of the filter's resources.</param>
+/// <param name="faceSize">
+/// The texels along an edge of a face of the cube: a power of two, from 2 to 4096. Bevy's downsampling writes up to
+/// level 12, and <see cref="SpecularLevels"/> holds that many levels of the specular map.
+/// </param>
+/// <param name="hasDiffuse">
+/// Whether the light has a diffuse map, which costs 1024 samples for each of its texels.
+/// </param>
+public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, bool hasDiffuse)
 {
     // The texels along an edge of a face of Bevy's diffuse map.
     private const int DiffuseFaceSize = 32;
@@ -47,85 +60,71 @@ public sealed class EnvironmentFilter
     // this small has too few texels for a thread each to fill the GPU, and its samples are the most.
     private const int SplitFaceSize = 16;
 
-    private readonly ShaderEntry _downsampleFirst;
+    private readonly ShaderEntry _downsampleFirst = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Downsample",
+        "DownsampleEnvironmentFirst"
+    );
 
-    private readonly ShaderEntry _downsampleSecond;
+    private readonly ShaderEntry _downsampleSecond = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Downsample",
+        "DownsampleEnvironmentSecond"
+    );
 
-    private readonly ShaderEntry _radiance;
+    private readonly ShaderEntry _radiance = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/EnvironmentFilter",
+        "GenerateRadianceMap"
+    );
 
-    private readonly ShaderEntry _radianceSplit;
+    private readonly ShaderEntry _radianceSplit = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/EnvironmentFilter",
+        "GenerateRadianceMapSplit"
+    );
 
-    private readonly ShaderEntry _irradiance;
+    private readonly ShaderEntry _irradiance = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/EnvironmentFilter",
+        "GenerateIrradianceMap"
+    );
 
-    private readonly int _faceSize;
+    private readonly ResourceHandle<GpuTexture> _environment = new($"{name} environment");
 
-    private readonly bool _hasDiffuse;
+    private readonly ResourceHandle<GpuTexture> _diffuse = new($"{name} diffuse");
 
-    private readonly ResourceHandle<GpuTexture> _environment;
+    private readonly ResourceHandle<GpuBuffer> _rows = new($"{name} filter constants");
 
-    private readonly ResourceHandle<GpuTexture> _diffuse;
-
-    private readonly ResourceHandle<GpuBuffer> _rowsId;
-
-    private readonly ResourceHandle<GpuBuffer> _constants;
+    private readonly ResourceHandle<GpuBuffer> _constants = new($"{name} constants");
 
     // The textures of the specular map's levels, made once so that a frame formats no string.
-    private readonly ResourceHandle<GpuTexture>[] _specular;
+    private readonly ResourceHandle<GpuTexture>[] _specular =
+    [
+        .. Enumerable
+            .Range(0, BitOperations.Log2((uint)faceSize) + 1)
+            .Select(level => new ResourceHandle<GpuTexture>($"{name} specular {level}")),
+    ];
 
-    // The rows of the filter's constants: one for each level of the specular map, then the diffuse map's.
-    private readonly FilteringConstants[] _rows;
-
-    private readonly FilterPart[] _whole;
-
-    /// <summary>
-    /// Makes the filter of a cube whose faces are <paramref name="faceSize"/> texels, with its resources named after
-    /// <paramref name="name"/>.
-    /// </summary>
-    /// <param name="assets">The assets that hold the filter's shaders.</param>
-    /// <param name="name">The start of the names of the filter's resources.</param>
-    /// <param name="faceSize">
-    /// A power of two, from 2 to 4096: Bevy's downsampling writes up to level 12, and <see cref="SpecularLevels"/>
-    /// holds that many levels of the specular map.
-    /// </param>
-    /// <param name="hasDiffuse">
-    /// Whether the light has a diffuse map, which costs 1024 samples for each of its texels.
-    /// </param>
-    public EnvironmentFilter(Assets assets, string name, int faceSize, bool hasDiffuse)
-    {
-        _faceSize = faceSize;
-        _hasDiffuse = hasDiffuse;
-        _downsampleFirst = ShaderEntry.Create(assets, "DeferredRendering/Downsample", "DownsampleFirst");
-        _downsampleSecond = ShaderEntry.Create(assets, "DeferredRendering/Downsample", "DownsampleSecond");
-        _radiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMap");
-        _radianceSplit = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateRadianceMapSplit");
-        _irradiance = ShaderEntry.Create(assets, "DeferredRendering/EnvironmentFilter", "GenerateIrradianceMap");
-        _environment = new ResourceHandle<GpuTexture>($"{name} environment");
-        _diffuse = new ResourceHandle<GpuTexture>($"{name} diffuse");
-        _rowsId = new ResourceHandle<GpuBuffer>($"{name} filter constants");
-        _constants = new ResourceHandle<GpuBuffer>($"{name} constants");
-        _specular = new ResourceHandle<GpuTexture>[Levels];
-        _rows = new FilteringConstants[Levels + 1];
-        _whole = new FilterPart[hasDiffuse ? Levels + 1 : Levels];
-        for (int row = 0; row < _whole.Length; row++)
-        {
-            _whole[row] = new FilterPart(row, 0, FaceCount);
-        }
-        for (int level = 0; level < Levels; level++)
-        {
-            _specular[level] = new ResourceHandle<GpuTexture>($"{name} specular {level}");
-        }
-    }
+    private readonly FilterPart[] _whole =
+    [
+        .. Enumerable
+            .Range(0, BitOperations.Log2((uint)faceSize) + (hasDiffuse ? 2 : 1))
+            .Select(static row => new FilterPart(row, 0, FaceCount)),
+    ];
 
     /// <summary>
     /// The mip levels of the environment: the cube at level 0, down to a face of one texel.
     /// </summary>
-    public int Levels => BitOperations.Log2((uint)_faceSize) + 1;
+    public int Levels => _specular.Length;
 
     /// <summary>
-    /// The cosine of the angle of a texel of the cube at level 0: a face spans a quarter turn across its texels. A
-    /// light that turns less than this moves in the cube by less than a texel.
+    /// The cosine of the angle of a texel of the cube at level 0: a face spans a quarter turn across its texels.
     /// </summary>
-    public float TexelAngleCosine => MathF.Cos(MathF.PI / 2 / _faceSize);
+    /// <remarks>
+    /// A light that turns less than this moves in the cube by less than a texel.
+    /// </remarks>
+    public float TexelAngleCosine => MathF.Cos(MathF.PI / 2 / faceSize);
 
     /// <summary>
     /// The parts of the whole filter: every face of each level of the specular map, then of the diffuse map.
@@ -148,14 +147,16 @@ public sealed class EnvironmentFilter
     /// the filter keeps is not of that cube either, so the gem draws the cube and filters all of it again.
     /// </remarks>
     public Kept<GpuTexture> GetEnvironment<TFrom>(in RenderFrame frame, RenderGraph graph, in TFrom madeFrom)
-        where TFrom : struct, IEquatable<TFrom> => graph.GetKept(frame, DescribeEnvironment(), madeFrom);
+        where TFrom : struct, IEquatable<TFrom> => graph.GetKept(frame, CreateEnvironmentDescription(), madeFrom);
 
     /// <summary>
-    /// Gets the environment of a cube that is made from nothing that changes. See
-    /// <see cref="GetEnvironment{TFrom}(in RenderFrame, RenderGraph, in TFrom)"/>.
+    /// Gets the environment of a cube that is made from nothing that changes.
     /// </summary>
+    /// <remarks>
+    /// See <see cref="GetEnvironment{TFrom}(in RenderFrame, RenderGraph, in TFrom)"/>.
+    /// </remarks>
     public Kept<GpuTexture> GetEnvironment(in RenderFrame frame, RenderGraph graph) =>
-        graph.GetKept(frame, DescribeEnvironment());
+        graph.GetKept(frame, CreateEnvironmentDescription());
 
     /// <summary>
     /// Whether a map of the light holds nothing that the filter made, so that all of it must be filtered.
@@ -165,10 +166,10 @@ public sealed class EnvironmentFilter
 
     /// <summary>
     /// Records a part of the filter of <paramref name="environment"/> in <paramref name="stage"/>: its mip chain when
-    /// <paramref name="isDownsampled"/>, then each of <paramref name="parts"/>. What the frame does not filter keeps
-    /// the light that it was last filtered to. It gives the maps to the shading.
+    /// <paramref name="isDownsampled"/>, then each of <paramref name="parts"/>.
     /// </summary>
     /// <remarks>
+    /// What the frame does not filter keeps the light that it was last filtered to. It gives the maps to the shading.
     /// The parts of a frame read the mip chain as the last downsampling left it, so a gem that spreads the filter
     /// downsamples in the frame of its first part.
     /// </remarks>
@@ -187,30 +188,32 @@ public sealed class EnvironmentFilter
         GetMaps(frame, graph, maps);
         GpuBuffer rows = graph.GetBuffer(
             frame,
-            new BufferDescription(_rowsId, _rows.Length * Unsafe.SizeOf<FilteringConstants>())
+            new BufferDescription(_rows, (Levels + 1) * Unsafe.SizeOf<FilteringConstants>())
         );
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
 
         // Bevy's light_probes fields of the view's environment map.
         EnvironmentLightConstants row = new()
         {
-            DiffuseEnvironmentMap = maps[Levels].Id,
-            EnvironmentMapSampler = sampler.Id,
+            DiffuseEnvironmentMap = maps[Levels],
+            EnvironmentMapSampler = sampler,
             DiffuseFaceSize = DiffuseFaceSize,
-            SpecularFaceSize = (uint)_faceSize,
+            SpecularFaceSize = (uint)faceSize,
             SmallestSpecularMipLevelForView = (uint)(Levels - 1),
             IntensityForView = 1,
         };
         for (int level = 0; level < Levels; level++)
         {
-            row.SpecularEnvironmentMaps[level] = maps[level].Id;
+            row.SpecularEnvironmentMaps[level] = maps[level];
         }
 
         GpuBuffer constants = graph.GetConstants(frame, _constants, row);
         if (isFiltered)
         {
-            FillRows(environment, maps, sampler);
-            graph.Upload(rows, _rows);
+            // One row for each level of the specular map, then the diffuse map's.
+            Span<FilteringConstants> filterRows = stackalloc FilteringConstants[Levels + 1];
+            FillRows(filterRows, environment, maps, sampler);
+            graph.Upload<FilteringConstants>(frame, rows, filterRows);
         }
 
         if (frame.LacksResource)
@@ -245,7 +248,7 @@ public sealed class EnvironmentFilter
         for (int map = 0; map < _whole.Length; map++)
         {
             bool isDiffuse = map == Levels;
-            int block = (isDiffuse ? DiffuseFaceSize : _faceSize >> map) + 2;
+            int block = (isDiffuse ? DiffuseFaceSize : faceSize >> map) + 2;
             Kept<GpuTexture> kept = graph.GetKept(
                 frame,
                 new TextureDescription(isDiffuse ? _diffuse : _specular[map], 6 * block, block, Format)
@@ -257,8 +260,8 @@ public sealed class EnvironmentFilter
         return isStale;
     }
 
-    private TextureDescription DescribeEnvironment() =>
-        new(_environment, 6 * _faceSize, _faceSize, Format, Levels: Levels);
+    private TextureDescription CreateEnvironmentDescription() =>
+        new(_environment, 6 * faceSize, faceSize, Format, LevelCount: Levels);
 
     // A row of the filter that reads environment and writes output, whose faces
     // are outputFaceSize texels without their border.
@@ -270,31 +273,36 @@ public sealed class EnvironmentFilter
     ) =>
         new()
         {
-            InputTexture = environment.Id,
-            InputSampler = sampler.Id,
-            InputFaceSize = (uint)_faceSize,
+            InputTexture = environment,
+            InputSampler = sampler,
+            InputFaceSize = (uint)faceSize,
             InputLevels = (uint)Levels,
-            OutputTexture = output.Id,
+            OutputTexture = output,
             OutputFaceSize = (uint)outputFaceSize,
         };
 
-    // Sets the rows of the filter that reads environment: one for each level of the specular map,
+    // Sets rows to the rows of the filter that reads environment: one for each level of the specular map,
     // then one for the diffuse map.
-    private void FillRows(GpuTexture environment, ReadOnlySpan<GpuTexture> maps, GpuSampler sampler)
+    private void FillRows(
+        Span<FilteringConstants> rows,
+        GpuTexture environment,
+        ReadOnlySpan<GpuTexture> maps,
+        GpuSampler sampler
+    )
     {
         // prepare_generated_environment_map_bind_groups: the roughness of each level goes from 0 at level 0 to 1 at the
         // last, and the samples double for each quarter of the roughness.
         for (int level = 0; level < Levels; level++)
         {
             float roughness = level / (float)(Levels - 1);
-            _rows[level] = CreateRow(environment, sampler, maps[level], _faceSize >> level) with
+            rows[level] = CreateRow(environment, sampler, maps[level], faceSize >> level) with
             {
                 SampleCount = 32u * (1u << (int)(roughness * 4)),
                 Roughness = roughness,
             };
         }
 
-        _rows[Levels] = CreateRow(environment, sampler, maps[Levels], DiffuseFaceSize) with
+        rows[Levels] = CreateRow(environment, sampler, maps[Levels], DiffuseFaceSize) with
         {
             SampleCount = IrradianceSampleCount,
             Roughness = 1,
@@ -305,30 +313,25 @@ public sealed class EnvironmentFilter
     // wrote. Bevy's mips is the count of levels after level 0.
     private void Downsample(RenderGraph graph, GpuTexture environment, RenderStage stage)
     {
-        GpuConstants downsampling = new(environment.Id, (uint)(Levels - 1), (uint)_faceSize);
-        ComputePass first = graph.Compute("Downsample environment, first pass", _downsampleFirst, downsampling, stage);
+        GpuConstants downsampling = new(environment.Id, (uint)(Levels - 1), (uint)faceSize);
+        ComputePass first = graph.Compute("Downsample environment first", _downsampleFirst, downsampling, stage);
         for (int level = 0; level < Math.Min(Levels, 7); level++)
         {
             first = first.Writes(environment, level);
         }
 
-        uint firstGroups = (uint)(_faceSize + 63) / 64;
+        uint firstGroups = (uint)(faceSize + 63) / 64;
         first.Dispatch(firstGroups, firstGroups, FaceCount);
         if (Levels <= 7)
             return;
 
-        ComputePass second = graph.Compute(
-            "Downsample environment, second pass",
-            _downsampleSecond,
-            downsampling,
-            stage
-        );
+        ComputePass second = graph.Compute("Downsample environment second", _downsampleSecond, downsampling, stage);
         for (int level = 6; level < Levels; level++)
         {
             second = second.Writes(environment, level);
         }
 
-        uint secondGroups = (uint)(_faceSize + 255) / 256;
+        uint secondGroups = (uint)(faceSize + 255) / 256;
         second.Dispatch(secondGroups, secondGroups, FaceCount);
     }
 
@@ -351,10 +354,10 @@ public sealed class EnvironmentFilter
         GpuConstants header = new(rows.Id, (uint)part.Row, (uint)firstFace);
         if (part.Row >= 0 && part.Row < Levels)
         {
-            int faceSize = _faceSize >> part.Row;
-            int block = faceSize + 2;
+            int levelFaceSize = faceSize >> part.Row;
+            int block = levelFaceSize + 2;
             // Level 0 is a mirror, which a thread for each texel copies.
-            if (part.Row > 0 && faceSize <= SplitFaceSize)
+            if (part.Row > 0 && levelFaceSize <= SplitFaceSize)
             {
                 graph
                     .Compute("Filter environment specular", _radianceSplit, header, stage)
@@ -371,7 +374,7 @@ public sealed class EnvironmentFilter
                     .DispatchOver(block, block, faceCount);
             }
         }
-        else if (part.Row == Levels && _hasDiffuse)
+        else if (part.Row == Levels && hasDiffuse)
         {
             graph
                 .Compute("Filter environment diffuse", _irradiance, header, stage)

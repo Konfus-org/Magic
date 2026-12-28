@@ -3,7 +3,7 @@ using System.Linq;
 namespace Magic.VulkanGraphics.Heap;
 
 /// <summary>
-/// Holds resources of one kind by the ids of their handles, at most <paramref name="capacity"/>; id 0 is never taken.
+/// Holds resources of one kind by their heap ids, at most <paramref name="capacity"/>; id 0 is never taken.
 /// </summary>
 /// <remarks>
 /// The id of a removed resource stays taken until it is released, because the frames in flight can still name it. The
@@ -17,7 +17,7 @@ internal class Slots<T>(uint capacity)
     /// <summary>
     /// Every resource held.
     /// </summary>
-    public IEnumerable<T> Items => _items.OfType<T>();
+    protected IEnumerable<T> Items => _items.OfType<T>();
 
     public T? this[uint id] => id < _items.Count ? _items[(int)id] : default;
 
@@ -52,12 +52,12 @@ internal class Slots<T>(uint capacity)
     }
 
     /// <summary>
-    /// Lets a removed resource's id be taken again.
-    /// </summary>
-    public void Release(uint id) => _free.Push(id);
-
-    /// <summary>
     /// Puts <paramref name="item"/> under the taken <paramref name="id"/>, in place of the resource there.
     /// </summary>
     public void Replace(uint id, T item) => _items[(int)id] = item;
+
+    /// <summary>
+    /// Lets a removed resource's id be taken again.
+    /// </summary>
+    protected void Release(uint id) => _free.Push(id);
 }

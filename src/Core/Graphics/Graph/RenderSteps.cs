@@ -1,16 +1,15 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
-using Magic.Projects;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic.Graphics.Graph;
 
-internal sealed class RenderSteps(RenderState state)
+internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvider time)
 {
     private const double RetryPauseSec = 3;
 
@@ -18,7 +17,8 @@ internal sealed class RenderSteps(RenderState state)
 
     private Range _viewSteps;
 
-    private Func<RenderViews?> _getViews = static () => null;
+    // The steps that make the views of the frame, in the order that they run.
+    private ImmutableArray<RenderStep> _viewsMakers = [];
 
     /// <summary>
     /// Runs <paramref name="steps"/> each frame, each after the steps that make what it takes, until the subscription
@@ -48,19 +48,18 @@ internal sealed class RenderSteps(RenderState state)
             Run(_steps[i], once, graph);
         }
 
-        int views = _getViews()?.Count ?? 1;
-        Frame viewsFrame = frame;
-        graph.View(
-            views,
-            view =>
+        int views = StepInputs.ReadLast<RenderViews>(_viewsMakers)?.Count ?? 1;
+        for (int view = 0; view < views; view++)
+        {
+            if (view > 0)
+                graph.EndView();
+
+            RenderFrame ofView = new(frame, view, debugView, state);
+            for (int i = first; i < first + count; i++)
             {
-                RenderFrame ofView = new(viewsFrame, view, debugView, state);
-                for (int i = first; i < first + count; i++)
-                {
-                    Run(_steps[i], ofView, graph);
-                }
+                Run(_steps[i], ofView, graph);
             }
-        );
+        }
 
         for (int i = first + count; i < _steps.Count; i++)
         {
@@ -74,10 +73,10 @@ internal sealed class RenderSteps(RenderState state)
             if (step.Ticks == 0)
                 continue;
 
-            Metrics.HookDurations.Record(
-                (double)step.Ticks / Stopwatch.Frequency,
+            metrics.HookDurations.Record(
+                (double)step.Ticks / time.TimestampFrequency,
                 new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
-                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.HookName(Metrics.Hook.Render))
+                new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(Metrics.Hook.Render))
             );
             step.Ticks = 0;
         }
@@ -91,7 +90,7 @@ internal sealed class RenderSteps(RenderState state)
     )]
     private void Run(RenderStep step, in RenderFrame frame, RenderGraph graph)
     {
-        long start = Metrics.HookDurations.Start();
+        long start = metrics.HookDurations.Start(time);
         state.BeginStep(step.LacksResource, step.LacksShader);
         if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
         {
@@ -111,11 +110,11 @@ internal sealed class RenderSteps(RenderState state)
         }
 
         if (step.Missing is not null || step.RetrySec is not null)
-            frame.Fail(RenderFailure.Pass, step.Failure.What, step.Failure.Reason);
+            frame.Fail(RenderFailureKind.Pass, step.Failure.What, step.Failure.Reason);
 
         state.EndStep();
         if (start != 0)
-            step.Last.Ticks += Stopwatch.GetTimestamp() - start;
+            step.Last.Ticks += time.GetTimestamp() - start;
     }
 
     // Orders each step after its makers. It throws, with nothing changed, when two make one type that neither takes,
@@ -137,9 +136,6 @@ internal sealed class RenderSteps(RenderState state)
         }
 
         HashSet<RenderStep> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
-        Func<RenderViews?> getViews = makers.TryGetValue(typeof(RenderViews), out ImmutableArray<RenderStep> views)
-            ? () => StepInputs.ReadLast<RenderViews>(views)
-            : static () => null;
         while (
             steps.Find(step =>
                 !viewSteps.Contains(step)
@@ -154,9 +150,12 @@ internal sealed class RenderSteps(RenderState state)
         steps =
         [
             .. steps.OrderBy(step =>
-                step.Inputs.IsEmpty && step.Output is null ? 2
-                : viewSteps.Contains(step) ? 1
-                : 0
+                step switch
+                {
+                    { Inputs.IsEmpty: true, Output: null } => 2,
+                    _ when viewSteps.Contains(step) => 1,
+                    _ => 0,
+                }
             ),
         ];
         List<RenderStep> ordered = [with(steps.Count)];
@@ -168,6 +167,7 @@ internal sealed class RenderSteps(RenderState state)
             if (next < 0)
             {
                 string gems = string.Join(", ", steps.Select(static step => step.Gem));
+
                 throw new InvalidOperationException($"Gems {gems} each take what another of them makes.");
             }
 
@@ -183,7 +183,7 @@ internal sealed class RenderSteps(RenderState state)
 
         int firstViewStep = ordered.FindIndex(viewSteps.Contains);
         _viewSteps = firstViewStep < 0 ? ^0.. : firstViewStep..(firstViewStep + viewSteps.Count);
-        _getViews = getViews;
+        _viewsMakers = makers.GetValueOrDefault(typeof(RenderViews), []);
         _steps.Clear();
         _steps.AddRange(ordered);
     }

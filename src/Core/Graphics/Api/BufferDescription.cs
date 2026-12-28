@@ -12,8 +12,11 @@ public enum BufferUsages : byte
     None = 0,
 
     /// <summary>
-    /// Read and written by shaders through the heap. Device memory.
+    /// Read and written by shaders through the heap.
     /// </summary>
+    /// <remarks>
+    /// Device memory.
+    /// </remarks>
     Storage = 1 << 0,
 
     /// <summary>
@@ -41,7 +44,7 @@ public enum BufferUsages : byte
 /// How to make a buffer: the resource it is, its size and usage.
 /// </summary>
 public readonly record struct BufferDescription(
-    ResourceHandle<GpuBuffer> Id,
+    ResourceHandle<GpuBuffer> Handle,
     long Bytes,
     BufferUsages Usage = BufferUsages.Storage
 )
@@ -52,20 +55,21 @@ public readonly record struct BufferDescription(
     /// <summary>
     /// The name that a GPU debugger shows the buffer as.
     /// </summary>
-    public string Name => Id.Name;
+    public string Name => Handle.Name;
 
     /// <summary>
     /// Creates the description of a buffer whose rows come and go: its size is the power of two at or above
-    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows. Above
-    /// <see cref="FineGrowthBytes"/>, it is the first multiple of an eighth of that power of two at or above them.
+    /// <paramref name="bytes"/> and <paramref name="minBytes"/>, so that the buffer seldom grows.
     /// </summary>
     /// <remarks>
-    /// When it grows or shrinks, Core copies the old contents into the new buffer. A power of two wastes up to half of
-    /// a large pool, such as the vertices of the world's meshes; an eighth wastes less than a quarter. A small buffer
-    /// whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made again.
+    /// Above <see cref="FineGrowthBytes"/>, it is the first multiple of an eighth of that power of two at or above
+    /// them. When it grows or shrinks, Core copies the old contents into the new buffer. A power of two wastes up to
+    /// half of a large pool, such as the vertices of the world's meshes; an eighth wastes less than a quarter. A small
+    /// buffer whose rows change each frame, such as the lights, keeps the power of two, so that it is seldom made
+    /// again.
     /// </remarks>
     public static BufferDescription CreateGrowing(
-        ResourceHandle<GpuBuffer> id,
+        ResourceHandle<GpuBuffer> handle,
         long bytes,
         BufferUsages usage = BufferUsages.Storage,
         long minBytes = 256
@@ -74,10 +78,10 @@ public readonly record struct BufferDescription(
         long size = Math.Max(bytes, minBytes);
         long power = (long)BitOperations.RoundUpToPowerOf2((ulong)size);
         if (power <= FineGrowthBytes)
-            return new(id, power, usage);
+            return new(handle, power, usage);
 
         long step = power / 8;
 
-        return new(id, (size + step - 1) / step * step, usage);
+        return new(handle, (size + step - 1) / step * step, usage);
     }
 }

@@ -7,7 +7,7 @@ namespace Magic.ProbeReflections;
 /// </summary>
 internal static class ProbeReflectionsResources
 {
-    public static readonly ResourceHandle<GpuBuffer> ProbeFaceConstants = new("Probe face constants");
+    public static readonly ResourceHandle<GpuBuffer> CopyProbeFaceConstants = new("Copy probe face constants");
 
     public static readonly ResourceHandle<GpuTexture> ProbeFaces = new("Probe faces");
 

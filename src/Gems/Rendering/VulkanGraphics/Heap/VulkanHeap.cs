@@ -18,35 +18,46 @@ namespace Magic.VulkanGraphics.Heap;
 internal sealed unsafe class VulkanHeap : Disposable
 {
     /// <summary>
-    /// The most textures the heap holds; a texture's id is below this. <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
+    /// The most textures the heap holds; a texture's id is below this.
     /// </summary>
-    public const uint Textures = 4096;
+    /// <remarks>
+    /// It is <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
+    public const uint MaxTextures = 4096;
 
     /// <summary>
-    /// The most buffers the heap holds. <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
+    /// The most buffers the heap holds.
     /// </summary>
-    public const uint Buffers = 16384;
+    /// <remarks>
+    /// It is <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
+    public const uint MaxBuffers = 16384;
 
     /// <summary>
-    /// The most samplers the heap holds. <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
+    /// The most samplers the heap holds.
     /// </summary>
-    public const uint Samplers = 256;
+    /// <remarks>
+    /// It is <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
+    public const uint MaxSamplers = 256;
 
     /// <summary>
     /// Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
-    /// <c>LevelsPerTexture</c> of <c>Core/Heap.slang</c>.
     /// </summary>
+    /// <remarks>
+    /// It is <c>LevelsPerTexture</c> of <c>Core/Heap.slang</c>.
+    /// </remarks>
     public const uint LevelsPerTexture = 16;
 
     /// <summary>
     /// The sampled-image descriptors of the set: one array of 2D textures and one of 3D textures.
     /// </summary>
-    public const uint SampledImages = Textures * 2;
+    public const uint MaxSampledImages = MaxTextures * 2;
 
     /// <summary>
     /// The storage-image descriptors of the set: one array of 2D levels and one of 3D levels.
     /// </summary>
-    public const uint StorageImages = Textures * LevelsPerTexture * 2;
+    public const uint MaxStorageImages = MaxTextures * LevelsPerTexture * 2;
 
     /// <summary>
     /// The stages the push constants reach: every stage a pipeline here has.
@@ -68,22 +79,18 @@ internal sealed unsafe class VulkanHeap : Disposable
 
     private readonly VkDeviceApi _api;
 
-    private readonly VkDescriptorSetLayout _layout;
-
-    private readonly VkDescriptorPool _pool;
-
     public VulkanHeap(VkDeviceApi api)
     {
         _api = api;
-        uint levels = Textures * LevelsPerTexture;
+        uint levels = MaxTextures * LevelsPerTexture;
         Span<VkDescriptorSetLayoutBinding> bindings =
         [
-            Binding(BufferBinding, VkDescriptorType.StorageBuffer, Buffers),
-            Binding(Texture2DBinding, VkDescriptorType.SampledImage, Textures),
-            Binding(Texture3DBinding, VkDescriptorType.SampledImage, Textures),
-            Binding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
-            Binding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
-            Binding(SamplerBinding, VkDescriptorType.Sampler, Samplers),
+            CreateBinding(BufferBinding, VkDescriptorType.StorageBuffer, MaxBuffers),
+            CreateBinding(Texture2DBinding, VkDescriptorType.SampledImage, MaxTextures),
+            CreateBinding(Texture3DBinding, VkDescriptorType.SampledImage, MaxTextures),
+            CreateBinding(Storage2DBinding, VkDescriptorType.StorageImage, levels),
+            CreateBinding(Storage3DBinding, VkDescriptorType.StorageImage, levels),
+            CreateBinding(SamplerBinding, VkDescriptorType.Sampler, MaxSamplers),
         ];
 
         Span<VkDescriptorBindingFlags> flags = stackalloc VkDescriptorBindingFlags[bindings.Length];
@@ -92,6 +99,7 @@ internal sealed unsafe class VulkanHeap : Disposable
                 | VkDescriptorBindingFlags.PartiallyBound
                 | VkDescriptorBindingFlags.UpdateUnusedWhilePending
         );
+        VkDescriptorSetLayout heapLayout;
         fixed (VkDescriptorSetLayoutBinding* bindingsPointer = bindings)
         fixed (VkDescriptorBindingFlags* flagsPointer = flags)
         {
@@ -107,19 +115,20 @@ internal sealed unsafe class VulkanHeap : Disposable
                 bindingCount = (uint)bindings.Length,
                 pBindings = bindingsPointer,
             };
-            _api.vkCreateDescriptorSetLayout(&layoutInfo, out _layout).ThrowIfFailed("the heap's layout");
+            _api.vkCreateDescriptorSetLayout(&layoutInfo, out heapLayout).ThrowIfFailed("the heap's layout");
         }
 
-        Track(() => _api.vkDestroyDescriptorSetLayout(_layout));
+        Track(() => _api.vkDestroyDescriptorSetLayout(heapLayout));
 
         Span<VkDescriptorPoolSize> sizes =
         [
-            new(VkDescriptorType.StorageBuffer, Buffers),
-            new(VkDescriptorType.SampledImage, SampledImages),
-            new(VkDescriptorType.StorageImage, StorageImages),
-            new(VkDescriptorType.Sampler, Samplers),
+            new(VkDescriptorType.StorageBuffer, MaxBuffers),
+            new(VkDescriptorType.SampledImage, MaxSampledImages),
+            new(VkDescriptorType.StorageImage, MaxStorageImages),
+            new(VkDescriptorType.Sampler, MaxSamplers),
         ];
 
+        VkDescriptorPool pool;
         fixed (VkDescriptorPoolSize* sizesPointer = sizes)
         {
             VkDescriptorPoolCreateInfo poolInfo = new()
@@ -129,15 +138,15 @@ internal sealed unsafe class VulkanHeap : Disposable
                 poolSizeCount = (uint)sizes.Length,
                 pPoolSizes = sizesPointer,
             };
-            _api.vkCreateDescriptorPool(&poolInfo, out _pool).ThrowIfFailed("the heap's pool");
+            _api.vkCreateDescriptorPool(&poolInfo, out pool).ThrowIfFailed("the heap's pool");
         }
 
-        Track(() => _api.vkDestroyDescriptorPool(_pool));
+        Track(() => _api.vkDestroyDescriptorPool(pool));
 
-        VkDescriptorSetLayout layout = _layout;
+        VkDescriptorSetLayout layout = heapLayout;
         VkDescriptorSetAllocateInfo setInfo = new()
         {
-            descriptorPool = _pool,
+            descriptorPool = pool,
             descriptorSetCount = 1,
             pSetLayouts = &layout,
         };
@@ -275,7 +284,7 @@ internal sealed unsafe class VulkanHeap : Disposable
         _api.vkUpdateDescriptorSets(1, &write, 0, null);
     }
 
-    private static VkDescriptorSetLayoutBinding Binding(uint binding, VkDescriptorType type, uint count) =>
+    private static VkDescriptorSetLayoutBinding CreateBinding(uint binding, VkDescriptorType type, uint count) =>
         new()
         {
             binding = binding,

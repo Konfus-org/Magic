@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Magic.Ecs;
 using Magic.Threading;
 using Magic.Worlds;
@@ -7,21 +6,29 @@ using Magic.Worlds;
 namespace Magic.Graphics.Output;
 
 /// <summary>
-/// The cover of one colour that hides the window while a load replaces the world, so that nothing half ready shows.
+/// The cover of one color that hides the window while a load replaces the world, so that nothing half ready shows.
 /// </summary>
 /// <remarks>
 /// It fades in when the world hides and fades out when the world shows. A run with no window shows nothing, so its
 /// cover changes at once.
 /// </remarks>
-internal sealed class Cover(World world, FrameHandoff frames, Threads threads, App app, OutputSettings settings)
-    : IHookIntoDomainLoading
+internal sealed class Cover(
+    World world,
+    FrameHandoff frames,
+    Threads threads,
+    App app,
+    OutputSettings settings,
+    TimeProvider time
+) : IHookIntoDomainLoading
 {
     private float _opacity;
 
     /// <summary>
-    /// How much the cover hides the window: 0 shows the window, 1 hides it. It is 0 outside a load, also after a load
-    /// that ended half way. Any thread.
+    /// How much the cover hides the window: 0 shows the window, 1 hides it.
     /// </summary>
+    /// <remarks>
+    /// It is 0 outside a load, also after a load that ended half way. Any thread.
+    /// </remarks>
     public float Opacity => world.IsLoading ? Volatile.Read(ref _opacity) : 0;
 
     // A load starts with no cover, also after a load that ended behind the cover.
@@ -46,14 +53,14 @@ internal sealed class Cover(World world, FrameHandoff frames, Threads threads, A
     {
         float from = Volatile.Read(ref _opacity);
         double fadeSec = settings.CoverFadeSec;
-        long start = Stopwatch.GetTimestamp();
+        long start = time.GetTimestamp();
         float done = 0;
         while (!isAtOnce && app.Window is not null && from != to && fadeSec > 0 && done < 1)
         {
             Volatile.Write(ref _opacity, float.Lerp(from, to, done));
             cancel.ThrowIfCancellationRequested();
             await threads.EnterNext(EngineThread.Game);
-            done = (float)(Stopwatch.GetElapsedTime(start).TotalSeconds / fadeSec);
+            done = (float)(time.GetElapsedTime(start).TotalSeconds / fadeSec);
         }
 
         Volatile.Write(ref _opacity, to);

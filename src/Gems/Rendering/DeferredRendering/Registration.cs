@@ -1,9 +1,10 @@
+using Magic.Debugging;
 using Magic.DeferredRendering.Culling;
+using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
-using Magic.Projects;
 
 namespace Magic.DeferredRendering;
 
@@ -16,17 +17,21 @@ public static class Registration
             gem.DebugView(_ => view);
         }
 
-        gem.Settings(Contracts.Default.DeferredRenderingSettings, "Rendering")
-            .Settings(Contracts.Default.LightShadowSettings, "Rendering.Shadows")
+        gem.Settings(JsonTypes.Default.DeferredRenderingSettings, "Rendering")
+            .Settings(JsonTypes.Default.LightShadowSettings, "Rendering.Shadows")
             .Asset<LookupTable>()
             .Provides(static _ => new Importer())
-            .Provides(static services => new Renderer(services.Get<LightShadowSettings>(), services.Get<Assets>()))
+            .Provides(static services => new Renderer(
+                services.Get<LightShadowSettings>(),
+                services.Get<Assets>(),
+                services.Get<Log>()
+            ))
             .Provides(static services => new Culling.Renderer(
                 services.Get<DeferredRenderingSettings>(),
                 services.Get<Assets>()
             ))
             .Render<Renderer, GpuWorld, WorldLights>(static part => part.RenderLightRows)
-            .Render<Renderer, DrawInputs, GBuffer>(
+            .Render<Renderer, SurfaceDrawInputs, GBuffer>(
                 static part => part.RenderSurfaces,
                 static inputs => new(inputs.Get<RenderView>(), inputs.Get<GpuWorld>(), inputs.Get<DrawLists>())
             )
@@ -49,7 +54,7 @@ public static class Registration
                         inputs.Get<RenderView>(),
                         inputs.Get<GpuWorld>(),
                         inputs.Find<CasterViews>(),
-                        inputs.Find<MeshLods>(),
+                        inputs.Find<MeshLevels>(),
                         inputs.Find<AuxiliaryViews>(),
                         inputs.Find<MeshProxies>()
                     )

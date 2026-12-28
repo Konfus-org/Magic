@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.IO.Hashing;
 using System.Text;
 using System.Text.Json;
+using Magic.Debugging;
 using Magic.Files;
 using Magic.Utils;
 
@@ -31,16 +31,16 @@ internal sealed class SourceVersions : Disposable
     private const string RecordName = "SourceVersions";
 
     // The first int of the record. It changes with the layout of the record.
-    private const int Format = 1;
+    private const int RecordVersion = 1;
 
     private static readonly TimeSpan _saveDelay = TimeSpan.FromSeconds(2);
 
     // Saves _saveDelay after the last Remember. Each Remember starts it again, as a debounce.
-    private readonly Timer _save;
+    private readonly ITimer _save;
 
     private readonly IFileSystem _files;
 
-    private readonly BuildCache _buildCache;
+    private readonly AssetCache _assetCache;
 
     private readonly Lazy<ConcurrentDictionary<string, Entry>> _entries;
 
@@ -48,22 +48,22 @@ internal sealed class SourceVersions : Disposable
     // stopped.
     private Task _saving = Task.CompletedTask;
 
-    public SourceVersions(IFileSystem files, BuildCache buildCache)
+    public SourceVersions(IFileSystem files, AssetCache assetCache, TimeProvider time, Log log)
     {
         _files = files;
-        _buildCache = buildCache;
-        _entries = new(() => Load(buildCache));
-        _save = new Timer(_ => _saving = SaveAsync(), null, Timeout.Infinite, Timeout.Infinite);
+        _assetCache = assetCache;
+        _entries = new(() => Load(assetCache, log));
+        _save = time.CreateTimer(_ => _saving = SaveAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>
     /// What is known of <paramref name="file"/> now: its version when a record matches, and its size and write time to
     /// keep a version under.
     /// </summary>
-    public Lookup Find(string file, JsonElement settings, int importerVersion)
+    public Lookup LookUp(string file, JsonElement settings, int importerVersion)
     {
-        ulong key = GetKey(settings, importerVersion);
-        Result<(long Length, long Ticks)> stamp = _files.GetStamp(file);
+        ulong key = AssetIndex.ComputeVersion([], settings, importerVersion);
+        Result<(long Length, long Ticks)> stamp = _files.ReadStamp(file);
         if (!stamp.Ok)
             return new Lookup(file, -1, 0, key, null);
 
@@ -99,36 +99,23 @@ internal sealed class SourceVersions : Disposable
     )]
     protected override void OnDispose()
     {
-        using (ManualResetEvent stopped = new(false))
-        {
-            // Dispose(WaitHandle) returns false, and never signals, on a timer that is already disposed.
-            if (_save.Dispose(stopped))
-                _ = stopped.WaitOne();
-        }
+        // The wait ends when no callback of the timer runs, so the timer starts no save after this.
+        _save.DisposeAsync().AsTask().Wait();
 
         if (_entries.IsValueCreated)
             _ = Task.WhenAll(_saving, SaveAsync()).Wait(TimeSpan.FromSeconds(5));
     }
 
-    private static ulong GetKey(JsonElement settings, int importerVersion)
-    {
-        XxHash3 hash = new();
-        hash.Append(Encoding.UTF8.GetBytes(settings.GetRawText()));
-        hash.Append(BitConverter.GetBytes(importerVersion));
-
-        return hash.GetCurrentHashAsUInt64();
-    }
-
-    private static ConcurrentDictionary<string, Entry> Load(BuildCache buildCache)
+    private static ConcurrentDictionary<string, Entry> Load(AssetCache assetCache, Log log)
     {
         ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
-        if (buildCache.ReadRecord(RecordName) is not { } bytes)
+        if (assetCache.ReadRecord(RecordName) is not { } bytes)
             return entries;
 
         try
         {
             using BinaryReader reader = new(new MemoryStream(bytes), Encoding.UTF8);
-            if (reader.ReadInt32() != Format)
+            if (reader.ReadInt32() != RecordVersion)
                 return entries;
 
             int count = reader.ReadInt32();
@@ -146,6 +133,7 @@ internal sealed class SourceVersions : Disposable
         catch (Exception ex) when (ex is EndOfStreamException or IOException or FormatException)
         {
             // A record that is cut short or not ours is read as none: each version is found again.
+            log.Warn($"The record {RecordName} was not read, so the version of each file is found again: {ex.Message}");
             entries.Clear();
         }
 
@@ -164,11 +152,11 @@ internal sealed class SourceVersions : Disposable
         KeyValuePair<string, Entry>[] snapshot = _entries.Value.ToArray();
         // The dictionary's order changes with the threads that added to it: a sorted record is the same bytes for the
         // same entries, which lets the comparison below see that nothing changed.
-        Array.Sort(snapshot, (a, b) => string.CompareOrdinal(a.Key, b.Key));
+        Array.Sort(snapshot, (left, right) => string.CompareOrdinal(left.Key, right.Key));
         using MemoryStream stream = new();
         using (BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true))
         {
-            writer.Write(Format);
+            writer.Write(RecordVersion);
             writer.Write(snapshot.Length);
             foreach ((string path, Entry entry) in snapshot)
             {
@@ -182,13 +170,14 @@ internal sealed class SourceVersions : Disposable
 
         // A record that is the same as the one on disk is not written again, so a run that changed nothing leaves it.
         byte[] bytes = stream.ToArray();
-        return _buildCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
+
+        return _assetCache.ReadRecord(RecordName) is { } saved && saved.AsSpan().SequenceEqual(bytes)
             ? Task.CompletedTask
-            : _buildCache.WriteRecordAsync(RecordName, bytes);
+            : _assetCache.WriteRecordAsync(RecordName, bytes);
     }
 
     /// <summary>
-    /// What <see cref="Find"/> knew of a file: <paramref name="Length"/> is -1 when the file could not be read about,
+    /// What <see cref="LookUp"/> knew of a file: <paramref name="Length"/> is -1 when the file could not be read about,
     /// and <paramref name="Version"/> is null when no record matches.
     /// </summary>
     public readonly record struct Lookup(string File, long Length, long Ticks, ulong Key, ulong? Version);

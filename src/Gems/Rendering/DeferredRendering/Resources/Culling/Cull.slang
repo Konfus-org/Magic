@@ -49,7 +49,7 @@
 //   and an auxiliary view keeps the batches of the prepass (IsInPrepass).
 // - A view without the last frame's depth pyramid (its first frame, or one after a cut) has a pyramid id of 0, and
 //   its early culling occludes nothing, as Bevy's pass without OCCLUSION_CULLING.
-// - Bevy's visibility ranges are replaced by the levels of detail of a level of detail gem (MeshLods in C#), at the
+// - Bevy's visibility ranges are replaced by the levels of detail of a level of detail gem (MeshLevels in C#), at the
 //   same place in the culling. The level is picked as meshoptimizer's README picks one (Simplification, "lod_ok").
 //   An instance whose mesh has a proxy draws as its proxy once its bounding sphere is fewer pixels across than the
 //   texels of a view of the proxy's atlas, so a texel of the atlas covers no more than one pixel: in a map of a
@@ -66,7 +66,7 @@ import Magic.Core.Pass;
 import Magic.Shading.Mesh;
 import Magic.View.View;
 import Magic.World.World;
-import DeferredRendering.Culling.MeshLods;
+import DeferredRendering.Culling.MeshLevels;
 import DeferredRendering.Culling.OcclusionCulling;
 import DeferredRendering.Culling.CullView;
 import DeferredRendering.Culling.ReceiverMask;
@@ -94,19 +94,23 @@ public struct IndirectParametersNonIndexed
 // The vertices of the quad that a proxy draws as: two triangles.
 static const uint PROXY_VERTEX_COUNT = 6u;
 
-// How much coarser a porous caster is in a shadow view than on screen: a factor on the texels or pixels that its level
+// How much coarser a porous caster is in a caster view than on screen: a factor on the texels or pixels that its level
 // and its proxy switch follow. The idea is Unreal Engine's r.Shadow.FarShadowStaticMeshLODBias, a bias of the level of
 // detail of a shadow caster; the value 4 is Magic's own (the levels are powers of 2 in metres, so 4 is 2 levels), and
 // it is tuned by eye: the shadow of a crown is softened by its filter and seen only as an outline, and a caster 2
 // levels coarser draws the same shadow. A solid
 // caster, such as the terrain, receives its own shadow: a coarser level lies above the surface in each hollow and
 // shadows it, so a solid caster takes no bias.
-static const float SHADOW_LOD_BIAS = 4.0;
+static const float SHADOW_LEVEL_BIAS = 4.0;
 
-// The modes of a light view (CullViewMode in CasterViews.cs): the levels follow its texels, or each caster draws as its
-// finest mesh.
-static const uint VIEW_MODE_PICK = 0u;
-static const uint VIEW_MODE_FINEST = 1u;
+// The twin of CullViewMode in CasterViews.cs: how the casters of a light view pick what they draw.
+enum CullViewMode : uint
+{
+    // The levels follow the view's texels.
+    Pick = 0,
+    // Each caster draws as its finest mesh.
+    Finest = 1,
+}
 
 // The twin of GpuFrustum in Core's GpuFrustum.cs: the planes of the frustum of a view of a light.
 public struct GpuFrustum
@@ -114,17 +118,17 @@ public struct GpuFrustum
     public float4 planes[6];
 }
 
-// The twin of CullConstants in Constants.cs, at the heap id of the pass header's x. The header's y is the depth
+// The twin of CullConstants in CullConstants.cs, at the heap id of the pass header's x. The header's y is the depth
 // pyramid that the pass tests against.
 public struct CullConstants
 {
     // The view's GpuView row.
-    public uint view;
+    public ViewRef view;
     public ArrayRef<GpuInstance> instances;
     public ArrayRef<GpuMesh> meshes;
     public ArrayRef<GpuBatch> batches;
     // The levels of detail of each mesh; 0 without a level of detail gem.
-    public ArrayRef<GpuMeshLod> lods;
+    public ArrayRef<GpuMeshLevel> mesh_levels;
     public ArrayRef<IndirectParametersIndexed> arguments;
     // One count of draws for each batch of each list: its keys.
     public BufferRef counts;
@@ -136,25 +140,25 @@ public struct CullConstants
     // The first slot of each key of each list, in the list's part of the slots.
     public ArrayRef<uint> key_bases;
     // For each instance of each list, for each of its one or two draws: its key, or NOT_KEPT, and its place among the
-    // key's instances with its fade in the high bits (keep_instance).
+    // key's instances with its fade in the high bits (KeepInstance).
     public ArrayRef<uint4> kept;
-    // For each list, two slots for each instance (get_list_slots): the index of each kept instance, by key, with the
+    // For each list, two slots for each instance (GetListSlots): the index of each kept instance, by key, with the
     // fade of its draw in the high bits.
     public ArrayRef<uint> slots;
     // The count of late work items, then each item: the index of an instance.
-    public BufferRef late_preprocess_work_items;
+    public BufferRef late_work_items;
     // The groups of the late culling's indirect dispatch: x is ceil(work item count / 64), y and z are 1.
-    public BufferRef late_preprocess_work_item_indirect_parameters;
-    public ArrayRef<GpuFrustum> light_views;
+    public BufferRef late_dispatch;
+    public ArrayRef<GpuFrustum> light_frustums;
     // The metres across a texel of each light view's map, for an orthographic view of the sun; 0 for a view whose
     // instances take the camera's levels of detail.
     public ArrayRef<float> light_texels;
-    // How the casters of each light view pick what they draw: VIEW_MODE_PICK or VIEW_MODE_FINEST.
+    // How the casters of each light view pick what they draw: a CullViewMode.
     public ArrayRef<uint> light_modes;
     public uint instance_count;
     public uint draw_count;
     public uint batch_count;
-    public uint shadow_view_count;
+    public uint caster_view_count;
     public uint depth_pyramid_levels;
     // The most pixels on screen that a level of detail may be off from the mesh by.
     public float detail_tolerance;
@@ -169,11 +173,11 @@ public struct CullConstants
     // replace those of the first gpu_view_count light views.
     public ArrayRef<GpuCullView> gpu_views;
     public uint gpu_view_count;
-    // The receiver mask of each shadow view (Culling/ReceiverMask.slang); 0 to keep every caster in a view.
+    // The receiver mask of each caster view (Culling/ReceiverMask.slang); 0 to keep every caster in a view.
     public ArrayRef<uint> receiver_masks;
-    // The world to clip matrix of each shadow view, which the receiver mask was made with.
+    // The world to clip matrix of each caster view, which the receiver mask was made with.
     public ArrayRef<float4x4> light_clip_from_world;
-    // How many of the first shadow views have a receiver mask. A view after them keeps each caster in its frustum,
+    // How many of the first caster views have a receiver mask. A view after them keeps each caster in its frustum,
     // as a map that is kept across frames needs.
     public uint masked_view_count;
     // The pixels of the picture for each pixel that the camera's view draws, along one axis: under 1 when an upscaling
@@ -183,11 +187,11 @@ public struct CullConstants
 }
 
 // The keys of a list: one for each draw, then one proxy key for each batch.
-uint get_key_count(CullConstants constants) { return constants.draw_count + constants.batch_count; }
+uint GetKeyCount(CullConstants constants) { return constants.draw_count + constants.batch_count; }
 
 // The slots of a list: two for each instance, as an instance that crosses a switch draws two times. So a batch's slots
 // in a list start at two times its GpuBatch.first_slot.
-uint get_list_slots(CullConstants constants) { return 2u * constants.instance_count; }
+uint GetListSlots(CullConstants constants) { return 2u * constants.instance_count; }
 
 // The key of an instance that a list does not keep.
 static const uint NOT_KEPT = 0xFFFFFFFFu;
@@ -201,7 +205,7 @@ static const uint FIRST_LIGHT_LIST = 2u;
 struct InstanceIndices
 {
     uint level;
-    bool isProxy;
+    bool is_proxy;
 }
 
 // What an instance draws in a view: one pick, or two while it crosses a switch. Over a band past each switch, the
@@ -222,7 +226,7 @@ static const float FADE_RATIO = 1.3;
 
 // The share of the coarser pick at ratio, how far past its switch an instance is: 0 at the switch, 1 at the end of the
 // band.
-float get_coarse_share(float ratio)
+float GetCoarseShare(float ratio)
 {
     return saturate((ratio - 1.0) / (FADE_RATIO - 1.0));
 }
@@ -231,10 +235,16 @@ float get_coarse_share(float ratio)
 // Bevy's GPU culling of a camera tests the first 5 planes, as its far plane is at infinity. The views of the lights
 // test all 6, as Bevy's check_light_mesh_visibility calls Frustum::intersects_obb with intersect_far: a point or spot
 // light's view ends at its range.
-bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, float4 aabb_center, float3 aabb_half_extents, int plane_count)
+bool view_frustum_intersects_obb(
+    float4 frustum[6], float4x3 world_from_local, float4 aabb_center, float3 aabb_half_extents, int plane_count)
 {
-    for (int i = 0; i < plane_count; i += 1)
+    // Unrolled, so each index into the planes, which the shader holds by value, is a constant.
+    [unroll]
+    for (int i = 0; i < 6; i += 1)
     {
+        if (i >= plane_count)
+            break;
+
         // Calculate relative radius of the sphere associated with this plane.
         float4 plane_normal = frustum[i];
         float relative_radius = dot(
@@ -256,28 +266,32 @@ bool view_frustum_intersects_obb(float4 frustum[6], float4x3 world_from_local, f
 // them against the depth pyramid, and the auxiliary views keep them.
 bool IsInPrepass(GpuBatch batch)
 {
-    return batch.phase == BATCH_PHASE_OPAQUE || batch.phase == BATCH_PHASE_MASKED;
+    BatchPhase phase = (BatchPhase)batch.phase;
+    return phase == BatchPhase.Opaque || phase == BatchPhase.Masked;
 }
 
 // The largest scale of the instance along its three axes.
 float GetMaxScale(GpuInstance instance)
 {
-    float4x3 m = instance.world_from_local;
-    return max(max(length(m[0]), length(m[1])), length(m[2]));
+    float4x3 world_from_local = instance.world_from_local;
+    return max(max(length(world_from_local[0]), length(world_from_local[1])), length(world_from_local[2]));
 }
 
 // Whether the instance can be seen in the frustum: Bevy's OBB-based frustum cull.
 bool IsInFrustum(float4 frustum[6], GpuInstance instance, GpuMesh mesh, int plane_count = 5)
 {
     float4 model_center = float4(mul(float4(mesh.aabb_center, 1.0), instance.world_from_local), 1.0);
-    return view_frustum_intersects_obb(frustum, instance.world_from_local, model_center, mesh.aabb_half_extents, plane_count);
+    return view_frustum_intersects_obb(
+        frustum, instance.world_from_local, model_center, mesh.aabb_half_extents, plane_count);
 }
 
 // Occlusion cull: the screen-space axis-aligned bounding box (AABB) of the mesh, tested against the appropriate level
 // of the depth pyramid (a.k.a. hierarchical Z-buffer). If no part of the AABB is in front of the corresponding pixel
 // quad in the hierarchical Z-buffer, then this mesh must be occluded. The early phase tests against the last frame's
 // depth pyramid, so it uses the last frame's transform and view.
-bool IsOccluded(GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef depth_pyramid, uint depth_pyramid_levels, bool is_early_phase)
+bool IsOccluded(
+    GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef depth_pyramid, uint depth_pyramid_levels,
+    bool is_early_phase)
 {
     // Initialize the AABB and the least view-space depth.
     float infinity = asfloat(0x7f800000u);
@@ -289,7 +303,8 @@ bool IsOccluded(GpuView view, GpuInstance instance, GpuMesh mesh, TextureRef dep
     for (uint i = 0u; i < 8u; i += 1u)
     {
         float3 local_pos = mesh.aabb_center
-            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0)) * mesh.aabb_half_extents;
+            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0))
+                * mesh.aabb_half_extents;
 
         float3 view_pos;
         float3 ndc_pos;
@@ -364,31 +379,31 @@ float GetPixelMetres(GpuView view, CullConstants constants, GpuInstance instance
 // What an instance draws into a view whose pixels are pixel_metres across where it is. With levels of detail, it is
 // the coarsest level whose error is under the pixel error of pixels at least level_metres across, as meshoptimizer's
 // README picks a level: the error in the world is the level's error times the instance's largest scale. With
-// allows_proxy, an instance whose bounding sphere covers fewer pixels than the texels of a view of its proxy's atlas
+// can_use_proxy, an instance whose bounding sphere covers fewer pixels than the texels of a view of its proxy's atlas
 // draws as its proxy: a texel of the atlas then covers no more than one pixel. A view of the atlas spans the bounding
 // sphere, as the bake of the proxy draws it. An instance with a proxy takes no level that only the count of its
 // triangles allows (GetMaxIndices): such a level of foliage has pruned its leaves, and the switch to it changed the
-// whole crown. Its proxy stands in for those levels. With fades, the instance crosses each switch over a band
+// whole crown. Its proxy stands in for those levels. With is_fading, the instance crosses each switch over a band
 // (InstancePick).
-InstancePick PickIndices(
+InstancePick GetInstancePick(
     CullConstants constants,
     GpuInstance instance,
     GpuMesh mesh,
     float pixel_metres,
     float level_metres,
-    bool allows_proxy,
-    bool fades)
+    bool can_use_proxy,
+    bool is_fading)
 {
     InstanceIndices finest = { 0u, false };
     InstancePick pick = { finest, finest, 0.0 };
     float scale = GetMaxScale(instance);
-    bool has_proxy = allows_proxy && HasProxy(constants, instance);
+    bool has_proxy = can_use_proxy && HasProxy(constants, instance);
     if (has_proxy)
     {
         // How far past the proxy switch the instance is: the proxy's texels over the pixels across the bounding sphere.
         float ratio = constants.proxy_texels[instance.mesh] * pixel_metres
             / max(2.0 * mesh.bounding_radius * scale, 1e-9);
-        float share = fades ? get_coarse_share(ratio) : (ratio > 1.0 ? 1.0 : 0.0);
+        float share = is_fading ? GetCoarseShare(ratio) : (ratio > 1.0 ? 1.0 : 0.0);
         InstanceIndices proxy = { 0u, true };
         if (share >= 1.0)
         {
@@ -400,10 +415,10 @@ InstancePick PickIndices(
         pick.coarse_share = share;
     }
 
-    if (constants.lods.id == 0u)
+    if (constants.mesh_levels.id == 0u)
         return pick;
 
-    uint level_count = LoadLodCount(constants.lods, instance.mesh);
+    uint level_count = LoadMeshLevelCount(constants.mesh_levels, instance.mesh);
     // A mesh with no levels, or whose levels are not on the GPU yet, draws itself: the loop below needs one level.
     if (level_count == 0u)
         return pick;
@@ -416,16 +431,16 @@ InstancePick PickIndices(
     {
         // How far past this level's switch the instance is: by the level's error, or by the triangles of the level
         // before it.
-        float error = LoadLod(constants.lods, instance.mesh, level).error * scale;
-        float finer_indices = float(LoadLod(constants.lods, instance.mesh, level - 1u).index_count);
+        float error = LoadMeshLevel(constants.mesh_levels, instance.mesh, level).error * scale;
+        float finer_indices = float(LoadMeshLevel(constants.mesh_levels, instance.mesh, level - 1u).index_count);
         float ratio = max(level_metres * constants.detail_tolerance / max(error, 1e-12), finer_indices / max_indices);
         if (ratio < 1.0)
             continue;
 
         pick.fine.level = level;
         // An instance that crosses its proxy switch does not cross a level too.
-        float share = get_coarse_share(ratio);
-        if (fades && pick.coarse_share == 0.0 && share < 1.0)
+        float share = GetCoarseShare(ratio);
+        if (is_fading && pick.coarse_share == 0.0 && share < 1.0)
         {
             pick.coarse = pick.fine;
             pick.fine.level = level - 1u;
@@ -438,42 +453,43 @@ InstancePick PickIndices(
     return pick;
 }
 
-// What an instance draws in a camera's view, at the levels of pixels at least level_metres across (PickIndices).
+// What an instance draws in a camera's view, at the levels of pixels at least level_metres across (GetInstancePick).
 InstancePick GetCameraPick(
     GpuView view,
     CullConstants constants,
     GpuInstance instance,
     GpuMesh mesh,
     float level_metres,
-    bool allows_proxy,
-    bool fades)
+    bool can_use_proxy,
+    bool is_fading)
 {
-    return PickIndices(
-        constants, instance, mesh, GetPixelMetres(view, constants, instance, mesh), level_metres, allows_proxy, fades);
+    return GetInstancePick(
+        constants, instance, mesh, GetPixelMetres(view, constants, instance, mesh), level_metres, can_use_proxy,
+        is_fading);
 }
 
 // Counts one draw of an instance into its key: a proxy's key is its batch's proxy key. Returns the key, and the place
 // there with the draw's fade in the high bits (EncodeFade in Shading/Mesh.slang).
-uint2 count_into_key(CullConstants constants, uint list, GpuInstance instance, InstanceIndices indices, uint fade)
+uint2 CountIntoKey(CullConstants constants, uint list, GpuInstance instance, InstanceIndices indices, uint fade)
 {
-    uint key = indices.isProxy ? constants.draw_count + instance.batch : instance.first_draw + indices.level;
-    uint place = constants.key_counts.InterlockedAdd((list * get_key_count(constants) + key) * 4u, 1u);
+    uint key = indices.is_proxy ? constants.draw_count + instance.batch : instance.first_draw + indices.level;
+    uint place = constants.key_counts.InterlockedAdd((list * GetKeyCount(constants) + key) * 4u, 1u);
     return uint2(key, place | fade);
 }
 
 // Keeps an instance in a list: counts each draw of its pick into its key, and notes the keys and the places there for
 // ScatterInstances.
-void keep_instance(CullConstants constants, uint list, uint instance_index, GpuInstance instance, InstancePick pick)
+void KeepInstance(CullConstants constants, uint list, uint instance_index, GpuInstance instance, InstancePick pick)
 {
     uint4 kept = uint4(NOT_KEPT, 0u, NOT_KEPT, 0u);
     if (pick.coarse_share > 0.0)
     {
-        kept.xy = count_into_key(constants, list, instance, pick.fine, EncodeFade(false, pick.coarse_share));
-        kept.zw = count_into_key(constants, list, instance, pick.coarse, EncodeFade(true, pick.coarse_share));
+        kept.xy = CountIntoKey(constants, list, instance, pick.fine, EncodeFade(false, pick.coarse_share));
+        kept.zw = CountIntoKey(constants, list, instance, pick.coarse, EncodeFade(true, pick.coarse_share));
     }
     else
     {
-        kept.xy = count_into_key(constants, list, instance, pick.fine, 0u);
+        kept.xy = CountIntoKey(constants, list, instance, pick.fine, 0u);
     }
 
     constants.kept[list * constants.instance_count + instance_index] = kept;
@@ -490,7 +506,7 @@ bool IsSkippedList(CullConstants constants, uint list)
 }
 
 // Notes that a list does not keep an instance.
-void drop_instance(CullConstants constants, uint list, uint instance_index)
+void DropInstance(CullConstants constants, uint list, uint instance_index)
 {
     constants.kept[list * constants.instance_count + instance_index] = uint4(NOT_KEPT, 0u, NOT_KEPT, 0u);
 }
@@ -507,39 +523,41 @@ public void CullInstancesEarly(uint3 global_invocation_id : SV_DispatchThreadID)
     if (instance_index >= constants.instance_count)
         return;
 
-    GpuView view = LoadConstants<GpuView>(constants.view);
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
     GpuInstance instance = constants.instances[instance_index];
     GpuMesh mesh = constants.meshes[instance.mesh];
-    drop_instance(constants, LATE_LIST, instance_index);
+    DropInstance(constants, LATE_LIST, instance_index);
     if (!IsInFrustum(view.frustum, instance, mesh))
     {
-        drop_instance(constants, EARLY_LIST, instance_index);
+        DropInstance(constants, EARLY_LIST, instance_index);
         return;
     }
 
     TextureRef depth_pyramid = { GetPassHeader().y };
     bool is_prepass = IsInPrepass(constants.batches[instance.batch]);
-    if (is_prepass && (depth_pyramid.id == 0u || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
+    if (is_prepass
+        && (depth_pyramid.id == 0u
+            || !IsOccluded(view, instance, mesh, depth_pyramid, constants.depth_pyramid_levels, true)))
     {
         InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, true);
-        keep_instance(constants, EARLY_LIST, instance_index, instance, pick);
+        KeepInstance(constants, EARLY_LIST, instance_index, instance, pick);
         return;
     }
 
-    drop_instance(constants, EARLY_LIST, instance_index);
+    DropInstance(constants, EARLY_LIST, instance_index);
 
     // Make a note of this mesh so that we examine it again in the late phase, so that we handle the case in which a
     // mesh that was invisible last frame became visible in this frame.
-    uint output_work_item_index = constants.late_preprocess_work_items.InterlockedAdd(0u, 1u);
+    uint output_work_item_index = constants.late_work_items.InterlockedAdd(0u, 1u);
     if (output_work_item_index % 64u == 0u)
     {
         // Our workgroup size is 64, and the indirect parameters for the late mesh preprocessing phase are counted in
         // workgroups, so if we're the first thread in this workgroup, bump the workgroup count.
-        constants.late_preprocess_work_item_indirect_parameters.InterlockedAdd(0u, 1u);
+        constants.late_dispatch.InterlockedAdd(0u, 1u);
     }
 
     // Enqueue a work item for the late prepass phase.
-    constants.late_preprocess_work_items.Store<uint>((output_work_item_index + 1u) * 4u, instance_index);
+    constants.late_work_items.Store<uint>((output_work_item_index + 1u) * 4u, instance_index);
 }
 
 // The late culling of the main view: each queued instance that this frame's depth pyramid does not occlude draws in
@@ -550,11 +568,11 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
 {
     CullConstants constants = LoadConstants<CullConstants>();
     uint work_item_index = global_invocation_id.x;
-    if (work_item_index >= constants.late_preprocess_work_items.Load<uint>(0u))
+    if (work_item_index >= constants.late_work_items.Load<uint>(0u))
         return;
 
-    uint instance_index = constants.late_preprocess_work_items.Load<uint>((work_item_index + 1u) * 4u);
-    GpuView view = LoadConstants<GpuView>(constants.view);
+    uint instance_index = constants.late_work_items.Load<uint>((work_item_index + 1u) * 4u);
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
     GpuInstance instance = constants.instances[instance_index];
     GpuMesh mesh = constants.meshes[instance.mesh];
     TextureRef depth_pyramid = { GetPassHeader().y };
@@ -562,24 +580,26 @@ public void CullInstancesLate(uint3 global_invocation_id : SV_DispatchThreadID)
         return;
 
     // A batch that blends or lets light through draws all its pixels, so only the prepass batches cross-fade.
-    bool fades = IsInPrepass(constants.batches[instance.batch]);
-    InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, fades);
-    keep_instance(constants, LATE_LIST, instance_index, instance, pick);
+    bool is_fading = IsInPrepass(constants.batches[instance.batch]);
+    InstancePick pick = GetCameraPick(view, constants, instance, mesh, 0.0, true, is_fading);
+    KeepInstance(constants, LATE_LIST, instance_index, instance, pick);
 }
 
 // Bittner et al.'s shadow caster culling (Culling/ReceiverMask.slang): whether the light-space bounding rectangle of
-// the instance's box covers a texel of the shadow view's receiver mask, so that its shadow can fall on a surface that
+// the instance's box covers a texel of the caster view's receiver mask, so that its shadow can fall on a surface that
 // the camera sees. A box with a corner behind a perspective light view keeps the instance, as its rectangle is not
 // bounded.
-bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
+bool HasVisibleReceiver(CullConstants constants, uint light_view, GpuInstance instance, GpuMesh mesh)
 {
-    float4x4 clip_from_world = get_light_clip_from_world(constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
+    float4x4 clip_from_world = GetLightClipFromWorld(
+        constants.light_clip_from_world, constants.gpu_views, constants.gpu_view_count, light_view);
     float2 uv_min = float2(1e30);
     float2 uv_max = float2(-1e30);
     for (uint i = 0u; i < 8u; i += 1u)
     {
         float3 local_pos = mesh.aabb_center
-            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0)) * mesh.aabb_half_extents;
+            + select(bool3((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u), float3(1.0), float3(-1.0))
+                * mesh.aabb_half_extents;
         float4 clip = mul(float4(mul(float4(local_pos, 1.0), instance.world_from_local), 1.0), clip_from_world);
         if (clip.w <= 0.0)
             return true;
@@ -589,7 +609,7 @@ bool CastsOnVisibleReceiver(CullConstants constants, uint light_view, GpuInstanc
         uv_max = max(uv_max, uv);
     }
 
-    return has_receivers(constants.receiver_masks, light_view, uv_min, uv_max);
+    return HasReceivers(constants.receiver_masks, light_view, uv_min, uv_max);
 }
 
 // The culling of the views of the lights, by their frustums alone: the caster views first, then the auxiliary
@@ -609,17 +629,17 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
         return;
 
     GpuInstance instance = constants.instances[instance_index];
-    bool is_kept = light_view < constants.shadow_view_count
+    bool is_kept = light_view < constants.caster_view_count
         ? (instance.flags & MESH_FLAGS_SHADOW_CASTER_BIT) != 0u
         : IsInPrepass(constants.batches[instance.batch]);
     if (!is_kept)
     {
-        drop_instance(constants, list, instance_index);
+        DropInstance(constants, list, instance_index);
         return;
     }
 
     GpuMesh mesh = constants.meshes[instance.mesh];
-    float4 planes[6] = constants.light_views[light_view].planes;
+    float4 planes[6] = constants.light_frustums[light_view].planes;
     float texel = constants.light_texels[light_view];
     // Each caster casts in the view of a point or spot light. A GPU view takes its own least radius, as Unreal
     // Engine's r.Shadow.RadiusThreshold.
@@ -635,39 +655,39 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
     float radius = mesh.bounding_radius * GetMaxScale(instance);
     if (radius < min_radius || !IsInFrustum(planes, instance, mesh, 6))
     {
-        drop_instance(constants, list, instance_index);
+        DropInstance(constants, list, instance_index);
         return;
     }
 
-    // A shadow view keeps only the casters whose shadow can fall on a surface that the camera sees.
+    // A caster view keeps only the casters whose shadow can fall on a surface that the camera sees.
     bool is_masked = light_view < constants.masked_view_count && constants.receiver_masks.id != 0u;
-    if (is_masked && !CastsOnVisibleReceiver(constants, light_view, instance, mesh))
+    if (is_masked && !HasVisibleReceiver(constants, light_view, instance, mesh))
     {
-        drop_instance(constants, list, instance_index);
+        DropInstance(constants, list, instance_index);
         return;
     }
 
     // The levels of detail of a view of a light follow its texels, as meshoptimizer's README picks a level by the pixel
-    // of the view that it draws into, SHADOW_LOD_BIAS times coarser for a porous caster. A view of the sun that follows
-    // the camera draws each caster never finer than the camera does, and switches it to its proxy where the camera
+    // of the view that it draws into, SHADOW_LEVEL_BIAS times coarser for a porous caster. A view of the sun that
+    // follows the camera draws each caster never finer than the camera does, and switches it to its proxy where it
     // does, as a proxy's shadow on the mesh differs from the mesh's own. It cross-fades each switch, so a switch fades
     // in the shadow too. A map that is kept across frames outlasts the camera's place: its texels set its proxies too,
-    // and it switches at once. A view of a point or spot light has the mode VIEW_MODE_FINEST, so it draws each caster
-    // at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no proxies:
-    // each of its instances takes the camera's level, or a coarser one by its texels.
-    GpuView view = LoadConstants<GpuView>(constants.view);
-    float level_metres = (instance.flags & MESH_FLAGS_POROUS_BIT) != 0u ? texel * SHADOW_LOD_BIAS : texel;
+    // and it switches at once. A view of a point or spot light has the mode CullViewMode.Finest, so it draws each
+    // caster at its finest level and never as a proxy: its map is kept across frames too. An auxiliary view has no
+    // proxies: each of its instances takes the camera's level, or a coarser one by its texels.
+    GpuView view = LoadConstants<GpuView>(constants.view.id);
+    float level_metres = (instance.flags & MESH_FLAGS_POROUS_BIT) != 0u ? texel * SHADOW_LEVEL_BIAS : texel;
     InstancePick pick;
-    if (light_view >= constants.shadow_view_count)
+    if (light_view >= constants.caster_view_count)
         pick = GetCameraPick(view, constants, instance, mesh, texel, false, false);
-    else if (constants.light_modes[light_view] == VIEW_MODE_FINEST)
-        pick = PickIndices(constants, instance, mesh, 0.0, 0.0, false, false);
+    else if ((CullViewMode)constants.light_modes[light_view] == CullViewMode.Finest)
+        pick = GetInstancePick(constants, instance, mesh, 0.0, 0.0, false, false);
     else if (light_view < constants.masked_view_count || texel == 0.0)
         pick = GetCameraPick(view, constants, instance, mesh, level_metres, true, true);
     else
-        pick = PickIndices(constants, instance, mesh, level_metres, level_metres, true, false);
+        pick = GetInstancePick(constants, instance, mesh, level_metres, level_metres, true, false);
 
-    keep_instance(constants, list, instance_index, instance, pick);
+    KeepInstance(constants, list, instance_index, instance, pick);
 }
 
 // The indices of one level of a mesh: the mesh's own for level 0, else the level's. A level the mesh does not have
@@ -675,14 +695,14 @@ public void CullLightViews(uint3 global_invocation_id : SV_DispatchThreadID)
 uint2 GetLevelIndices(CullConstants constants, uint mesh_index, uint level)
 {
     GpuMesh mesh = constants.meshes[mesh_index];
-    if (level == 0u || constants.lods.id == 0u)
+    if (level == 0u || constants.mesh_levels.id == 0u)
         return uint2(mesh.first_index, mesh.index_count);
 
-    if (level >= LoadLodCount(constants.lods, mesh_index))
+    if (level >= LoadMeshLevelCount(constants.mesh_levels, mesh_index))
         return uint2(0u, 0u);
 
-    GpuMeshLod lod = LoadLod(constants.lods, mesh_index, level);
-    return uint2(lod.first_index, lod.index_count);
+    GpuMeshLevel mesh_level = LoadMeshLevel(constants.mesh_levels, mesh_index, level);
+    return uint2(mesh_level.first_index, mesh_level.index_count);
 }
 
 // The keys that a group of BuildIndirectParameters sums at a time.
@@ -718,8 +738,8 @@ public void BuildIndirectParameters(uint3 group_id : SV_GroupID, uint3 thread_id
     }
 
     GpuBatch batch = constants.batches[batch_index];
-    uint key_count = get_key_count(constants);
-    uint first_slot = list * get_list_slots(constants);
+    uint key_count = GetKeyCount(constants);
+    uint first_slot = list * GetListSlots(constants);
     uint batch_slot = 2u * batch.first_slot;
     uint thread = thread_id.x;
 
@@ -728,10 +748,10 @@ public void BuildIndirectParameters(uint3 group_id : SV_GroupID, uint3 thread_id
     uint filled = 0u;
     for (uint start = 0u; start < batch.max_draws; start += BUILD_GROUP_SIZE)
     {
-        bool isKey = start + thread < batch.max_draws;
+        bool is_key = start + thread < batch.max_draws;
         uint key = batch.first_draw + start + thread;
         uint at = list * key_count + key;
-        uint count = isKey ? constants.key_counts.Load<uint>(at * 4u) : 0u;
+        uint count = is_key ? constants.key_counts.Load<uint>(at * 4u) : 0u;
         uint2 own = uint2(count > 0u ? 1u : 0u, count);
 
         // The inclusive sum of each thread's draws and instances, in log2(BUILD_GROUP_SIZE) steps.
@@ -747,7 +767,7 @@ public void BuildIndirectParameters(uint3 group_id : SV_GroupID, uint3 thread_id
 
         uint2 before = build_sums[thread] - own;
         uint2 chunk = build_sums[BUILD_GROUP_SIZE - 1u];
-        if (isKey)
+        if (is_key)
         {
             uint key_base = batch_slot + filled + before.y;
             constants.key_bases[at] = key_base;
@@ -806,10 +826,10 @@ public void ScatterInstances(uint3 global_invocation_id : SV_DispatchThreadID)
 
     if (list == LATE_LIST)
     {
-        if (instance_index >= constants.late_preprocess_work_items.Load<uint>(0u))
+        if (instance_index >= constants.late_work_items.Load<uint>(0u))
             return;
 
-        instance_index = constants.late_preprocess_work_items.Load<uint>((instance_index + 1u) * 4u);
+        instance_index = constants.late_work_items.Load<uint>((instance_index + 1u) * 4u);
     }
     else if (instance_index >= constants.instance_count)
     {
@@ -817,19 +837,19 @@ public void ScatterInstances(uint3 global_invocation_id : SV_DispatchThreadID)
     }
 
     uint4 kept = constants.kept[list * constants.instance_count + instance_index];
-    uint first_slot = list * get_list_slots(constants);
-    uint first_key = list * get_key_count(constants);
+    uint first_slot = list * GetListSlots(constants);
+    uint first_key = list * GetKeyCount(constants);
     if (kept.x != NOT_KEPT)
     {
-        uint place = kept.y & INSTANCE_INDEX_MASK;
+        uint place = kept.y & InstanceIndexMask;
         uint slot = first_slot + constants.key_bases[first_key + kept.x] + place;
-        constants.slots[slot] = instance_index | (kept.y & ~INSTANCE_INDEX_MASK);
+        constants.slots[slot] = instance_index | (kept.y & ~InstanceIndexMask);
     }
 
     if (kept.z != NOT_KEPT)
     {
-        uint place = kept.w & INSTANCE_INDEX_MASK;
+        uint place = kept.w & InstanceIndexMask;
         uint slot = first_slot + constants.key_bases[first_key + kept.z] + place;
-        constants.slots[slot] = instance_index | (kept.w & ~INSTANCE_INDEX_MASK);
+        constants.slots[slot] = instance_index | (kept.w & ~InstanceIndexMask);
     }
 }

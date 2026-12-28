@@ -5,11 +5,10 @@ using System.Runtime.InteropServices;
 using System.Text.Unicode;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Input;
 using Magic.Platform;
-using Magic.Projects;
 using Magic.Utils;
+using Magic.Worlds;
 using static Magic.ImGuiDebugUI.ImDrawFlags_;
 using static Magic.ImGuiDebugUI.ImGui;
 using static Magic.ImGuiDebugUI.ImGuiBackendFlags_;
@@ -35,7 +34,7 @@ namespace Magic.ImGuiDebugUI;
 /// one make in their Update go into it. <see cref="EndFrame"/> draws the text over the game and ends the frame, which
 /// <see cref="Renderer"/> then publishes. Text comes from any thread (<see cref="ScreenText"/>).
 /// </remarks>
-public sealed class DebugUI : Disposable, IDebugUI
+internal sealed class DebugUI : Disposable, IDebugUI
 {
     private const int InputBytes = 256;
 
@@ -61,9 +60,6 @@ public sealed class DebugUI : Disposable, IDebugUI
     // How dark the plate behind a line on screen is, from 0, clear, to 1, black.
     private const float PlateOpacity = 0.75f;
 
-    // Metres from the camera beyond which text in the world is not shown.
-    private const float WorldTextDistance = 50;
-
     // The size ImGui lays out in without a window, the one the renderer then draws.
     private static readonly Vector2 _windowlessSize = new(1280, 720);
 
@@ -87,9 +83,8 @@ public sealed class DebugUI : Disposable, IDebugUI
     private readonly List<TextLine> _lines = [];
     private readonly List<WorldText> _inWorld = [];
 
-    // The cameras that draw into the window in this frame, each with where it stands and its part of the window, in
-    // the order that the renderer draws them.
-    private readonly List<(Transform Eye, Camera Camera, Rectangle Part)> _windowCameras = [];
+    // The cameras that draw into the window in this frame, in the order that the renderer draws them.
+    private readonly List<WindowCamera> _windowCameras = [];
 
     // The one-line field's text as the NUL-terminated UTF-8 ImGui edits.
     private readonly byte[] _typed = new byte[InputBytes];
@@ -155,19 +150,27 @@ public sealed class DebugUI : Disposable, IDebugUI
 
     public bool IsEnabled { get; set; } = true;
 
-    public void Text(Vector3 position, string text, Color? color = null, string? tooltip = null)
+    /// <summary>
+    /// What ImGui draws in the frame that ended last; null before the first.
+    /// </summary>
+    /// <remarks>
+    /// ImGui owns it, and it is valid until the next frame begins.
+    /// </remarks>
+    internal unsafe ImDrawData_t* DrawData { get; private set; }
+
+    public void DrawText(Vector3 position, string text, Color? color = null, string? tooltip = null)
     {
         if (IsEnabled)
             _screenText.Add(position, text, color ?? ScreenText.White, tooltip);
     }
 
-    public void Text(string text, Color? color = null)
+    public void DrawText(string text, Color? color = null)
     {
         if (IsEnabled)
             _screenText.Add(text, color ?? ScreenText.White);
     }
 
-    public unsafe void Notice(string text)
+    public unsafe void DrawNotice(string text)
     {
         ThrowIfOutsideFrame();
         if (_isWindowOpen)
@@ -195,7 +198,7 @@ public sealed class DebugUI : Disposable, IDebugUI
     public unsafe void BeginWindow(
         string title,
         ref bool isOpen,
-        bool scrollable = false,
+        bool isScrollable = false,
         WindowPosition position = WindowPosition.TopRight
     )
     {
@@ -206,12 +209,11 @@ public sealed class DebugUI : Disposable, IDebugUI
         _isWindowOpen = true;
         _headerDepth = 0;
 
-        // Each new window at its corner, beside the last one there toward the middle, so none opens on top of another:
-        // ImGui keeps a window from its first Begin, so one it does not know is new. The pivot is the point of the
-        // window that goes there. Sizes go by the font, which says how big the UI is.
+        // Each new window opens at its corner, beside the last one there, so that none opens on top of another. ImGui
+        // keeps a window from its first Begin, so one that it does not know is new.
         byte* name = _text.Add(title);
         float fontSize = ImGui_GetFontSize();
-        float fontSizesWide = scrollable ? ScrollableWindowWidth : FittedWindowWidth;
+        float fontSizesWide = isScrollable ? ScrollableWindowWidth : FittedWindowWidth;
         float width = fontSizesWide * fontSize;
         if (ImGui_FindWindowByName(name) == null)
         {
@@ -234,7 +236,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         }
 
         // A window that fits what is in it needs a least width, as its widgets stretch to the width it has.
-        if (scrollable)
+        if (isScrollable)
         {
             ImGui_SetNextWindowSize(
                 new Vector2(width, ScrollableWindowHeight * fontSize).Im,
@@ -256,7 +258,7 @@ public sealed class DebugUI : Disposable, IDebugUI
             ImGui_Begin(
                 name,
                 closable,
-                scrollable ? (int)ImGuiWindowFlags_None : (int)ImGuiWindowFlags_AlwaysAutoResize
+                isScrollable ? (int)ImGuiWindowFlags_None : (int)ImGuiWindowFlags_AlwaysAutoResize
             );
         }
     }
@@ -271,23 +273,23 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGui_End();
     }
 
-    public unsafe void Label(string text)
+    public unsafe void DrawLabel(string text)
     {
         ThrowIfOutsideFrame();
         ImGui_TextUnformatted(_text.Add(text));
     }
 
-    public unsafe bool Button(string label)
+    public unsafe bool DrawButton(string label)
     {
         ThrowIfOutsideFrame();
 
         return ImGui_Button(_text.Add(label));
     }
 
-    public unsafe bool Input(string label, ref string text, string? hint = null, bool focus = false)
+    public unsafe bool DrawInput(string label, ref string text, string? hint = null, bool isFocused = false)
     {
         ThrowIfOutsideFrame();
-        if (focus && ImGui_IsWindowAppearing())
+        if (isFocused && ImGui_IsWindowAppearing())
             ImGui_SetKeyboardFocusHere();
 
         // Text too long for the field is cut, not an error.
@@ -318,10 +320,10 @@ public sealed class DebugUI : Disposable, IDebugUI
         return isEntered;
     }
 
-    public unsafe bool TextArea(string label, ref string text, int lines, bool focus = false)
+    public unsafe bool DrawTextArea(string label, ref string text, int lines, bool isFocused = false)
     {
         ThrowIfOutsideFrame();
-        if (focus && ImGui_IsWindowAppearing())
+        if (isFocused && ImGui_IsWindowAppearing())
             ImGui_SetKeyboardFocusHere();
 
         // Text too long for the field is cut, not an error.
@@ -355,7 +357,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         return true;
     }
 
-    public unsafe bool Checkbox(string label, ref bool value)
+    public unsafe bool DrawCheckbox(string label, ref bool value)
     {
         ThrowIfOutsideFrame();
         fixed (bool* flag = &value)
@@ -364,7 +366,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    public unsafe bool Number(string label, ref float value)
+    public unsafe bool DrawNumber(string label, ref float value)
     {
         ThrowIfOutsideFrame();
 
@@ -385,7 +387,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         }
     }
 
-    public unsafe bool Choice(string label, ref int index, ReadOnlySpan<string> options)
+    public unsafe bool DrawChoice(string label, ref int index, ReadOnlySpan<string> options)
     {
         ThrowIfOutsideFrame();
         byte* id = LabelField(label);
@@ -416,7 +418,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         return true;
     }
 
-    public unsafe bool Header(string label, bool isOpenAtStart = true, int depth = 0)
+    public unsafe bool DrawHeader(string label, bool isOpenAtStart = true, int depth = 0)
     {
         ThrowIfOutsideFrame();
 
@@ -451,7 +453,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         ImGui_TableHeadersRow();
     }
 
-    public unsafe void Row(ReadOnlySpan<string> cells)
+    public unsafe void DrawRow(ReadOnlySpan<string> cells)
     {
         ThrowIfOutsideFrame();
         if (!_isTableShown)
@@ -485,7 +487,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         _isTableShown = false;
     }
 
-    public unsafe void Tooltip(string text)
+    public unsafe void DrawTooltip(string text)
     {
         ThrowIfOutsideFrame();
         if (ImGui_BeginItemTooltip())
@@ -517,7 +519,7 @@ public sealed class DebugUI : Disposable, IDebugUI
         // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the
         // font by FontScaleMain itself, and its spacing only by ScaleAllSizes.
         ImGuiStyle_t* style = ImGui_GetStyle();
-        float scale = _settings.UiScale > 0 ? _settings.UiScale : (_app.Window?.DisplayScale ?? 1);
+        float scale = _settings.UIScale > 0 ? _settings.UIScale : (_app.Window?.DisplayScale ?? 1);
         if (style->FontScaleMain != scale || style->FontSizeBase != FontSize)
         {
             *style = _style;
@@ -542,7 +544,7 @@ public sealed class DebugUI : Disposable, IDebugUI
     /// Call it every frame: ImGui must end a frame before the next begins, even when nothing draws it. While the UI is
     /// hidden, the logged lines still go when their time is up, and nothing is drawn.
     /// </remarks>
-    internal void EndFrame(in Frame frame)
+    internal unsafe void EndFrame(in Frame frame)
     {
         if (_isWindowOpen)
         {
@@ -554,25 +556,22 @@ public sealed class DebugUI : Disposable, IDebugUI
         _inWorld.Clear();
         _screenText.Take(frame.AppSec, _inWorld, _lines);
         if (IsEnabled)
-            DrawText();
+            DrawScreenText();
 
         ImGui_Render();
+        DrawData = ImGui_GetDrawData();
     }
 
-    // A linear colour as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
+    // A linear color as ImGui packs one, encoded to sRGB as the target wants: alpha, blue, green, red from the top
     // byte down.
     private static uint PackColor(Color color)
     {
-        return (Byte(color.A) << 24)
-            | (Byte(Encode(color.B)) << 16)
-            | (Byte(Encode(color.G)) << 8)
-            | Byte(Encode(color.R));
+        return (ToByte(color.A) << 24)
+            | (ToByte(Color.EncodeSrgb(color.B)) << 16)
+            | (ToByte(Color.EncodeSrgb(color.G)) << 8)
+            | ToByte(Color.EncodeSrgb(color.R));
 
-        // The sRGB curve and its constants: IEC 61966-2-1:1999, "Default RGB colour space - sRGB".
-        static float Encode(float linear) =>
-            linear <= 0.0031308f ? linear * 12.92f : (1.055f * MathF.Pow(linear, 1 / 2.4f)) - 0.055f;
-
-        static uint Byte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
+        static uint ToByte(float value) => (uint)MathF.Round(Math.Clamp(value, 0, 1) * 255);
     }
 
     // The UI ImGui's clipboard callbacks are for: the one the platform's user data names, set as the context is made.
@@ -638,17 +637,14 @@ public sealed class DebugUI : Disposable, IDebugUI
         );
     }
 
-    // Draws each text over the game on a dark plate: text in the world, and the lines down the right of the picture.
-    // Text in the world shows where each camera of the window sees it within WorldTextDistance, in the
-    // camera's part of the window, and shows its tooltip while the mouse rests on its plate and on no window. The lines
-    // show oldest first, as many of the last as fit. ImGui draws its background under every window, so the windows
-    // stay readable over the text.
-    private unsafe void DrawText()
+    // Text in the world shows where each camera of the window sees it, and the lines show oldest first, as many of the
+    // last as fit. ImGui draws its background under every window, so the windows stay readable over the text.
+    private unsafe void DrawScreenText()
     {
         ImDrawList_t* under = ImGui_GetBackgroundDrawList();
         Vector2 size = GetDisplaySize();
 
-        // Plates are black at their opacity, as ImGui packs a colour, and as big as the UI's scale makes them.
+        // Plates are black at their opacity, as ImGui packs a color, and as big as the UI's scale makes them.
         uint plate = (uint)(PlateOpacity * 255) << 24;
         float scale = ImGui_GetStyle()->FontScaleMain;
         Vector2 padding = _platePadding * scale;
@@ -656,7 +652,7 @@ public sealed class DebugUI : Disposable, IDebugUI
 
         if (_inWorld.Count > 0)
         {
-            FindWindowCameras(new Size((int)size.X, (int)size.Y));
+            WindowCamera.FindAll(_ecs, new Size((int)size.X, (int)size.Y), _windowCameras);
             bool canHover = !ImGui_IsWindowHovered((int)ImGuiHoveredFlags_AnyWindow);
             for (int i = 0; i < _windowCameras.Count; i++)
             {
@@ -676,43 +672,26 @@ public sealed class DebugUI : Disposable, IDebugUI
             top += lineHeight;
         }
 
-        // The text in the world that one camera sees, as the renderer frames its view: the field of view is vertical,
-        // and the width follows the shape of its part of the window.
+        // The text in the world that one camera sees.
         void DrawWorldText(int view, bool canHover)
         {
-            (Transform eye, Camera camera, Rectangle part) = _windowCameras[view];
-            Vector2 partMin = new(part.Left, part.Top);
-            Vector2 partMax = new(part.Right, part.Bottom);
-            Vector2 partSize = partMax - partMin;
-            Quaternion inverse = Quaternion.Conjugate(eye.Rotation);
-            float tanY = MathF.Tan(camera.FieldOfView * (MathF.PI / 360));
-            Vector2 tangents = new(tanY * partSize.X / partSize.Y, tanY);
-            ImDrawList_PushClipRect(under, partMin.Im, partMax.Im, false);
+            Rectangle section = _windowCameras[view].Section;
+            Vector2 sectionMin = new(section.Left, section.Top);
+            Vector2 sectionMax = new(section.Right, section.Bottom);
+            ImDrawList_PushClipRect(under, sectionMin.Im, sectionMax.Im, false);
             foreach (WorldText text in _inWorld)
             {
-                // Within reach and in front of the camera, which looks along its +Z with +Y up.
-                Vector3 relative = text.Position - eye.Position;
-                if (relative.LengthSquared() > WorldTextDistance * WorldTextDistance)
+                if (
+                    WindowCamera.Place(CollectionsMarshal.AsSpan(_windowCameras), view, text.Position) is not { } center
+                )
+                {
                     continue;
-
-                Vector3 local = Vector3.Transform(relative, inverse);
-                if (local.Z <= camera.Near)
-                    continue;
-
-                // Across and up the view at its depth, -1 to 1 from edge to edge, then pixels, which count down from
-                // the top.
-                Vector2 ndc = new Vector2(local.X, local.Y) / (local.Z * tangents);
-                if (MathF.Abs(ndc.X) > 1 || MathF.Abs(ndc.Y) > 1)
-                    continue;
-
-                Vector2 center = partMin + (new Vector2((ndc.X * 0.5f) + 0.5f, 0.5f - (ndc.Y * 0.5f)) * partSize);
-                if (IsCovered(view, center))
-                    continue;
+                }
 
                 byte* label = _text.Add(text.Text);
                 Vector2 extent = ImGui_CalcTextSize(label).Vector;
                 (Vector2 min, Vector2 max) = DrawPlate(center - (extent * 0.5f), extent, label, text.Color);
-                (min, max) = (Vector2.Max(min, partMin), Vector2.Min(max, partMax));
+                (min, max) = (Vector2.Max(min, sectionMin), Vector2.Min(max, sectionMax));
                 if (text.Tooltip is { } tooltip && canHover && ImGui_IsMouseHoveringRect(min.Im, max.Im))
                 {
                     ImGui_BeginTooltip();
@@ -732,41 +711,5 @@ public sealed class DebugUI : Disposable, IDebugUI
 
             return (min, max);
         }
-    }
-
-    // Finds the cameras that draw into the window, whose size is window: the full window first, so
-    // a part of the window draws over it, as the renderer draws them.
-    private void FindWindowCameras(Size window)
-    {
-        _windowCameras.Clear();
-        int fullCount = 0;
-        foreach (EcsChunk<Transform, Camera> chunk in _ecs.Query<Transform, Camera>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                Camera camera = chunk.Second[i];
-                if (!camera.Target.IsWindow)
-                    continue;
-
-                bool isFull = camera.Target.Section == ScreenSection.Full;
-                _windowCameras.Insert(
-                    isFull ? fullCount++ : _windowCameras.Count,
-                    (chunk.First[i], camera, camera.Target.GetWindowPart(window))
-                );
-            }
-        }
-    }
-
-    // Whether a camera that draws after the camera view of _windowCameras draws over
-    // pixel.
-    private bool IsCovered(int view, Vector2 pixel)
-    {
-        for (int i = view + 1; i < _windowCameras.Count; i++)
-        {
-            if (_windowCameras[i].Part.Contains((int)pixel.X, (int)pixel.Y))
-                return true;
-        }
-
-        return false;
     }
 }

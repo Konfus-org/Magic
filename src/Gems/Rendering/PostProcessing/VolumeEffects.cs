@@ -17,12 +17,14 @@ using Magic.Utils;
 namespace Magic.PostProcessing;
 
 /// <summary>
-/// The effects of the world's volumes for each view. For each view, it makes the <see cref="CameraView"/>: the pixel
-/// effects and the camera effects at its camera, and the point effects that it sees. Then it writes the gem's own
-/// point effect and Core's <see cref="Ambiance"/> components that have a <see cref="Volume"/> at each surface of the
-/// view into the images that the shading reads.
+/// The effects of the world's volumes for each view.
 /// </summary>
 /// <remarks>
+/// <para>
+/// For each view, it makes the <see cref="CameraView"/>: the pixel effects and the camera effects at its camera, and
+/// the point effects that it sees. Then it writes the gem's own point effect and Core's <see cref="Ambiance"/>
+/// components that have a <see cref="Volume"/> at each surface of the view into the images that the shading reads.
+/// </para>
 /// <para>
 /// An effect is a material of a <see cref="Ecs.Components.PostProcessing"/>. One whose shader implements
 /// <c>IPointEffect</c> is a point effect. Each other one holds at the camera: a pixel effect, whose shader implements
@@ -44,7 +46,7 @@ namespace Magic.PostProcessing;
 /// <see cref="SurfaceImages.AmbientFloor"/>. The steps run on the render thread.
 /// </para>
 /// </remarks>
-public sealed class VolumeEffects
+internal sealed class VolumeEffects
 {
     // The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
     // them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
@@ -52,52 +54,65 @@ public sealed class VolumeEffects
     private const int MaxPointVolumes = 64;
 
     // The bytes of a point effect's params in a row, after its GpuVolume: the most that the point
-    // effect contract allows. The twin of the size of PointEffectParams in Effect/IPointEffect.slang.
+    // effect contract allows. The twin of the size of PointEffectParams in PostProcessing/Effect/IPointEffect.slang.
     private const int PointParamsBytes = 64;
 
-    // The pixel effects and the camera effects of the world, the lowest priority first.
+    // The lists of the WorldEffects of the frame.
     private readonly List<Row> _cameraRows = [];
 
-    // The point effects of the world. The rows of one effect shader are together, the lowest priority first.
     private readonly List<Row> _pointRows = [];
 
-    private readonly List<ViewCameraEffects> _cameraEffects = [];
+    // The camera effects of the view in work, and their params.
+    private readonly List<CameraEffect> _cameraEffects = [];
 
-    private readonly List<ViewPointEffects> _pointEffects = [];
+    private readonly List<byte> _cameraParams = [];
+
+    // The point effect rows of the view in work, and the effect shader of each.
+    private readonly List<byte> _viewPointRows = [];
+
+    private readonly List<ulong> _viewPointShaders = [];
 
     // The point effect shaders that a view saw too many volumes of, each warned of one time.
     private readonly HashSet<ulong> _warned = [];
 
-    // The point effect shaders whose params are larger than PointParamsBytes, each warned of one time.
+    // The point effect shaders whose params are larger than PointParamsBytes, each logged one time.
     private readonly HashSet<ulong> _tooLarge = [];
 
     // The questions to the compiler for each effect shader: whether it implements IPointEffect, and whether
-    // it implements IPixelEffect.
-    private readonly Dictionary<ShaderTypeArgument, (Task<Result<bool>> Point, Task<Result<bool>> Pixel)> _contracts =
-    [];
+    // it implements IPixelEffect. The failure is what the frame is told when the compiler gives no answer.
+    private readonly Dictionary<
+        ShaderTypeArgument,
+        (Task<Result<bool>> Point, Task<Result<bool>> Pixel, string Failure)
+    > _contracts = [];
 
     private readonly GpuMaterials _materials;
 
     private readonly IShaderCompiler _compiler;
+
+    private readonly Log _log;
 
     // The module of the point effect that scales the sky's light.
     private readonly AssetHandle<Shader> _skyOcclusionEffect;
 
     private readonly ShaderEntry _surfaceVolumes;
 
-    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets)
+    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets, Log log)
     {
         _materials = materials;
         _compiler = compiler;
+        _log = log;
         _skyOcclusionEffect = assets.Find<Shader>("PostProcessing/SkyOcclusionEffect.slang");
-        _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/Surfaces", "WriteSurfaceVolumes");
+        _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/SurfaceVolumes", "WriteSurfaceVolumes");
     }
 
     /// <summary>
-    /// The world step: takes the rows of the frame from Core's world on the GPU. An effect whose material still loads,
-    /// or whose contracts the compiler has not told yet, has none yet.
+    /// The world step: takes the rows of the frame from Core's world on the GPU.
     /// </summary>
-    public void RenderWorld(in RenderFrame _, RenderGraph _1, in GpuWorld world)
+    /// <remarks>
+    /// An effect whose material still loads, or whose contracts the compiler has not told yet, has none yet.
+    /// </remarks>
+    /// <returns>The effects, whose lists the next frame writes again.</returns>
+    public WorldEffects? RenderWorld(in RenderFrame frame, RenderGraph _, in GpuWorld world)
     {
         _cameraRows.Clear();
         _pointRows.Clear();
@@ -106,37 +121,23 @@ public sealed class VolumeEffects
             (Ecs.Components.PostProcessing effects, Volume? shape, Transform? transform) in world.Frame.PostProcessings
         )
         {
-            if (PostVolume.From(shape, transform) is not { } volume)
+            if (PostVolume.Create(shape, transform) is not { } volume)
                 continue;
 
             foreach (MaterialInstance effect in effects.Effects)
             {
-                if (
-                    effect.Handle == AssetHandle<Material>.None
-                    || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
-                    || !TryGetContracts(shader, out bool isPoint, out bool isPixel)
-                )
-                    continue;
-
-                Row row = new(shader.Module.Id, order++, volume, effect, isPixel, default);
-                if (!isPoint)
-                    _cameraRows.Add(row);
-                else if (packed.Length <= PointParamsBytes)
-                    _pointRows.Add(row);
-                else if (_tooLarge.Add(row.Shader))
-                    Log.Warn(
-                        $"A point effect has params of {packed.Length} bytes, more than the {PointParamsBytes} that "
-                            + "the contract allows; it does not apply."
-                    );
+                AddEffect(frame, effect, volume, ref order);
             }
         }
 
         foreach ((Ambiance ambiance, Volume shape, Transform? transform) in world.Frame.Ambiances)
         {
-            if (PostVolume.From(shape, transform) is { } volume)
+            if (PostVolume.Create(shape, transform) is { } volume)
+            {
                 _pointRows.Add(
                     new Row(
                         ViewPointEffects.AmbianceRows,
+                        nameof(Ambiance),
                         order++,
                         volume,
                         default,
@@ -144,39 +145,48 @@ public sealed class VolumeEffects
                         GpuAmbiance.Create(ambiance)
                     )
                 );
+            }
         }
 
-        _cameraRows.Sort(static (a, b) => (a.Volume.Priority, a.Order).CompareTo((b.Volume.Priority, b.Order)));
-        _pointRows.Sort(
-            static (a, b) => (a.Shader, a.Volume.Priority, a.Order).CompareTo((b.Shader, b.Volume.Priority, b.Order))
+        _cameraRows.Sort(
+            static (left, right) => (left.Volume.Priority, left.Order).CompareTo((right.Volume.Priority, right.Order))
         );
+        _pointRows.Sort(
+            static (left, right) =>
+                (left.Shader, left.Volume.Priority, left.Order).CompareTo(
+                    (right.Shader, right.Volume.Priority, right.Order)
+                )
+        );
+
+        return new WorldEffects(_cameraRows, _pointRows);
     }
 
     /// <summary>
-    /// The view step: one of Core's views, with the pixel effects and the camera effects that hold at its camera, and
-    /// the point effects that it sees.
+    /// The view step: gives one of Core's views the effects that hold at its camera and those that it sees.
     /// </summary>
-    public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in RenderView view)
+    /// <returns>The view with its effects, whose lists the next view writes again.</returns>
+    public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in CameraViewInputs input)
     {
-        while (_cameraEffects.Count <= view.Index)
-        {
-            _cameraEffects.Add(new ViewCameraEffects());
-            _pointEffects.Add(new ViewPointEffects());
-        }
+        RenderView view = input.View;
+        // Without the world step, which pauses after it throws, the view keeps the volumes that the step had collected.
+        // The view goes on, as the tonemap needs it.
+        WorldEffects effects = input.Effects ?? new WorldEffects(_cameraRows, _pointRows);
 
         // The pixel effects and the camera effects: the params of each, as the volumes at the camera blend them.
-        ViewCameraEffects cameraEffects = _cameraEffects[view.Index];
-        cameraEffects.Clear();
-        List<CameraEffect> list = cameraEffects.EffectList;
-        List<byte> bytes = cameraEffects.Bytes;
-        foreach (Row row in _cameraRows)
+        List<CameraEffect> list = _cameraEffects;
+        List<byte> bytes = _cameraParams;
+        list.Clear();
+        bytes.Clear();
+        foreach (Row row in effects.CameraRows)
         {
             float weight = row.Volume.GetWeight(view.Matrices.Position);
             if (
                 weight <= 0
                 || !_materials.TryGetParams(row.Effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> own)
             )
+            {
                 continue;
+            }
 
             // Each shader is in the list once at most.
             int index = list.Count - 1;
@@ -213,74 +223,76 @@ public sealed class VolumeEffects
             list[index] = effect with { Weight = total };
         }
 
-        cameraEffects.Params = graph.GetRows(
+        GpuBuffer cameraParams = graph.GetRows(
             frame,
             PostProcessingResources.ViewCameraEffects,
             CollectionsMarshal.AsSpan(bytes)
         );
-        if (frame.LacksResource)
-            cameraEffects.Clear();
+        ViewCameraEffects cameraEffects = frame.LacksResource
+            ? default
+            : new ViewCameraEffects(cameraParams, list, bytes);
 
         // The point effects: a row for each one whose volume's sphere is in the view's frustum, so a view with none
         // in sight loops over none at each pixel.
-        ViewPointEffects pointEffects = _pointEffects[view.Index];
-        pointEffects.Clear();
+        List<Row> pointRows = effects.PointRows;
+        _viewPointRows.Clear();
+        _viewPointShaders.Clear();
         GpuFrustum frustum = GpuFrustum.FromClipFromWorld(view.Matrices.ClipFromWorld);
         int rowBytes = Unsafe.SizeOf<GpuVolume>() + PointParamsBytes;
         int firstOfShader = 0;
-        for (int i = 0; i < _pointRows.Count; i++)
+        for (int i = 0; i < pointRows.Count; i++)
         {
-            Row row = _pointRows[i];
+            Row row = pointRows[i];
             Vector4 sphere = row.Volume.Sphere;
             bool isSeen = frustum.IntersectsSphere(new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
 
             if (isSeen && row.Shader == ViewPointEffects.AmbianceRows)
             {
                 GpuAmbiance ambiance = row.Ambiance;
-                MemoryMarshal.Write(AddPointRow(pointEffects, row, rowBytes), in ambiance);
+                MemoryMarshal.Write(AddPointRow(row, rowBytes), in ambiance);
             }
             else if (isSeen && _materials.TryGetParams(row.Effect, out _, out ReadOnlySpan<byte> packed))
             {
-                packed.CopyTo(AddPointRow(pointEffects, row, rowBytes));
+                packed.CopyTo(AddPointRow(row, rowBytes));
             }
 
-            if (i + 1 < _pointRows.Count && _pointRows[i + 1].Shader == row.Shader)
+            if (i + 1 < pointRows.Count && pointRows[i + 1].Shader == row.Shader)
                 continue;
 
             // The rows of this shader are complete. The last of them are those of the highest priority, which apply
             // over the others: the view keeps them, and drops the first ones past the most that apply.
-            int dropped = Math.Max(pointEffects.Shaders.Count - firstOfShader - MaxPointVolumes, 0);
-            pointEffects.Shaders.RemoveRange(firstOfShader, dropped);
-            pointEffects.Bytes.RemoveRange(firstOfShader * rowBytes, dropped * rowBytes);
+            int dropped = Math.Max(_viewPointShaders.Count - firstOfShader - MaxPointVolumes, 0);
+            _viewPointShaders.RemoveRange(firstOfShader, dropped);
+            _viewPointRows.RemoveRange(firstOfShader * rowBytes, dropped * rowBytes);
             if (dropped > 0 && _warned.Add(row.Shader))
-                Log.Warn(
-                    $"A view sees more than {MaxPointVolumes} volumes of one point effect; "
+            {
+                _log.Warn(
+                    $"A view sees more than {MaxPointVolumes} volumes of the point effect {row.Name}; "
                         + $"only the {MaxPointVolumes} of the highest priority apply."
                 );
+            }
 
-            firstOfShader = pointEffects.Shaders.Count;
+            firstOfShader = _viewPointShaders.Count;
         }
 
-        pointEffects.Rows = graph.GetRows(
+        GpuBuffer viewPointRows = graph.GetRows(
             frame,
             PostProcessingResources.ViewPointEffects,
-            CollectionsMarshal.AsSpan(pointEffects.Bytes)
+            CollectionsMarshal.AsSpan(_viewPointRows)
         );
-        if (frame.LacksResource)
-            pointEffects.Clear();
 
         return new CameraView
         {
             View = view,
             CameraEffects = cameraEffects,
-            PointEffects = pointEffects,
+            PointEffects = frame.LacksResource ? default : new ViewPointEffects(viewPointRows, _viewPointShaders),
         };
     }
 
     /// <summary>
     /// The surfaces step: writes the images of each of the gem's point effects that the view sees.
     /// </summary>
-    public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumesViewInputs input)
+    public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumeSurfaceInputs input)
     {
         RenderView view = input.GBuffer.View;
         ViewPointEffects effects = input.Camera.PointEffects;
@@ -295,22 +307,22 @@ public sealed class VolumeEffects
             return;
 
         ImageRef environmentVisibility =
-            sky.Count > 0 ? graph.Write(SurfaceImages.EnvironmentVisibility, view.Size) : ImageRef.None;
+            sky.Count > 0 ? graph.Write(frame, SurfaceImages.EnvironmentVisibility, view.Size) : ImageRef.None;
         ImageRef ambientLight = ImageRef.None;
         ImageRef ambientFloor = ImageRef.None;
         if (ambiance.Count > 0)
         {
-            ambientLight = graph.Write(SurfaceImages.AmbientLight, view.Size);
-            ambientFloor = graph.Write(SurfaceImages.AmbientFloor, view.Size);
+            ambientLight = graph.Write(frame, SurfaceImages.AmbientLight, view.Size);
+            ambientFloor = graph.Write(frame, SurfaceImages.AmbientFloor, view.Size);
             if (ambientLight.IsNone || ambientFloor.IsNone)
                 ambientLight = ambientFloor = ImageRef.None;
         }
 
-        SurfaceVolumesConstants constants = new()
+        WriteSurfaceVolumesConstants constants = new()
         {
-            View = view.Row.Id,
-            Depth = input.GBuffer.Depth.Id,
-            Layers = input.GBuffer.Layers.Id,
+            View = view.Row,
+            Depth = input.GBuffer.Depth,
+            Layers = input.GBuffer.Layers,
             SkyEffects = sky,
             AmbianceEffects = ambiance,
             EnvironmentVisibility = environmentVisibility,
@@ -319,12 +331,12 @@ public sealed class VolumeEffects
             WorldAmbiance = GpuAmbiance.Create(input.World.Frame.Ambiance),
             WorldIlluminance = input.World.Illuminance,
         };
-        GpuBuffer buffer = graph.GetConstants(frame, PostProcessingResources.SurfaceVolumesConstants, constants);
+        GpuBuffer buffer = graph.GetConstants(frame, PostProcessingResources.WriteSurfaceVolumesConstants, constants);
         if (frame.LacksResource)
             return;
 
         graph
-            .Compute("Volumes of the surfaces", _surfaceVolumes, new GpuConstants(buffer.Id), DeferredStage.Lighting)
+            .Compute("Write surface volumes", _surfaceVolumes, new GpuConstants(buffer.Id), DeferredStage.Lighting)
             .Reads(buffer, view.Row, input.GBuffer.Depth, effects.Rows)
             .Reads(input.GBuffer.Layers)
             .Writes(environmentVisibility)
@@ -333,51 +345,103 @@ public sealed class VolumeEffects
             .DispatchOver(view.Size.Width, view.Size.Height);
     }
 
-    // Adds the row of row's volume to effects, and returns its bytes after the
-    // GpuVolume, cleared, for the params.
-    private static Span<byte> AddPointRow(ViewPointEffects effects, in Row row, int rowBytes)
+    // The answer of a question that ended, also when it threw or was canceled.
+    private static Result<bool> GetAnswer(Task<Result<bool>> question)
     {
-        GpuVolume volume = row.Volume.Volume;
-        int start = effects.Bytes.Count;
-        CollectionsMarshal.SetCount(effects.Bytes, start + rowBytes);
-        Span<byte> pointRow = CollectionsMarshal.AsSpan(effects.Bytes)[start..];
-        pointRow.Clear();
-        MemoryMarshal.Write(pointRow, in volume);
-        effects.Shaders.Add(row.Shader);
-        return pointRow[Unsafe.SizeOf<GpuVolume>()..];
+        if (question.IsCompletedSuccessfully)
+            return question.Result;
+
+        return Result.Failure(question.Exception?.InnerException?.Message ?? "the question was canceled.");
+    }
+
+    // Adds the row of one effect material of volume, and counts it in order. It adds none while the material loads or
+    // the compiler has not told the contracts of its shader.
+    private void AddEffect(in RenderFrame frame, MaterialInstance effect, in PostVolume volume, ref int order)
+    {
+        if (
+            effect.Handle == AssetHandle<Material>.None
+            || !_materials.TryGetParams(effect, out ShaderTypeArgument shader, out ReadOnlySpan<byte> packed)
+            || !TryGetContracts(frame, shader, out bool isPoint, out bool isPixel)
+        )
+        {
+            return;
+        }
+
+        Row row = new(shader.Module.Id, shader.Type, order++, volume, effect, isPixel, default);
+        if (!isPoint)
+            _cameraRows.Add(row);
+        else if (packed.Length <= PointParamsBytes)
+            _pointRows.Add(row);
+        else if (_tooLarge.Add(row.Shader))
+        {
+            _log.Error(
+                $"The point effect {row.Name} has params of {packed.Length} bytes, more than the {PointParamsBytes} "
+                    + "that the contract allows; it does not apply."
+            );
+        }
     }
 
     // Gets whether shader implements the point effect contract and the pixel effect contract.
-    // False until the compiler tells both. The first ask starts the questions.
-    private bool TryGetContracts(ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
+    // False until the compiler tells both. The first ask starts the questions. A question that failed reads as no, and
+    // the frame is told: the params of a camera effect still apply, but a point effect or a pixel effect does not.
+    private bool TryGetContracts(in RenderFrame frame, ShaderTypeArgument shader, out bool isPoint, out bool isPixel)
     {
-        if (!_contracts.TryGetValue(shader, out (Task<Result<bool>> Point, Task<Result<bool>> Pixel) asked))
+        if (
+            !_contracts.TryGetValue(
+                shader,
+                out (Task<Result<bool>> Point, Task<Result<bool>> Pixel, string Failure) asked
+            )
+        )
         {
             asked = (
                 _compiler.ReflectConformsAsync(shader, "IPointEffect", CancellationToken.None),
-                _compiler.ReflectConformsAsync(shader, "IPixelEffect", CancellationToken.None)
+                _compiler.ReflectConformsAsync(shader, "IPixelEffect", CancellationToken.None),
+                $"The contracts of the effect {shader.Type} are not known"
             );
             _contracts[shader] = asked;
         }
 
-        Task<Result<bool>> point = asked.Point;
-        Task<Result<bool>> pixel = asked.Pixel;
         isPoint = false;
         isPixel = false;
-        if (point.IsCompletedSuccessfully)
-            isPoint = point.Result is { Ok: true, Value: true };
+        if (!asked.Point.IsCompleted || !asked.Pixel.IsCompleted)
+            return false;
 
-        if (pixel.IsCompletedSuccessfully)
-            isPixel = pixel.Result is { Ok: true, Value: true };
+        // Only the end of the run cancels a question, and that is no failure of the shader.
+        if (asked.Point.IsCanceled || asked.Pixel.IsCanceled)
+            return false;
 
-        return point.IsCompleted && pixel.IsCompleted;
+        Result<bool> point = GetAnswer(asked.Point);
+        Result<bool> pixel = GetAnswer(asked.Pixel);
+        if (!point.Ok || !pixel.Ok)
+            frame.Fail(RenderFailureKind.Shader, asked.Failure, point.Ok ? pixel.Error : point.Error);
+
+        isPoint = point is { Ok: true, Value: true };
+        isPixel = pixel is { Ok: true, Value: true };
+
+        return true;
+    }
+
+    // Adds the row of row's volume to the rows of the view, and returns its bytes after the
+    // GpuVolume, cleared, for the params.
+    private Span<byte> AddPointRow(in Row row, int rowBytes)
+    {
+        GpuVolume volume = row.Volume.Volume;
+        int start = _viewPointRows.Count;
+        CollectionsMarshal.SetCount(_viewPointRows, start + rowBytes);
+        Span<byte> pointRow = CollectionsMarshal.AsSpan(_viewPointRows)[start..];
+        pointRow.Clear();
+        MemoryMarshal.Write(pointRow, in volume);
+        _viewPointShaders.Add(row.Shader);
+
+        return pointRow[Unsafe.SizeOf<GpuVolume>()..];
     }
 
     // One effect material of one volume, or one Ecs.Components.Ambiance: its shader, or
-    // ViewPointEffects.AmbianceRows for an ambiance, its place in the world's order, its volume, the
-    // material, whether it is a pixel effect, and the values of an ambiance.
-    private readonly record struct Row(
+    // ViewPointEffects.AmbianceRows for an ambiance, its name for the log, its place in the world's order, its volume,
+    // the material, whether it is a pixel effect, and the values of an ambiance.
+    internal readonly record struct Row(
         ulong Shader,
+        string Name,
         int Order,
         PostVolume Volume,
         MaterialInstance Effect,
@@ -387,7 +451,25 @@ public sealed class VolumeEffects
 }
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of one of Core's views, which the renderer drew, with the transparency's
-/// layers, Core's world on the GPU this frame, for the world's light and ambiance, and the view's point effects.
+/// The effects of the world's volumes in one frame, for the view step.
 /// </summary>
-public readonly record struct VolumesViewInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);
+/// <param name="CameraRows">The pixel effects and the camera effects, the lowest priority first.</param>
+/// <param name="PointRows">
+/// The point effects. The rows of one effect shader are together, the lowest priority first.
+/// </param>
+internal readonly record struct WorldEffects(List<VolumeEffects.Row> CameraRows, List<VolumeEffects.Row> PointRows);
+
+/// <summary>
+/// What the view step takes: one of Core's views, and the effects of the world's volumes, or null in a frame in which
+/// the world step did not end.
+/// </summary>
+internal readonly record struct CameraViewInputs(RenderView View, WorldEffects? Effects);
+
+/// <summary>
+/// What the surfaces step takes: the G-buffer of one of Core's views, Core's world, and the view with its effects.
+/// </summary>
+/// <remarks>
+/// The renderer drew the G-buffer, with the transparency's layers. The world gives its light and its ambiance, and the
+/// step reads the point effects of the view.
+/// </remarks>
+internal readonly record struct VolumeSurfaceInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);

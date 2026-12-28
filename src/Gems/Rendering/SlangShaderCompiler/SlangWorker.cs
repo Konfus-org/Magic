@@ -5,7 +5,7 @@ using Magic.Utils;
 namespace Magic.SlangShaderCompiler;
 
 /// <summary>
-/// One compiler of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
+/// One worker of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
 /// and a session for each optimization level that keeps the modules it loaded for the next compile.
 /// </summary>
 /// <remarks>
@@ -60,12 +60,12 @@ internal sealed class SlangWorker : Disposable
 
     /// <summary>
     /// Loads into the session at <paramref name="optimization"/> each of <paramref name="modules"/> that it has not
-    /// loaded yet; or the first module that does not compile. The worker's thread.
+    /// loaded yet; or the first module that does not compile.
     /// </summary>
     /// <remarks>
     /// The session owns the modules, and frees them with itself. Modules that later compiles share, such as the heap,
     /// load one time for each worker. A session that loaded another text of a module, or that a module did not compile
-    /// in, goes for a new one, because what imports that module can change with it.
+    /// in, goes for a new one, because what imports that module can change with it. The worker's thread.
     /// </remarks>
     public unsafe Result<LoadedSession> LoadModules(
         ShaderOptimization optimization,
@@ -119,7 +119,7 @@ internal sealed class SlangWorker : Disposable
             {
                 Drop(optimization);
 
-                return Result.Failure($"{source.Path} does not compile:\n{messages}");
+                return Result.Failure($"{source.Path} did not compile:\n{messages}");
             }
 
             session.Modules[source.Path] = (source.Source, (nint)module);
@@ -233,10 +233,8 @@ internal sealed class SlangWorker : Disposable
             Slang.Release((void*)_globalSession);
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> and gives its result to <paramref name="done"/>. It makes the global session first,
-    /// if the thread has none yet. The worker's thread.
-    /// </summary>
+    // Runs work and gives its result to done. It makes the global session first, if the thread has none yet. The
+    // worker's thread.
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
@@ -250,7 +248,7 @@ internal sealed class SlangWorker : Disposable
                 _globalSession = (nint)Slang.CreateGlobalSession();
 
             if (_globalSession == 0)
-                done.SetResult(Result.Failure("the Slang compiler could not start."));
+                done.SetResult(Result.Failure("the Slang compiler did not start."));
             else
                 done.SetResult(work(this));
         }

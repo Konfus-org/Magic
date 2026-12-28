@@ -1,17 +1,15 @@
-using Magic.Projects;
+using Magic.Gem;
+using Magic.Input;
 using Magic.Samples.Code.Scripts;
 
 namespace Magic.Samples.Code;
 
-/// <summary>
-/// The samples' gem, which their code is: their scripts, and the day that the console holds, which the scripts take.
-/// </summary>
 public static class Registration
 {
     public static void Register(GemDescription gem) =>
-        gem.Settings(Contracts.Default.Day, "Day")
-            .Script<CameraController>()
-            .Script<DayCycle>()
+        gem.Settings(JsonTypes.Default.Day, "Day")
+            .Script(static services => new CameraController(services.Find<IInput>()))
+            .Script(static services => new DayCycle(services.Get<Day>()))
             .Script<Flicker>()
             .Script<Glide>()
             .Script<SlideCycle>()

@@ -33,12 +33,11 @@ public record struct GpuDirectionalLight
     /// <summary>
     /// The row of the directional light, without the views of its shadow, which a gem adds.
     /// </summary>
-    public static GpuDirectionalLight From(in Sun sun) =>
+    public static GpuDirectionalLight Create(in Sun sun) =>
         new()
         {
             // premultiply color by illuminance
             Color = new Vector4(sun.Illuminance, 1),
-            // direction is negated to be ready for N.L
             DirectionToLight = sun.DirectionToLight,
             ShadowDepthBias = DefaultShadowDepthBias,
             ShadowNormalBias = DefaultShadowNormalBias,

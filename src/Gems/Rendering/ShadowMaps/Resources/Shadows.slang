@@ -7,7 +7,7 @@
 // of crates/bevy_pbr/src/render/utils.wesl) are in Core/Noise.slang.
 //
 // Changes from the source:
-// - Magic has no cube textures, no texture arrays and no comparison samplers. So each shadow view has a 2D depth
+// - Magic has no cube textures, no texture arrays and no comparison samplers. So each caster view has a 2D depth
 //   texture of its own, and the constants hold the heap id of each: for each clustered light its six cube faces or
 //   its spot map. A light that has no map (beyond the gem's count) is unshadowed.
 // - The cube filters read each face with the 2x2 gather of sample_shadow_map_hardware
@@ -32,7 +32,7 @@
 // - Each sample of a point light's PCSS compares with the depth of the receiver's plane along its own direction
 //   (get_receiver_plane_depth), not with the receiver's one depth: the receiver plane depth bias of Isidoro 2006, as
 //   MJP's Shadows sample does it for cascades.
-// - A rect light casts a shadow, which Bevy's does not: fetch_point_shadow takes it as a point light at the centre of
+// - A rect light casts a shadow, which Bevy's does not: fetch_point_shadow takes it as a point light at the center of
 //   its rectangle. Its soft_shadow_size is the radius of a disc with the area of the rectangle, and its cube face
 //   projection comes from get_cube_face_projection of DeferredRendering/Lights.slang, as its row holds its rotation in
 //   light_custom_data. The soft shadow of a large rectangle lets a little light under a wall that stands on a floor:
@@ -48,6 +48,7 @@ module "ShadowMaps/Shadows";
 import Magic.Core.Noise;
 import Magic.Core.Math;
 import Magic.Core.Heap;
+import Magic.Core.Pass;
 import DeferredRendering.Lights;
 import DeferredRendering.ShadowSampling;
 
@@ -65,7 +66,7 @@ public struct GpuShadowLight
     public TextureRef faces[6];
 }
 
-// The twin of ShadowConstants in Constants.cs: what the pass of the surfaces' shadows reads of the shadow maps.
+// The twin of ShadowConstants in ShadowConstants.cs: what the pass of the surfaces' shadows reads of the shadow maps.
 public struct ShadowConstants
 {
     // Linear and clamped: the gathers of the comparisons and the depth of the blocker search.
@@ -92,12 +93,6 @@ struct CubeFaceUv
 {
     uint face;
     float2 uv;
-}
-
-ShadowConstants load_shadow_constants(ShadowsRef shadows)
-{
-    BufferRef buffer = { shadows.id };
-    return buffer.Load<ShadowConstants>(0u);
 }
 
 // The depth map of a face of a point light's cube. It picks one item of the array that the shader holds by value, with
@@ -157,15 +152,19 @@ float sample_shadow_cubemap_hardware(GpuShadowLight maps, SamplerRef shadow_samp
 
 /// Performs one sample of the blocker search. This variation of the blocker
 /// search function is for point and spot lights.
-float2 search_for_blockers_in_shadow_cubemap_hardware(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
+float2 search_for_blockers_in_shadow_cubemap_hardware(
+    GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
 {
     CubeFaceUv face = cube_face_uv(light_local);
     return search_for_blockers_in_shadow_map_hardware(get_face_map(maps, face.face), shadow_sampler, face.uv, depth);
 }
 
-float sample_shadow_cubemap_at_offset(float2 position, float coeff, float3 x_basis, float3 y_basis, GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth)
+float sample_shadow_cubemap_at_offset(
+    float2 position, float coeff, float3 x_basis, float3 y_basis, GpuShadowLight maps, SamplerRef shadow_sampler,
+    float3 light_local, float depth)
 {
-    return sample_shadow_cubemap_hardware(maps, shadow_sampler, light_local + position.x * x_basis + position.y * y_basis, depth) * coeff;
+    return sample_shadow_cubemap_hardware(
+        maps, shadow_sampler, light_local + position.x * x_basis + position.y * y_basis, depth) * coeff;
 }
 
 /// This more or less does what Castano13 does, but in 3D space. Castano13 is
@@ -173,7 +172,9 @@ float sample_shadow_cubemap_at_offset(float2 position, float coeff, float3 x_bas
 /// bilinear filtering hardware to reduce the number of samples needed. This
 /// trick doesn't apply to cubemaps, so we manually apply a Gaussian filter over
 /// the standard 8xMSAA pattern instead.
-float sample_shadow_cubemap_gaussian(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float scale, float distance_to_light)
+float sample_shadow_cubemap_gaussian(
+    GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float depth, float scale,
+    float distance_to_light)
 {
     // Create an orthonormal basis so we can apply a 2D sampling pattern to a
     // cubemap.
@@ -182,14 +183,18 @@ float sample_shadow_cubemap_gaussian(GpuShadowLight maps, SamplerRef shadow_samp
     float sum = 0.0;
     [unroll]
     for (uint i = 0u; i < 8u; i++)
-        sum += sample_shadow_cubemap_at_offset(D3D_SAMPLE_POINT_POSITIONS[i], D3D_SAMPLE_POINT_COEFFS[i], basis[0], basis[1], maps, shadow_sampler, light_local, depth);
+        sum += sample_shadow_cubemap_at_offset(
+            D3D_SAMPLE_POINT_POSITIONS[i], D3D_SAMPLE_POINT_COEFFS[i], basis[0], basis[1], maps, shadow_sampler,
+            light_local, depth);
     return sum;
 }
 
 // Bevy's SHADOW_FILTER_METHOD_GAUSSIAN, its default.
-float sample_shadow_cubemap(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth)
+float sample_shadow_cubemap(
+    GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth)
 {
-    return sample_shadow_cubemap_gaussian(maps, shadow_sampler, light_local, depth, POINT_SHADOW_SCALE, distance_to_light);
+    return sample_shadow_cubemap_gaussian(
+        maps, shadow_sampler, light_local, depth, POINT_SHADOW_SCALE, distance_to_light);
 }
 
 // The reversed depth of a point of a cube face, from its distance along the face's axis and the lower-right 2x2
@@ -233,7 +238,9 @@ float get_receiver_plane_depth(float3 direction, float3 receiver, float3 normal,
 ///
 /// A good overview of the technique:
 /// <https://medium.com/@varunm100/soft-shadows-for-mobile-ar-9e8da2e6f4ba>
-float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth, float light_size, float3 surface_normal, float4 projection, float2 frag_coord_xy, uint frame)
+float sample_shadow_cubemap_pcss(
+    GpuShadowLight maps, SamplerRef shadow_sampler, float3 light_local, float distance_to_light, float depth,
+    float light_size, float3 surface_normal, float4 projection, float2 frag_coord_xy, uint frame)
 {
     // Magic: Bevy's search_for_blockers_in_shadow_cubemap is as wide as the light and has a fixed pattern.
     // A blocker very near the light, such as a lantern's own frame, shadows the receiver from a wider angle than
@@ -250,7 +257,9 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
     {
         float2 search_offset = mul(SpiralOffsets[i], rotation_matrix);
         float3 direction = light_local + search_offset.x * search_basis[0] + search_offset.y * search_basis[1];
-        blockers += search_for_blockers_in_shadow_cubemap_hardware(maps, shadow_sampler, direction, get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth));
+        blockers += search_for_blockers_in_shadow_cubemap_hardware(
+            maps, shadow_sampler, direction,
+            get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth));
     }
 
     float z_blocker = blockers.y == 0.0 ? 0.0 : blockers.x / blockers.y;
@@ -284,17 +293,21 @@ float sample_shadow_cubemap_pcss(GpuShadowLight maps, SamplerRef shadow_sampler,
     {
         float2 sample_offset = mul(SpiralOffsets[j], rotation_matrix) * POINT_SHADOW_TEMPORAL_OFFSET_SCALE;
         float3 direction = light_local + sample_offset.x * filter_basis[0] + sample_offset.y * filter_basis[1];
-        sum += sample_shadow_cubemap_hardware(maps, shadow_sampler, direction, get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth)) * 0.125;
+        sum += sample_shadow_cubemap_hardware(
+            maps, shadow_sampler, direction,
+            get_receiver_plane_depth(direction, light_local, surface_normal, projection, depth)) * 0.125;
     }
     return sum;
 }
 
-public float fetch_point_shadow(ShadowsRef shadows, uint light_id, GpuLight light, float4 frag_position, float3 surface_normal, float2 frag_coord_xy, uint frame)
+public float fetch_point_shadow(
+    ShadowsRef shadows, uint light_id, GpuLight light, float4 frag_position, float3 surface_normal,
+    float2 frag_coord_xy, uint frame)
 {
     if (shadows.id == 0u)
         return 1.0;
 
-    ShadowConstants constants = load_shadow_constants(shadows);
+    ShadowConstants constants = LoadConstants<ShadowConstants>(shadows.id);
     GpuShadowLight maps = constants.lights[light_id];
     if (maps.faces[0].id == 0u)
         return 1.0;
@@ -316,7 +329,8 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, GpuLight ligh
     // Magic: the bias moves the point toward the light, never past half the way to it. A surface nearer to the light
     // than twice the bias, such as a lantern's glass round its flame, would else be moved onto the light, where the
     // largest axis below is 0 and the depth divides by it into an infinity or a NaN.
-    float3 depth_offset = min(light.shadow_depth_bias, 0.5 * length(surface_to_light)) * normalize(surface_to_light.xyz);
+    float3 depth_offset = min(light.shadow_depth_bias, 0.5 * length(surface_to_light))
+        * normalize(surface_to_light.xyz);
     float3 offset_position = frag_position.xyz + normal_offset + depth_offset;
 
     // similar largest-absolute-axis trick as above, but now with the offset fragment position
@@ -330,18 +344,22 @@ public float fetch_point_shadow(ShadowsRef shadows, uint light_id, GpuLight ligh
 
     // If soft shadows are enabled, use the PCSS path. Magic's frag_ls is already left-handed, as a cube is.
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_cubemap_pcss(maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, surface_normal, projection, frag_coord_xy, frame);
+        return sample_shadow_cubemap_pcss(
+            maps, constants.sampler, frag_ls, distance_to_light, depth, light.soft_shadow_size, surface_normal,
+            projection, frag_coord_xy, frame);
 
     // Do the lookup, using PCF and comparison.
     return sample_shadow_cubemap(maps, constants.sampler, frag_ls, distance_to_light, depth);
 }
 
-public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light, float4 frag_position, float3 surface_normal, float near_z, float2 frag_coord_xy, uint frame)
+public float fetch_spot_shadow(
+    ShadowsRef shadows, uint light_id, GpuLight light, float4 frag_position, float3 surface_normal, float near_z,
+    float2 frag_coord_xy, uint frame)
 {
     if (shadows.id == 0u)
         return 1.0;
 
-    ShadowConstants constants = load_shadow_constants(shadows);
+    ShadowConstants constants = LoadConstants<ShadowConstants>(shadows.id);
     TextureRef shadow_map = constants.lights[light_id].faces[0];
     if (shadow_map.id == 0u)
         return 1.0;
@@ -353,12 +371,14 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light
 
     // Bevy's extraction scales the normal bias: by the texel size of the map at 1 world unit from the light,
     // 2 * tan(outer angle) / its width, and by sqrt(2) for the worst-case diagonal offset.
-    float shadow_normal_bias = light.shadow_normal_bias * (2.0 * light.spot_light_tan_angle / float(shadow_map.GetSize(0u).x)) * Sqrt2;
+    float shadow_normal_bias = light.shadow_normal_bias
+        * (2.0 * light.spot_light_tan_angle / float(shadow_map.GetSize(0u).x)) * Sqrt2;
 
     // Magic's view matrix z axis is the spot's direction, where Bevy's is the reverse of transform.forward().
     float3 fwd = spot_dir;
     float distance_to_light = dot(-fwd, surface_to_light);
-    float3 offset_position = -surface_to_light + (light.shadow_depth_bias * normalize(surface_to_light)) + (surface_normal.xyz * shadow_normal_bias) * distance_to_light;
+    float3 offset_position = -surface_to_light + (light.shadow_depth_bias * normalize(surface_to_light))
+        + (surface_normal.xyz * shadow_normal_bias) * distance_to_light;
 
     float3x3 light_inv_rot = GetOrthonormalBasis(fwd);
 
@@ -379,7 +399,9 @@ public float fetch_spot_shadow(ShadowsRef shadows, uint light_id, GpuLight light
 
     // If soft shadows are enabled, use the PCSS path.
     if (light.soft_shadow_size > 0.0)
-        return sample_shadow_map_pcss(shadow_map, constants.sampler, shadow_uv, depth, frag_coord_xy, frame, SPOT_SHADOW_TEXEL_SIZE, light.soft_shadow_size);
+        return sample_shadow_map_pcss(
+            shadow_map, constants.sampler, shadow_uv, depth, frag_coord_xy, frame, SPOT_SHADOW_TEXEL_SIZE,
+            light.soft_shadow_size);
 
     return sample_shadow_map(shadow_map, constants.sampler, shadow_uv, depth);
 }

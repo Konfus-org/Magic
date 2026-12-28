@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Runs Magic on a project for an agent: names its window for the session, sends it console lines, and ends the run at
+Runs Magic on a project for an agent: names its window for the session, sends it CLI lines, and ends the run at
 its time limit. Agents start Magic only through this script and the scripts that run Magic themselves.
 
 .DESCRIPTION
@@ -19,7 +19,7 @@ The build configuration whose Magic runs: Debug, Optimize or Release. Use Releas
 The project to run: a .magic file or the folder holding one, relative to the repository root.
 
 .PARAMETER Commands
-Console lines sent once the run starts. `help` in a run lists them.
+CLI lines sent once the run starts. `help` in a run lists them.
 
 .PARAMETER Headless
 Runs without a window, and ends the run at the first error logged.
@@ -32,8 +32,8 @@ Settings that the run starts with, as `Category.Member=value`, such as `Renderin
 with `--configure`.
 
 .PARAMETER Verbosity
-The lowest level that the log prints: Verbose, Info, Warn, Error or Critical. Left out, the log prints from Info. Magic
-gets it with `--verbosity`.
+The lowest level that the log prints: Verbose, Info, Warn, Error or Critical. Info when not given. Magic gets it with
+`--verbosity`.
 
 .PARAMETER Display
 The display that the window opens on, by its place in SDL's list of displays, where the main display is first. The
@@ -41,7 +41,7 @@ default, 1, is the display after the main one, so that the run does not cover th
 window opens on the main one.
 
 .PARAMETER Name
-The window's name: the worktree's branch, the session's name, when left out; on a detached HEAD, the worktree's folder
+The window's name: the worktree's branch, the session's name, when not given; on a detached HEAD, the worktree's folder
 name and the short commit. A window with no name stops the run with an error.
 
 .EXAMPLE
@@ -97,12 +97,14 @@ if ($Headless) {
     # The window opens on -Display, behind the window that has the focus, so that it does not interrupt the user's work.
     # SDL reads the hint from the environment, and Magic inherits it.
     $Configure += "Window.Display=$Display"
+    # A window that a person looks at keeps its title bar and leaves the terminal in reach.
+    if (-not ($Configure -match '^Window\.Mode=')) { $Configure += 'Window.Mode=Maximized' }
     $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 }
 if ($Verbosity) { $arguments += @('--verbosity', $Verbosity) }
 if ($Configure.Count -gt 0) { $arguments += @('--configure') + ($Configure | ForEach-Object { "`"$_`"" }) }
 
-# Magic runs with its console lines, its output and its log in files, so a run still going after -Seconds can be
+# Magic runs with its CLI lines, its output and its log in files, so a run still going after -Seconds can be
 # killed. The log is shown as it comes; the output is written once the run ends.
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("Run-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -145,6 +147,6 @@ try {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 
-if ($killed) { Write-Host "The run was still going after $Seconds s, so it was ended." }
+if ($killed) { Write-Host "FAILED: Magic was still going after $Seconds s, so it was killed." }
 elseif ($code -ne 0) { Write-Host "FAILED: Magic exited $code" }
 exit $code

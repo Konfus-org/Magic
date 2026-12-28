@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests of the ImGuiDebugUI gem: one class each. The tests of the units that call Dear ImGui run
+       one after another (ImGuiContexts). -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- The units read and write the structs of Dear ImGui, which hold pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MagicRoot)src/Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
+    <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
+  </ItemGroup>
+  <!-- In a run, the load context of the gem finds its native library in its runtimes folder. The tests have no such
+       context, so they need the library beside the assembly. -->
+  <Target Name="CopyNativeLibrariesBesideTheTests" AfterTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <_NativeBesideTheTests Include="$(OutDir)runtimes/$(MagicNativeRid)/native/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_NativeBesideTheTests)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

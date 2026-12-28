@@ -9,30 +9,20 @@ namespace Magic.SdlPlatform;
 /// <remarks>
 /// Headless, it keeps its text to itself. The platform thread gives the OS what the game thread sets.
 /// </remarks>
-public sealed class Clipboard : IClipboard
+internal sealed class Clipboard(WindowHandoff handoff, Threads threads) : IClipboard
 {
-    private readonly SdlWindow _sdl;
-
-    private readonly Threads _threads;
-
-    internal Clipboard(SdlWindow sdl, Threads threads)
-    {
-        _sdl = sdl;
-        _threads = threads;
-    }
-
     /// <summary>
     /// What the window's clipboard holds, as its last event said; headless, only what was set here.
     /// </summary>
-    public unsafe string Text
+    public string Text
     {
-        get => Volatile.Read(ref _sdl.Clipboard);
+        get => Volatile.Read(ref handoff.Clipboard);
         set
         {
-            SdlWindow.ThrowIfNotOnGame(_threads);
-            Volatile.Write(ref _sdl.Clipboard, value);
-            if (_sdl.Pointer != null)
-                Volatile.Write(ref _sdl.ClipboardToSet, value);
+            WindowHandoff.ThrowIfNotOnGame(threads);
+            Volatile.Write(ref handoff.Clipboard, value);
+            if (handoff.HasWindow)
+                Volatile.Write(ref handoff.ClipboardToSet, value);
         }
     }
 }

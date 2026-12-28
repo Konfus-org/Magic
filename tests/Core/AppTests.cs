@@ -1,18 +1,22 @@
 using Magic.Projects;
+using Magic.Testing;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests;
 
 /// <summary>
-/// The run of an app ends on an exit, a restart, a new project and a new mode. The next run gets a new lifetime,
-/// unless the process exits. An exit waits for the work that must finish.
+/// The run of an app ends on an exit, a restart, a new project and a new mode.
 /// </summary>
+/// <remarks>
+/// The next run gets a new lifetime, unless the process exits. An exit waits for the work that must finish.
+/// </remarks>
 public sealed class AppTests
 {
     [Fact]
     public void ExitEndsTheRun()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.Exit();
 
@@ -22,7 +26,7 @@ public sealed class AppTests
     [Fact]
     public void RestartEndsTheRun()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.Restart();
 
@@ -32,7 +36,7 @@ public sealed class AppTests
     [Fact]
     public void RestartDoesNotEndTheProcess()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.Restart();
 
@@ -42,7 +46,7 @@ public sealed class AppTests
     [Fact]
     public void TheRunAfterARestartHasANewLifetime()
     {
-        using App app = new();
+        using App app = CreateApp();
         app.Restart();
 
         app.Start();
@@ -53,7 +57,7 @@ public sealed class AppTests
     [Fact]
     public void TheRunAfterAnExitIsEnded()
     {
-        using App app = new();
+        using App app = CreateApp();
         app.Exit();
 
         app.Start();
@@ -64,7 +68,7 @@ public sealed class AppTests
     [Fact]
     public void ANewProjectEndsTheRun()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.Project = CreateProject("First.magic");
 
@@ -74,7 +78,8 @@ public sealed class AppTests
     [Fact]
     public void TheSameProjectFileDoesNotEndTheRun()
     {
-        using App app = new() { Project = CreateProject("First.magic") };
+        using App app = CreateApp();
+        app.Project = CreateProject("First.magic");
         app.Start();
 
         app.Project = CreateProject("First.magic");
@@ -85,7 +90,7 @@ public sealed class AppTests
     [Fact]
     public void ANewModeEndsTheRun()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.IsHeadless = true;
 
@@ -95,7 +100,7 @@ public sealed class AppTests
     [Fact]
     public void TheNameIsTheNameOfTheProjectWhenNoneIsGiven()
     {
-        using App app = new();
+        using App app = CreateApp();
 
         app.Project = CreateProject("First.magic");
 
@@ -105,7 +110,8 @@ public sealed class AppTests
     [Fact]
     public void AGivenNameTakesThePlaceOfTheNameOfTheProject()
     {
-        using App app = new() { Project = CreateProject("First.magic") };
+        using App app = CreateApp();
+        app.Project = CreateProject("First.magic");
 
         app.Name = "my run";
 
@@ -115,7 +121,7 @@ public sealed class AppTests
     [Fact]
     public void ExitWaitsForWorkThatMustFinish()
     {
-        using App app = new();
+        using App app = CreateApp();
         using MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
 
         app.Exit();
@@ -126,7 +132,7 @@ public sealed class AppTests
     [Fact]
     public void ExitGoesOnWhenTheWorkThatMustFinishEnds()
     {
-        using App app = new();
+        using App app = CreateApp();
         MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
         app.Exit();
 
@@ -134,6 +140,9 @@ public sealed class AppTests
 
         Assert.True(app.Lifetime.IsCancellationRequested);
     }
+
+    // The clock stands still, so no time limit of the exit passes.
+    private static App CreateApp() => new(new FakeTime(), _ => { }, new Log(new FakeTime()));
 
     private static Project CreateProject(string path) =>
         new()

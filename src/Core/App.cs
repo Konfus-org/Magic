@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Platform;
@@ -17,6 +17,13 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable
 {
+    private readonly TimeProvider _time;
+
+    // Ends the process at once, with a code.
+    private readonly Action<int> _exitProcess;
+
+    private readonly Log _log;
+
     // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
 
@@ -34,14 +41,19 @@ public sealed class App : Disposable
     private bool _isExitAsked;
 
     // After Exit, fires at the next time limit of an open MustFinish.
-    private readonly Timer _mustFinishLimit;
+    private readonly ITimer _mustFinishLimit;
 
-    internal App()
+    internal App(TimeProvider time, Action<int> exitProcess, Log log)
     {
+        _time = time;
+        _exitProcess = exitProcess;
+        _log = log;
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
-        _mustFinishLimit = Track(new Timer(_ => ContinueExit()));
+        _mustFinishLimit = Track(
+            time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+        );
     }
 
     /// <summary>
@@ -88,8 +100,11 @@ public sealed class App : Disposable
     public IWindow? Window { get; internal set; }
 
     /// <summary>
-    /// The app that started Magic, or null when Magic runs alone. <c>--owner</c> on the command line sets it.
+    /// The app that started Magic, or null when Magic runs alone.
     /// </summary>
+    /// <remarks>
+    /// <c>--owner</c> on the command line sets it.
+    /// </remarks>
     public AppOwner? Owner { get; internal set; }
 
     /// <summary>
@@ -114,7 +129,7 @@ public sealed class App : Disposable
     }
 
     /// <summary>
-    /// A token that is cancelled when the run ends.
+    /// A token that is canceled when the run ends.
     /// </summary>
     /// <remarks>
     /// The run ends on <see cref="Exit"/>, a restart, a new project, a new mode, or an error under
@@ -125,30 +140,29 @@ public sealed class App : Disposable
     // True after Exit: the process ends when the run ends.
     internal bool IsExiting => _exiting.IsCancellationRequested;
 
-    // Pumps the OS events on the platform thread while the run lasts. The gem that provides it owns it.
-    internal IPlatform? Platform { get; set; }
-
     /// <summary>
     /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
     /// disposed and nothing is saved.
     /// </summary>
-    public static void ExitNow(string asker)
+    public void ExitNow(string asker)
     {
-        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        Environment.Exit(0);
+        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        _exitProcess(0);
     }
 
     /// <summary>
-    /// Ends the run and then the process. While a <see cref="MustFinish"/> is open, the exit waits until the last one
-    /// ends or passes its time limit.
+    /// Ends the run and then the process.
     /// </summary>
+    /// <remarks>
+    /// While a <see cref="MustFinish"/> is open, the exit waits until the last one ends or passes its time limit.
+    /// </remarks>
     public void Exit()
     {
         lock (_mustFinishLock)
         {
             if (_mustFinish.Length > 0 && !_isExitAsked)
             {
-                Log.Info(
+                _log.Info(
                     $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
                     onScreen: true
                 );
@@ -161,17 +175,21 @@ public sealed class App : Disposable
     }
 
     /// <summary>
-    /// Ends the run. Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// Ends the run.
     /// </summary>
+    /// <remarks>
+    /// Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// </remarks>
     public void Restart()
     {
         lock (_lifetimeLock)
             _lifetime.Cancel();
     }
 
-    // A MustFinish starts: an exit waits for it.
+    // A MustFinish starts: an exit waits for it, up to its limit from now.
     internal void StartMustFinish(MustFinish finish)
     {
+        finish.StartedTimestamp = _time.GetTimestamp();
         lock (_mustFinishLock)
         {
             _mustFinish = _mustFinish.Add(finish);
@@ -191,7 +209,7 @@ public sealed class App : Disposable
         ContinueExit();
     }
 
-    // Gives the next run a new Lifetime. It is already cancelled if the process exits.
+    // Gives the next run a new Lifetime. It is already canceled if the process exits.
     internal void Start()
     {
         lock (_lifetimeLock)
@@ -210,12 +228,12 @@ public sealed class App : Disposable
             if (!_isExitAsked || _exiting.IsCancellationRequested)
                 return;
 
-            long now = Stopwatch.GetTimestamp();
+            long now = _time.GetTimestamp();
             TimeSpan next = TimeSpan.MaxValue;
             ImmutableArray<MustFinish> open = _mustFinish;
             foreach (MustFinish finish in open)
             {
-                TimeSpan left = finish.Limit - Stopwatch.GetElapsedTime(finish.Started, now);
+                TimeSpan left = finish.Limit - _time.GetElapsedTime(finish.StartedTimestamp, now);
                 if (left > TimeSpan.Zero)
                 {
                     next = left < next ? left : next;
@@ -223,7 +241,12 @@ public sealed class App : Disposable
                     continue;
                 }
 
-                Log.Warn($"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s.");
+                _log.Warn(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
+                    )
+                );
                 _mustFinish = _mustFinish.Remove(finish);
             }
 

@@ -14,7 +14,11 @@
     <SlangTag>v2026.9.2</SlangTag>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SlangShaderCompiler.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <MagicBuildInfo Include="SlangTag" Value="$(SlangTag)" />
+    <MagicBuildInfo Include="ShadersFolder" Value="$(MagicShadersFolder)" />
   </ItemGroup>
   <!-- The compiler alone, built from source: no tools, tests, examples, language server, interpreter, runtime or
        GPU layer, and no glslang or LLVM, as SPIR-V is emitted directly. Its API is C++ interfaces, which the generator

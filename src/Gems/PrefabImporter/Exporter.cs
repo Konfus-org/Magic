@@ -18,14 +18,10 @@ namespace Magic.PrefabImporter;
 /// <remarks>
 /// A part that places a prefab is written with the handle of that prefab, and without the parts that the prefab
 /// brings. A field of a component that holds the default of its type is left out, unless the export asks for the
-/// defaults. A tag that this run has no name for is left out.
+/// defaults. A tag that this run has no name for fails the export.
 /// </remarks>
-public sealed class Exporter : IAssetExporter<Prefab>
+internal sealed class Exporter(Assets assets, JsonDialect json, TagNames tagNames) : IAssetExporter<Prefab>
 {
-    private readonly Assets _assets;
-
-    internal Exporter(Assets assets) => _assets = assets;
-
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
     public async Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
@@ -44,12 +40,31 @@ public sealed class Exporter : IAssetExporter<Prefab>
             if (!entity.Ok)
                 return Result.Failure(entity.Error);
 
-            file.Append(i == 0 ? "\n        " : ",\n        ").Append(entity.Value.ToJsonString(Json.Options));
+            file.Append(i == 0 ? "\n        " : ",\n        ").Append(entity.Value.ToJsonString(json.Options));
         }
 
         file.Append("\n    ]\n}\n");
 
         return Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(file.ToString()));
+    }
+
+    // A file holds a tag by its name. A tag with no name in this run cannot be written, and to leave it out would lose
+    // it with no message.
+    private Result<JsonArray> WriteTags(Tags tags)
+    {
+        JsonArray names = [];
+        foreach (Tag tag in tags)
+        {
+            if (!tag.IsValid)
+                continue;
+
+            if (tagNames.Find(tag) is not { } name)
+                return Result.Failure($"the tag {tag.Id} has no name in this run. Add its name to the tag names.");
+
+            names.Add(name);
+        }
+
+        return Result.Success(names);
     }
 
     // The entity of a file that part is read from: its name, the prefab that it places, its tags,
@@ -68,7 +83,7 @@ public sealed class Exporter : IAssetExporter<Prefab>
         int placedParts = 0;
         if (part.Placed != AssetHandle<Prefab>.None)
         {
-            Result<Prefab> placed = await _assets.LoadAsync(part.Placed, null, cancel).ConfigureAwait(false);
+            Result<Prefab> placed = await assets.LoadAsync(part.Placed, null, cancel).ConfigureAwait(false);
             if (!placed.Ok)
                 return Result.Failure($"{part.Name} places a prefab that does not load: {placed.Error}");
 
@@ -81,19 +96,16 @@ public sealed class Exporter : IAssetExporter<Prefab>
         {
             if (component is Tags tags)
             {
-                JsonArray names = [];
-                foreach (Tag tag in tags)
-                {
-                    if (tag.GetName() is { } name)
-                        names.Add(name);
-                }
+                Result<JsonArray> names = WriteTags(tags);
+                if (!names.Ok)
+                    return Result.Failure(names.Error);
 
-                entity["tags"] = names;
+                entity["tags"] = names.Value;
 
                 continue;
             }
 
-            Result<JsonElement> written = Json.Write(component, component.GetType(), includesDefaults);
+            Result<JsonElement> written = json.Write(component, component.GetType(), includesDefaults);
             if (!written.Ok)
                 return Result.Failure($"{part.Name}'s {component.GetType().Name} was not written: {written.Error}");
 

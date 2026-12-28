@@ -1,48 +1,52 @@
 using System.Collections.Immutable;
-using System.CommandLine;
 using System.Linq;
 using System.Text.Json.Nodes;
-using Magic.CommandLine;
-using Magic.Projects;
+using Magic.CLI;
+using Magic.Gem;
 using Magic.Utils;
 
 namespace Magic.Testing;
 
 /// <summary>
-/// A run with the Cli gem, the ECS and a terminal in memory. A test enters a line and reads what the command did.
+/// A run with a world in memory (<see cref="FakeEcs"/>) whose test types lines into the CLI.
 /// </summary>
+/// <remarks>
+/// A test enters a line and reads what the command did.
+/// </remarks>
 public sealed class CliRun : Disposable
 {
     private bool _isDone;
 
     /// <summary>
-    /// Starts the run with the gems that <paramref name="gems"/> register, then the Cli gem.
+    /// Starts the run with the gems that <paramref name="gems"/> register.
     /// </summary>
     public CliRun(params ReadOnlySpan<Action<GemDescription>> gems)
         : this([], gems) { }
 
     /// <summary>
     /// Starts the run with <paramref name="assets"/> in its project and the gems that <paramref name="gems"/>
-    /// register, then the Cli gem.
+    /// register.
     /// </summary>
     public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+        : this(new TestProject { Assets = assets }, gems) { }
+
+    /// <summary>
+    /// Starts the run with <paramref name="project"/> open and the gems that <paramref name="gems"/> register.
+    /// </summary>
+    public CliRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
     {
-        Run = new TestRun(
-            assets,
-            [
-                ArchEcs.Registration.Register,
-                gem => gem.Provides<ITerminal>(_ => Terminal),
-                .. gems,
-                CommandLine.Registration.Register,
-                gem => gem.Command(_ => CreateDone()),
-            ]
-        );
+        Run = new TestRun(project, [FakeEcs.Register, .. gems, gem => gem.Command(_ => CreateDone())]);
         Track(Run);
     }
 
     public TestRun Run { get; }
 
-    public FakeTerminal Terminal { get; } = new();
+    public FakeTerminal Terminal => Run.Terminal;
+
+    /// <summary>
+    /// The errors that the run logged, as a line that fails logs one.
+    /// </summary>
+    public IReadOnlyList<string> Errors => Run.Logged.Errors;
 
     /// <summary>
     /// The last result that a command wrote, as JSON.
@@ -75,11 +79,15 @@ public sealed class CliRun : Disposable
     public ImmutableArray<string> GetColumn(string rows, string column) =>
         [.. (LastResult?[rows] as JsonArray ?? []).Select(row => (string?)row?[column] ?? string.Empty)];
 
-    private Command CreateDone()
-    {
-        Command done = new("done", "Tells the test that the line before it ended");
-        done.SetAction(_ => Volatile.Write(ref _isDone, true));
+    private Command CreateDone() =>
+        new(
+            "done",
+            "Tells the test that the line before it ended",
+            _ =>
+            {
+                Volatile.Write(ref _isDone, true);
 
-        return done;
-    }
+                return Command.Done;
+            }
+        );
 }

@@ -1,21 +1,23 @@
-using Magic.Projects;
+using Magic.Worlds;
 using Xunit;
 
 namespace Magic.Host.Tests;
 
 /// <summary>
-/// The frames of a thread: each has the next index, the real time since the one before, and a simulation time that
-/// moves by the real time, times the time scale.
+/// The frames of a thread, with their index and their times.
 /// </summary>
+/// <remarks>
+/// Each frame has the next index and the real time since the one before. Its simulation time moves by the real time,
+/// times the time scale.
+/// </remarks>
 public sealed class FrameClockTests
 {
     [Fact]
     public void EachFrameHasTheNextIndex()
     {
-        FrameClock clock = new();
-        Frame first = clock.Next(nowSec: 1, timeScale: 1);
+        Frame first = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame second = clock.Next(nowSec: 2, timeScale: 1);
+        Frame second = FrameClock.Advance(first, nowSec: 2, timeScale: 1);
 
         Assert.Equal(first.Index + 1, second.Index);
     }
@@ -23,10 +25,9 @@ public sealed class FrameClockTests
     [Fact]
     public void AFrameHasTheRealTimeSinceTheOneBefore()
     {
-        FrameClock clock = new();
-        clock.Next(nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = clock.Next(nowSec: 3, timeScale: 1);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 1);
 
         Assert.Equal(2, frame.AppDeltaSec);
     }
@@ -34,10 +35,9 @@ public sealed class FrameClockTests
     [Fact]
     public void TheSimulationMovesByTheRealTimeTimesTheTimeScale()
     {
-        FrameClock clock = new();
-        clock.Next(nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = clock.Next(nowSec: 3, timeScale: 0.5f);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0.5f);
 
         Assert.Equal(1, frame.SimDeltaSec);
     }
@@ -45,10 +45,9 @@ public sealed class FrameClockTests
     [Fact]
     public void ATimeScaleOfZeroKeepsTheSimulationStill()
     {
-        FrameClock clock = new();
-        Frame before = clock.Next(nowSec: 1, timeScale: 1);
+        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
 
-        Frame frame = clock.Next(nowSec: 3, timeScale: 0);
+        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0);
 
         Assert.Equal(before.SimSec, frame.SimSec);
     }

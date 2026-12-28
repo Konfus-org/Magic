@@ -3,9 +3,11 @@ using System.Numerics;
 namespace Magic.Graphics.Views;
 
 /// <summary>
-/// The matrices of a view, with row vectors as System.Numerics has them. The projection is reversed and has no far
-/// plane.
+/// The matrices of a view, with row vectors as System.Numerics has them.
 /// </summary>
+/// <remarks>
+/// The projection is reversed and has no far plane.
+/// </remarks>
 /// <param name="ViewFromWorld">The world to the camera, which looks along its +Z.</param>
 /// <param name="WorldFromView">The camera to the world.</param>
 /// <param name="ClipFromView">The projection, without the jitter.</param>
@@ -29,13 +31,16 @@ public readonly record struct ViewMatrices(
     /// Bevy's <c>perspective_infinite_reverse_rh</c> in Magic's left-handed space, with row vectors: depth is 1 at the
     /// near plane and 0 at infinity.
     /// </summary>
-    /// <param name="fovYRadians">The vertical field of view, in radians.</param>
+    /// <remarks>
+    /// Source: Bevy v0.20.1 (https://github.com/bevyengine/bevy).
+    /// </remarks>
+    /// <param name="verticalFieldOfView">The vertical field of view, in radians.</param>
     /// <param name="aspectRatio">The width divided by the height.</param>
-    /// <param name="zNear">Metres from the eye to the near plane.</param>
-    public static Matrix4x4 CreatePerspectiveInfiniteReverse(float fovYRadians, float aspectRatio, float zNear)
+    /// <param name="near">Metres from the eye to the near plane.</param>
+    public static Matrix4x4 CreatePerspectiveInfiniteReverse(float verticalFieldOfView, float aspectRatio, float near)
     {
-        float f = 1 / MathF.Tan(0.5f * fovYRadians);
+        float f = 1 / MathF.Tan(0.5f * verticalFieldOfView);
 
-        return new Matrix4x4(f / aspectRatio, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, zNear, 0);
+        return new Matrix4x4(f / aspectRatio, 0, 0, 0, 0, f, 0, 0, 0, 0, 0, 1, 0, 0, near, 0);
     }
 }

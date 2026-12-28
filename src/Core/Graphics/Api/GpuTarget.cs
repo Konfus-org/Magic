@@ -15,10 +15,10 @@ public enum TargetLoad : byte
 }
 
 /// <summary>
-/// One colour or depth target of a draw pass: level 0 of a texture, and what to do with what it holds.
+/// One color or depth target of a draw pass: level 0 of a texture, and what to do with what it holds.
 /// </summary>
 /// <remarks>
-/// A clear writes zero: black for colour, infinitely far for depth, as depth is reversed.
+/// A clear writes zero: black for color, infinitely far for depth, as depth is reversed.
 /// </remarks>
 public readonly record struct GpuTarget
 {

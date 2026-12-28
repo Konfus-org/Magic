@@ -1,16 +1,12 @@
-using Magic.Projects;
+using Magic.Gem;
 using Samples.ProjectName.Scripts;
 
 namespace Samples.ProjectName;
 
-/// <summary>
-/// The project's gem, which its code is. Magic loads it after the gems that the project lists.
-/// </summary>
-/// <remarks>
-/// It gives the classes of the project's C# scripts, and can give settings that the console holds. The build finds
-/// this class by its name, in the root namespace.
-/// </remarks>
 public static class Registration
 {
-    public static void Register(GemDescription gem) => gem.Json(Contracts.Default).Script<Turn>();
+    // The code of a project is a gem, which Magic loads after the gems that the project lists. It gives the classes of
+    // the project's C# scripts, and can give settings, which the CLI sets. The build finds this class by its name, in
+    // the root namespace.
+    public static void Register(GemDescription gem) => gem.Json(JsonTypes.Default).Script<Turn>();
 }

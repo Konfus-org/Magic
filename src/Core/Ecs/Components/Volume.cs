@@ -23,17 +23,20 @@ public enum VolumeShape : byte
 }
 
 /// <summary>
-/// A shape in space where the other components of the entity hold, such as a <see cref="PostProcessing"/>. With no
-/// volume, they hold everywhere, under each volume.
+/// A shape in space where the other components of the entity hold, such as a <see cref="PostProcessing"/>.
 /// </summary>
 /// <remarks>
+/// <para>
+/// With no volume, they hold everywhere, under each volume.
+/// </para>
 /// <para>
 /// The <see cref="Transform"/> of the entity places the volume: the shape at its position, turned by its rotation and
 /// stretched by its scale. A volume with no transform holds nowhere. A point takes the components fully at
 /// <see cref="BlendDistance"/> or more inside the shape, and less towards its surface, down to none at the surface.
 /// Where volumes overlap, they apply in order of <see cref="Priority"/>, the lowest first, each moving the value
 /// towards its own by its weight. The design is Unity HDRP's Volume (its global and local modes, its blend distance
-/// and priority).
+/// and priority): "Understand volumes", High Definition RP 17.0
+/// (https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/understand-volumes.html).
 /// </para>
 /// <para>
 /// A room that the sky must not light, with a soft edge 10 cm deep at its door, where the material's shader is the
@@ -54,8 +57,11 @@ public record struct Volume : IComponent
     public VolumeShape Shape;
 
     /// <summary>
-    /// Metres inside the volume's surface over which the components go from none to full. 0 makes a hard edge.
+    /// Metres inside the volume's surface over which the components go from none to full.
     /// </summary>
+    /// <remarks>
+    /// 0 makes a hard edge.
+    /// </remarks>
     public float BlendDistance;
 
     /// <summary>
@@ -87,9 +93,7 @@ public record struct Volume : IComponent
 
         float depth;
         if (shape.Shape == VolumeShape.Sphere)
-        {
             depth = (1 - (local / half).Length()) * least;
-        }
         else
         {
             Vector3 inside = half - Vector3.Abs(local);

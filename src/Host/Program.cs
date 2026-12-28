@@ -1,66 +1,107 @@
-using Magic.CommandLine;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Magic.CLI;
 using Magic.Debugging;
+using Magic.Development;
 using Magic.Files;
-using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 
 namespace Magic;
 
 internal static class Program
 {
+    // Whether a changed setting restarts the run: a Release build, which a player runs, does not restart under the
+    // player.
+#if RELEASE
+    private const bool CanRestart = false;
+#else
+    private const bool CanRestart = true;
+#endif
+
     private static int Main(string[] commandLine)
     {
-        // An exception nothing caught, on any thread, crashes, leaving a crash file.
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Assert.Now($"Unhandled exception: {e.ExceptionObject}");
+        // The log and the crash are first, so that each fault from here on is told. An exception nothing caught, on any
+        // thread, crashes, leaving a crash file.
+        TimeProvider time = TimeProvider.System;
+        Log log = new(time);
+        Folders folders = new(
+            AppContext.BaseDirectory,
+            BuildInfo.Resources.Length > 0 ? BuildInfo.Resources : null,
+            IFileSystem.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Magic")
+        );
+        Assert assert = new(folders, time, log);
+        AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
+            assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        using IDisposable loadRecording = MetricsLog.RecordLoads();
-
-        // What outlasts a run: the app, which the command line and the commands set, the settings, and the world as the
-        // last run saved it.
-        using App app = new();
-        Terminal terminal = new();
-        using Subscription terminalLog = terminal.Start();
-        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
+        // What outlasts a run too: the app, which the command line and the commands set, the settings, the native
+        // libraries, and the world as the last run saved it.
+        using App app = new(time, Environment.Exit, log);
+        using Terminal terminal = new(app, log);
+        log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
-        Settings settings = new(app, files);
-        Result read = Config.Read(commandLine, app, settings, files);
+        NativeLibraries natives = new();
+        NativePlatform platform = new(
+            RuntimeInformation.RuntimeIdentifier,
+            OperatingSystem.IsWindows() ? ".dll"
+                : OperatingSystem.IsMacOS() ? ".dylib"
+                : ".so"
+        );
+
+        // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
+        JsonDialect json = JsonDialect.CreateCore();
+        Settings settings = new(app, files, folders, json, CanRestart, log);
+        Result read = LaunchOptions.Read(commandLine, app, settings, files, json, RunProcess, log);
         if (!read.Ok)
         {
-            Log.Critical($"Couldn't run the command line: {read.Error}");
+            log.Critical($"The command line was not run: {read.Error}");
 
             return 1;
         }
 
-        // Only the command line gives the owner, which holds the input and the output to the end.
-        terminal.IsOwned = app.Owner is not null;
-
         // The runs, each all new: a typed command that asks for another project, or a restart that the user or the
         // owner asks for, ends the run, and the next run starts new.
-        Task<Result<byte[]>>? worldRestorePoint = null;
+        Task<Result<byte[]>>? restorePoint = null;
         while (true)
         {
-            if (GetExitCode(app) is { } code)
+            if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(app, settings, files, terminal, ref worldRestorePoint);
+            Run.Play(app, settings, files, folders, natives, platform, terminal, assert, time, ref restorePoint, log);
         }
     }
 
-    // The exit code of the process, or null while the app has a project to run.
-    // It is 2 at the first error under --fail-on-error. With no project, a job such as new is done, or the project
-    // did not open: 1 if an error was logged, else 0. After an exit, it is 0.
-    private static int? GetExitCode(App app)
+    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
+    // done, or the project did not open.
+    private static int? GetExitCode(App app, Log log)
     {
-        if (Log.HasFatalError)
+        if (log.HasFatalError)
         {
-            Log.Critical($"Exiting with code 2 due to logged errors. Error count: {Log.ErrorCount}");
+            log.Critical($"Exiting with code 2 due to logged errors. Error count: {log.ErrorCount}");
 
             return 2;
         }
 
         if (app.Project is null)
-            return Log.ErrorCount == 0 ? 0 : 1;
+            return log.ErrorCount == 0 ? 0 : 1;
 
         return app.IsExiting ? 0 : null;
+    }
+
+    // Runs program until it ends, and gives its exit code, or why it did not start.
+    private static Result<int> RunProcess(string program, IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            using Process process = Process.Start(program, arguments);
+            process.WaitForExit();
+
+            return Result.Success(process.ExitCode);
+        }
+        catch (Win32Exception ex)
+        {
+            return Result.Failure(ex.Message);
+        }
     }
 }

@@ -4,8 +4,8 @@ Measures the frame time of the cabin sample at held views, and compares it with 
 
 .DESCRIPTION
 One run of Magic with no frame cap, in a 1920x1080 window or full screen (-Mode), on -Display. The run holds the
-camera and the hour, and for each view of -Views it goes to the view, waits -Settle seconds and measures -Seconds
-seconds with `query stats all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
+camera and the hour, and for each view of -View it goes to the view, waits -Settle seconds and measures -MeasureSeconds
+seconds with `query metrics all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
 same three for the GPU time of a frame, and the passes that take the most GPU time in a frame. The budget is 5.0 ms in
 Debug and 2.5 ms in the other configurations (the rendering skill, The ranked rules). The script exits 1 when the 99th
 percentile frame of a view is over the budget.
@@ -23,7 +23,7 @@ drives has no stalls of the window system (docs/TOOLS.md).
 .PARAMETER Mode
 Windowed opens a 1920x1080 window. Fullscreen fills the display at its own size, without a border.
 
-.PARAMETER Views
+.PARAMETER View
 The reference views to measure, in the order of the run.
 
 .PARAMETER Hour
@@ -32,7 +32,7 @@ The time of day that the run holds, from 0 to 24.
 .PARAMETER Settle
 How many seconds pass at a view before its measurement starts, for the exposure and the histories to settle.
 
-.PARAMETER Seconds
+.PARAMETER MeasureSeconds
 How many seconds the measurement of a view lasts.
 
 .PARAMETER Top
@@ -48,7 +48,7 @@ tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 tools/Scripts/FrameBudget.ps1 -Display 0 -Mode Fullscreen
 
 .EXAMPLE
-tools/Scripts/FrameBudget.ps1 -Configuration Debug -Views cabin-trees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
+tools/Scripts/FrameBudget.ps1 -Configuration Debug -View cabin-trees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
 #>
 [CmdletBinding()]
 param(
@@ -58,13 +58,13 @@ param(
     [int] $Display = 1,
     [ValidateSet('Windowed', 'Fullscreen')]
     [string] $Mode = 'Windowed',
-    [string[]] $Views = @('cabin-room', 'cabin-outside', 'cabin-trees'),
+    [string[]] $View = @('cabin-room', 'cabin-outside', 'cabin-trees'),
     [ValidateRange(0, 24)]
     [double] $Hour = 12,
     [ValidateRange(1, 600)]
     [int] $Settle = 8,
     [ValidateRange(1, 600)]
-    [int] $Seconds = 20,
+    [int] $MeasureSeconds = 20,
     [ValidateRange(0, 100)]
     [int] $Top = 8,
     [string[]] $Configure = @()
@@ -73,10 +73,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The stats of a view print again each -Seconds seconds. So the settle time of the next view must end before they do,
-# or the log holds one more measurement than there are views.
-if ($Settle -ge $Seconds) {
-    Write-Host "FAILED: -Settle ($Settle) must be less than -Seconds ($Seconds)."
+# The metrics of a view print again each -MeasureSeconds seconds. So the settle time of the next view must end before
+# they do, or the log holds one more measurement than there are views.
+if ($Settle -ge $MeasureSeconds) {
+    Write-Host "FAILED: -Settle ($Settle) must be less than -MeasureSeconds ($MeasureSeconds)."
     exit 1
 }
 
@@ -89,18 +89,19 @@ if ($Configuration -eq 'Debug') { $budgetMs = 5.0 }
 $commands = @('wait loaded', "set player.scriptcontainer '[{`"id`":$($scene.controllerScript)}]'",
     "set Day.Hour $($Hour.ToString($invariant))")
 $known = Get-Content -Raw (Join-Path $PSScriptRoot 'ReferenceViews.json') | ConvertFrom-Json
-foreach ($view in $Views) {
-    $found = @($known | Where-Object { $_.name -eq $view })
-    if ($found.Count -eq 0) { throw "No view '$view' is in ReferenceViews.json." }
+foreach ($name in $View) {
+    $found = @($known | Where-Object { $_.name -eq $name })
+    if ($found.Count -eq 0) { throw "No view '$name' is in ReferenceViews.json." }
     $entity = $found[0].entity
     # The log of a view starts again at the view, so its one block holds only frames of the view.
-    $commands += @("go-to $entity", "wait ${Settle}s", "query stats all --every $Seconds", "wait $($Seconds + 1)s")
+    $commands += @("go-to $entity", "wait ${Settle}s", "query metrics all --every $MeasureSeconds",
+        "wait $($MeasureSeconds + 1)s")
 }
 $commands += 'exit'
 
 $settings = @("Window.Mode=$Mode", 'Window.WindowedSize=1920 1080', 'Window.MaxFrameRate=0',
     'Window.UnfocusedMaxFrameRate=0') + $Configure
-$limit = 120 + ($Views.Count * ($Settle + $Seconds + 2))
+$limit = 120 + ($View.Count * ($Settle + $MeasureSeconds + 2))
 $log = @(& (Join-Path $PSScriptRoot 'Run.ps1') -Configuration $Configuration -Seconds $limit -Display $Display `
         -Configure $settings -Commands $commands *>&1 | ForEach-Object { "$_" })
 if ($LASTEXITCODE -ne 0) {
@@ -122,7 +123,7 @@ if ($errors.Count -gt 0) {
 $pattern = '^(?<name>magic\.\S+?)(?: (?<tags>.+?))?: (?<mean>[\d.]+) ms, (?<rate>[\d.]+)/s, p99 (?<p99>[\d.]+) ms, max (?<max>[\d.]+) ms'
 $blocks = New-Object System.Collections.Generic.List[object]
 foreach ($line in $log) {
-    if ($line -like '*Stats, all, over*') { $blocks.Add((New-Object System.Collections.Generic.List[object])); continue }
+    if ($line -like '*Metrics, all, over*') { $blocks.Add((New-Object System.Collections.Generic.List[object])); continue }
     if ($blocks.Count -eq 0 -or $line -notmatch $pattern) { continue }
     $blocks[$blocks.Count - 1].Add([pscustomobject]@{
             Name = $Matches['name']; Tags = [string] $Matches['tags']
@@ -130,8 +131,8 @@ foreach ($line in $log) {
             P99 = [double]::Parse($Matches['p99'], $invariant); Max = [double]::Parse($Matches['max'], $invariant)
         })
 }
-if ($blocks.Count -ne $Views.Count) {
-    Write-Host "FAILED: the log holds $($blocks.Count) measurements for $($Views.Count) views."
+if ($blocks.Count -ne $View.Count) {
+    Write-Host "FAILED: the log holds $($blocks.Count) measurements for $($View.Count) views."
     exit 1
 }
 
@@ -142,12 +143,12 @@ $size = @($log | Where-Object { $_ -match 'Window images: \d+ of \d+x\d+' } | Se
 $hour = $Hour.ToString($invariant)
 Write-Output "Frame budget, $Configuration, $size $Mode on display $Display, hour $hour, $budgetMs ms: $gpu"
 $isOver = $false
-for ($i = 0; $i -lt $Views.Count; $i++) {
+for ($i = 0; $i -lt $View.Count; $i++) {
     $rows = $blocks[$i]
     $frame = $rows | Where-Object { $_.Name -eq 'magic.core.frame.duration' } | Select-Object -First 1
     $gpuFrame = $rows | Where-Object { $_.Name -like '*.gpu.frame.duration' } | Select-Object -First 1
     if (-not $frame -or -not $gpuFrame) {
-        Write-Host "FAILED: the measurement of $($Views[$i]) has no frame time."
+        Write-Host "FAILED: the measurement of $($View[$i]) has no frame time."
         exit 1
     }
     $verdict = 'in budget'
@@ -155,7 +156,7 @@ for ($i = 0; $i -lt $Views.Count; $i++) {
     Write-Output ([string]::Format($invariant,
             '{0}: frame {1:0.00} ms mean, {2:0.00} p99, {3:0.00} worst ({4:0} fps); ' +
             'GPU {5:0.00} ms mean, {6:0.00} p99, {7:0.00} worst: {8}',
-            $Views[$i], $frame.Mean, $frame.P99, $frame.Max, $frame.Rate,
+            $View[$i], $frame.Mean, $frame.P99, $frame.Max, $frame.Rate,
             $gpuFrame.Mean, $gpuFrame.P99, $gpuFrame.Max, $verdict))
     # A pass that runs more than one time in a frame counts each time.
     $passes = @($rows | Where-Object { $_.Name -like '*.gpu.pass.duration' } |

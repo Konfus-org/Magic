@@ -1,9 +1,9 @@
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.Samples.Code;
 
 /// <summary>
-/// The hour that the console holds the day at.
+/// The hour of the day, which the CLI can hold.
 /// </summary>
 /// <remarks>
 /// <c>set Day.Hour 12</c> holds each day cycle of the world at noon. It is state of the run and is not saved. Game

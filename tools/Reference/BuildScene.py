@@ -52,7 +52,7 @@ def project_path(view):
 
 
 def opened_domain(view):
-    """The console lines that open the domain of a view in a run of Magic: none for a view that names no domain, which
+    """The CLI lines that open the domain of a view in a run of Magic: none for a view that names no domain, which
     is in the domain that its project opens first."""
     return [f"open {view['domain']}", 'wait loaded'] if view.get('domain') else []
 
@@ -172,14 +172,14 @@ def query_light(view, hours):
     held = [[] if hour is None else [f'set Day.Hour {hour:g}', 'wait 2s'] for hour in hours]
     held[0] = opened_domain(view) + held[0]
     answers = run_queries(project_path(view),
-                          [(*lines, 'query Sky.Sun') for lines in held]
-                          + [('query Sky.Brightness',)])
+                          [(*lines, 'query Rendering.Sky.Sun') for lines in held]
+                          + [('query Rendering.Sky.Brightness',)])
     return {hour: lit_by(answers[at]['value']) for at, hour in enumerate(hours)}, answers[-1]['value']
 
 
 def set_view(domain, view, sun, brightness, pose):
     """Everything one picture changes: the camera at the pose of the view, and the light of the hour, from what
-    `query Sky.Sun` prints at it."""
+    `query Rendering.Sky.Sun` prints at it."""
     if CAMERA_NAME in bpy.data.objects:
         bpy.data.objects.remove(bpy.data.objects[CAMERA_NAME], do_unlink=True)
     position = place_camera(domain.scene, view, pose)
@@ -259,14 +259,14 @@ def write_mask(scene, path):
     write_flat_mask(scene, path, 3)
 
 
-def flat_material(name, colour):
-    """A material that shows one colour and lights nothing else: an emission of that colour."""
+def flat_material(name, color):
+    """A material that shows one color and lights nothing else: an emission of that color."""
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes = material.node_tree.nodes
     nodes.clear()
     emission = nodes.new('ShaderNodeEmission')
-    emission.inputs['Color'].default_value = (colour, colour, colour, 1)
+    emission.inputs['Color'].default_value = (color, color, color, 1)
     output = nodes.new('ShaderNodeOutputMaterial')
     material.node_tree.links.new(emission.outputs[0], output.inputs[0])
     return material

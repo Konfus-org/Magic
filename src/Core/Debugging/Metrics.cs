@@ -1,32 +1,21 @@
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using Magic.Utils;
 
 namespace Magic.Debugging;
 
 /// <summary>
-/// Core's meter, <c>Magic.Core</c>, its instruments and the names of its instruments and tag keys, and how a value
-/// of an instrument reads as text.
+/// The meters of a run: Core's own, <c>Magic.Core</c>, with its instruments and the names of their tag keys, and those
+/// that the gems make with <see cref="CreateMeter"/>.
 /// </summary>
 /// <remarks>
-/// Instruments are named <c>magic.core.*</c>, and their time is in seconds.
+/// .NET gives each instrument of the process to each listener. Each meter thus carries its run as its scope, so that
+/// what listens for a run hears that run alone (<see cref="Has"/>). Instruments are named <c>magic.core.*</c>, and
+/// their time is in seconds.
 /// </remarks>
-public static class Metrics
+public sealed class Metrics : Disposable
 {
-    public const string FrameDuration = "magic.core.frame.duration";
-
-    public const string FrameWorkDuration = "magic.core.frame.work.duration";
-
     public const string RenderFrameDuration = "magic.core.render.frame.duration";
-
-    /// <summary>
-    /// One gem's hook, tagged with <see cref="GemNameTag"/> and <see cref="HookTag"/>.
-    /// </summary>
-    public const string HookDuration = "magic.core.gem.hook.duration";
-
-    /// <summary>
-    /// One of Core's own steps in the run's loop, tagged with <see cref="StepTag"/>.
-    /// </summary>
-    public const string StepDuration = "magic.core.step.duration";
 
     /// <summary>
     /// The gem a hook belongs to, named as the project lists it.
@@ -49,62 +38,84 @@ public static class Metrics
     public const string PhaseTag = "magic.core.phase";
 
     /// <summary>
-    /// One phase of an asset's load, tagged with <see cref="TypeTag"/> and <see cref="PhaseTag"/>.
-    /// </summary>
-    public const string AssetLoadDuration = "magic.core.assets.load.duration";
-
-    /// <summary>
-    /// One build of the asset index.
-    /// </summary>
-    public const string AssetIndexDuration = "magic.core.assets.index.duration";
-
-    /// <summary>
-    /// One phase of a world's load, save or restore, tagged with <see cref="PhaseTag"/>.
-    /// </summary>
-    public const string WorldLoadDuration = "magic.core.world.load.duration";
-
-    /// <summary>
     /// The asset type that a load phase belongs to.
     /// </summary>
     public const string TypeTag = "magic.core.assets.type";
 
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
 
-    internal static Meter Meter { get; } = new("Magic.Core");
-
-    internal static Histogram<double> FrameDurations { get; } =
-        Meter.CreateHistogram<double>(FrameDuration, "s", "From one frame to the next.");
-
-    internal static Histogram<double> FrameWorkDurations { get; } =
-        Meter.CreateHistogram<double>(FrameWorkDuration, "s", "The game thread's work on a frame.");
-
-    internal static Histogram<double> RenderFrameDurations { get; } =
-        Meter.CreateHistogram<double>(
+    internal Metrics()
+    {
+        Meter meter = Track(CreateMeter("Magic.Core"));
+        FrameDurations = meter.CreateHistogram<double>("magic.core.frame.duration", "s", "From one frame to the next.");
+        FrameWorkDurations = meter.CreateHistogram<double>(
+            "magic.core.frame.work.duration",
+            "s",
+            "The game thread's work on a frame."
+        );
+        RenderFrameDurations = meter.CreateHistogram<double>(
             RenderFrameDuration,
             "s",
             "From one frame the render thread draws to the next, the waits for the GPU and the display among it."
         );
+        StepDurations = meter.CreateHistogram<double>(
+            "magic.core.step.duration",
+            "s",
+            "One step of Core's own in the run's loop."
+        );
+        HookDurations = meter.CreateHistogram<double>("magic.core.gem.hook.duration", "s", "One gem's hook.");
+        AssetLoadDurations = meter.CreateHistogram<double>(
+            "magic.core.assets.load.duration",
+            "s",
+            "One phase of an asset's load."
+        );
+        AssetIndexDurations = meter.CreateHistogram<double>(
+            "magic.core.assets.index.duration",
+            "s",
+            "One build of the asset index."
+        );
+        WorldLoadDurations = meter.CreateHistogram<double>(
+            "magic.core.world.load.duration",
+            "s",
+            "One phase of a world's load, save or restore."
+        );
+    }
 
-    internal static Histogram<double> StepDurations { get; } =
-        Meter.CreateHistogram<double>(StepDuration, "s", "One step of Core's own in the run's loop.");
+    internal Histogram<double> FrameDurations { get; }
 
-    internal static Histogram<double> HookDurations { get; } =
-        Meter.CreateHistogram<double>(HookDuration, "s", "One gem's hook.");
+    internal Histogram<double> FrameWorkDurations { get; }
 
-    internal static Histogram<double> AssetLoadDurations { get; } =
-        Meter.CreateHistogram<double>(AssetLoadDuration, "s", "One phase of an asset's load.");
+    internal Histogram<double> RenderFrameDurations { get; }
 
-    internal static Histogram<double> AssetIndexDurations { get; } =
-        Meter.CreateHistogram<double>(AssetIndexDuration, "s", "One build of the asset index.");
+    internal Histogram<double> StepDurations { get; }
 
-    internal static Histogram<double> WorldLoadDurations { get; } =
-        Meter.CreateHistogram<double>(WorldLoadDuration, "s", "One phase of a world's load, save or restore.");
+    internal Histogram<double> HookDurations { get; }
+
+    internal Histogram<double> AssetLoadDurations { get; }
+
+    internal Histogram<double> AssetIndexDurations { get; }
+
+    internal Histogram<double> WorldLoadDurations { get; }
+
+    /// <summary>
+    /// Creates a meter of the run, named <c>Magic.Gems.&lt;gem&gt;</c>, which the caller disposes.
+    /// </summary>
+    public Meter CreateMeter(string name, IEnumerable<KeyValuePair<string, object?>>? tags = null) =>
+        new(new MeterOptions(name) { Tags = tags, Scope = this });
+
+    /// <summary>
+    /// Whether <paramref name="instrument"/> is of a meter of this run.
+    /// </summary>
+    public bool Has(Instrument instrument) => instrument.Meter.Scope == this;
 
     /// <summary>
     /// Writes <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds and bytes as
-    /// megabytes. A count, whose unit is in braces, has no unit in the text.
+    /// megabytes.
     /// </summary>
-    public static string Format(double value, string unit) =>
+    /// <remarks>
+    /// A count, whose unit is in braces, has no unit in the text.
+    /// </remarks>
+    internal static string Format(double value, string unit) =>
         unit switch
         {
             "s" => string.Create(CultureInfo.InvariantCulture, $"{value * 1000:0.###} ms"),
@@ -113,7 +124,7 @@ public static class Metrics
             _ => string.Create(CultureInfo.InvariantCulture, $"{value:0.###} {unit}"),
         };
 
-    internal static string HookName(Hook hook) => _hookNames[(int)hook];
+    internal static string GetHookName(Hook hook) => _hookNames[(int)hook];
 
     internal enum Hook : byte
     {
@@ -121,5 +132,36 @@ public static class Metrics
         FixedUpdate,
         LateUpdate,
         Render,
+    }
+}
+
+/// <summary>
+/// Records timings into a histogram of seconds, only while something listens.
+/// </summary>
+public static class HistogramExtensions
+{
+    extension(Histogram<double> timer)
+    {
+        /// <summary>
+        /// Gets the start time on the clock <paramref name="time"/>, to give to
+        /// <see cref="RecordSince"/>: 0 while nothing listens, so nothing is recorded.
+        /// </summary>
+        public long Start(TimeProvider time) => timer.Enabled ? time.GetTimestamp() : 0;
+
+        /// <summary>
+        /// Records the seconds since <paramref name="startTimestamp"/> on the clock <paramref name="time"/>, tagged with
+        /// <paramref name="tags"/>, unless nothing listened when it started.
+        /// </summary>
+        public void RecordSince(
+            long startTimestamp,
+            TimeProvider time,
+            params ReadOnlySpan<KeyValuePair<string, object?>> tags
+        )
+        {
+            if (startTimestamp == 0)
+                return;
+
+            timer.Record(time.GetElapsedTime(startTimestamp).TotalSeconds, tags);
+        }
     }
 }

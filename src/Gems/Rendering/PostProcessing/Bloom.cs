@@ -1,5 +1,5 @@
-// Ported from Bevy's crates/bevy_post_process/src/bloom/ (mod.rs, settings.rs, upsampling_pipeline.rs), Bevy v0.20.1,
-// MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
+// Ported from Bevy's crates/bevy_post_process/src/bloom/ (mod.rs, settings.rs, upsampling_pipeline.rs), Bevy v0.20.1
+// (https://github.com/bevyengine/bevy), MIT or Apache-2.0, used under MIT (THIRD-PARTY-NOTICES.md).
 //
 // Changes from the source:
 // - The values are those of BloomEffect, Bevy's Bloom::OLD_SCHOOL where no volume sets them, read each frame, in
@@ -54,15 +54,20 @@ internal static class Bloom
 
     /// <summary>
     /// Calculates blend intensities of blur pyramid levels during the upsampling + compositing stage: Bevy's
-    /// <c>compute_blend_factor</c>. It is the factor that the level below is added by into <paramref name="mip"/>'s
-    /// level above, as Bevy's blend constant for its additive composite mode.
+    /// <c>compute_blend_factor</c>.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// It is the factor that the level below is added by into <paramref name="mip"/>'s level above, as Bevy's blend
+    /// constant for its additive composite mode.
+    /// </para>
+    /// <para>
     /// The function assumes all pyramid levels are upsampled and blended into higher frequency ones using this function
     /// to calculate blend levels every time. The final (highest frequency) pyramid level in not blended into anything
     /// therefore this function is not applied to it. As a result, the <paramref name="mip"/> parameter of 0 indicates
     /// the second-highest frequency pyramid level (in our case that is the 0th mip of the bloom texture with the
     /// original image being the actual highest frequency level).
+    /// </para>
     /// </remarks>
     /// <param name="bloom">The bloom's values.</param>
     /// <param name="mip">

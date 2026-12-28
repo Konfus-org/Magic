@@ -19,7 +19,7 @@ namespace Magic.Terrain;
 /// picks each mesh's level from its distance. As a domain arrives, under the cover, the gem gives each entity its model
 /// and waits for the models to load.
 /// </remarks>
-public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
+internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 {
     private readonly Assets _assets;
 
@@ -27,17 +27,20 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
     private readonly Threads _threads;
 
-    // The section of each terrain entity's place, from the read of its domain. Any thread: lock it.
+    private readonly Log _log;
+
+    // The section of each terrain entity's place, from the read of its domain. Game thread.
     private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
     // Stops the loads when the gem goes.
     private readonly CancellationTokenSource _stop = new();
 
-    internal SectionLoader(Assets assets, World world, Threads threads)
+    internal SectionLoader(Assets assets, World world, Threads threads, Log log)
     {
         _assets = assets;
         _world = world;
         _threads = threads;
+        _log = log;
         Track(() =>
         {
             _stop.Cancel();
@@ -51,48 +54,43 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         // The sections of the domains that left are dropped, and those that this read names stay. This happens before
         // the first await: the world runs its unload hooks more than once while this read still loads, so a set that
         // they fill and clear would drop the sections that this read makes.
-        HashSet<SectionKey> read = [];
+        List<SectionKey> read = [];
         foreach (ImmutableArray<IComponent> components in entities)
         {
             if (GetTerrain(components) is { } named)
                 read.Add(new SectionKey(named.Owner.Domain, named.Owner.Prefab, named.Terrain));
         }
 
-        lock (_sections)
+        foreach (SectionKey key in _sections.Keys.Except(read).ToList())
         {
-            foreach (SectionKey key in _sections.Keys.Where(key => !read.Contains(key)).ToList())
-            {
-                _sections.Remove(key);
-            }
+            _sections.Remove(key);
         }
 
-        foreach (ImmutableArray<IComponent> components in entities)
+        foreach (SectionKey key in read)
         {
-            if (GetTerrain(components) is not { } found)
+            if (_sections.ContainsKey(key))
                 continue;
-
-            SectionKey key = new(found.Owner.Domain, found.Owner.Prefab, found.Terrain);
-            lock (_sections)
-            {
-                if (_sections.ContainsKey(key))
-                    continue;
-            }
 
             if (
                 !domains.TryGetValue(key.Domain, out (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks) domain)
             )
             {
                 Result<Domain> loaded = await _assets.LoadAsync(key.Domain, null, cancel).ConfigureAwait(false);
+                if (loaded.Ok)
+                    domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
+
+                // Only the game thread uses _sections, so each step after a load goes on there. A read that was
+                // canceled can still run here while the next one runs.
+                await _threads.Enter(EngineThread.Game);
                 if (!loaded.Ok)
                     continue;
 
-                domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
                 domains[key.Domain] = domain;
             }
 
             if (!domain.Chunks.TryGetValue(key.Prefab, out Chunk chunk))
             {
-                Log.Error(
+                _log.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} is in no chunk of its domain, so it draws "
                         + "no terrain."
                 );
@@ -103,7 +101,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             int span = key.Terrain.Chunks;
             if (span < 1 || chunk.X % span != 0 || chunk.Y != 0 || chunk.Z % span != 0)
             {
-                Log.Error(
+                _log.Error(
                     $"A terrain entity of {_assets.GetPath(key.Prefab)} spans {span} chunks: that must be 1 or more, "
                         + "and the entity must be in a chunk at height 0 whose x and z are multiples of it. It draws "
                         + "no terrain."
@@ -117,7 +115,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
             AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, Sections.TerrainTag, name);
             if (full == AssetHandle<Model>.None)
             {
-                Log.Error(
+                _log.Error(
                     $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
                         + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {Sections.TerrainTag} in its .meta, so it "
                         + "draws no terrain."
@@ -126,10 +124,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                 continue;
             }
 
-            lock (_sections)
-            {
-                _sections[key] = full;
-            }
+            _sections[key] = full;
         }
     }
 
@@ -145,7 +140,7 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
         foreach (Result<Model> loaded in loads)
         {
             if (!loaded.Ok && !stop.IsCancellationRequested)
-                Log.Error($"A terrain model did not load: {loaded.Error}");
+                _log.Error($"A terrain model did not load: {loaded.Error}");
         }
     }
 
@@ -179,16 +174,15 @@ public sealed class SectionLoader : Disposable, IHookIntoDomainLoading
                     continue;
 
                 Owner owner = _world.Get<Owner>(entity);
-                AssetHandle<Model> section;
-                lock (_sections)
-                {
-                    if (!_sections.TryGetValue(new SectionKey(owner.Domain, owner.Prefab, chunk.First[i]), out section))
-                        continue;
-                }
+                SectionKey key = new(owner.Domain, owner.Prefab, chunk.First[i]);
+                if (!_sections.TryGetValue(key, out AssetHandle<Model> section))
+                    continue;
 
                 models.Add(section);
-                if (chunk.Second[i].Model != section)
-                    changes.Add((entity, chunk.Second[i] with { Model = section }));
+                if (chunk.Second[i].Model == section)
+                    continue;
+
+                changes.Add((entity, chunk.Second[i] with { Model = section }));
             }
         }
 

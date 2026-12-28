@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
-using Magic.Projects;
 using Magic.Scripting;
 using Magic.Worlds;
 
@@ -14,21 +13,20 @@ namespace Magic.Samples.Code.Scripts;
 /// </summary>
 /// <remarks>
 /// The rotation of the prefab faces west, where the sun sets, and the sun rises opposite it. At noon the sun stands
-/// toward the south, the left of that facing, as high as <see cref="Latitude"/> lets it. Its colour and its
+/// toward the south, the left of that facing, as high as <see cref="Latitude"/> lets it. Its color and its
 /// intensity stay as they are, and the sky follows its direction. A prefab sets the hour it starts at and how fast the
 /// day goes beside the handle of the script. While <see cref="Day.Hour"/> is set, the sun stays at that hour and the
 /// moon 12 hours from it.
 /// </remarks>
 public sealed class DayCycle : IBehavior
 {
-    /// <summary>
-    /// What the sun turns in an hour: one turn in a day of 24 hours.
-    /// </summary>
+    // What the sun turns in an hour: one turn in a day of 24 hours.
     private const float RadiansPerHour = MathF.Tau / 24;
 
-    private Entity _owner;
-    private World? _world;
-    private Day? _day;
+    private readonly Day _day;
+
+    // Not public: JSON must not read the types of the parameters (docs/GEMS.md, CSharpScripting).
+    internal DayCycle(Day day) => _day = day;
 
     /// <summary>
     /// The time of day in hours, from 0 to 24: the sun is highest at 12, noon, and lowest at 0, midnight.
@@ -36,41 +34,36 @@ public sealed class DayCycle : IBehavior
     public float Hour { get; set; } = 12;
 
     /// <summary>
-    /// How many hours of the day pass in a minute of real time. 0 holds the sun where it is.
+    /// How many hours of the day pass in a minute of real time.
     /// </summary>
+    /// <remarks>
+    /// 0 holds the sun where it is.
+    /// </remarks>
     public float HoursPerMinute { get; set; } = 1;
 
     /// <summary>
-    /// How far north of the equator the place is, in degrees. The sun stands 90 minus this above the horizon at
-    /// noon: 0 puts it straight overhead, and a negative value puts it toward the north.
+    /// How far north of the equator the place is, in degrees.
     /// </summary>
+    /// <remarks>
+    /// The sun stands 90 minus this above the horizon at noon: 0 puts it straight overhead, and a negative value puts
+    /// it toward the north.
+    /// </remarks>
     public float Latitude { get; set; } = 35;
 
-    /// <summary>
-    /// The rotation that the entity has at noon, which the rotation of the prefab gives.
-    /// </summary>
+    // The rotation that the entity has at noon, which the rotation of the prefab gives.
     [JsonInclude]
     private Quaternion Noon { get; set; }
 
-    /// <summary>
-    /// The line that the sun turns about at the equator: the one through north and south, level with the ground.
-    /// </summary>
+    // The line that the sun turns about at the equator: the one through north and south, level with the ground.
     [JsonInclude]
     private Vector3 Axis { get; set; }
 
-    /// <summary>
-    /// The line through east and west, level with the ground, that <see cref="Latitude"/> tilts the path of the
-    /// sun about.
-    /// </summary>
+    // The line through east and west, level with the ground, that Latitude tilts the path of the sun about.
     [JsonInclude]
     private Vector3 West { get; set; }
 
-    public void Start(Entity owner, World world, Services services)
+    public void Start(Entity owner, World world)
     {
-        _owner = owner;
-        _world = world;
-        _day = services.Get<Day>();
-
         // A copy from a save has the path of the sun already: the entity has turned away from the prefab's rotation.
         if (Axis != Vector3.Zero)
             return;
@@ -89,16 +82,13 @@ public sealed class DayCycle : IBehavior
         Noon = Turn(rotation, MathF.Acos(Math.Clamp(-travel.Y, -1, 1)));
     }
 
-    public void Update(in Frame frame)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
-        // The moon goes the path of the sun 12 hours from it, so the hour that the console holds is the sun's.
-        bool isMoon = _world.Get<DirectionalLight>(_owner).Mode == DirectionalLightMode.Moon;
-        float gone = _day?.Hour is { } held
-            ? held + (isMoon ? 12 : 0)
+        // The moon goes the path of the sun 12 hours from it, so the hour that the CLI sets is the sun's.
+        bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
+        float hoursFromSun = isMoon ? 12 : 0;
+        float gone = _day.Hour is { } held
+            ? held + hoursFromSun
             : Hour + (HoursPerMinute * (float)frame.SimDeltaSec / 60);
         Hour = ((gone % 24) + 24) % 24;
 
@@ -108,13 +98,11 @@ public sealed class DayCycle : IBehavior
         Quaternion tilt = Quaternion.CreateFromAxisAngle(West, float.DegreesToRadians(Latitude));
         Quaternion atHour = Turn(Noon, (Hour - 12) * RadiansPerHour);
         Quaternion turned = Quaternion.Normalize(Quaternion.Concatenate(atHour, tilt));
-        if (turned != _world.Get<Transform>(_owner).Rotation)
-            _world.Mutate<Transform>(_owner).Rotation = turned;
+        if (turned != world.Get<Transform>(owner).Rotation)
+            world.Mutate<Transform>(owner).Rotation = turned;
     }
 
-    /// <summary>
-    /// <paramref name="rotation"/> turned <paramref name="radians"/> about <see cref="Axis"/> in the world.
-    /// </summary>
+    // The rotation, turned about Axis in the world.
     private Quaternion Turn(Quaternion rotation, float radians) =>
         Quaternion.Normalize(Quaternion.Concatenate(rotation, Quaternion.CreateFromAxisAngle(Axis, radians)));
 }

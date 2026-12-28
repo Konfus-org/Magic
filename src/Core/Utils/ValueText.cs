@@ -19,23 +19,26 @@ public static class ValueText
     /// Reads <paramref name="words"/> as one <paramref name="type"/>, or as one word for each part of a value that has
     /// several parts; or tells why they are not one.
     /// </summary>
-    public static Result<object> Parse(Type type, ReadOnlySpan<string> words)
+    /// <remarks>
+    /// <paramref name="json"/> is the dialect of the run, which the services give. A value of a component needs it.
+    /// </remarks>
+    public static Result<object> Parse(JsonDialect json, Type type, ReadOnlySpan<string> words)
     {
         if (words.IsEmpty)
             return Result.Failure($"it needs a {type.Name}.");
 
-        Result<JsonTypeInfo> contract = Json.FindContract(type);
-        if (!contract.Ok)
-            return Result.Failure(contract.Error);
+        Result<JsonTypeInfo> jsonType = json.FindJsonType(type);
+        if (!jsonType.Ok)
+            return Result.Failure(jsonType.Error);
 
         // A list typed whole as JSON reads as one value; else each word is an element.
-        if (contract.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
-            return ParseOne(type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
+        if (jsonType.Value.Kind == JsonTypeInfoKind.Enumerable && !(words.Length == 1 && IsJson(words[0])))
+            return ParseOne(json, type, $"[{string.Join(',', words.ToArray().Select(ToJson))}]");
 
         if (words.Length == 1)
-            return ParseOne(type, words[0]);
+            return ParseOne(json, type, words[0]);
 
-        JsonPropertyInfo[] parts = GetParts(contract.Value);
+        JsonPropertyInfo[] parts = GetParts(jsonType.Value);
         if (parts.Length != words.Length)
         {
             return Result.Failure(
@@ -43,12 +46,12 @@ public static class ValueText
             );
         }
 
-        if (contract.Value.CreateObject?.Invoke() is not { } made)
+        if (jsonType.Value.CreateObject?.Invoke() is not { } made)
             return Result.Failure($"a {type.Name} cannot be made from its parts.");
 
         for (int i = 0; i < parts.Length; i++)
         {
-            Result<object> value = ParseOne(parts[i].PropertyType, words[i]);
+            Result<object> value = ParseOne(json, parts[i].PropertyType, words[i]);
             if (!value.Ok)
                 return Result.Failure($"{parts[i].Name}: {value.Error}");
 
@@ -75,26 +78,25 @@ public static class ValueText
     /// Writes <paramref name="value"/> as <see cref="Parse"/> reads it: one word for each part of a value that has
     /// several parts, else JSON.
     /// </summary>
-    public static string Format(object value)
+    public static string Format(JsonDialect json, object value)
     {
-        JsonPropertyInfo[] parts = Json.FindContract(value.GetType()) is { Ok: true } contract
-            ? GetParts(contract.Value)
+        JsonPropertyInfo[] parts = json.FindJsonType(value.GetType()) is { Ok: true } jsonType
+            ? GetParts(jsonType.Value)
             : [];
         if (parts.Length < 2)
-            return FormatOne(value);
+            return FormatOne(json, value);
 
-        return string.Join(' ', parts.Select(part => FormatOne(part.Get?.Invoke(value))));
+        return string.Join(' ', parts.Select(part => FormatOne(json, part.Get?.Invoke(value))));
     }
 
     // A bare word reads as a JSON string, for text or a choice.
-    private static Result<object> ParseOne(Type type, string text)
+    private static Result<object> ParseOne(JsonDialect json, Type type, string text)
     {
-        string json = ToJson(text);
-        Result<JsonElement> element = Json.Read<JsonElement>(Encoding.UTF8.GetBytes(json));
+        Result<JsonElement> element = json.Read<JsonElement>(Encoding.UTF8.GetBytes(ToJson(text)));
         if (!element.Ok)
             return Result.Failure($"'{text}' is not JSON: {element.Error}");
 
-        Result<object> read = Json.Read(element.Value, type);
+        Result<object> read = json.Read(element.Value, type);
         if (!read.Ok)
             return Result.Failure($"'{text}' is not a {type.Name}: {read.Error}");
 
@@ -105,16 +107,16 @@ public static class ValueText
         return read;
     }
 
-    private static string FormatOne(object? value)
+    private static string FormatOne(JsonDialect json, object? value)
     {
-        Result<JsonElement> json = Json.Write(value, value?.GetType() ?? typeof(object));
-        if (!json.Ok)
+        Result<JsonElement> written = json.Write(value, value?.GetType() ?? typeof(object));
+        if (!written.Ok)
             return value?.ToString() ?? "null";
 
         // Text or a choice is written bare when it reads back as the same text.
         if (
-            json.Value.ValueKind == JsonValueKind.String
-            && json.Value.GetString() is { Length: > 0 } text
+            written.Value.ValueKind == JsonValueKind.String
+            && written.Value.GetString() is { Length: > 0 } text
             && !IsJson(text)
             && !text.Contains(' ', StringComparison.Ordinal)
         )
@@ -122,7 +124,7 @@ public static class ValueText
             return text;
         }
 
-        return json.Value.GetRawText();
+        return written.Value.GetRawText();
     }
 
     private static string ToJson(string text) => IsJson(text) ? text : JsonSerializer.Serialize(text);
@@ -132,13 +134,13 @@ public static class ValueText
         text is "true" or "false" or "null"
         || (text.Length > 0 && "-+.0123456789{[\"".Contains(text[0], StringComparison.Ordinal));
 
-    // The parts of a value, in the order that the CLI types them: the members of its contract that can be read
-    // and written, by their order in the contract.
-    private static JsonPropertyInfo[] GetParts(JsonTypeInfo contract) =>
-        contract.Kind == JsonTypeInfoKind.Object
+    // The parts of a value, in the order that the CLI types them: the members of its JSON type that can be read
+    // and written, by their order in that type.
+    private static JsonPropertyInfo[] GetParts(JsonTypeInfo jsonType) =>
+        jsonType.Kind == JsonTypeInfoKind.Object
             ?
             [
-                .. contract
+                .. jsonType
                     .Properties.Where(static member => member is { Get: not null, Set: not null })
                     .OrderBy(static member => member.Order),
             ]

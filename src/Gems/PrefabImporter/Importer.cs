@@ -19,16 +19,13 @@ namespace Magic.PrefabImporter;
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
-public sealed class Importer : IAssetImporter<Prefab>
+internal sealed class Importer(Assets assets, JsonDialect json, ComponentTypes types, TagNames tagNames, Log log)
+    : IAssetImporter<Prefab>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
 
     private const int ProgressSteps = 20;
-
-    private readonly Assets _assets;
-
-    internal Importer(Assets assets) => _assets = assets;
 
     public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
 
@@ -40,16 +37,14 @@ public sealed class Importer : IAssetImporter<Prefab>
         CancellationToken cancel
     )
     {
-        Result<PrefabFile> read = Json.Read<PrefabFile>(file.Bytes.Span);
+        Result<PrefabFile> read = json.Read<PrefabFile>(file.Bytes.Span);
         if (!read.Ok)
             return Result.Failure(read.Error);
 
-        // Each prefab placed is loaded once, however many entities place it, and all of them load together.
-        Dictionary<ulong, Prefab> placed = [];
-        Result loadedAll = await LoadPlacedAsync(read.Value.Entities, file, placed, progress, cancel)
+        Result<Dictionary<ulong, Prefab>> placed = await LoadPlacedAsync(read.Value.Entities, file, progress, cancel)
             .ConfigureAwait(false);
-        if (!loadedAll.Ok)
-            return Result.Failure(loadedAll.Error);
+        if (!placed.Ok)
+            return Result.Failure(placed.Error);
 
         // Telling how far the file's own top entities are, in coarse steps; a prefab one places tells its own.
         string work = $"Reading {file.Path}";
@@ -59,26 +54,15 @@ public sealed class Importer : IAssetImporter<Prefab>
         PrefabPart[] parts = new PrefabPart[entities.Length];
         string?[] errors = new string?[entities.Length];
         int done = 0;
-        void ReadAt(int index)
-        {
-            Result<PrefabPart> part = ReadPart(entities[index], file, placed);
-            if (part.Ok)
-                parts[index] = part.Value;
-            else
-                errors[index] = part.Error;
-
-            int count = Interlocked.Increment(ref done);
-            if (count % step == 0)
-                progress?.Report(new LoadProgress(work, count, entities.Length));
-        }
-
         if (entities.Length >= ParallelFrom)
             Parallel.For(0, entities.Length, new ParallelOptions { CancellationToken = cancel }, ReadAt);
         else
+        {
             for (int index = 0; index < entities.Length; index++)
             {
                 ReadAt(index);
             }
+        }
 
         // The first failure in the file's order, so the same file fails the same way.
         foreach (string? error in errors)
@@ -90,6 +74,19 @@ public sealed class Importer : IAssetImporter<Prefab>
         progress?.Report(new LoadProgress(work, entities.Length, entities.Length));
 
         return Result.Success(new Prefab { Parts = [.. parts] });
+
+        void ReadAt(int index)
+        {
+            Result<PrefabPart> part = ReadPart(entities[index], file, placed.Value);
+            if (part.Ok)
+                parts[index] = part.Value;
+            else
+                errors[index] = part.Error;
+
+            int count = Interlocked.Increment(ref done);
+            if (count % step == 0)
+                progress?.Report(new LoadProgress(work, count, entities.Length));
+        }
     }
 
     private static void CollectPlaced(
@@ -106,14 +103,14 @@ public sealed class Importer : IAssetImporter<Prefab>
         }
     }
 
-    private static string PlacerName(ImmutableArray<PrefabFileEntity> entities, ulong id)
+    private static string FindPlacerName(ImmutableArray<PrefabFileEntity> entities, ulong id)
     {
         foreach (PrefabFileEntity entity in entities)
         {
             if (entity.Prefab.Id == id)
                 return entity.Name.Length > 0 ? entity.Name : "an entity";
 
-            string name = PlacerName(entity.Children, id);
+            string name = FindPlacerName(entity.Children, id);
             if (name.Length > 0)
                 return name;
         }
@@ -121,26 +118,20 @@ public sealed class Importer : IAssetImporter<Prefab>
         return string.Empty;
     }
 
-    // Reads the part that entity is: its components, its tags, and the parts under it.
-    // The prefabs that it places are loaded, in placed, and their parts come first. A component
-    // that no code declares, or whose values do not fit it, logs an error, and the part goes without it. A placed
-    // prefab that does not load fails the file.
-    private static Result<PrefabPart> ReadPart(
-        PrefabFileEntity entity,
-        AssetFile file,
-        Dictionary<ulong, Prefab> placed
-    )
+    // The parts of the prefab that it places come first, before the parts under it. A component that no code declares,
+    // or whose values do not fit it, logs an error, and the part goes without it.
+    private Result<PrefabPart> ReadPart(PrefabFileEntity entity, AssetFile file, Dictionary<ulong, Prefab> placed)
     {
         string name = entity.Name.Length > 0 ? entity.Name : "an entity";
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
-        foreach ((string component, JsonElement json) in entity.Components)
+        foreach ((string component, JsonElement values) in entity.Components)
         {
-            Result<ComponentDefinition> type = ComponentDefinitions.Find(component);
-            Result<object> read = type.Ok ? Json.Read(json, type.Value.Type) : Result.Failure(type.Error);
+            Result<ComponentType> type = types.Find(component);
+            Result<object> read = type.Ok ? json.Read(values, type.Value.Type) : Result.Failure(type.Error);
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else
-                Log.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
+                log.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
         }
 
         // Its tags, as one component; an empty name or one past the capacity is left out.
@@ -149,11 +140,13 @@ public sealed class Importer : IAssetImporter<Prefab>
             Tags tags = default;
             foreach (string tag in entity.Tags.Distinct(StringComparer.Ordinal))
             {
-                if (string.IsNullOrEmpty(tag) || !tags.Add(Tag.From(tag)))
-                    Log.Warn(
-                        $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
-                            + $"has at most {Tags.Capacity}."
-                    );
+                if (!string.IsNullOrEmpty(tag) && tags.Add(tagNames.Add(tag)))
+                    continue;
+
+                log.Warn(
+                    $"{file.Path}'s {name} is tagged \"{tag}\", which is left out: a tag needs a name, and an entity "
+                        + $"has at most {Tags.Capacity}."
+                );
             }
 
             components.Add(tags);
@@ -186,21 +179,23 @@ public sealed class Importer : IAssetImporter<Prefab>
         );
     }
 
-    private async Task<Result> LoadPlacedAsync(
+    // Loads each prefab that the entities place, by its id: each one once, however many entities place it, and all of
+    // them together.
+    private async Task<Result<Dictionary<ulong, Prefab>>> LoadPlacedAsync(
         ImmutableArray<PrefabFileEntity> entities,
         AssetFile file,
-        Dictionary<ulong, Prefab> placed,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
         Dictionary<ulong, AssetHandle<Prefab>> handles = [];
         CollectPlaced(entities, handles);
+        Dictionary<ulong, Prefab> placed = [];
         if (handles.Count == 0)
-            return Result.Success();
+            return Result.Success(placed);
 
         Result<Prefab>[] loaded = await Task.WhenAll(
-                handles.Values.Select(handle => _assets.LoadAsync(handle, file.Id, progress, cancel))
+                handles.Values.Select(handle => assets.LoadAsync(handle, file.Id, progress, cancel))
             )
             .ConfigureAwait(false);
 
@@ -210,11 +205,15 @@ public sealed class Importer : IAssetImporter<Prefab>
         {
             Result<Prefab> result = loaded[at++];
             if (!result.Ok)
-                return Result.Failure($"{PlacerName(entities, id)} places a prefab that does not load: {result.Error}");
+            {
+                return Result.Failure(
+                    $"{FindPlacerName(entities, id)} places a prefab that does not load: {result.Error}"
+                );
+            }
 
             placed.Add(id, result.Value);
         }
 
-        return Result.Success();
+        return Result.Success(placed);
     }
 }

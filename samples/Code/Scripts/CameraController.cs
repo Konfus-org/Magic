@@ -1,27 +1,32 @@
 using System.Numerics;
-using System.Text.Json.Serialization;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Input;
 using Magic.Media;
-using Magic.Projects;
 using Magic.Scripting;
 using Magic.Worlds;
 
 namespace Magic.Samples.Code.Scripts;
 
 /// <summary>
-/// Moves its camera with the keyboard and turns it with the mouse. At the first input, it takes the
-/// <see cref="Spin"/> off its entity.
+/// Moves its camera with the keyboard and turns it with the mouse.
 /// </summary>
 /// <remarks>
 /// W, A, S and D move the camera, and Left Shift moves it faster. Mouse motion with the right button down turns it.
+/// At the first input, it takes the script in <see cref="Spin"/> off its entity.
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
-    private Entity _owner;
-    private World? _world;
-    private IInput? _input;
+    private readonly IInput? _input;
+
+    // Not public: JSON must not read the types of the parameters (docs/GEMS.md, CSharpScripting).
+    internal CameraController(IInput? input) => _input = input;
+
+    /// <summary>
+    /// The script that the first input takes off the entity, so that it does not turn the camera too; none for no
+    /// script.
+    /// </summary>
+    public AssetHandle<Script> Spin { get; set; }
 
     /// <summary>
     /// How fast the camera moves, in metres a second.
@@ -38,26 +43,8 @@ public sealed class CameraController : IBehavior
     /// </summary>
     public float DegreesPerPixel { get; set; } = 0.15f;
 
-    /// <summary>
-    /// The <see cref="Scripts.Spin"/> that the first input takes off the entity.
-    /// </summary>
-    [JsonInclude]
-    private AssetHandle<Script> Spin { get; set; }
-
-    public void Start(Entity owner, World world, Services services)
+    public void Update(in Frame frame, Entity owner, World world)
     {
-        _owner = owner;
-        _world = world;
-        _input = services.Find<IInput>();
-        Spin = services.Get<Assets>().Find<Script>("Samples/Code/Scripts/Spin.cs");
-    }
-
-    public void Update(in Frame frame)
-    {
-        // Start gives the world before the first update.
-        if (_world is null)
-            return;
-
         // A run with no input gem has nothing to steer the camera with.
         if (_input is null)
             return;
@@ -70,11 +57,11 @@ public sealed class CameraController : IBehavior
         if (move == Vector3.Zero && look == Vector2.Zero)
             return;
 
-        if (_world.Get<ScriptContainer>(_owner).Has(Spin))
-            _world.Mutate<ScriptContainer>(_owner).Remove(Spin);
+        if (world.Get<ScriptContainer>(owner).Has(Spin))
+            world.Mutate<ScriptContainer>(owner).Remove(Spin);
 
         // Yaw turns about the world's up, and pitch about the camera's own right, so the camera never rolls.
-        ref Transform transform = ref _world.Mutate<Transform>(_owner);
+        ref Transform transform = ref world.Mutate<Transform>(owner);
         float radiansPerPixel = DegreesPerPixel * MathF.PI / 180;
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look.X * radiansPerPixel);
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, look.Y * radiansPerPixel);

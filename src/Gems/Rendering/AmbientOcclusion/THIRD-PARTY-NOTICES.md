@@ -9,8 +9,8 @@ The AmbientOcclusion gem contains a port of the code below.
 - Files: ffx_cacao_prepare.h, ffx_cacao_ssao_generation.h, ffx_cacao_edge_sensitive_blur.h, ffx_cacao_apply.h,
   ffx_cacao_utils.h and ffx_cacao_callbacks_glsl.h of sdk/include/FidelityFX/gpu/cacao/, ffx_cacao.h of
   sdk/include/FidelityFX/host/, and sdk/src/components/cacao/ffx_cacao.cpp.
-- Ported into: Resources/CACAO.slang, Constants.cs and Renderer.cs.
-- Licence: MIT.
+- Ported into: Resources/CACAO.slang, AmbientOcclusionSettings.cs, CacaoConstants.cs and Renderer.cs.
+- License: MIT.
 
 ```text
 Copyright (C) 2024 Advanced Micro Devices, Inc.

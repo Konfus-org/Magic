@@ -169,7 +169,7 @@ function Get-ViewDomain([object] $ViewJson) {
 # check of the tags and a build of the scene in Blender.
 function Get-ViewWorld([object] $ViewJson) { return "$($ViewJson.project)|$(Get-ViewDomain $ViewJson)" }
 
-# The console lines that put a domain in place of the world of a run that holds the domain its project opens first:
+# The CLI lines that put a domain in place of the world of a run that holds the domain its project opens first:
 # none for that domain itself, and for another domain the `open` with the wait for it to load.
 function Get-OpenCommands([string] $Project, [string] $Domain) {
     if ($Domain -eq (Get-EntryDomain $Project)) { return @() }

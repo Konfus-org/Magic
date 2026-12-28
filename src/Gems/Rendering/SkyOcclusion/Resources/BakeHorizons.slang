@@ -24,8 +24,8 @@ public void BakeHorizons(uint3 id : SV_DispatchThreadID)
     float4 last;
     for (uint d = 0u; d < 4u; d++)
     {
-        first[d] = get_open_horizon(constants, uv, height, d);
-        last[d] = get_open_horizon(constants, uv, height, d + 4u);
+        first[d] = GetOpenHorizon(constants, uv, height, d);
+        last[d] = GetOpenHorizon(constants, uv, height, d + 4u);
     }
 
     StorageRef horizons_first = { constants.horizons_first.id, 0u };

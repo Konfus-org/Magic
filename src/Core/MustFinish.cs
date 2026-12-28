@@ -1,12 +1,12 @@
-using System.Diagnostics;
-
 namespace Magic;
 
 /// <summary>
 /// A scope that Magic does not close in: while it is open, <see cref="App.Exit"/> waits, up to the scope's time limit.
-/// The exit goes on when the last open scope ends or passes its limit.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The exit goes on when the last open scope ends or passes its limit.
+/// </para>
 /// <para>
 /// Open it around work that a close must not cut off, such as a file that is half written:
 /// </para>
@@ -37,7 +37,6 @@ public sealed class MustFinish : IDisposable
         _app = app;
         Name = name;
         Limit = limit;
-        Started = Stopwatch.GetTimestamp();
         app.StartMustFinish(this);
     }
 
@@ -45,8 +44,8 @@ public sealed class MustFinish : IDisposable
 
     internal TimeSpan Limit { get; }
 
-    // When the scope opened, as a Stopwatch timestamp.
-    internal long Started { get; }
+    // When the scope opened, on the clock of the app, which sets it.
+    internal long StartedTimestamp { get; set; }
 
     public void Dispose()
     {

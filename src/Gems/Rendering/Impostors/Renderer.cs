@@ -16,18 +16,25 @@ using Magic.Media;
 namespace Magic.Impostors;
 
 /// <summary>
-/// The octahedral impostors of Godot-Octahedral-Impostors (wojtekpil and K. S. Ernest (iFire) Lee, MIT): each mesh
-/// that many instances draw gets atlases of its views from a grid over the whole sphere, and an instance
-/// far enough away draws as a quad that shows the view of the grid nearest its camera.
+/// The octahedral impostors of the meshes that many instances draw: a far instance draws as a quad that shows a baked
+/// view of its mesh.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The method is that of Godot-Octahedral-Impostors (https://github.com/wojtekpil/Godot-Octahedral-Impostors, commit
+/// 6e3bb2c6f8ff67c91ae68d56da30334bd48be7e4, wojtekpil and K. S. Ernest (iFire) Lee, MIT, THIRD-PARTY-NOTICES.md): each
+/// such mesh gets atlases of its views from a grid over the whole sphere, and the quad of an instance shows the view of
+/// the grid nearest its camera.
+/// </para>
+/// <para>
 /// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
-/// count of instances first reaches <see cref="MinInstances"/>, one mesh a frame, and keeps them while the mesh's
-/// model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is small enough
-/// on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first instance, so the
-/// impostor of a mesh that two materials draw shows that one material.
+/// count of instances first reaches <see cref="ImpostorsSettings.MinInstances"/>, one mesh a frame, and keeps them
+/// while the mesh's model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is
+/// small enough on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first
+/// instance, so the impostor of a mesh that two materials draw shows that one material.
+/// </para>
 /// </remarks>
-public sealed class Renderer(Assets assets)
+internal sealed class Renderer
 {
     // The views across the grid. impostor_baker.gd's default frames_root_number is 16. The camera reads one view, and
     // a light's map the view nearest the light, so 8 views give each view twice the texels in the same atlas.
@@ -37,65 +44,35 @@ public sealed class Renderer(Assets assets)
     // bounding sphere with this, to pick the instances that draw as their impostor.
     // An instance switches to its impostor where a texel of a view covers one pixel, so this also sets the switch:
     // 512 pixels across. Over 8 views, 512 texels make an atlas of 4096 texels, the size of Godot-Octahedral-Impostors'
-    // default atlas (256 texels over 16 views): three such atlases of a mesh take 256 MB of VRAM with their mips.
+    // default atlas (256 texels over 16 views): three such atlases of a mesh take 256 MB of device memory with
+    // their mips.
     private const int FrameTexels = 512;
 
     // The texels along each side of an atlas.
     private const int AtlasTexels = Frames * FrameTexels;
 
-    // The instances that must draw a mesh before it gets an impostor, which costs three atlases of 8 views a side.
-    // Magic's own value, with no source: below 64 draws the mesh's levels cost less than the atlases and the bake.
-    private const int MinInstances = 64;
+    private readonly ImpostorsSettings _settings;
 
-    private readonly ShaderEntry _bakeVertex = ShaderEntry.Create(
-        assets,
-        "Impostors/Bake",
-        "BakeImpostorVertex",
-        ShaderStage.Vertex
-    );
+    private readonly ShaderEntry _bakeVertex;
 
-    private readonly ShaderEntry _bakePixel = ShaderEntry.Create(
-        assets,
-        "Impostors/Bake",
-        "BakeImpostorPixel",
-        ShaderStage.Pixel
-    );
+    private readonly ShaderEntry _bakePixel;
 
-    private readonly ShaderEntry _drawVertex = ShaderEntry.Create(
-        assets,
-        "Impostors/Draw",
-        "DrawImpostorVertex",
-        ShaderStage.Vertex
-    );
+    private readonly ShaderEntry _drawVertex;
 
-    private readonly ShaderEntry _prepassPixel = ShaderEntry.Create(
-        assets,
-        "Impostors/Draw",
-        "DrawImpostorPrepassPixel",
-        ShaderStage.Pixel
-    );
+    private readonly ShaderEntry _prepassPixel;
 
-    private readonly ShaderEntry _depthPixel = ShaderEntry.Create(
-        assets,
-        "Impostors/Draw",
-        "DrawImpostorDepthPixel",
-        ShaderStage.Pixel
-    );
+    private readonly ShaderEntry _depthPixel;
 
-    private readonly ShaderEntry _encodeBc3 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc3");
+    private readonly ShaderEntry _encodeBc3;
 
-    private readonly ShaderEntry _encodeBc4 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc4");
+    private readonly ShaderEntry _encodeBc4;
 
-    private readonly ShaderEntry _encodeBc5 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc5");
+    private readonly ShaderEntry _encodeBc5;
 
-    private readonly ShaderEntry _mip = ShaderEntry.Create(assets, "Impostors/Mips", "DownsampleImpostorAtlases");
+    private readonly ShaderEntry _mip;
 
     // The impostor row of each mesh, by the index of the mesh.
     private readonly List<GpuImpostor> _rows = [];
-
-    // The texels of a view of each mesh's impostor, from _rows: the culling's
-    // MeshProxies.Texels.
-    private readonly List<float> _texels = [];
 
     // What asks for the atlases of each mesh that has them, by the index of the mesh.
     private readonly Dictionary<int, AtlasDescriptions> _atlases = [];
@@ -106,18 +83,30 @@ public sealed class Renderer(Assets assets)
     // The impostor draw of each opaque and masked batch of one list of a view.
     private readonly List<IndirectRange> _ranges = [];
 
-    // The version of each mesh of the world that this gem follows, by the index of the mesh.
-    private readonly List<uint> _versions = [];
-
-    private int _meshesVersion = -1;
-
     // Counts the changes of _rows: a bake ended, a mesh came or left, or atlases were lost. The buffers
     // of the rows are made from it, so a change sends the rows again.
     private int _rowsVersion;
 
+    internal Renderer(ImpostorsSettings settings, Assets assets)
+    {
+        _settings = settings;
+        _bakeVertex = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorVertex", ShaderStage.Vertex);
+        _bakePixel = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorPixel", ShaderStage.Pixel);
+        _drawVertex = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorVertex", ShaderStage.Vertex);
+        _prepassPixel = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorPrepassPixel", ShaderStage.Pixel);
+        _depthPixel = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorDepthPixel", ShaderStage.Pixel);
+        _encodeBc3 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc3");
+        _encodeBc4 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc4");
+        _encodeBc5 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc5");
+        _mip = ShaderEntry.Create(assets, "Impostors/Mips", "DownsampleImpostorAtlases");
+    }
+
     /// <summary>
-    /// Bakes the atlases of one mesh that needs them, and gives the table and the draw shaders. Runs once a frame.
+    /// Bakes the atlases of one mesh that needs them, and gives the table and the draw shaders.
     /// </summary>
+    /// <remarks>
+    /// It runs once a frame.
+    /// </remarks>
     public MeshProxies? RenderAtlases(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         int meshCount = world.MeshList.Length;
@@ -134,31 +123,29 @@ public sealed class Renderer(Assets assets)
             _rowsVersion++;
         }
 
-        if (_meshesVersion != world.MeshesVersion)
-        {
-            _meshesVersion = world.MeshesVersion;
-            DropChanged(world.MeshList.Span);
-        }
-
         // Each frame asks for each atlas, so that it is kept. The asks come before the wait for the shaders and before
         // the bake, so that a shader that builds again, or a bake that lacks a resource, does not let go of the atlases
         // that are baked.
         _reads.Clear();
+        ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
         foreach ((int mesh, AtlasDescriptions descriptions) in _atlases)
         {
-            Atlases atlases = GetAtlases(frame, graph, descriptions);
-            if (frame.LacksResource)
+            // An index that holds a different mesh than before, or none, asks for no atlas: they are of the mesh that
+            // left, so they are destroyed.
+            bool isInWorld = mesh < meshCount && meshes[mesh].Version == descriptions.Version;
+            Atlases atlases = isInWorld ? GetAtlases(frame, graph, descriptions) : default;
+            if (isInWorld && frame.LacksResource)
                 return null;
 
-            if (!atlases.IsStale && mesh < meshCount)
+            if (isInWorld && !atlases.IsStale)
             {
                 AddReads(atlases);
 
                 continue;
             }
 
-            // The atlases do not hold their bake, such as after a flush or in a new world, or their mesh is gone.
-            // A mesh that still needs an impostor is baked again.
+            // The mesh is gone, or the atlases do not hold their bake, such as after a flush or in a new world. A mesh
+            // that still needs an impostor is baked again.
             _atlases.Remove(mesh);
             if (mesh < meshCount)
                 _rows[mesh] = default;
@@ -179,7 +166,9 @@ public sealed class Renderer(Assets assets)
                 _encodeBc5
             )
         )
+        {
             return null;
+        }
 
         GpuSampler sampler = graph.GetSampler(frame, Samplers.TrilinearClamp);
         if (frame.LacksResource)
@@ -187,7 +176,23 @@ public sealed class Renderer(Assets assets)
 
         // The reads also hold the atlases that the bake makes in this frame: the prepass and the shadow maps of this
         // frame read them, and the graph orders a pass only by the uses that it declares.
-        BakeNext(frame, graph, world, sampler);
+        if (BakeNextMesh(frame, graph, world) is { } baked)
+        {
+            _atlases[baked.Mesh] = baked.Descriptions;
+            AddReads(baked.Atlases);
+            _rows[baked.Mesh] = new GpuImpostor
+            {
+                Albedo = baked.Atlases.Albedo,
+                Normal = baked.Atlases.Normal,
+                Depth = baked.Atlases.Depth,
+                Orm = baked.Atlases.Orm,
+                Sampler = sampler,
+                Frames = Frames,
+                FrameTexels = FrameTexels,
+            };
+            _rowsVersion++;
+        }
+
         if (frame.LacksResource)
             return null;
 
@@ -195,7 +200,7 @@ public sealed class Renderer(Assets assets)
         Kept<GpuBuffer> keptTable = graph.GetKept(
             frame,
             BufferDescription.CreateGrowing(
-                ImpostorsResources.ImpostorTable,
+                ImpostorsResources.Table,
                 (long)meshCount * Unsafe.SizeOf<GpuImpostor>(),
                 minBytes: 64 * Unsafe.SizeOf<GpuImpostor>()
             ),
@@ -203,7 +208,7 @@ public sealed class Renderer(Assets assets)
         );
         Kept<GpuBuffer> keptTexels = graph.GetKept(
             frame,
-            BufferDescription.CreateGrowing(ImpostorsResources.ImpostorTexels, (long)meshCount * sizeof(float)),
+            BufferDescription.CreateGrowing(ImpostorsResources.Texels, (long)meshCount * sizeof(float)),
             _rowsVersion
         );
         if (frame.LacksResource)
@@ -213,16 +218,15 @@ public sealed class Renderer(Assets assets)
         GpuBuffer texels = keptTexels.Resource;
         if (keptTable.IsStale || keptTexels.IsStale)
         {
-            _texels.Clear();
-            foreach (GpuImpostor row in _rows)
-            {
-                _texels.Add(row.FrameTexels);
-            }
-
-            graph.Upload(table, CollectionsMarshal.AsSpan(_rows));
-            graph.Upload(texels, CollectionsMarshal.AsSpan(_texels));
+            graph.Upload(frame, table, CollectionsMarshal.AsSpan(_rows));
+            Span<float> rowTexels = graph.Upload<float>(frame, texels, meshCount);
             if (frame.LacksResource)
                 return null;
+
+            for (int mesh = 0; mesh < rowTexels.Length; mesh++)
+            {
+                rowTexels[mesh] = _rows[mesh].FrameTexels;
+            }
         }
 
         // A pass that draws proxies reads the table, and with it the atlases that its rows name.
@@ -232,9 +236,12 @@ public sealed class Renderer(Assets assets)
     }
 
     /// <summary>
-    /// The G-buffer step: draws the impostor quads of each view into its G-buffer, after the renderer's batches of the
-    /// same list, early then late, so that the late culling sees the early ones.
+    /// The G-buffer step: draws the impostor quads of each view into its G-buffer.
     /// </summary>
+    /// <remarks>
+    /// They draw after the renderer's batches of the same list, early then late, so that the late culling sees the
+    /// early ones.
+    /// </remarks>
     public void RenderImpostors(in RenderFrame _, RenderGraph graph, in ImpostorDrawInputs input)
     {
         GBuffer gbuffer = input.GBuffer;
@@ -258,7 +265,7 @@ public sealed class Renderer(Assets assets)
 
             graph
                 .Draw(
-                    "Prepass impostors",
+                    "Draw impostor prepass",
                     shaders,
                     gbuffer.GetTargets(TargetLoad.Keep),
                     header,
@@ -275,9 +282,9 @@ public sealed class Renderer(Assets assets)
 
     // Creates the description of one atlas of format. It is linear, as the mips are averaged in a
     // compute pass, which cannot write an sRGB texture.
-    private static TextureDescription CreateAtlasDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
+    private static TextureDescription CreateAtlasDescription(ResourceHandle<GpuTexture> handle, GpuFormat format) =>
         new(
-            id,
+            handle,
             AtlasTexels,
             AtlasTexels,
             format,
@@ -287,8 +294,18 @@ public sealed class Renderer(Assets assets)
 
     // Creates the description of one block compressed atlas of format, which the bake fills level
     // by level from the blocks that it encodes.
-    private static TextureDescription CreateCompressedDescription(ResourceHandle<GpuTexture> id, GpuFormat format) =>
-        new(id, AtlasTexels, AtlasTexels, format, TextureUsages.Sampled | TextureUsages.CopyDestination, GetLevels());
+    private static TextureDescription CreateCompressedDescription(
+        ResourceHandle<GpuTexture> handle,
+        GpuFormat format
+    ) =>
+        new(
+            handle,
+            AtlasTexels,
+            AtlasTexels,
+            format,
+            TextureUsages.Sampled | TextureUsages.CopyDestination,
+            GetLevels()
+        );
 
     // Gets the atlases of descriptions: the same ones while each frame asks for them. They
     // are stale when one of them does not hold its bake.
@@ -311,7 +328,7 @@ public sealed class Renderer(Assets assets)
     // Encodes each level of source into blocks of blockBytes bytes, with
     // encoder on the channels channelA and channelB, and copies
     // each level of blocks into target.
-    private static void Compress(
+    private static void CompressAtlas(
         in RenderFrame frame,
         RenderGraph graph,
         ShaderEntry encoder,
@@ -346,7 +363,7 @@ public sealed class Renderer(Assets assets)
             int blocks = (AtlasTexels >> level) / 4;
             graph
                 .Compute(
-                    "Impostor compression",
+                    "Encode impostor blocks",
                     encoder,
                     new GpuConstants(
                         source.Id,
@@ -388,16 +405,26 @@ public sealed class Renderer(Assets assets)
 
     // Bakes the first mesh that needs an impostor and has none: one that at least MinInstances
     // instances draw, whose first batch is opaque or masked, and whose vertices do not wait for their occlusion, which
-    // the bake reads.
-    private void BakeNext(in RenderFrame frame, RenderGraph graph, GpuWorld world, GpuSampler sampler)
+    // the bake reads. Returns none when no mesh needs one, or when it is not baked in this frame.
+    private (int Mesh, AtlasDescriptions Descriptions, Atlases Atlases)? BakeNextMesh(
+        in RenderFrame frame,
+        RenderGraph graph,
+        GpuWorld world
+    )
     {
         ReadOnlySpan<MeshUse> uses = world.MeshUses.Span;
         ReadOnlySpan<DrawBatch> batches = world.Batches.Span;
         for (int mesh = 0; mesh < uses.Length && mesh < _rows.Count; mesh++)
         {
             MeshUse use = uses[mesh];
-            if (use.InstanceCount < MinInstances || _atlases.ContainsKey(mesh) || world.IsOcclusionPending(mesh))
+            if (
+                use.InstanceCount < Math.Max(_settings.MinInstances, 1)
+                || _atlases.ContainsKey(mesh)
+                || world.IsOcclusionPending(mesh)
+            )
+            {
                 continue;
+            }
 
             DrawBatch batch = batches[use.Batch];
             if (batch.Phase is not (BatchPhase.Opaque or BatchPhase.Masked))
@@ -408,13 +435,15 @@ public sealed class Renderer(Assets assets)
             if (state == GpuState.Failed)
             {
                 // The mesh keeps its own draws, and the meshes after it still bake.
-                frame.Fail(RenderFailure.Shader, "An impostor was not baked", "its bake shader was not built.");
+                frame.Fail(RenderFailureKind.Shader, "An impostor was not baked", "its bake shader did not build.");
 
                 continue;
             }
 
-            if (!state.IsUsable)
-                return;
+            // Also while the shader builds again: what was built before would bake the material as it was, and the
+            // mesh keeps its atlases.
+            if (state != GpuState.Ready)
+                return null;
 
             // The version of the load and the mesh's index in its model name the atlases: each mesh of a model has
             // the version of the model's load, and a mesh that comes to the index of a mesh that left has another
@@ -422,6 +451,7 @@ public sealed class Renderer(Assets assets)
             WorldMesh loaded = world.MeshList.Span[mesh];
             string name = $"{loaded.Version}.{loaded.Index}";
             AtlasDescriptions descriptions = new(
+                loaded.Version,
                 CreateCompressedDescription(
                     new ResourceHandle<GpuTexture>($"Impostor albedo {name}"),
                     GpuFormat.Bc3Unorm
@@ -437,31 +467,17 @@ public sealed class Renderer(Assets assets)
                 CreateCompressedDescription(new ResourceHandle<GpuTexture>($"Impostor ORM {name}"), GpuFormat.Bc5Unorm)
             );
             Atlases atlases = GetAtlases(frame, graph, descriptions);
-            Bake(frame, graph, world, loaded, use, pixel, atlases);
-            if (frame.LacksResource)
-                return;
+            BakeAtlases(frame, graph, world, loaded, use, pixel, atlases);
 
-            _atlases[mesh] = descriptions;
-            AddReads(atlases);
-            _rows[mesh] = new GpuImpostor
-            {
-                Albedo = atlases.Albedo.Id,
-                Normal = atlases.Normal.Id,
-                Depth = atlases.Depth.Id,
-                Orm = atlases.Orm.Id,
-                Sampler = sampler.Id,
-                Frames = Frames,
-                FrameTexels = FrameTexels,
-            };
-            _rowsVersion++;
-
-            return;
+            return frame.LacksResource ? null : (mesh, descriptions, atlases);
         }
+
+        return null;
     }
 
     // Records the bake of one mesh: one draw of the mesh into each view's tile of the atlases, as impostor_baker.gd
     // takes a picture of each view.
-    private void Bake(
+    private void BakeAtlases(
         in RenderFrame frame,
         RenderGraph graph,
         GpuWorld world,
@@ -474,20 +490,20 @@ public sealed class Renderer(Assets assets)
         // The bake and its mips go into atlases of the frame, which the compression turns into the atlases that stay.
         GpuTexture sourceAlbedo = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeAlbedo, GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeAlbedo, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceNormalDepth = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeNormalDepth, GpuFormat.R8G8B8A8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeNormalDepth, GpuFormat.R8G8B8A8Unorm)
         );
         GpuTexture sourceOrm = graph.GetTexture(
             frame,
-            CreateAtlasDescription(ImpostorsResources.ImpostorBakeOrm, GpuFormat.R8G8Unorm)
+            CreateAtlasDescription(ImpostorsResources.BakeOrm, GpuFormat.R8G8Unorm)
         );
         GpuTexture depth = graph.GetTexture(
             frame,
             new TextureDescription(
-                ImpostorsResources.ImpostorBakeDepth,
+                ImpostorsResources.BakeDepth,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -504,15 +520,15 @@ public sealed class Renderer(Assets assets)
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeView, view);
+        GpuBuffer viewRow = graph.GetConstants(frame, ImpostorsResources.BakeView, view);
         BakeImpostorConstants row = new()
         {
-            View = viewRow.Id,
-            World = world.Constants.Id,
+            View = viewRow,
+            World = world.Constants,
             Instance = (uint)use.FirstInstance,
             Frames = Frames,
         };
-        GpuBuffer constants = graph.GetConstants(frame, ImpostorsResources.ImpostorBakeConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, ImpostorsResources.BakeImpostorConstants, row);
         if (frame.LacksResource)
             return;
 
@@ -535,7 +551,7 @@ public sealed class Renderer(Assets assets)
 
         graph
             .Draw(
-                "Impostor bake",
+                "Bake impostor",
                 new DrawShaders(_bakeVertex, pixel) { Depth = DepthMode.TestAndWrite, Cull = CullMode.None },
                 new GpuRenderTargets
                 {
@@ -559,7 +575,7 @@ public sealed class Renderer(Assets assets)
         {
             graph
                 .Compute(
-                    "Impostor mips",
+                    "Downsample impostor atlases",
                     _mip,
                     new GpuConstants(sourceAlbedo.Id, sourceNormalDepth.Id, sourceOrm.Id, (uint)level),
                     CullStage.Inputs
@@ -570,38 +586,15 @@ public sealed class Renderer(Assets assets)
 
         // The albedo with its coverage in BC3, the normal's x and y and the occlusion and the roughness in BC5, and
         // the depth in BC4.
-        Compress(frame, graph, _encodeBc3, sourceAlbedo, atlases.Albedo, 16, 0, 0);
-        Compress(frame, graph, _encodeBc5, sourceNormalDepth, atlases.Normal, 16, 0, 1);
-        Compress(frame, graph, _encodeBc4, sourceNormalDepth, atlases.Depth, 8, 3, 0);
-        Compress(frame, graph, _encodeBc5, sourceOrm, atlases.Orm, 16, 0, 1);
+        CompressAtlas(frame, graph, _encodeBc3, sourceAlbedo, atlases.Albedo, 16, 0, 0);
+        CompressAtlas(frame, graph, _encodeBc5, sourceNormalDepth, atlases.Normal, 16, 0, 1);
+        CompressAtlas(frame, graph, _encodeBc4, sourceNormalDepth, atlases.Depth, 8, 3, 0);
+        CompressAtlas(frame, graph, _encodeBc5, sourceOrm, atlases.Orm, 16, 0, 1);
     }
 
-    // Forgets the impostor of each index that holds a different mesh than before, or none: the atlases are of the
-    // mesh that left. No frame asks for them again, so they are destroyed.
-    private void DropChanged(ReadOnlySpan<WorldMesh> meshes)
-    {
-        CollectionsMarshal.SetCount(_versions, Math.Min(_versions.Count, meshes.Length));
-        while (_versions.Count < meshes.Length)
-        {
-            _versions.Add(0);
-        }
-
-        for (int mesh = 0; mesh < meshes.Length; mesh++)
-        {
-            if (_versions[mesh] == meshes[mesh].Version)
-                continue;
-
-            _versions[mesh] = meshes[mesh].Version;
-            if (!_atlases.Remove(mesh))
-                continue;
-
-            _rows[mesh] = default;
-            _rowsVersion++;
-        }
-    }
-
-    // The descriptions of the atlases of one mesh, which hold their names.
+    // The version of one mesh, and the descriptions of its atlases, which hold their names.
     private readonly record struct AtlasDescriptions(
+        uint Version,
         TextureDescription Albedo,
         TextureDescription Normal,
         TextureDescription Depth,
@@ -619,10 +612,13 @@ public sealed class Renderer(Assets assets)
 }
 
 /// <summary>
-/// What the G-buffer step takes for each view: its G-buffer, which the renderer drew and whose constants the quads
-/// read, the world, the draws that the culling kept, and the impostors of the first step.
+/// What the G-buffer step takes for each view: its G-buffer, the world, the draws that the culling kept, and the
+/// impostors of the first step.
 /// </summary>
-public readonly record struct ImpostorDrawInputs(
+/// <remarks>
+/// The renderer drew the G-buffer, and the quads read its constants.
+/// </remarks>
+internal readonly record struct ImpostorDrawInputs(
     GBuffer GBuffer,
     GpuWorld World,
     DrawLists Draws,

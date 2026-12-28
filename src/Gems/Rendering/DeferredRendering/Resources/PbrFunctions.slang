@@ -99,7 +99,7 @@ public float3 calculate_F0(float3 base_color, float metallic, float3 reflectance
     return lerp(calculate_F0_dielectric(reflectance), base_color, metallic);
 }
 
-// The mean albedo of the surfaces of a world, for the light of a reflection that nothing knows: middle grey, the mean
+// The mean albedo of the surfaces of a world, for the light of a reflection that nothing knows: middle gray, the mean
 // that a camera's light meter is set to. Source: Wikipedia, "Gray card", the 18 % reflectance of the card
 // (https://en.wikipedia.org/wiki/Gray_card).
 static const float MEAN_ALBEDO = 0.18;
@@ -143,8 +143,8 @@ public float3 get_environment_visibility(LightingFeatures features, PbrInput in)
 }
 
 // What a white diffuse surface reflects at a fragment of the light that reaches it indirectly: the indirect diffuse
-// terms of apply_pbr_lighting with a diffuse colour of 1, which the IndirectDiffuse debug view shows.
-public float3 indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
+// terms of apply_pbr_lighting with a diffuse color of 1, which the IndirectDiffuse debug view shows.
+public float3 get_indirect_diffuse_light(GpuView view, GpuLights lights, LightingFeatures features, PbrInput in)
 {
     float3 white = float3(1.0);
     float NdotV = max(dot(in.N, in.V), 0.0001);
@@ -195,7 +195,8 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     float3 R = reflect(-in.V, in.N);
 
     // Diffuse strength is inversely related to metallicity, specular and diffuse transmission
-    float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission) * (1.0 - diffuse_transmission);
+    float3 diffuse_color = output_color.rgb * (1.0 - metallic) * (1.0 - specular_transmission)
+        * (1.0 - diffuse_transmission);
 
     // Remapping [0,1] reflectance to F0
     // See https://google.github.io/filament/Filament.md.html#materialsystem/parameterization/remapping
@@ -220,8 +221,10 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     lighting_input.F_ab = F_ab;
 
     float view_z = view.position_world_to_view(in.world_position.xyz).z;
-    uint cluster_index = lights.view_fragment_cluster_index(in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
-    ClusterableObjectIndexRanges clusterable_object_index_ranges = lights.unpack_clusterable_object_index_ranges(cluster_index);
+    uint cluster_index = lights.view_fragment_cluster_index(
+        in.frag_coord.xy, view.viewport, view_z, in.is_orthographic);
+    ClusterableObjectIndexRanges clusterable_object_index_ranges = lights.unpack_clusterable_object_index_ranges(
+        cluster_index);
 
     // The shadows of the LocalLightVisibility image: each shadowed point, spot or rect light whose range holds the
     // point takes the next channel of the mask (LightVisibility.slang), whether it lights the point or not.
@@ -242,7 +245,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         uint light_id = lights.get_clusterable_object_id(i);
         GpuLight light = lights.clustered_lights[light_id];
 
-        uint channel = has_shadow_channel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = HasShadowChannel(light, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float shadow = channel < LOCAL_SHADOW_CHANNELS ? local_shadows[channel] : 1.0;
         float3 lamp = get_fill_lamp(light, in.world_position.xyz);
         lamps += lamp;
@@ -269,7 +272,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
         // Magic: the shadow of the rect light, by the rule of the point and spot lights above. The rect lights come
         // after them in the world's lights, so the count of the channels runs on.
-        uint channel = has_shadow_channel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
+        uint channel = HasShadowChannel(row, in.world_position.xyz) ? shadow_channel++ : LOCAL_SHADOW_CHANNELS;
         float3 light_contrib = rect_light(
             light, lighting_input, enable_diffuse, lights.area_light_luts, lights.area_light_luts_sampler);
         if (!any(light_contrib > 0.0))
@@ -308,11 +311,11 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
 
     // Magic: the room light fill. Where the point does not see the sky, a smooth surface reflects the room in place of
     // the sky: the mean light of what the view showed in the frame before, of its top half above the horizon and of
-    // its bottom half below it. So a smooth surface in a closed room shows the colour and the brightness of the room.
+    // its bottom half below it. So a smooth surface in a closed room shows the color and the brightness of the room.
     // The room is two half spheres of even light, and the fill is their mean over a cosine lobe round R: the upper half
     // sphere has the part (1 + R.y) / 2 of it, the view factor from a plane tilted from the ground to the sky of the
     // isotropic sky model (Liu and Jordan, 1963). Before the first measure, the room is the ambient floor on a surface
-    // of a mean colour. Bevy leaves the specular part to its SSR shader; here every surface takes it.
+    // of a mean color. Bevy leaves the specular part to its SSR shader; here every surface takes it.
     float3 room = ambient.floor * MEAN_ALBEDO;
     if (features.room_light.id != 0u)
     {
@@ -321,7 +324,7 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
         room = lerp(room_below, room_above, 0.5 + 0.5 * R.y);
     }
     // A shadow of a lamp darkens the room light by the lamp's part of the light around the point, on a surface of a
-    // mean colour. So a smooth surface shows the shadow that a lamp casts on it, as a rough one does.
+    // mean color. So a smooth surface shows the shadow that a lamp casts on it, as a rough one does.
     float3 lit = room + lamps * MEAN_ALBEDO;
     room *= (room + lamps_shadowed * MEAN_ALBEDO) / max(lit, float3(0.0001));
     float3 fill = specular_ambient * ambient_specular_occlusion * room;
@@ -342,10 +345,11 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     // See: https://google.github.io/filament/Filament.md.html#specularocclusion
     float3 diffuse_ambient = EnvBRDFApprox(diffuse_color, F_AB(1.0, NdotV));
     float3 ambient_diffuse = diffuse_ambient * ambient.color * diffuse_occlusion;
-    indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color * diffuse_occlusion;
+    indirect_light += (diffuse_ambient + specular_ambient * ambient_specular_occlusion) * ambient.color
+        * diffuse_occlusion;
 
     // The ambient floor: the diffuse indirect light, with the ambient light's diffuse part, is at least the diffuse
-    // colour times the floor's light. As the Source engine's env_ambient_light, it lifts only what is darker than it.
+    // color times the floor's light. As the Source engine's env_ambient_light, it lifts only what is darker than it.
     // The ambient occlusion dims the floor too, so corners and contacts show where the floor is all the light there is.
     // The sky occlusion does not: it would leave a closed room black.
     indirect_light += indirect_diffuse
@@ -396,13 +400,14 @@ public float4 apply_pbr_lighting(GpuView view, GpuLights lights, LightingFeature
     }
 
     // Total light
-    output_color = float4(view.exposure * (transmitted_light + direct_light + indirect_light) + emissive_light, output_color.a);
+    output_color = float4(
+        view.exposure * (transmitted_light + direct_light + indirect_light) + emissive_light, output_color.a);
     return output_color;
 }
 
-// Bevy's premultiply_alpha: the colour of each alpha mode, ready for a premultiplied blend. Changes from the source:
+// Bevy's premultiply_alpha: the color of each alpha mode, ready for a premultiplied blend. Changes from the source:
 // the alpha mode picks the branch at run time, and Blend premultiplies here, because the renderer blends it as it
-// blends Premultiplied and Add, not with Bevy's ALPHA_BLENDING: the colour is the same.
+// blends Premultiplied and Add, not with Bevy's ALPHA_BLENDING: the color is the same.
 public float4 premultiply_alpha(uint standard_material_flags, float4 color)
 {
     uint alpha_mode = standard_material_flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Magic.Media;
+using Magic.Utils;
 
 namespace Magic.Ecs.Components;
 
@@ -22,6 +23,7 @@ public record struct Renderer : IComponent
     /// <summary>
     /// Whether it casts no shadow: it is drawn, but light goes through it, as through the shade of a lamp.
     /// </summary>
+    // Negative, because a new one casts shadows and the default of a struct is false.
     public bool IsShadowless;
 }
 
@@ -58,14 +60,5 @@ public struct MaterialSlots : IEquatable<MaterialSlots>
 
     public override readonly bool Equals(object? obj) => obj is MaterialSlots other && Equals(other);
 
-    public override readonly int GetHashCode()
-    {
-        HashCode hash = default;
-        foreach (MaterialInstance held in this)
-        {
-            hash.Add(held);
-        }
-
-        return hash.ToHashCode();
-    }
+    public override readonly int GetHashCode() => SpanHash.Compute<MaterialInstance>(this);
 }

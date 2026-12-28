@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-Runs a project with a window until its world has loaded, takes a screenshot through the console, and prints the image's
+Runs a project with a window until its world has loaded, takes a screenshot with the CLI, and prints the image's
 path; with -Domains, then opens each of them in turn and takes one of each.
 
 .DESCRIPTION
-Magic runs with --fail-on-error, with --name for -Name, and with these console lines piped in: wait loaded and wait drawn, which hold until the world has loaded and its
-first frame is drawn, however long its shaders take to compile, a wait of -Settle frames for what fades in to settle, any -Commands, a short wait for them, then
+Magic runs with --fail-on-error, with --name for -Name, and with these CLI lines piped in: wait loaded and wait drawn, which hold until the world has loaded and its
+first frame is drawn, however long its shaders take to compile, a wait of -SettleFrames frames for what fades in to settle, any -Commands, a short wait for them, then
 screenshot, which holds until its file is written; then, for each of -Domains, open, which holds until that domain has replaced
 the world, the same waits, and screenshot; then exit. The log is shown as it comes; the script's only output is the
 screenshots' paths, one a line in the order they were taken, then the window's captures with -Window, so a caller can
@@ -18,7 +18,7 @@ finished loading within its -Seconds, or when a screenshot is missing. Needs a d
 .PARAMETER Configuration
 The build configuration whose Magic runs: Debug, Optimize or Release.
 
-.PARAMETER Settle
+.PARAMETER SettleFrames
 How many frames are drawn after a world has loaded before its screenshot, for what fades in, streams in or gathers
 light to settle. Frames, not seconds: a GPU that other runs share draws fewer frames in a second. The 120 frames are
 several times the longest history of a gem (14 to 18 frames) and of a light change (15 to 31). -Seconds is the time
@@ -36,7 +36,7 @@ its worlds by then fails.
 The project to run: a .magic file or the folder holding one, relative to the repository root.
 
 .PARAMETER Commands
-Console lines sent after the world has loaded and settled, before the first screenshot, such as one changing a
+CLI lines sent after the world has loaded and settled, before the first screenshot, such as one changing a
 setting. `help` in a run lists them.
 
 .PARAMETER Domains
@@ -53,8 +53,8 @@ default, 1, is the display after the main one, so that the run does not cover th
 window opens on the main one.
 
 .PARAMETER Size
-The width and the height of the window in pixels, which is the size of every screenshot of the run. Without it the
-window opens the way the project's settings say. The size reaches the window only at the launch, so no console line
+The width and the height of the window in pixels, which is the size of every screenshot of the run. When not given, the
+window opens the way the project's settings say. The size reaches the window only at the launch, so no CLI line
 can change it.
 
 .PARAMETER Configure
@@ -62,7 +62,7 @@ More settings that the run starts with, as `Category.Member=value`, such as `Ren
 gets them with `--configure`, after the window's own.
 
 .PARAMETER RenderDoc
-The path of RenderDoc's renderdoccmd. Magic starts through it, so that the console command `render-doc` of the
+The path of RenderDoc's renderdoccmd. Magic starts through it, so that the CLI command `render-doc` of the
 RenderDoc gem writes a capture file. Windows only.
 
 .PARAMETER AllowErrors
@@ -78,7 +78,7 @@ and whatever covers the window on the screen. Needs Windows; elsewhere the scrip
 tools/Scripts/Screenshot.ps1
 
 .EXAMPLE
-tools/Scripts/Screenshot.ps1 -Commands 'set DebugViews.Shown DeferredRendering.Normal'
+tools/Scripts/Screenshot.ps1 -Commands 'set Debug.Views.Shown DeferredRendering.Normal'
 
 .EXAMPLE
 tools/Scripts/Screenshot.ps1 -Project samples/Samples.magic
@@ -91,7 +91,7 @@ param(
     [ValidateSet('Debug', 'Optimize', 'Release')]
     [string] $Configuration = 'Debug',
     [ValidateRange(0, [int]::MaxValue)]
-    [int] $Settle = 120,
+    [int] $SettleFrames = 120,
     [ValidateRange(1, [int]::MaxValue)]
     [int] $WindowSeconds = 10,
     [ValidateRange(1, [int]::MaxValue)]
@@ -137,9 +137,9 @@ Set-CrashDump $magic
 # The screenshot line ends when its file is written, so the line after it can follow at once. Only the capture of the
 # window needs time: the window must still show the picture when the script captures it.
 $shot = @('screenshot') + $(if ($Window) { @("wait ${WindowSeconds}s") } else { @() })
-$lines = @('wait loaded', 'wait drawn', "wait $Settle") + $Commands + @('wait 60') + $shot
+$lines = @('wait loaded', 'wait drawn', "wait $SettleFrames") + $Commands + @('wait 60') + $shot
 foreach ($domain in $Domains) {
-    $lines += @("open $domain", "wait $Settle") + $shot
+    $lines += @("open $domain", "wait $SettleFrames") + $shot
 }
 $lines += 'exit'
 $arguments = @('open', "`"$projectPath`"")
@@ -149,9 +149,10 @@ $arguments += @('--name', "`"$Name`"")
 $Display = Limit-Display $Display
 # The window opens on -Display, behind the window that has the focus, so that it does not interrupt the user's work.
 # SDL reads the hint from the environment, and Magic inherits it. The mode and the size reach the window only as it is
-# made, so they are given here and not by a console line.
+# made, so they are given here and not by a CLI line.
 $arguments += @('--configure', "Window.Display=$Display")
 if ($Size) { $arguments += @('Window.Mode=Windowed', "`"Window.WindowedSize=$($Size[0]) $($Size[1])`"") }
+elseif (-not ($Configure -match '^Window\.Mode=')) { $arguments += 'Window.Mode=Maximized' }
 $arguments += @($Configure | ForEach-Object { "`"$_`"" })
 $env:SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0'
 
@@ -193,23 +194,23 @@ public static class ClientArea
 '@
 }
 
-# Copies what the screen shows of the window of $process to the PNG at $path.
-function Save-Window([System.Diagnostics.Process] $process, [string] $path) {
-    $process.Refresh()
-    $area = [ClientArea]::Of($process.MainWindowHandle)
+# Copies what the screen shows of the window of $Process to the PNG at $Path.
+function Save-Window([System.Diagnostics.Process] $Process, [string] $Path) {
+    $Process.Refresh()
+    $area = [ClientArea]::Of($Process.MainWindowHandle)
     $bitmap = New-Object System.Drawing.Bitmap $area[2], $area[3]
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     try {
         $graphics.CopyFromScreen($area[0], $area[1], 0, 0, $bitmap.Size)
-        $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
         $graphics.Dispose()
         $bitmap.Dispose()
     }
 }
 
-# Magic runs with its console lines, its results and its log in files, so a run still going after its ceiling can be
-# killed. The log is shown as it comes. The results are what each console line gave back: a screenshot's path, or the
+# Magic runs with its CLI lines, its results and its log in files, so a run still going after its ceiling can be
+# killed. The log is shown as it comes. The results are what each CLI line gave back: a screenshot's path, or the
 # JSON of a query of -Commands. The paths are read once the run ends, and with -Window as they come, to capture the
 # window while it still shows what the screenshot shows.
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("Screenshot-" + [guid]::NewGuid())
@@ -222,7 +223,7 @@ $log = Join-Path $work 'log.txt'
 $slot = & (Join-Path $PSScriptRoot 'Profiling.ps1') -Slot
 $process = $null
 try {
-    # Through RenderDoc, renderdoccmd starts Magic with RenderDoc in it and waits for it, with the same console lines.
+    # Through RenderDoc, renderdoccmd starts Magic with RenderDoc in it and waits for it, with the same CLI lines.
     $program = $magic
     if ($RenderDoc) {
         if (-not (Test-Path $RenderDoc)) { throw "No renderdoccmd at $RenderDoc. Install RenderDoc (renderdoc.org)." }
@@ -252,7 +253,7 @@ try {
         }
         if (-not $hasEnded -and $ceiling.Elapsed.TotalSeconds -gt $Seconds * (1 + $Domains.Count)) {
             Stop-Run $process
-            Write-Host "FAILED: the run was still going after $($Seconds * (1 + $Domains.Count)) s."
+            Write-Host "FAILED: Magic was still going after $($Seconds * (1 + $Domains.Count)) s, so it was killed."
             exit 1
         }
     } until ($hasEnded)
@@ -262,7 +263,7 @@ try {
     Write-NativeCrash $magic $process $code $text
     $given = @(Get-Content $results -ErrorAction SilentlyContinue)
     $found = @(Select-ScreenshotPath $given $magic)
-    # What a console line gave back that is no screenshot shows with the log, so the output holds only the paths.
+    # What a CLI line gave back that is no screenshot shows with the log, so the output holds only the paths.
     foreach ($line in $given) { if ($found -notcontains $line.Trim()) { Write-Host $line } }
     $errors = @($text | Where-Object { $_ -match '\[Error\]' })
 } finally {

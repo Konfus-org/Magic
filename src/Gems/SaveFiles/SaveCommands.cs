@@ -1,4 +1,5 @@
-using System.CommandLine;
+using System.Text.Json.Nodes;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Projects;
@@ -13,80 +14,92 @@ namespace Magic.SaveFiles;
 /// <remarks>
 /// A save is <c>Magic/&lt;project&gt;/Saves/&lt;name&gt;.save</c> under the local application data of the user. Each
 /// command has <c>wait loaded</c> wait for its work on the world. The snapshot of a save is taken when its command
-/// runs, and a <c>load</c> reads its file after the last save is written, so <c>save a</c> then <c>load a</c> in two
-/// lines loads what the first saved.
+/// runs. The CLI runs one command at a time and <c>save</c> ends when its file is written, so <c>save a</c> then
+/// <c>load a</c> in two lines loads what the first saved.
 /// </remarks>
-internal sealed class SaveCommands(Project project, World world, IFileSystem files, IProgress<LoadProgress> progress)
+internal static class SaveCommands
 {
-    // The write of the last save, which a load waits for. Game thread.
-    private Task _lastWrite = Task.CompletedTask;
-
     /// <summary>
     /// <c>save</c>, which runs <see cref="SaveAsync"/>.
     /// </summary>
-    internal Command CreateSave()
+    internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Folders folders, Log log)
     {
-        Argument<string> name = new("name") { Description = "The save's name" };
-        Command command = new(
+        Parameter<string> name = new("name", "The save's name");
+
+        return new Command(
             "save",
-            "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data"
+            "Saves the game as Magic/<project>/Saves/<name>.save in the user's local application data",
+            (arguments, _) => SaveAsync(project, world, files, folders, arguments.Get(name), log)
         )
         {
-            name,
+            Parameters = [name],
         };
-        command.SetAction((parsed, cancel) => SaveAsync(parsed.GetRequiredValue(name)));
-
-        return command;
     }
 
     /// <summary>
     /// <c>load</c>, which runs <see cref="LoadAsync"/>.
     /// </summary>
-    internal Command CreateLoad()
+    internal static Command CreateLoadCommand(
+        Project project,
+        World world,
+        IFileSystem files,
+        Folders folders,
+        IProgress<LoadProgress> progress
+    )
     {
-        Argument<string> name = new("name") { Description = "The save's name" };
-        Command command = new("load", "Puts the game back as the save named <name> holds it") { name };
-        command.SetAction((parsed, cancel) => LoadAsync(parsed.GetRequiredValue(name)));
+        Parameter<string> name = new("name", "The save's name");
 
-        return command;
+        return new Command(
+            "load",
+            "Puts the game back as the save named <name> holds it",
+            (arguments, _) => LoadAsync(project, world, files, folders, progress, arguments.Get(name))
+        )
+        {
+            Parameters = [name],
+        };
     }
 
-    private async Task SaveAsync(string name)
+    private static async Task<Result<JsonObject?>> SaveAsync(
+        Project project,
+        World world,
+        IFileSystem files,
+        Folders folders,
+        string name,
+        Log log
+    )
     {
-        Task<Result> writing = WriteAsync(GetPath(name));
-        _lastWrite = writing;
-        Result saved = await writing.ConfigureAwait(false);
-        if (saved.Ok)
-            Log.Info($"Saved the game as {name}.");
-        else
-            Log.Error($"The game was not saved as {name}: {saved.Error}");
-    }
-
-    private async Task LoadAsync(string name)
-    {
-        Result loaded = await ReadAsync(GetPath(name), progress).ConfigureAwait(false);
-        if (!loaded.Ok)
-            Log.Error($"The save {name} was not loaded: {loaded.Error}");
-    }
-
-    private async Task<Result> WriteAsync(string path)
-    {
+        string path = GetPath(folders, project, name);
         Result<byte[]> bytes = await world.SaveAsync(CancellationToken.None).ConfigureAwait(false);
-
-        return bytes.Ok
-            ? await files.WriteAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
+        Result saved = bytes.Ok
+            ? await files.WriteBytesAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
+        if (!saved.Ok)
+            return Result.Failure($"The game was not saved as {name}: {saved.Error}");
+
+        log.Info($"Saved the game as {name}.");
+
+        return Command.Done;
     }
 
-    private async Task<Result> ReadAsync(string path, IProgress<LoadProgress> progress)
+    private static async Task<Result<JsonObject?>> LoadAsync(
+        Project project,
+        World world,
+        IFileSystem files,
+        Folders folders,
+        IProgress<LoadProgress> progress,
+        string name
+    )
     {
-        await _lastWrite.ConfigureAwait(false);
-        Result<byte[]> bytes = await files.ReadBytesAsync(path, CancellationToken.None).ConfigureAwait(false);
-
-        return bytes.Ok
+        Result<byte[]> bytes = await files
+            .ReadBytesAsync(GetPath(folders, project, name), CancellationToken.None)
+            .ConfigureAwait(false);
+        Result loaded = bytes.Ok
             ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
+
+        return loaded.Ok ? Command.Done : Result.Failure($"The save {name} was not loaded: {loaded.Error}");
     }
 
-    private string GetPath(string name) => Folders.RelativeToUser(project.Name, "Saves", name + ".save");
+    private static string GetPath(Folders folders, Project project, string name) =>
+        folders.RelativeToUser(project.Name, "Saves", name + ".save");
 }

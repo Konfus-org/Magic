@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Magic.Graphics;
 using Magic.Graphics.Api;
@@ -8,14 +10,19 @@ using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Threading;
+using Magic.Utils;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests.Graphics.Gpu;
 
 /// <summary>
-/// The models on the GPU: a model loads at its first ask, its meshes go into the pools in an update after it loaded,
-/// and they leave the pools when no frame asks for the model.
+/// The models on the GPU, from their first ask until no frame asks for them.
 /// </summary>
+/// <remarks>
+/// A model loads at its first ask. Its meshes go into the pools in an update after it loaded, and they leave the pools
+/// when no frame asks for the model.
+/// </remarks>
 public sealed class GpuMeshesTests
 {
     private const ulong CrateId = 7;
@@ -41,20 +48,49 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi { IsUploadFull = true });
         meshes.Get(new AssetHandle<Model>(CrateId));
 
-        meshes.Update(TestGpu.At(0), keepSinceSec: 0);
+        meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
         Assert.Equal(1, meshes.PendingCount);
     }
 
     [Fact]
-    public void AModelThatLoadedIsOnTheGpuAfterTheUpdate()
+    public void TheIndicesOfAModelThatLoadedAreOnTheGpu()
     {
+        FakeGraphicsApi api = new();
         using TestRun run = CreateRun();
-        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        RenderGraph graph = CreateGraph(run);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
-        GpuResource<GpuModel> crate = Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        gpu.Present(graph.Finish());
 
-        Assert.Equal(GpuState.Ready, crate.State);
+        Assert.Equal([2, 0, 1], api.GetRows<uint>(meshes.Indices.Id)[..3]);
+    }
+
+    [Fact]
+    public void ThePositionsOfAModelThatLoadedAreOnTheGpuAsStepsFromTheCenterOfTheMesh()
+    {
+        FakeGraphicsApi api = new();
+        using TestRun run = CreateRun();
+        RenderGraph graph = CreateGraph(run);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+
+        gpu.Present(graph.Finish());
+
+        // The box of the crate is 4 x 4 x 6 around (2, 2, 3), so its steps are 1 / 8192.
+        Assert.Equal(
+            [new Vector3(0, 0, 0), new Vector3(2, 4, 6), new Vector3(4, 2, 2)],
+            [Unpack(0), Unpack(1), Unpack(2)]
+        );
+        Vector3 Unpack(int vertex)
+        {
+            ReadOnlySpan<ushort> counts = api.GetRows<ushort>(meshes.Vertices.Id).AsSpan(vertex * 12, 3);
+
+            return new Vector3(2, 2, 3) + ((new Vector3(counts[0], counts[1], counts[2]) - new Vector3(32_768)) / 8192);
+        }
     }
 
     [Fact]
@@ -91,7 +127,7 @@ public sealed class GpuMeshesTests
 
         string? why = meshes.GetError(missing);
 
-        Assert.NotNull(why);
+        Assert.Contains($"{MissingId}", why, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -101,40 +137,108 @@ public sealed class GpuMeshesTests
         GpuMeshes meshes = Create(run, new FakeGraphicsApi());
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
-        meshes.Update(TestGpu.At(20), keepSinceSec: 10);
+        meshes.Update(TestGpu.CreateFrame(20), keepSinceSec: 10);
 
         Assert.True(meshes.MeshList.IsEmpty);
     }
 
-    // A run whose project holds the file of the crate: a model of one mesh, a triangle.
-    private static TestRun CreateRun() =>
+    [Fact]
+    public void AModelThatLoadedAgainGivesItsMeshANewVersion()
+    {
+        using TestRun run = CreateRun();
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        uint before = meshes.MeshList.Span[0].Version;
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+
+        Reload(run, meshes);
+
+        Assert.NotEqual(before, Assert.Single(GetMeshes(meshes)).Version);
+    }
+
+    [Fact]
+    public void TheRangesOfAModelThatLoadedAgainWithFewerMeshesAreFreeForTheNextLoad()
+    {
+        using TestRun run = CreateRun(meshCount: "3");
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "1");
+        Reload(run, meshes);
+        run.WriteAsset<Model>("Crate.mesh", CrateId, "2");
+
+        Reload(run, meshes);
+
+        // The three meshes of the first load left the start of the pools, so the two of the last one are there.
+        Assert.Equal([(0, 0), (3, 3)], GetMeshes(meshes).Select(static mesh => (mesh.FirstIndex, mesh.VertexOffset)));
+    }
+
+    [Fact]
+    public void AModelWhoseFileIsGoneKeepsItsMesh()
+    {
+        using TestRun run = CreateRun();
+        GpuMeshes meshes = Create(run, new FakeGraphicsApi());
+        Settle(run, meshes, new AssetHandle<Model>(CrateId));
+        WorldMesh before = meshes.MeshList.Span[0];
+        run.DeleteAsset("Crate.mesh");
+
+        Reload(run, meshes);
+
+        Assert.Equal(before, Assert.Single(meshes.MeshList.ToArray()));
+    }
+
+    // A run whose project holds the file of the crate: a model of as many meshes as its text says, each one the same
+    // triangle.
+    private static TestRun CreateRun(string meshCount = "1") =>
         new(
-            [new TestAsset("Crate.mesh", CrateId, nameof(Model))],
-            gem =>
-                gem.Provides(_ => new FixedImporter<Model>(
-                    ".mesh",
-                    new Model
-                    {
-                        Meshes =
-                        [
-                            new Mesh
-                            {
-                                Vertices = new Vertex[]
-                                {
-                                    new() { Position = new Vector3(0, 0, 0) },
-                                    new() { Position = new Vector3(2, 4, 6) },
-                                    new() { Position = new Vector3(4, 2, 2) },
-                                },
-                                Indices = new uint[] { 0, 1, 2 },
-                            },
-                        ],
-                    }
-                ))
+            [new TestAsset("Crate.mesh", CrateId, nameof(Model), meshCount)],
+            static gem => gem.Provides(static _ => new TextImporter<Model>(".mesh", ReadModel))
         );
+
+    private static Result<Model> ReadModel(string text)
+    {
+        Mesh mesh = new()
+        {
+            Vertices = new Vertex[]
+            {
+                new() { Position = new Vector3(0, 0, 0) },
+                new() { Position = new Vector3(2, 4, 6) },
+                new() { Position = new Vector3(4, 2, 2) },
+            },
+            Indices = new uint[] { 2, 0, 1 },
+        };
+
+        return Result.Success(
+            new Model { Meshes = [.. Enumerable.Repeat(mesh, int.Parse(text, CultureInfo.InvariantCulture))] }
+        );
+    }
+
+    // The meshes in the pools, without the rows that hold none.
+    private static WorldMesh[] GetMeshes(GpuMeshes meshes) =>
+        [.. meshes.MeshList.ToArray().Where(static mesh => mesh.Version != 0)];
+
+    // Loads the crate again, as Core does when its file changed, until the new model is on the GPU or failed.
+    private static void Reload(TestRun run, GpuMeshes meshes)
+    {
+        AssetHandle<Model> crate = new(CrateId);
+        meshes.Reload(CrateId);
+        run.UpdateUntil(() =>
+        {
+            meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
+
+            return meshes.Get(crate).State == GpuState.Ready;
+        });
+    }
 
     // The models of the assets of the run, over the GPU in memory.
     private static GpuMeshes Create(TestRun run, FakeGraphicsApi api) =>
-        new(run.Get<Assets>(), new Resources(api, run.Get<Threads>(), new RenderGraph(new RenderState())));
+        new(run.Get<Assets>(), new GpuResources(api, run.Get<Threads>(), CreateGraph(run)), null, run.Get<Log>());
+
+    private static RenderGraph CreateGraph(TestRun run)
+    {
+        Log log = run.Get<Log>();
+
+        return new RenderGraph(new RenderState(log), log);
+    }
 
     // Asks for the model in each frame until it loads no more, and gives it then. A worker loads the file, so the
     // load has no frame in which it must arrive.
@@ -143,7 +247,7 @@ public sealed class GpuMeshesTests
         GpuResource<GpuModel> asked = default;
         run.UpdateUntil(() =>
         {
-            meshes.Update(TestGpu.At(0), keepSinceSec: 0);
+            meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
             asked = meshes.Get(model);
 
             return asked.State != GpuState.Loading;

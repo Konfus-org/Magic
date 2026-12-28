@@ -17,7 +17,7 @@ namespace Magic.Terrain;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A section holds each triangle of the model whose centre is in its column, with the vertices that it uses, relative
+/// A section holds each triangle of the model whose center is in its column, with the vertices that it uses, relative
 /// to the column's corner at height 0. The model's frame is the domain's. A mesh of the model gives the section a mesh
 /// for each node of a quadtree over tiles of a quarter of the section: a node holds no more than
 /// <see cref="TrianglesPerTile"/> triangles, unless it is one tile. Each mesh keeps the material slot of its mesh.
@@ -36,7 +36,7 @@ namespace Magic.Terrain;
 /// the section's size is a whole number of metres.
 /// </para>
 /// </remarks>
-internal sealed class Sections : IAssetGenerator<Model, Model>
+internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
 {
     /// <summary>
     /// The tag in the <c>.meta</c> of a model that terrain is cut from.
@@ -65,7 +65,7 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
     public static string GetName(float size, int x, int z) =>
         string.Create(CultureInfo.InvariantCulture, $"{size}/{x}_{z}");
 
-    public Result<Model> Generate(Model source, string name)
+    public Result<Model> Generate(Model source, string sourceName, string name)
     {
         if (
             name.Split('/') is not [string sizeText, string place]
@@ -76,7 +76,9 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             || !int.TryParse(xs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int x)
             || !int.TryParse(zs, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int z)
         )
+        {
             return Result.Failure($"\"{name}\" names no section: a name is <section size>/<x>_<z>.");
+        }
 
         List<Mesh> meshes = [];
         foreach (Mesh mesh in source.Meshes)
@@ -85,31 +87,38 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         }
 
         if (meshes.Count == 0)
-            return Result.Failure("no triangle of its source has its centre in its column.");
+            return Result.Failure("no triangle of its source has its center in its column.");
 
         if (meshes.Count == 1)
-            Log.Warn($"The terrain section {name} is one mesh, so its levels of detail do not keep its border.");
+            log.Warn($"The terrain section {name} is one mesh, so its levels of detail do not keep its border.");
 
         Vector3 corner = new Vector3(x, 0, z) * size;
 
         return Result.Success(new Model { Meshes = [.. meshes], Origin = source.Origin + corner });
     }
 
-    public void Write(Model value, IBufferWriter<byte> bytes) => value.Write(bytes);
+    public void Write(Model value, IBufferWriter<byte> bytes) => ModelSerializer.Write(value, bytes);
 
-    public Result<Model> Read(ReadOnlySpan<byte> bytes) => Model.Read(bytes);
+    public Result<Model> Read(ReadOnlySpan<byte> bytes) => ModelSerializer.Read(bytes);
 
-    // Adds to nodes the triangles of cells in the quarters of the node of
-    // side tiles at x, z.
-    private static void JoinQuarters(
+    // The triangles of cells, by the nodes of the quadtree under the node of side tiles at x, z: one node when they are
+    // few enough or the node is one tile, else those of its four quarters. The root, the whole section, always splits.
+    private static List<List<int>> SplitIntoNodes(
         List<(int X, int Z)> cells,
         Dictionary<(int X, int Z), List<int>> triangles,
         int x,
         int z,
-        int side,
-        List<List<int>> nodes
+        int side
     )
     {
+        if (cells.Count == 0)
+            return [];
+
+        List<int> all = [.. cells.SelectMany(cell => triangles[cell])];
+        if (side == 1 || (side < TilesPerSection && all.Count <= TrianglesPerTile))
+            return [all];
+
+        List<List<int>> nodes = [];
         int half = side / 2;
         for (int quarter = 0; quarter < 4; quarter++)
         {
@@ -118,53 +127,18 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             List<(int X, int Z)> inside = cells.FindAll(cell =>
                 cell.X >= qx && cell.X < qx + half && cell.Z >= qz && cell.Z < qz + half
             );
-            Join(inside, triangles, qx, qz, half, nodes);
+            nodes.AddRange(SplitIntoNodes(inside, triangles, qx, qz, half));
         }
+
+        return nodes;
     }
 
-    // The quadtree node of side tiles at x, z: one tile of
-    // all the triangles of its cells when they are few enough or the node is one tile, else its
-    // four quarters.
-    private static void Join(
-        List<(int X, int Z)> cells,
-        Dictionary<(int X, int Z), List<int>> triangles,
-        int x,
-        int z,
-        int side,
-        List<List<int>> nodes
-    )
-    {
-        if (cells.Count == 0)
-            return;
-
-        int count = 0;
-        foreach ((int X, int Z) cell in cells)
-        {
-            count += triangles[cell].Count;
-        }
-
-        if (count <= TrianglesPerTile || side == 1)
-        {
-            List<int> node = [with(count)];
-            foreach ((int X, int Z) cell in cells)
-            {
-                node.AddRange(triangles[cell]);
-            }
-
-            nodes.Add(node);
-
-            return;
-        }
-
-        JoinQuarters(cells, triangles, x, z, side, nodes);
-    }
-
-    // The tile of the section at corner that holds centre. A centre on the
+    // The tile of the section at corner that holds center. A center on the
     // column's far side can round into the next tile: it stays in the last one.
-    private static (int X, int Z) GetTile(Vector3 centre, Vector3 corner, float size)
+    private static (int X, int Z) GetTile(Vector3 center, Vector3 corner, float size)
     {
         float tile = size / TilesPerSection;
-        Vector3 local = centre - corner;
+        Vector3 local = center - corner;
 
         return (
             Math.Clamp((int)MathF.Floor(local.X / tile), 0, TilesPerSection - 1),
@@ -179,86 +153,108 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             MathF.Round(position.Z / step) * step
         );
 
-    private static Vector3 GetCentre(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, int first) =>
+    private static Vector3 GetCenter(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices, int first) =>
         (
             vertices[(int)indices[first]].Position
             + vertices[(int)indices[first + 1]].Position
             + vertices[(int)indices[first + 2]].Position
         ) / 3;
 
-    // The first index of each triangle of mesh whose centre is in the column of
-    // size metres at section, with the positions of the mesh that are on the
-    // border of a tile and the step of the grid that they go to. The first ask for a mesh sorts all its triangles
-    // into their columns, so a later ask for another section of the mesh scans none.
-    private (List<int> Triangles, HashSet<Vector3> Border, float Step) GetSectionTriangles(
-        Mesh mesh,
-        (int X, int Z) section,
-        float size
-    )
+    // Sorts all the triangles of mesh into their columns of size metres, so that each section of the mesh reads only its
+    // own.
+    private static SectionBuckets CreateBuckets(Mesh mesh, float size)
     {
-        SectionBuckets buckets = _buckets.GetValue(mesh, _ => new SectionBuckets());
-        lock (buckets)
+        ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
+        ReadOnlySpan<uint> indices = mesh.Indices.Span;
+        Dictionary<(int X, int Z), List<int>> triangles = [];
+        HashSet<Vector3> border = [];
+
+        // The tile of the first triangle at each position. A position is on a border when a triangle of another tile
+        // uses it, also through another vertex at the same place.
+        Dictionary<Vector3, (int X, int Z)> tiles = [];
+        float low = float.MaxValue;
+        float high = float.MinValue;
+        for (int i = 0; i + 2 < indices.Length; i += 3)
         {
-            if (buckets.Size != size)
+            Vector3 center = GetCenter(vertices, indices, i);
+            (int X, int Z) column = ((int)MathF.Floor(center.X / size), (int)MathF.Floor(center.Z / size));
+            (int X, int Z) tile = GetTile(center, new Vector3(column.X, 0, column.Z) * size, size);
+            tile = ((column.X * TilesPerSection) + tile.X, (column.Z * TilesPerSection) + tile.Z);
+            for (int vertexOfTriangle = 0; vertexOfTriangle < 3; vertexOfTriangle++)
             {
-                buckets.Size = size;
-                buckets.Triangles.Clear();
+                Vector3 position = vertices[(int)indices[i + vertexOfTriangle]].Position;
+                low = MathF.Min(low, position.Y);
+                high = MathF.Max(high, position.Y);
+                if (tiles.TryAdd(position, tile) || tiles[position] == tile)
+                    continue;
 
-                // A cut that is in work keeps the set that it got, so this is a new one.
-                HashSet<Vector3> border = [];
-                buckets.Border = border;
-                ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
-                ReadOnlySpan<uint> indices = mesh.Indices.Span;
+                border.Add(position);
+            }
 
-                // The tile of the first triangle at each position. A position is on a border when a triangle of
-                // another tile uses it, also through another vertex at the same place.
-                Dictionary<Vector3, (int X, int Z)> tiles = [];
-                float low = float.MaxValue;
-                float high = float.MinValue;
-                for (int i = 0; i + 2 < indices.Length; i += 3)
-                {
-                    Vector3 centre = GetCentre(vertices, indices, i);
-                    (int X, int Z) column = ((int)MathF.Floor(centre.X / size), (int)MathF.Floor(centre.Z / size));
-                    (int X, int Z) tile = GetTile(centre, new Vector3(column.X, 0, column.Z) * size, size);
-                    tile = ((column.X * TilesPerSection) + tile.X, (column.Z * TilesPerSection) + tile.Z);
-                    for (int vertexOfTriangle = 0; vertexOfTriangle < 3; vertexOfTriangle++)
+            if (!triangles.TryGetValue(column, out List<int>? list))
+            {
+                list = [];
+                triangles[column] = list;
+            }
+
+            list.Add(i);
+        }
+
+        // No mesh of a section is wider than the section or higher than the model, and none reaches farther from the
+        // section's corner than this, so no mesh has a coarser step.
+        float step = Mesh.GetPositionStep(
+            MathF.Max(size, high - low) / 2,
+            MathF.Max(size, MathF.Max(MathF.Abs(low), MathF.Abs(high)))
+        );
+
+        return new SectionBuckets(size, step, border, triangles);
+    }
+
+    // The mesh of the triangles that start at starts. It uses remap, which holds -1 for each vertex before the call and
+    // after it, for the place of each vertex in the new mesh.
+    private static Mesh CreateMesh(Mesh mesh, List<int> starts, Vector3 corner, SectionBuckets buckets, int[] remap)
+    {
+        ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
+        ReadOnlySpan<uint> indices = mesh.Indices.Span;
+        List<Vertex> used = [];
+        uint[] tileIndices = new uint[starts.Count * 3];
+        for (int i = 0; i < tileIndices.Length; i++)
+        {
+            int vertex = (int)indices[starts[i / 3] + (i % 3)];
+            if (remap[vertex] < 0)
+            {
+                remap[vertex] = used.Count;
+                Vector3 position = vertices[vertex].Position;
+                Vector3 local = position - corner;
+                used.Add(
+                    vertices[vertex] with
                     {
-                        Vector3 position = vertices[(int)indices[i + vertexOfTriangle]].Position;
-                        low = MathF.Min(low, position.Y);
-                        high = MathF.Max(high, position.Y);
-                        if (!tiles.TryGetValue(position, out (int X, int Z) first))
-                            tiles[position] = tile;
-                        else if (first != tile)
-                            border.Add(position);
+                        Position = buckets.Border.Contains(position) ? Snap(local, buckets.Step) : local,
                     }
-
-                    if (!buckets.Triangles.TryGetValue(column, out List<int>? list))
-                    {
-                        list = [];
-                        buckets.Triangles[column] = list;
-                    }
-
-                    list.Add(i);
-                }
-
-                // No mesh of a section is wider than the section or higher than the model, and none reaches farther
-                // from the section's corner than this, so no mesh has a coarser step.
-                buckets.Step = Mesh.GetPositionStep(
-                    MathF.Max(size, high - low) / 2,
-                    MathF.Max(size, MathF.Max(MathF.Abs(low), MathF.Abs(high)))
                 );
             }
 
-            return (
-                buckets.Triangles.TryGetValue(section, out List<int>? found) ? found : [],
-                buckets.Border,
-                buckets.Step
-            );
+            tileIndices[i] = (uint)remap[vertex];
         }
+
+        // The next tile starts from no vertex used.
+        foreach (int start in starts)
+        {
+            remap[indices[start]] = -1;
+            remap[indices[start + 1]] = -1;
+            remap[indices[start + 2]] = -1;
+        }
+
+        return new Mesh
+        {
+            Vertices = used.ToArray(),
+            Indices = tileIndices,
+            MaterialSlot = mesh.MaterialSlot,
+        };
     }
 
     // Adds to meshes a mesh for each node of the triangles of mesh whose
-    // centre is in the column of size metres at section, each with the vertices
+    // center is in the column of size metres at section, each with the vertices
     // that its triangles use, relative to the column's corner at height 0. A vertex on the border of a tile is on
     // the grid that the meshes share.
     private void Cut(Mesh mesh, (int X, int Z) section, float size, List<Mesh> meshes)
@@ -266,15 +262,26 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
         ReadOnlySpan<Vertex> vertices = mesh.Vertices.Span;
         ReadOnlySpan<uint> indices = mesh.Indices.Span;
         Vector3 corner = new Vector3(section.X, 0, section.Z) * size;
-        (List<int> own, HashSet<Vector3> border, float step) = GetSectionTriangles(mesh, section, size);
+        SectionBuckets? buckets;
+        // One thread sorts a mesh and the others wait, so that the sort's memory is used one time.
+        lock (mesh)
+        {
+            if (!_buckets.TryGetValue(mesh, out buckets) || buckets.Size != size)
+            {
+                buckets = CreateBuckets(mesh, size);
+                _buckets.AddOrUpdate(mesh, buckets);
+            }
+        }
 
-        // Each triangle is in the column that holds its centre, so each is in one section of the model. The model's
+        if (!buckets.Triangles.TryGetValue(section, out List<int>? own))
+            return;
+
+        // Each triangle is in the column that holds its center, so each is in one section of the model. The model's
         // triangles are sorted into their sections one time, so a section reads only its own.
         Dictionary<(int X, int Z), List<int>> triangles = [];
-        int kept = 0;
         foreach (int i in own)
         {
-            (int X, int Z) cell = GetTile(GetCentre(vertices, indices, i), corner, size);
+            (int X, int Z) cell = GetTile(GetCenter(vertices, indices, i), corner, size);
             if (!triangles.TryGetValue(cell, out List<int>? list))
             {
                 list = [];
@@ -282,82 +289,22 @@ internal sealed class Sections : IAssetGenerator<Model, Model>
             }
 
             list.Add(i);
-            kept++;
         }
-
-        if (kept == 0)
-            return;
-
-        List<List<int>> nodes = [];
-        JoinQuarters([.. triangles.Keys.Order()], triangles, 0, 0, TilesPerSection, nodes);
-
-        // Each triangle must land in one node; a cut that loses one is a fault of the tree.
-        int joined = 0;
-        foreach (List<int> node in nodes)
-        {
-            joined += node.Count;
-        }
-
-        if (joined != kept)
-            throw new InvalidOperationException($"{joined} of the {kept} triangles of a section fell in a tile.");
 
         int[] remap = new int[vertices.Length];
         Array.Fill(remap, -1);
-        foreach (List<int> starts in nodes)
+        foreach (List<int> starts in SplitIntoNodes([.. triangles.Keys.Order()], triangles, 0, 0, TilesPerSection))
         {
-            List<Vertex> used = [];
-            uint[] tileIndices = new uint[starts.Count * 3];
-            for (int t = 0; t < starts.Count; t++)
-            {
-                for (int vertexOfTriangle = 0; vertexOfTriangle < 3; vertexOfTriangle++)
-                {
-                    int vertex = (int)indices[starts[t] + vertexOfTriangle];
-                    if (remap[vertex] < 0)
-                    {
-                        remap[vertex] = used.Count;
-                        Vector3 position = vertices[vertex].Position;
-                        Vector3 local = position - corner;
-                        used.Add(
-                            vertices[vertex] with
-                            {
-                                Position = border.Contains(position) ? Snap(local, step) : local,
-                            }
-                        );
-                    }
-
-                    tileIndices[(t * 3) + vertexOfTriangle] = (uint)remap[vertex];
-                }
-            }
-
-            // The next tile starts from no vertex used.
-            foreach (int start in starts)
-            {
-                remap[indices[start]] = -1;
-                remap[indices[start + 1]] = -1;
-                remap[indices[start + 2]] = -1;
-            }
-
-            meshes.Add(
-                new Mesh
-                {
-                    Vertices = used.ToArray(),
-                    Indices = tileIndices,
-                    MaterialSlot = mesh.MaterialSlot,
-                }
-            );
+            meshes.Add(CreateMesh(mesh, starts, corner, buckets, remap));
         }
     }
 
-    // The triangles of a mesh by the column that holds their centre, for the size of the column that was asked last,
+    // The triangles of a mesh by the column that holds their center, for the size of the column that was asked last,
     // with the positions on the border of a tile and the step of their grid.
-    private sealed class SectionBuckets
-    {
-        public float Size;
-
-        public float Step;
-
-        public HashSet<Vector3> Border = [];
-
-        public Dictionary<(int X, int Z), List<int>> Triangles { get; } = [];
-    }
+    private sealed record SectionBuckets(
+        float Size,
+        float Step,
+        HashSet<Vector3> Border,
+        Dictionary<(int X, int Z), List<int>> Triangles
+    );
 }

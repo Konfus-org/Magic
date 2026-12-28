@@ -1,5 +1,5 @@
 using Magic.Input;
-using Magic.Projects;
+using Magic.Setting;
 
 namespace Magic.DebugTools;
 
@@ -11,17 +11,14 @@ public sealed class DebugToolsSettings
     /// <summary>
     /// The key that shows and hides the line of the frame rate and the memory.
     /// </summary>
-    public Control CounterKey { get; set; } = Control.KeyF1;
+    public Control FrameRateKey { get; set; } = Control.KeyF1;
 
     /// <summary>
-    /// Whether the line of the frame rate, the frame time and the memory shows. It shows from the start in a Debug
-    /// build. It is state of the run.
+    /// Whether the line of the frame rate, the frame time and the memory shows.
     /// </summary>
-#if DEBUG
+    /// <remarks>
+    /// It is state of the run.
+    /// </remarks>
     [NotSaved]
-    public bool IsCounterShown { get; set; } = true;
-#else
-    [NotSaved]
-    public bool IsCounterShown { get; set; }
-#endif
+    public bool IsFrameRateShown { get; set; }
 }

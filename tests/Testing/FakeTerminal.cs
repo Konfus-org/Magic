@@ -1,5 +1,6 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
-using Magic.CommandLine;
+using Magic.CLI;
 using Magic.Utils;
 
 namespace Magic.Testing;
@@ -13,19 +14,12 @@ public sealed class FakeTerminal : ITerminal, IProgress<LoadProgress>
 
     private readonly Channel<string> _ownerMessages = Channel.CreateUnbounded<string>();
 
-    private readonly List<string> _results = [];
+    private readonly ConcurrentQueue<string> _results = [];
 
     /// <summary>
     /// Each result that a command wrote, in the order that they came.
     /// </summary>
-    public IReadOnlyList<string> Results
-    {
-        get
-        {
-            lock (_results)
-                return [.. _results];
-        }
-    }
+    public IReadOnlyList<string> Results => [.. _results];
 
     public ChannelReader<string> Lines => _lines.Reader;
 
@@ -33,13 +27,19 @@ public sealed class FakeTerminal : ITerminal, IProgress<LoadProgress>
 
     public IProgress<LoadProgress> Progress => this;
 
-    public void WriteResult(string line)
-    {
-        lock (_results)
-            _results.Add(line);
-    }
+    public void WriteResult(string line) => _results.Enqueue(line);
 
     public void Enter(string line) => _lines.Writer.TryWrite(line);
+
+    /// <summary>
+    /// Gives <paramref name="line"/> as a message of the owner.
+    /// </summary>
+    public void EnterOwnerMessage(string line) => _ownerMessages.Writer.TryWrite(line);
+
+    /// <summary>
+    /// Ends the input, as when the owner stops.
+    /// </summary>
+    public void EndOwnerMessages() => _ownerMessages.Writer.TryComplete();
 
     public void Report(LoadProgress value) { }
 }

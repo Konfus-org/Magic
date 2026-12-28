@@ -31,7 +31,7 @@ A render step is a method that takes records and gives a record. Start at `Rende
   one time for each view.
 - An input with a nullable type is optional. Without the gem that makes it, the step runs without it.
 - More than one step can give the same record, when each later one also takes it. Each reader gets the newest one,
-  in the order of the project's gems. The picture and the shadow views work this way, so each gem works without the
+  in the order of the project's gems. The picture and the caster views work this way, so each gem works without the
   other.
 - A stage gives the order of the passes in a frame. Core names the stages of its own passes, and a gem names its
   stages between them.
@@ -46,9 +46,9 @@ The summary of each gem's `Renderer` tells what it draws. The sources of each ge
 `THIRD-PARTY-NOTICES.md`.
 
 - **Lights.** A light gives no light past its range. The intensity of a rect light is in candela, so its luminance
-  is its intensity over its area. It gives light from its +Z side, and its shadow is cast from its centre.
+  is its intensity over its area. It gives light from its +Z side, and its shadow is cast from its center.
 - **Ambient floor.** No open shadow is pitch black: the indirect diffuse light of a surface is at least its diffuse
-  colour times the floor. The ambient occlusion darkens the floor, so corners show in a room that no sky lights.
+  color times the floor. The ambient occlusion darkens the floor, so corners show in a room that no sky lights.
 - **Ambiance.** The ambient light and the floor are data of the domain. The `Ambiance` with no `Volume` is the
   world's. Its `Share` makes the floor follow the light of the brightest directional light, so the night stays dark.
   Where an `Ambiance` with a `Volume` holds, its values replace the world's by the weight of the volume.
@@ -74,7 +74,7 @@ reflective surfaces that need it. A probe gives no diffuse light.
 - A reflection shows the probe's cube on the faces of a box: its `ReflectedSize`, or its `Size` when that is zero.
   Give it the size of the room, so that a smooth surface shows the walls in their place.
 - On a rough surface, the reflection moves off that box by the roughness. The cube is filtered from the probe's
-  centre, so the place on the box makes sharp steps on a rough surface.
+  center, so the place on the box makes sharp steps on a rough surface.
 
 ## Materials
 
@@ -106,8 +106,8 @@ with what is behind it:
 Core bakes the occlusion of each vertex of a porous mesh, so a leaf deep in a crown is dark. The bake is a port of
 [BNAO](https://github.com/Fewes/BNAO) (Felix Westin, MIT).
 
-- The bake runs one mesh a frame. Until its bake, a mesh draws with no occlusion. A gem that bakes something from the
-  vertices of a mesh waits for it.
+- The bake takes one mesh at a time, and two frames for each mesh. Until its bake, a mesh draws with no occlusion. A
+  gem that bakes something from the vertices of a mesh waits for it.
 - Only the mesh's own surfaces hide the sky: a tree's leaves do not darken its trunk, which is another mesh.
 - A mesh that two materials draw bakes with the material of its first instance.
 
@@ -121,7 +121,7 @@ Core bakes the occlusion of each vertex of a porous mesh, so a leaf deep in a cr
 - The window shows a picture of another size as large as fits with its shape, in the middle. A screenshot has the
   size of the window.
 - The settings of `Rendering.Textures` and `Rendering.Output` change the look of the picture, from hard pixels with
-  few colours to a smooth picture with each colour. They are a prototype. With a palette, the colour bits do nothing.
+  few colors to a smooth picture with each color. They are a prototype. With a palette, the color bits do nothing.
   A debug view shows its values with no style.
 
 ## Failures
@@ -132,11 +132,11 @@ picture alone.
 
 ## Debug views
 
-Each gem registers the debug views of its own data with Core's `DebugViews`, each as `Owner.Name`.
-`query DebugViews.All` lists them. `set DebugViews.Shown <key>` shows one in place of the picture, and `Final` shows
+Each gem gives the debug views of its own data with `gem.DebugView`, each as `Gem.Name`.
+`query Debug.Views.All` lists them. `set Debug.Views.Shown <key>` shows one in place of the picture, and `Final` shows
 the finished frame.
 
-- Each view has a summary, which `query DebugViews.All` gives. The gem of the debug lines names the view while it
+- Each view has a summary, which `query Debug.Views.All` gives. The gem of the debug lines names the view while it
   shows ([DebugTools](DEBUGGING.md#debugtools)).
 - A step does work for its own views only while one shows.
 - A Data view shows as it is. A Light view goes through the temporal gem and the post effects as the picture does.
@@ -161,8 +161,8 @@ no gem holds a texture, a buffer or a sampler from frame to frame.
   - A previous texture is what the frame before wrote under the same name, or none.
   - A kept resource stays, and tells when it is stale. The step fills it in each frame that gives it as stale.
 - **A flush** makes each previous texture none and each kept resource stale: the CLI command `flush`, a
-  replaced world, and a frame that left out the pass that writes the resource or a pass that makes what its writer
-  reads.
+  replaced world, a shader that is built again after its file changed, and a frame that left out the pass that writes
+  the resource or a pass that makes what its writer reads.
 - **Ask for an asset in each frame that draws with it.** A model, a texture or a material that no frame asked for in
   10 seconds unloads.
 - **Do not keep data by the index of a mesh without its version.** After a model unloads, a different mesh can get

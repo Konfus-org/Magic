@@ -10,19 +10,19 @@ namespace Magic.VulkanGraphics.Heap;
 /// Holds the resources of the heap by their kind, and frees what the frames threw away.
 /// </summary>
 /// <remarks>
-/// A freed resource goes to the frame's trash, and is destroyed after the frames in flight are done with it. Its id
+/// A destroyed resource goes to the frame's trash, and is freed after the frames in flight are done with it. Its id
 /// waits as long.
 /// </remarks>
 internal sealed class VulkanResources : Disposable
 {
-    public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter)
+    public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
     {
         Allocator = new VulkanAllocator(device);
         Track(Allocator);
         Buffers = new VulkanBuffers(device, Allocator, heap);
         Textures = new VulkanTextures(device, Allocator, heap);
         Samplers = new VulkanSamplers(device, heap);
-        Pipelines = new VulkanPipelines(device, heap, meter);
+        Pipelines = new VulkanPipelines(device, heap, meter, time);
     }
 
     public VulkanAllocator Allocator { get; }
@@ -44,12 +44,15 @@ internal sealed class VulkanResources : Disposable
         {
             case VulkanBuffer buffer:
                 Buffers.Free(trash.Id, buffer);
+
                 break;
             case VulkanTexture texture:
                 Textures.Free(trash.Id, texture);
+
                 break;
             case VulkanPipeline pipeline:
                 Pipelines.Free(pipeline);
+
                 break;
             default:
                 throw new ArgumentException($"{trash.Resource} is not a resource of the heap.", nameof(trash));

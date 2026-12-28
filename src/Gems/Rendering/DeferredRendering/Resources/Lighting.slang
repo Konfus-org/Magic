@@ -36,13 +36,13 @@ public float4 DrawDeferredLightingPixel(float4 position : SV_Position) : SV_Targ
 
     GpuView view = LoadView(constants.draw);
     GpuLights lights = LoadLights(constants);
-    MaterialSurface surface = ReadGBuffer(constants.albedo, constants.metallic, constants.normal, pixel);
+    MaterialSurface surface = LoadGBuffer(constants.albedo, constants.metalness, constants.normal, pixel);
     float3 world_position = get_world_position(view, pixel, frag_coord.z);
     float4 color = ShadePoint(constants, view, lights, frag_coord, world_position, surface, 0u);
 
     // The emissive light of the prepass, or what the prepass shows of it in a debug view.
-    float3 emission = constants.emission.Load(pixel, 0).rgb;
-    return float4(color.rgb + emission, 1.0);
+    float3 emissive = constants.emissive.Load(pixel, 0).rgb;
+    return float4(color.rgb + emissive, 1.0);
 }
 
 // Lights a surface at a point of the view, or shows a debug view of it: the deferred lighting and the light of the
@@ -96,7 +96,7 @@ public float4 ShadePoint(
         color = float4(pbr_input.diffuse_occlusion, 1.0);
         break;
     case DebugView.IndirectDiffuse:
-        color = float4(indirect_diffuse_light(view, lights, constants.features, pbr_input), 1.0);
+        color = float4(get_indirect_diffuse_light(view, lights, constants.features, pbr_input), 1.0);
         break;
     case DebugView.Emissive:
         color = float4(surface.material.emissive.rgb, 1.0);
@@ -108,7 +108,8 @@ public float4 ShadePoint(
         color = float4(float3(constants.features.directional_visibility.Load(uint2(frag_coord.xy), layer).r), 1.0);
         break;
     case DebugView.ProbeWeight:
-        color = float4(float3(get_probe_weight(constants.features.reflection_probes, pbr_input.world_position.xyz)), 1.0);
+        color = float4(
+            float3(get_probe_weight(constants.features.reflection_probes, pbr_input.world_position.xyz)), 1.0);
         break;
     case DebugView.SurfaceOcclusion:
         color = float4(occlusion.diffuse, 1.0);

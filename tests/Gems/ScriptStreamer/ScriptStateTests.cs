@@ -1,10 +1,11 @@
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Magic.Ecs.Components;
+using Magic.Files;
 using Magic.Scripting;
 using Magic.Testing;
 using Xunit;
+using Log = Magic.Debugging.Log;
 
 namespace Magic.ScriptStreamer.Tests;
 
@@ -12,7 +13,7 @@ namespace Magic.ScriptStreamer.Tests;
 /// The state of a script copy: what a save reads out of it, and what a file or a save sets in it.
 /// </summary>
 /// <remarks>
-/// Each test has a run with a gem that declares the JSON contracts of the scripts of the tests.
+/// Each test has a run with a gem that declares the JSON types of the scripts of the tests.
 /// </remarks>
 public sealed partial class ScriptStateTests
 {
@@ -20,7 +21,7 @@ public sealed partial class ScriptStateTests
     public void ReadGivesAMemberThatAFileCanSetByItsNameInAFile()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret { Range = 4 });
 
@@ -31,7 +32,7 @@ public sealed partial class ScriptStateTests
     public void ReadLeavesOutAMemberThatAFileCannotSet()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret());
 
@@ -42,7 +43,7 @@ public sealed partial class ScriptStateTests
     public void ReadLeavesOutAMemberWhoseGetterThrows()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Jammed { Range = 4 });
 
@@ -50,10 +51,10 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void ReadGivesNothingForAScriptWithNoContract()
+    public void ReadGivesNothingForAScriptWithNoJsonType()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
 
         List<KeyValuePair<string, JsonElement>> read = state.Read(new Unlisted { Range = 4 });
 
@@ -61,24 +62,13 @@ public sealed partial class ScriptStateTests
     }
 
     [Fact]
-    public void ReadGivesWhatTheTableOfTheScriptReads()
-    {
-        using TestRun run = CreateRun();
-        ScriptState state = new();
-
-        List<KeyValuePair<string, JsonElement>> read = state.Read(new Table { Level = 6 });
-
-        Assert.Equal(6, Assert.Single(read).Value.GetInt32());
-    }
-
-    [Fact]
     public void SetGivesAMemberTheValueWithItsName()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new();
 
-        state.Set(Values("""{ "range": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "range": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -87,10 +77,10 @@ public sealed partial class ScriptStateTests
     public void SetFindsAMemberByItsNameInAnyCase()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new();
 
-        state.Set(Values("""{ "RANGE": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "RANGE": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -99,10 +89,10 @@ public sealed partial class ScriptStateTests
     public void SetSetsTheOtherMembersWhenTheScriptHasNoMemberOfOneName()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new();
 
-        state.Set(Values("""{ "armour": 2, "range": 4 }"""), turret, default);
+        state.Set(ParseValues("""{ "armor": 2, "range": 4 }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -111,10 +101,10 @@ public sealed partial class ScriptStateTests
     public void SetLeavesAMemberAsItIsWhenItsValueCannotBeRead()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new() { Range = 4 };
 
-        state.Set(Values("""{ "range": "far" }"""), turret, default);
+        state.Set(ParseValues("""{ "range": "far" }"""), turret, default);
 
         Assert.Equal(4, turret.Range);
     }
@@ -123,48 +113,63 @@ public sealed partial class ScriptStateTests
     public void SetGivesAReferenceNoValueForANull()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
         Turret turret = new() { Label = "north" };
 
-        state.Set(Values("""{ "label": null }"""), turret, default);
+        state.Set(ParseValues("""{ "label": null }"""), turret, default);
 
         Assert.Null(turret.Label);
     }
 
     [Fact]
-    public void SetGivesTheTableOfTheScriptTheValues()
+    public void AValueThatTheScriptHasNoMemberForIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
-        Table table = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
-        state.Set(Values("""{ "level": 6 }"""), table, default);
+        state.Set(ParseValues("""{ "armor": 2 }"""), new Turret(), default);
 
-        Assert.Equal(6, table.Level);
+        Assert.Single(run.Logged.Messages, line => line.Contains("no settable armor", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void WhatReadGivesSetsAnotherCopyToTheSameState()
+    public void AValueThatCannotBeReadIsLoggedOneTime()
     {
         using TestRun run = CreateRun();
-        ScriptState state = new();
-        List<KeyValuePair<string, JsonElement>> read = state.Read(new Turret { Range = 4, Label = "north" });
-        Turret copy = new();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
 
-        state.Set(ScriptValues.Of(read.ToArray()), copy, default);
+        state.Set(ParseValues("""{ "range": "far" }"""), new Turret(), default);
 
-        Assert.Equal((4, "north"), (copy.Range, copy.Label));
+        Assert.Single(run.Logged.Messages, line => line.Contains("range was not read", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SetGivesAScriptThatTakesAPartTheValuesOfItsMembers()
+    {
+        using TestRun run = CreateRun();
+        ScriptState state = new(run.Get<JsonDialect>(), run.Get<Log>());
+        Radar radar = new(run.Get<Log>());
+
+        state.Set(ParseValues("""{ "range": 4 }"""), radar, default);
+
+        Assert.Equal(4, radar.Range);
     }
 
     private static TestRun CreateRun() => new(gem => gem.Json(ScriptStateTestsJson.Default));
 
-    private static ScriptValues Values(string json)
+    private static List<KeyValuePair<string, JsonElement>> ParseValues(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
 
-        return ScriptValues.Of([
-            .. document.RootElement.EnumerateObject().Select(member => KeyValuePair.Create(member.Name, member.Value)),
-        ]);
+        // A clone outlives the document.
+        return
+        [
+            .. document
+                .RootElement.EnumerateObject()
+                .Select(member => KeyValuePair.Create(member.Name, member.Value.Clone())),
+        ];
     }
 
     // A script with two members that a file can set, and one that it cannot.
@@ -189,29 +194,26 @@ public sealed partial class ScriptStateTests
         }
     }
 
-    // A script that no JSON contract lists.
+    // A script that takes a part, which JSON cannot give it.
+    private sealed class Radar : IScript
+    {
+        private readonly Log _log;
+
+        internal Radar(Log log) => _log = log;
+
+        public int Range { get; set; }
+
+        public void Stop() => _log.Info("The radar stops.");
+    }
+
+    // A script that no JSON context lists.
     private sealed class Unlisted : IScript
     {
         public int Range { get; set; }
     }
 
-    // A script that reads and writes its own state.
-    private sealed class Table : IScript, IScriptPropertyTable
-    {
-        public int Level { get; set; }
-
-        public IReadOnlyList<KeyValuePair<string, JsonElement>> Read() =>
-            [
-                KeyValuePair.Create(
-                    "level",
-                    JsonElement.Parse(Level.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                ),
-            ];
-
-        public void Write(ScriptValues values) => Level = values.All.Single().Value.GetInt32();
-    }
-
     [JsonSerializable(typeof(Turret))]
     [JsonSerializable(typeof(Jammed))]
+    [JsonSerializable(typeof(Radar))]
     private sealed partial class ScriptStateTestsJson : JsonSerializerContext;
 }
