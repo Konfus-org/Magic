@@ -13,9 +13,16 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AssimpModelImporter.Tests" />
   </ItemGroup>
-  <!-- The three importers alone, with assimp's own zlib, as a shared library named plainly on every platform. The
-       headers its build generates from templates are made from those templates for the bindings. Unbound are the
-       macros that name an enum's members, which C# cannot make constants of. -->
+  <!-- assimp's own zlib does not compile with the macOS SDK: it defines fdopen away, and the SDK declares it. macOS
+       always has a zlib, so assimp uses that one there. -->
+  <PropertyGroup>
+    <AssimpBuildsZlib>ON</AssimpBuildsZlib>
+    <AssimpBuildsZlib Condition="$([MSBuild]::IsOSPlatform('OSX'))">OFF</AssimpBuildsZlib>
+  </PropertyGroup>
+  <!-- The three importers alone, with assimp's own zlib where it builds, as a shared library named plainly on every
+       platform: LIBRARY_SUFFIX is empty because assimp's build adds the compiler's version to the name with MSVC.
+       The headers its build generates from templates are made from those templates for the bindings. Unbound are
+       the macros that name an enum's members, which C# cannot make constants of. -->
   <ItemGroup>
     <NativeLibrary
       Include="assimp"
@@ -24,8 +31,8 @@
       CMakeOptions="-DBUILD_SHARED_LIBS=ON;-DASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF;-DASSIMP_BUILD_FBX_IMPORTER=ON;
                     -DASSIMP_BUILD_GLTF_IMPORTER=ON;-DASSIMP_BUILD_OBJ_IMPORTER=ON;-DASSIMP_NO_EXPORT=ON;
                     -DASSIMP_BUILD_ALL_EXPORTERS_BY_DEFAULT=OFF;-DASSIMP_BUILD_TESTS=OFF;-DASSIMP_BUILD_ASSIMP_TOOLS=OFF;
-                    -DASSIMP_BUILD_SAMPLES=OFF;-DASSIMP_BUILD_ZLIB=ON;-DASSIMP_WARNINGS_AS_ERRORS=OFF;
-                    -DASSIMP_INJECT_DEBUG_POSTFIX=OFF;-DASSIMP_LIBRARY_SUFFIX=;-DASSIMP_BUILD_USE_CCACHE=OFF;
+                    -DASSIMP_BUILD_SAMPLES=OFF;-DASSIMP_BUILD_ZLIB=$(AssimpBuildsZlib);-DASSIMP_WARNINGS_AS_ERRORS=OFF;
+                    -DASSIMP_INJECT_DEBUG_POSTFIX=OFF;-DASSIMP_LIBRARY_SUFFIX=;-DLIBRARY_SUFFIX=;-DASSIMP_BUILD_USE_CCACHE=OFF;
                     -DASSIMP_INSTALL=ON"
       Headers="include/assimp/cimport.h;include/assimp/scene.h;include/assimp/postprocess.h"
       IncludePath="include"
