@@ -35,10 +35,10 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        // What outlasts a run: the process, which the command line and the commands set, what the settings keep, the
-        // native libraries, and the world as the last run saved it.
-        using AppProcess process = new(time, Environment.Exit, log);
-        using Terminal terminal = new(process, log);
+        // What outlasts a run too: the app, which the command line and the commands set, the settings, the native
+        // libraries, and the world as the last run saved it.
+        using App app = new(time, Environment.Exit, log);
+        using Terminal terminal = new(app, log);
         log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         FileSystem files = new();
         NativeLibraries natives = new();
@@ -49,10 +49,10 @@ internal static class Program
                 : ".so"
         );
 
-        // With no run, no gem gives its types yet: Core's are enough for the project file.
+        // With no run, no gem gives its types yet: Core's are enough for the project file and the file of the settings.
         JsonDialect json = JsonDialect.CreateCore();
-        KeptSettings settings = new(CanRestart);
-        Result read = LaunchOptions.Read(commandLine, process, settings, files, json, RunProcess, log);
+        Settings settings = new(app, files, folders, json, CanRestart, log);
+        Result read = LaunchOptions.Read(commandLine, app, settings, files, json, RunProcess, log);
         if (!read.Ok)
         {
             log.Critical($"The command line was not run: {read.Error}");
@@ -65,28 +65,16 @@ internal static class Program
         Task<Result<byte[]>>? restorePoint = null;
         while (true)
         {
-            if (GetExitCode(process, log) is { } code)
+            if (GetExitCode(app, log) is { } code)
                 return code;
 
-            Run.Play(
-                process,
-                settings,
-                files,
-                folders,
-                natives,
-                platform,
-                terminal,
-                assert,
-                time,
-                ref restorePoint,
-                log
-            );
+            Run.Play(app, settings, files, folders, natives, platform, terminal, assert, time, ref restorePoint, log);
         }
     }
 
-    // The exit code of the process, or null while the process has a project to run. With no project, a job such as new
-    // is done, or the project did not open.
-    private static int? GetExitCode(AppProcess process, Log log)
+    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
+    // done, or the project did not open.
+    private static int? GetExitCode(App app, Log log)
     {
         if (log.HasFatalError)
         {
@@ -95,10 +83,10 @@ internal static class Program
             return 2;
         }
 
-        if (process.Project is null)
+        if (app.Project is null)
             return log.ErrorCount == 0 ? 0 : 1;
 
-        return process.IsExiting ? 0 : null;
+        return app.IsExiting ? 0 : null;
     }
 
     // Runs program until it ends, and gives its exit code, or why it did not start.

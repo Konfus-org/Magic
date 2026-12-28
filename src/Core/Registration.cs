@@ -1,5 +1,7 @@
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
+using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
@@ -14,18 +16,18 @@ using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Scripting;
 using Magic.Threading;
 using Magic.Worlds;
 
 namespace Magic;
 
 /// <summary>
-/// What Core still gives the engine as a gem describes itself: its components, its asset types, its settings, its
-/// commands and its renderer.
+/// What Core itself gives the engine, described as a gem describes itself: its parts, its components, its asset types
+/// and its settings.
 /// </summary>
 /// <remarks>
-/// The app makes Core's parts by name (<see cref="App"/>). What is described here is made before that of the gems, and
-/// ends after it.
+/// Core's parts and settings join the services of each run before those of the gems, and they end after them.
 /// </remarks>
 internal static class Registration
 {
@@ -73,7 +75,69 @@ internal static class Registration
         );
 
     public static void Register(GemDescription gem) =>
-        gem.Component(JsonTypes.Default.Ambiance)
+        // The metrics and their sampler are the first parts that Core gives, so that the sampler listens before an
+        // importer or the world loads.
+        gem.Provides(static _ => new Metrics())
+            .Provides(static services => new MetricsSampler(
+                services.Get<Metrics>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
+            .Provides(static _ => new EventCoordinator())
+            .Provides(static services => new Threads(services.Get<Log>()))
+            .Provides(static services => new AssetCache(
+                services.Get<IFileSystem>(),
+                services.Get<Folders>(),
+                services.Get<App>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new Assets(
+                services.Get<IFileSystem>(),
+                services.Get<Folders>(),
+                services.Get<JsonDialect>(),
+                services.Get<HandleRecords>(),
+                services.Get<AssetCache>(),
+                services.Get<EventCoordinator>(),
+                services.Get<Metrics>(),
+                services.Get<App>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
+            .Provides(static _ => new HandleRecords())
+            .Provides(static _ => new ComponentTypes())
+            .Provides(static _ => new TagNames())
+            .Provides(static services => new MaterialSets(services.Get<TimeProvider>()))
+            .Provides(static _ => new ScriptValueSets())
+            .Provides(static services => new JsonDialect(
+                services.Get<JsonContexts>().All,
+                services.Get<HandleRecords>(),
+                new ComponentJsonConverter(services.Get<ComponentTypes>()),
+                new MaterialSetJsonConverter(services.Get<MaterialSets>()),
+                new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
+            ))
+            // The world is made from the ECS and the save serializer that the gems provide, so a part that takes the
+            // world is made after them.
+            .Provides(static services => new World(
+                services.Get<Assets>(),
+                services.Get<EventCoordinator>(),
+                services.Get<Threads>(),
+                services.Get<App>(),
+                services.Get<Metrics>(),
+                services.Get<MaterialSets>(),
+                services.Get<ScriptValueSets>(),
+                services.Get<JsonDialect>(),
+                services.Find<IEcs>(),
+                services.Find<ISaveSerializer>(),
+                services.Get<TimeProvider>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new RenderState(services.Get<Log>()))
+            .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
+            .Provides(static services => new FrameHandoff(services.Get<Threads>()))
+            .Provides(static services => new DebugViews(services.Get<Log>()))
+            .Provides(static _ => new ScriptTypes())
+            .Component(JsonTypes.Default.Ambiance)
             .Component(JsonTypes.Default.Camera)
             .Component(JsonTypes.Default.Contacts)
             .Component(JsonTypes.Default.DirectionalLight)
@@ -175,7 +239,7 @@ internal static class Registration
                 services.Get<World>(),
                 services.Get<FrameHandoff>(),
                 services.Get<Threads>(),
-                services.Get<App>().Window,
+                services.Get<App>(),
                 services.Get<OutputSettings>(),
                 services.Get<TimeProvider>()
             ))

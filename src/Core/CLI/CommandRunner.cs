@@ -12,8 +12,7 @@ namespace Magic.CLI;
 /// The host reads the command line that Magic starts with. This runs the lines that come after it, and holds them
 /// until the world has started. The end of the run cancels the command that runs. Game thread.
 /// </remarks>
-internal sealed class CommandRunner(AppProcess process, Commands commands, World world, ITerminal terminal, Log log)
-    : Disposable
+internal sealed class CommandRunner(App app, Commands commands, World world, ITerminal terminal, Log log) : Disposable
 {
     // No line runs while this runs.
     private Task _running = Task.CompletedTask;
@@ -55,7 +54,7 @@ internal sealed class CommandRunner(AppProcess process, Commands commands, World
     // The answer goes through the terminal, so the prompt comes back under it.
     private async Task RunAsync(string line)
     {
-        Result<string> answer = await commands.RunAsync(line, process.Lifetime).ConfigureAwait(false);
+        Result<string> answer = await commands.RunAsync(line, app.Lifetime).ConfigureAwait(false);
         if (!answer.Ok)
             log.Error(answer.Error);
         else if (answer.Value.Length > 0)

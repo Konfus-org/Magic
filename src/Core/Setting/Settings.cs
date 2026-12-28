@@ -24,10 +24,9 @@ namespace Magic.Setting;
 /// <see cref="NotSavedAttribute"/> mark a property.
 /// </para>
 /// <para>
-/// The settings are new for each run. What they keep for the next run is one table of overrides for each project:
-/// each value that differs from its default, by key. A gem is made with its defaults, then the overrides. When a gem
-/// ends, its values go back into the table, so a gem made again after a restart runs with what it ran with.
-/// <see cref="SaveAsync"/> writes the table, less
+/// The store keeps one table of overrides for each project: each value that differs from its default, by key. A gem is
+/// made with its defaults, then the overrides. When a gem ends, its values go back into the table, so a gem made again
+/// after a restart runs with what it ran with. <see cref="SaveAsync"/> writes the table, less
 /// the properties that are not saved (<see cref="SettingProperty.IsSaved"/>), to <c>Settings.json</c> in the user's
 /// folder of the project (<see cref="Folders.RelativeToUser"/>), and the next run reads it.
 /// </para>
@@ -38,21 +37,23 @@ namespace Magic.Setting;
 /// </para>
 /// <para>
 /// A change is written on the same object, one property at a time, on the game thread. The render thread can read one
-/// old value and one new value. Use the settings on the game thread, or while no frame runs.
+/// old value and one new value. Use the store on the game thread, or while no frame runs.
 /// </para>
 /// </remarks>
 public sealed class Settings
 {
-    private readonly AppProcess _process;
+    private readonly App _app;
 
     private readonly IFileSystem _files;
 
     private readonly Folders _folders;
 
-    // The dialect of the run, which reads and writes the values of its gems.
+    // Core's dialect: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
+    // written with the dialect of the run that made the gem.
     private readonly JsonDialect _json;
 
-    private readonly KeptSettings _kept;
+    // Whether a new value of a setting that requires a restart restarts the run.
+    private readonly bool _canRestart;
 
     private readonly Log _log;
 
@@ -60,20 +61,22 @@ public sealed class Settings
 
     private readonly List<SettingProperty> _all = [];
 
-    internal Settings(
-        AppProcess process,
-        IFileSystem files,
-        Folders folders,
-        JsonDialect json,
-        KeptSettings kept,
-        Log log
-    )
+    // The overrides by key, in a table for each project, by its name.
+    private readonly Dictionary<string, Dictionary<string, JsonElement>> _overrides = [];
+
+    // Each value of --configure given before a project opened, until a gem with the key is made.
+    private readonly Dictionary<string, string> _givenAtLaunch = [with(StringComparer.OrdinalIgnoreCase)];
+
+    // The keys that are not saved: the table keeps them, but the file does not.
+    private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
+
+    internal Settings(App app, IFileSystem files, Folders folders, JsonDialect json, bool canRestart, Log log)
     {
-        _process = process;
+        _app = app;
         _files = files;
         _folders = folders;
         _json = json;
-        _kept = kept;
+        _canRestart = canRestart;
         _log = log;
     }
 
@@ -91,7 +94,7 @@ public sealed class Settings
     /// </remarks>
     public async Task<Result> SaveAsync(CancellationToken cancel)
     {
-        if (_process.Project is not { } project)
+        if (_app.Project is not { } project)
         {
             _log.Error("The settings were not saved: no project is open, and settings are saved per project.");
 
@@ -107,7 +110,7 @@ public sealed class Settings
         SortedDictionary<string, JsonElement> saved = [with(StringComparer.Ordinal)];
         foreach ((string key, JsonElement value) in GetOverrides())
         {
-            if (!_kept.NotSaved.Contains(key))
+            if (!_notSaved.Contains(key))
                 saved[key] = value;
         }
 
@@ -138,22 +141,26 @@ public sealed class Settings
             ? Result.Success(found)
             : Result.Failure($"no gem that the project lists declares the setting {key}.");
 
+    // The command line gives its values before a project opens, when no gem runs: each waits for the gem with its key.
+    internal void Configure(string key, string text) => _givenAtLaunch[key] = text;
+
     // Call it after the gems are made.
     internal void ReportUnknownKeys()
     {
-        foreach (string key in _kept.GivenAtLaunch.Keys.Order(StringComparer.Ordinal))
+        foreach (string key in _givenAtLaunch.Keys.Order(StringComparer.Ordinal))
         {
             _log.Error(
                 $"--configure {key} was not set: no gem that the project lists has the setting {key}; query settings lists them."
             );
         }
 
-        _kept.GivenAtLaunch.Clear();
+        _givenAtLaunch.Clear();
     }
 
-    // Settings that are made here: the defaults, then the overrides, then the values given at launch. The
-    // subscription ends them: their values go back into the table.
+    // Settings that the store makes: the defaults, then the overrides, then the values given at launch. The
+    // subscription ends them: their values go back into the table. json is the dialect of the run.
     internal (TSettings Settings, Subscription Registered) Register<TSettings>(
+        JsonDialect json,
         JsonTypeInfo<TSettings> jsonType,
         string category,
         Func<Log, TSettings> create
@@ -162,20 +169,25 @@ public sealed class Settings
     {
         TSettings settings = create(_log);
 
-        return (settings, Register(settings, create(_log), jsonType, category));
+        return (settings, Register(json, settings, create(_log), jsonType, category));
     }
 
     // A part that its gem makes, such as the window: it gets the values that the last run left, and none is saved. The
     // properties are those of the JSON type of TSettings, which may be an interface of the part.
-    internal Subscription Register<TSettings>(TSettings part, JsonTypeInfo<TSettings> jsonType, string category)
-        where TSettings : class => Register(part, defaults: null, jsonType, category);
+    internal Subscription Register<TSettings>(
+        JsonDialect json,
+        TSettings part,
+        JsonTypeInfo<TSettings> jsonType,
+        string category
+    )
+        where TSettings : class => Register(json, part, defaults: null, jsonType, category);
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
 
     private string GetFile(Project project) => _folders.RelativeToUser(project.Name, "Settings.json");
 
-    // For settings that were made here, it keeps only each value that differs from its default.
+    // For settings that the store made, it keeps only each value that differs from its default.
     private void Capture(Registered registered)
     {
         foreach (SettingProperty property in registered.Properties)
@@ -183,7 +195,7 @@ public sealed class Settings
             if (property.IsReadOnly)
                 continue;
 
-            Result<JsonElement> value = _json.Write(property.Value, property.Type);
+            Result<JsonElement> value = registered.Json.Write(property.Value, property.Type);
             if (!value.Ok)
             {
                 _log.Warn($"{property.Key} is not kept: {value.Error}");
@@ -193,7 +205,7 @@ public sealed class Settings
 
             if (
                 property.HasDefault
-                && _json.Write(property.Default, property.Type) is { Ok: true } fallback
+                && registered.Json.Write(property.Default, property.Type) is { Ok: true } fallback
                 && JsonElement.DeepEquals(value.Value, fallback.Value)
             )
             {
@@ -205,23 +217,20 @@ public sealed class Settings
     }
 
     // Lists the members of the JSON type that can be read, each under its key, and gives them their values.
-    private Subscription Register(object part, object? defaults, JsonTypeInfo jsonType, string category)
+    private Subscription Register(
+        JsonDialect json,
+        object part,
+        object? defaults,
+        JsonTypeInfo jsonType,
+        string category
+    )
     {
         Type type = part.GetType();
         List<SettingProperty> properties =
         [
             .. jsonType
                 .Properties.Where(member => member.Get is not null)
-                .Select(member => new SettingProperty(
-                    _process,
-                    _json,
-                    part,
-                    defaults,
-                    member,
-                    category,
-                    _kept.CanRestart,
-                    _log
-                )),
+                .Select(member => new SettingProperty(_app, json, part, defaults, member, category, _canRestart, _log)),
         ];
         foreach (Registered other in _registered)
         {
@@ -239,13 +248,13 @@ public sealed class Settings
         Dictionary<string, JsonElement> overrides = GetOverrides();
         foreach (SettingProperty property in properties)
         {
-            GiveValue(property, overrides);
+            GiveValue(json, property, overrides);
         }
 
-        Registered registered = new(type, properties, overrides);
+        Registered registered = new(type, json, properties, overrides);
         _registered.Add(registered);
         _all.AddRange(properties);
-        _kept.NotSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
+        _notSaved.UnionWith(properties.Where(property => !property.IsSaved).Select(property => property.Key));
 
         return new Subscription(() =>
         {
@@ -257,14 +266,14 @@ public sealed class Settings
 
     // Gives the property its override and the value given at launch, which wins. An override that cannot be read is
     // left out, with a warning, and goes from the table.
-    private void GiveValue(SettingProperty property, Dictionary<string, JsonElement> overrides)
+    private void GiveValue(JsonDialect json, SettingProperty property, Dictionary<string, JsonElement> overrides)
     {
         if (property.IsReadOnly)
             return;
 
         if (overrides.TryGetValue(property.Key, out JsonElement kept))
         {
-            Result<object> read = _json.Read(kept, property.Type);
+            Result<object> read = json.Read(kept, property.Type);
             if (read.Ok)
                 property.Load(read.Value);
             else if (kept.ValueKind == JsonValueKind.Null && property.CanBeNull)
@@ -279,9 +288,9 @@ public sealed class Settings
             }
         }
 
-        if (_kept.GivenAtLaunch.Remove(property.Key, out string? text))
+        if (_givenAtLaunch.Remove(property.Key, out string? text))
         {
-            Result<object> given = ValueText.Parse(_json, property.Type, ValueText.Split(text));
+            Result<object> given = ValueText.Parse(json, property.Type, ValueText.Split(text));
             if (given.Ok)
                 property.Load(given.Value);
             else
@@ -292,13 +301,13 @@ public sealed class Settings
     // Reads the settings file of the open project the first time. A file that cannot be read gives none.
     private Dictionary<string, JsonElement> GetOverrides()
     {
-        string name = _process.Project?.Name ?? string.Empty;
-        if (_kept.Overrides.TryGetValue(name, out Dictionary<string, JsonElement>? overrides))
+        string name = _app.Project?.Name ?? string.Empty;
+        if (_overrides.TryGetValue(name, out Dictionary<string, JsonElement>? overrides))
             return overrides;
 
         overrides = [with(StringComparer.OrdinalIgnoreCase)];
-        _kept.Overrides[name] = overrides;
-        if (_process.Project is not { } project)
+        _overrides[name] = overrides;
+        if (_app.Project is not { } project)
             return overrides;
 
         string file = GetFile(project);
@@ -326,6 +335,7 @@ public sealed class Settings
 
     private sealed record Registered(
         Type Part,
+        JsonDialect Json,
         List<SettingProperty> Properties,
         Dictionary<string, JsonElement> Overrides
     );

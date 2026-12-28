@@ -49,7 +49,7 @@ public sealed class AssetCache
     // What this machine built from the assets of the projects, each in a folder of its name.
     private readonly string _caches;
 
-    private readonly AppProcess _process;
+    private readonly App _app;
 
     private readonly TimeProvider _time;
 
@@ -57,11 +57,11 @@ public sealed class AssetCache
 
     private Project? _project;
 
-    internal AssetCache(IFileSystem files, Folders folders, AppProcess process, TimeProvider time, Log log)
+    internal AssetCache(IFileSystem files, Folders folders, App app, TimeProvider time, Log log)
     {
         _files = files;
         _caches = folders.RelativeToUser("Cache");
-        _process = process;
+        _app = app;
         _time = time;
         _log = log;
     }
@@ -74,8 +74,7 @@ public sealed class AssetCache
 
     // Kept when first asked: a project that opens as the run ends belongs to the next run.
     private Project Project =>
-        _project ??=
-            _process.Project ?? throw new InvalidOperationException("Nothing is cached until a project is open.");
+        _project ??= _app.Project ?? throw new InvalidOperationException("Nothing is cached until a project is open.");
 
     /// <summary>
     /// What is cached of <paramref name="key"/> as a <typeparamref name="T"/>, made from <paramref name="version"/>:
@@ -147,7 +146,7 @@ public sealed class AssetCache
     /// </remarks>
     internal byte[]? ReadRecord(string name)
     {
-        if (_project is null && _process.Project is null)
+        if (_project is null && _app.Project is null)
             return null;
 
         Result<byte[]> read = _files.ReadBytes(IFileSystem.Combine(UserCacheFolder, name));
@@ -164,7 +163,7 @@ public sealed class AssetCache
     /// </remarks>
     internal async Task WriteRecordAsync(string name, ReadOnlyMemory<byte> bytes)
     {
-        if (_project is null && _process.Project is null)
+        if (_project is null && _app.Project is null)
             return;
 
         string file = IFileSystem.Combine(UserCacheFolder, name);

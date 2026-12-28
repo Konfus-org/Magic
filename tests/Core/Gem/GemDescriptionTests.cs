@@ -93,6 +93,17 @@ public sealed class GemDescriptionTests
     }
 
     [Fact]
+    public void TheAppLetsTheWindowGoWhenTheRunEnds()
+    {
+        TestRun run = new(static gem => gem.Provides<IWindow>(static _ => new FakeWindow(default)));
+        App app = run.Get<App>();
+
+        run.Dispose();
+
+        Assert.Null(app.Window);
+    }
+
+    [Fact]
     public void AGemThatStartsIsLoggedWithItsName()
     {
         using TestRun run = new(static gem => gem.Provides(static _ => new Seed("oak")));

@@ -24,7 +24,7 @@ namespace Magic.CLI.BuiltIn;
 /// back to its own file.
 /// </remarks>
 internal sealed class SetCommand(
-    AppProcess process,
+    App app,
     Settings settings,
     JsonDialect json,
     Assets assets,
@@ -171,7 +171,7 @@ internal sealed class SetCommand(
     // new one before this ran, and then the change stays held.
     private async Task DropReplacedAsync(ulong id)
     {
-        Result<object> loaded = await assets.LoadAsync(id, null, process.Lifetime).ConfigureAwait(false);
+        Result<object> loaded = await assets.LoadAsync(id, null, app.Lifetime).ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
         if (_changed.TryGetValue(id, out object? held) && !(loaded.Ok && ReferenceEquals(loaded.Value, held)))
             _changed.Remove(id);

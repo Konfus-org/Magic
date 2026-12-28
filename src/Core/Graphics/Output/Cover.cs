@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Magic.Ecs;
-using Magic.Platform;
 using Magic.Threading;
 using Magic.Worlds;
 
@@ -17,7 +16,7 @@ internal sealed class Cover(
     World world,
     FrameHandoff frames,
     Threads threads,
-    IWindow? window,
+    App app,
     OutputSettings settings,
     TimeProvider time
 ) : IHookIntoDomainLoading
@@ -56,7 +55,7 @@ internal sealed class Cover(
         double fadeSec = settings.CoverFadeSec;
         long start = time.GetTimestamp();
         float done = 0;
-        while (!isAtOnce && window is not null && from != to && fadeSec > 0 && done < 1)
+        while (!isAtOnce && app.Window is not null && from != to && fadeSec > 0 && done < 1)
         {
             Volatile.Write(ref _opacity, float.Lerp(from, to, done));
             cancel.ThrowIfCancellationRequested();

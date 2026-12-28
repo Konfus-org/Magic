@@ -65,7 +65,7 @@ internal sealed class ReportRun : Disposable
                 .Provides(services => new ReportWindow(
                     services.Get<ErrorReportSettings>(),
                     services.Get<ErrorReportWriter>(),
-                    services.Get<AppProcess>(),
+                    services.Get<App>(),
                     services.Get<World>(),
                     hasUI ? UI : null,
                     Input,

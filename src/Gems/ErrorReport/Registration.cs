@@ -37,7 +37,7 @@ public static class Registration
             .Provides(static services => new ReportWindow(
                 services.Get<ErrorReportSettings>(),
                 services.Get<ErrorReportWriter>(),
-                services.Get<AppProcess>(),
+                services.Get<App>(),
                 services.Get<World>(),
                 services.Find<IDebugUI>(),
                 services.Find<IInput>(),

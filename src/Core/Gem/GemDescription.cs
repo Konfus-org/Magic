@@ -3,6 +3,7 @@ using System.Text.Json.Serialization.Metadata;
 using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Files;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
@@ -282,7 +283,9 @@ public sealed class GemDescription
         where TSettings : class
     {
         AddContext(jsonType);
-        StoredSettings.Add(new StoredSettings(typeof(TSettings), store => store.Register(jsonType, category, create)));
+        StoredSettings.Add(
+            new StoredSettings(typeof(TSettings), (store, json) => store.Register(json, jsonType, category, create))
+        );
 
         return this;
     }
@@ -306,7 +309,9 @@ public sealed class GemDescription
         where TSettings : class
     {
         AddContext(jsonType);
-        PartSettings.Add((services, store) => store.Register(part(services), jsonType, category));
+        PartSettings.Add(
+            (services, store) => store.Register(services.Get<JsonDialect>(), part(services), jsonType, category)
+        );
 
         return this;
     }
@@ -402,4 +407,7 @@ internal sealed record ProvidedPart(Type Type, Func<Services, object> Create);
 /// Settings that the store makes with their defaults and overrides when they are first asked for, provided as
 /// <paramref name="Type"/>.
 /// </summary>
-internal sealed record StoredSettings(Type Type, Func<Settings, (object Settings, Subscription Registered)> Register);
+internal sealed record StoredSettings(
+    Type Type,
+    Func<Settings, JsonDialect, (object Settings, Subscription Registered)> Register
+);

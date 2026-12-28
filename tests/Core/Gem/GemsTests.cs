@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Magic.CLI;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Gem;
@@ -30,13 +31,13 @@ public sealed partial class GemsTests
     public void PartsAreMadeInTheOrderThatTheGemProvidesThem()
     {
         List<string> made = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Ordered",
             gem => gem.Provides(_ => new Lender(made)).Provides(_ => new Keeper(made))
         );
 
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
         Assert.Equal(["Lender", "Keeper"], made);
     }
@@ -45,13 +46,13 @@ public sealed partial class GemsTests
     public void APartIsMadeBeforeThePartThatTakesIt()
     {
         List<string> made = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Taking",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made)).Provides(_ => new Lender(made))
         );
 
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
         Assert.Equal(["Lender", "Borrower"], made);
     }
@@ -60,14 +61,14 @@ public sealed partial class GemsTests
     public void APartOfAGemListedLaterIsMadeWhenAnEarlierGemTakesIt()
     {
         List<string> made = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem borrowing = TestRun.CreateGem(
             "Borrowing",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made))
         );
         RegisteredGem lending = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
 
-        using App run = CreateRun(process, [borrowing, lending]);
+        using Gems gems = new([borrowing, lending], CreateServices(app));
 
         Assert.Equal(["Lender", "Borrower"], made);
     }
@@ -77,8 +78,11 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using AppProcess process = CreateProcess(log);
-        using App run = CreateRun(process, [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))], log);
+        using App app = CreateApp(log);
+        using Gems gems = new(
+            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
+            CreateServices(app, log)
+        );
 
         log.Info(Marker);
 
@@ -90,12 +94,12 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using AppProcess process = CreateProcess(log);
+        using App app = CreateApp(log);
         RegisteredGem gem = TestRun.CreateGem(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
         );
-        using App run = CreateRun(process, [gem], log);
+        using Gems gems = new([gem], CreateServices(app, log));
 
         log.Info(Marker);
 
@@ -106,14 +110,14 @@ public sealed partial class GemsTests
     public void HooksOfOneKindRunInTheOrderOfTheirCalls()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Hooked",
             gem => gem.Update(_ => () => calls.Add("first")).Update(_ => () => calls.Add("second"))
         );
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["first", "second"], calls);
     }
@@ -122,12 +126,12 @@ public sealed partial class GemsTests
     public void GemsRunAHookInTheOrderThatTheyWereMade()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem early = TestRun.CreateGem("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
         RegisteredGem late = TestRun.CreateGem("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
-        using App run = CreateRun(process, [early, late]);
+        using Gems gems = new([early, late], CreateServices(app));
 
-        run.Gems.LateUpdate(TestRun.CreateFrame());
+        gems.LateUpdate(TestRun.CreateFrame());
 
         Assert.Equal(["Early", "Late"], calls);
     }
@@ -136,14 +140,14 @@ public sealed partial class GemsTests
     public void AHookOfTheFixedStepDoesNotRunInTheUpdate()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Stepped",
             gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step"))
         );
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -152,15 +156,15 @@ public sealed partial class GemsTests
     public void AGemThatProvidesWhatAnotherGemProvidesIsNotStarted()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem first = TestRun.CreateGem("First", gem => gem.Provides(_ => new Lender([])));
         RegisteredGem second = TestRun.CreateGem(
             "Second",
             gem => gem.Provides(_ => new Lender([])).Update(_ => () => calls.Add("Second"))
         );
-        using App run = CreateRun(process, [first, second]);
+        using Gems gems = new([first, second], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -169,14 +173,14 @@ public sealed partial class GemsTests
     public void AGemThatProvidesWhatCoreProvidesIsNotStarted()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Clashing",
             gem => gem.Provides(_ => new ScriptTypes()).Update(_ => () => calls.Add("Clashing"))
         );
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -185,14 +189,14 @@ public sealed partial class GemsTests
     public void PartsEndLastMadeFirst()
     {
         List<string> ended = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("first", ended)).Provides(_ => new LastEnder("second", ended))
         );
-        App run = CreateRun(process, [gem]);
+        Gems gems = new([gem], CreateServices(app));
 
-        run.Dispose();
+        gems.Dispose();
 
         Assert.Equal(["second", "first"], ended);
     }
@@ -201,14 +205,14 @@ public sealed partial class GemsTests
     public void APartThatIsALogSinkEndsAfterEachOtherPart()
     {
         List<string> ended = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("part", ended)).Provides(_ => new EndingSink(ended))
         );
-        App run = CreateRun(process, [gem]);
+        Gems gems = new([gem], CreateServices(app));
 
-        run.Dispose();
+        gems.Dispose();
 
         Assert.Equal(["part", "sink"], ended);
     }
@@ -216,75 +220,80 @@ public sealed partial class GemsTests
     [Fact]
     public void AComponentOfAGemIsFoundByItsNameWhileTheRunLives()
     {
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        Services services = CreateServices(app);
 
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], services);
 
-        Assert.True(run.ComponentTypes.Find(nameof(GemsTestsMark)).Ok);
+        Assert.True(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
     public void AComponentOfAGemGoesWhenTheRunEnds()
     {
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
-        App run = CreateRun(process, [gem]);
+        Services services = CreateServices(app);
+        Gems gems = new([gem], services);
 
-        run.Dispose();
+        gems.Dispose();
 
-        Assert.False(run.ComponentTypes.Find(nameof(GemsTestsMark)).Ok);
+        Assert.False(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
     public void AScriptOfAGemIsMadeByItsNameWhileTheRunLives()
     {
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
+        Services services = CreateServices(app);
 
-        using App run = CreateRun(process, [TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())]);
+        using Gems gems = new([TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())], services);
 
-        Assert.IsType<Greeter>(run.ScriptTypes.Find(nameof(Greeter)).Value?.Create());
+        Assert.IsType<Greeter>(services.Get<ScriptTypes>().Find(nameof(Greeter)).Value?.Create());
     }
 
     [Fact]
     public void AScriptOfAGemTakesAPartOfTheRunInItsConstructor()
     {
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
+        Services services = CreateServices(app);
         RegisteredGem gem = TestRun.CreateGem(
             "Scripted",
             gem => gem.Provides(_ => new Lender([])).Script(services => new Debtor(services.Get<Lender>()))
         );
-        using App run = CreateRun(process, [gem]);
-        ScriptType? type = run.ScriptTypes.Find(nameof(Debtor)).Value;
+        using Gems gems = new([gem], services);
+        ScriptType? type = services.Get<ScriptTypes>().Find(nameof(Debtor)).Value;
 
         IScript? made = type?.Create();
 
-        Assert.Same(run.Services.Get<Lender>(), Assert.IsType<Debtor>(made).Lender);
+        Assert.Same(services.Get<Lender>(), Assert.IsType<Debtor>(made).Lender);
     }
 
     [Fact]
     public void AScriptOfAGemGoesWhenTheRunEnds()
     {
-        using AppProcess process = CreateProcess();
-        App run = CreateRun(process, [TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())]);
+        using App app = CreateApp();
+        Services services = CreateServices(app);
+        Gems gems = new([TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())], services);
 
-        run.Dispose();
+        gems.Dispose();
 
-        Assert.False(run.ScriptTypes.Find(nameof(Greeter)).Ok);
+        Assert.False(services.Get<ScriptTypes>().Find(nameof(Greeter)).Ok);
     }
 
     [Fact]
     public void AGemWhosePartThrowsRunsNoHook()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException()).Update(_ => () => calls.Add("Broken"))
         );
-        using App run = CreateRun(process, [gem]);
+        using Gems gems = new([gem], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -293,15 +302,15 @@ public sealed partial class GemsTests
     public void AGemWhosePartThrowsDoesNotStopTheGemsAfterIt()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem broken = TestRun.CreateGem(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException())
         );
         RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
-        using App run = CreateRun(process, [broken, sound]);
+        using Gems gems = new([broken, sound], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["Sound"], calls);
     }
@@ -310,7 +319,7 @@ public sealed partial class GemsTests
     public void AGemThatTakesAPartOfAGemThatWasNotStartedIsNotStarted()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem broken = TestRun.CreateGem(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException())
@@ -321,9 +330,9 @@ public sealed partial class GemsTests
                 gem.Provides(services => new Borrower(services.Get<Lender>(), []))
                     .Update(_ => () => calls.Add("Needing"))
         );
-        using App run = CreateRun(process, [broken, needing]);
+        using Gems gems = new([broken, needing], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Empty(calls);
     }
@@ -332,7 +341,7 @@ public sealed partial class GemsTests
     public void AGemThatThrowsInAHookRunsNoMoreHooks()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem(
             "Throwing",
             gem =>
@@ -345,10 +354,10 @@ public sealed partial class GemsTests
                     }
                 )
         );
-        using App run = CreateRun(process, [gem]);
-        run.Gems.Update(TestRun.CreateFrame());
+        using Gems gems = new([gem], CreateServices(app));
+        gems.Update(TestRun.CreateFrame());
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Single(calls);
     }
@@ -357,15 +366,15 @@ public sealed partial class GemsTests
     public void AGemThatThrowsInAHookDoesNotStopTheGemsAfterIt()
     {
         List<string> calls = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem throwing = TestRun.CreateGem(
             "Throwing",
             gem => gem.Update(_ => () => throw new FormatException())
         );
         RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
-        using App run = CreateRun(process, [throwing, sound]);
+        using Gems gems = new([throwing, sound], CreateServices(app));
 
-        run.Gems.Update(TestRun.CreateFrame());
+        gems.Update(TestRun.CreateFrame());
 
         Assert.Equal(["Sound"], calls);
     }
@@ -374,12 +383,12 @@ public sealed partial class GemsTests
     public void ASecondRunMakesEachPartAgain()
     {
         List<string> made = [];
-        using AppProcess process = CreateProcess();
+        using App app = CreateApp();
         RegisteredGem gem = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
-        App first = CreateRun(process, [gem]);
+        Gems first = new([gem], CreateServices(app));
         first.Dispose();
 
-        using App second = CreateRun(process, [gem]);
+        using Gems second = new([gem], CreateServices(app));
 
         Assert.Equal(["Lender", "Lender"], made);
     }
@@ -387,19 +396,20 @@ public sealed partial class GemsTests
     [Fact]
     public void ASettingOfAGemThatIsNotInTheNextRunIsNotFound()
     {
-        using AppProcess process = CreateProcess();
-        KeptSettings kept = new(canRestart: true);
+        using App app = CreateApp();
+        Services services = CreateServices(app);
+        Settings settings = services.Get<Settings>();
         RegisteredGem gem = TestRun.CreateGem(
             "Lighting",
             gem => gem.Settings(GemsTestsJson.Default.Lantern, "Lantern")
         );
-        App first = CreateRun(process, [gem], kept: kept);
+        Gems first = new([gem], services);
         first.Dispose();
 
-        // The host gives each run what the settings keep.
-        using App second = CreateRun(process, [], kept: kept);
+        // The host gives each run the same store.
+        using Gems second = new([], CreateServices(app, settings: settings));
 
-        Assert.False(second.Settings.Find("Lantern.Oil").Ok);
+        Assert.False(settings.Find("Lantern.Oil").Ok);
     }
 
     [Theory]
@@ -431,49 +441,45 @@ public sealed partial class GemsTests
     {
         Lines lines = new();
         Log log = new(new FakeTime());
-        using AppProcess process = CreateProcess(log);
-        App first = CreateRun(process, [], log);
+        using App app = CreateApp(log);
+        Gems first = new([], CreateServices(app, log));
         first.Dispose();
         log.Info(Marker);
 
-        using App second = CreateRun(process, [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))], log);
+        using Gems second = new(
+            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
+            CreateServices(app, log)
+        );
 
         Assert.Contains(Marker, lines.Messages);
     }
 
-    private static AppProcess CreateProcess(Log? log = null) =>
-        new(new FakeTime(), _ => { }, log ?? new Log(new FakeTime()));
+    private static App CreateApp(Log? log = null) => new(new FakeTime(), _ => { }, log ?? new Log(new FakeTime()));
 
-    // A run as the host starts it, which starts only for a project, over a file system in memory.
-    private static App CreateRun(
-        AppProcess process,
-        IReadOnlyList<RegisteredGem> gems,
-        Log? log = null,
-        KeptSettings? kept = null
-    )
+    // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
+    // settings, the file system and its folders, the clock and the terminal.
+    private static Services CreateServices(App app, Log? log = null, Settings? settings = null)
     {
         log ??= new Log(new FakeTime());
-        FakeTime time = new();
+        MemoryFileSystem files = new();
         Folders folders = TestFolders.Create();
-        process.Project = new Project
+        app.Project = new Project
         {
             Name = "Tests",
             Gems = [],
             Path = "Tests.magic",
         };
-        process.Start();
+        app.Start();
+        Services services = new();
+        services.Add(log);
+        services.Add(app);
+        services.Add(settings ?? new Settings(app, files, folders, JsonDialect.CreateCore(), canRestart: true, log));
+        services.Add<IFileSystem>(files);
+        services.Add(folders);
+        services.Add<TimeProvider>(new FakeTime());
+        services.Add<ITerminal>(new FakeTerminal());
 
-        return new App(
-            process,
-            kept ?? new KeptSettings(canRestart: true),
-            new MemoryFileSystem(),
-            folders,
-            new FakeTerminal(),
-            new Magic.Debugging.Assert(folders, time, log),
-            time,
-            log,
-            gems
-        );
+        return services;
     }
 
     private sealed class Lender

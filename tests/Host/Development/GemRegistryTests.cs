@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Magic.CLI;
 using Magic.Development;
 using Magic.Files;
 using Magic.Gem;
@@ -269,7 +270,7 @@ public sealed class GemRegistryTests
         FakeTime time = new();
         Log log = new(time);
         Folders folders = TestFolders.Create();
-        using AppProcess process = new(time, static _ => { }, log)
+        using App app = new(time, static _ => { }, log)
         {
             Project = new Project
             {
@@ -278,21 +279,17 @@ public sealed class GemRegistryTests
                 Path = "Tests/Tests.magic",
             },
         };
-        process.Start();
+        app.Start();
+        Services services = new();
+        services.Add(log);
+        services.Add(app);
+        services.Add(new Settings(app, disk.Files, folders, JsonDialect.CreateCore(), canRestart: true, log));
+        services.Add<IFileSystem>(disk.Files);
+        services.Add(folders);
+        services.Add<TimeProvider>(time);
+        services.Add<ITerminal>(new FakeTerminal());
         (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(["Lamp"], null, log);
-        using (
-            new App(
-                process,
-                new KeptSettings(canRestart: true),
-                disk.Files,
-                folders,
-                new FakeTerminal(),
-                new Debugging.Assert(folders, time, log),
-                time,
-                log,
-                registered
-            )
-        ) { }
+        using (new Gems(registered, services)) { }
 
         WeakReference loaded = new(code["Lamp"].LoadCode().Value);
         code["Lamp"].Unload();

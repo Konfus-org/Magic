@@ -26,14 +26,16 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetByKeyHoldsAcrossARegistration()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        Subscription registered = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        Subscription registered = settings.Register(json, Draw, "Rendering", static _ => new DrawSettings()).Registered;
         Change(settings, "Rendering.Resolution", "2560", "1440");
         registered.Dispose();
 
         (DrawSettings second, Subscription registeredAgain) = settings.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -46,10 +48,12 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetByKeyChangesTheSettingsInPlace()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -64,13 +68,14 @@ public sealed partial class SettingsTests
     [Fact]
     public void ConfigureBeforeAProjectOpensReachesTheGemMadeLater()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        KeptSettings kept = new(canRestart: true);
-        kept.Configure("Rendering.Resolution", "1280 720");
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem(), kept);
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        settings.Configure("Rendering.Resolution", "1280 720");
 
         (DrawSettings made, Subscription registered) = settings.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -83,10 +88,13 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetFailsForTextThatIsNotTheValueOfTheProperty()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        using Subscription registered = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        using Subscription registered = settings
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
 
         Result set = Set(settings, "Rendering.Resolution", "wide");
 
@@ -96,10 +104,12 @@ public sealed partial class SettingsTests
     [Fact]
     public void TextThatIsNotTheValueOfThePropertyLeavesTheValue()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -115,10 +125,11 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetRefusesAReadOnlyProperty()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        using Subscription registered = settings.Register(new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        using Subscription registered = settings.Register(json, new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
 
         Result set = Set(settings, "Clock.Hour", "4");
 
@@ -128,29 +139,36 @@ public sealed partial class SettingsTests
     [Fact]
     public void SetOfAPropertyThatRequiresARestartRestartsTheRun()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        using Subscription registered = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        using Subscription registered = settings
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
 
         Change(settings, "Rendering.Samples", "8");
 
-        Assert.True(process.Lifetime.IsCancellationRequested);
+        Assert.True(app.Lifetime.IsCancellationRequested);
     }
 
     [Fact]
     public async Task SavedSettingsOpenWithTheProject()
     {
         MemoryFileSystem files = new();
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
-        Settings saving = CreateSettings(process, log, files);
-        using Subscription registered = saving.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
+        Settings saving = CreateSettings(app, log, files);
+        using Subscription registered = saving
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
         Change(saving, "Rendering.Resolution", "1280", "720");
         await SaveAsync(saving);
-        Settings opening = CreateSettings(process, log, files);
+        Settings opening = CreateSettings(app, log, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -164,15 +182,19 @@ public sealed partial class SettingsTests
     public async Task ARuntimeOnlyPropertyIsNotSaved()
     {
         MemoryFileSystem files = new();
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
-        Settings saving = CreateSettings(process, log, files);
-        using Subscription registered = saving.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
+        Settings saving = CreateSettings(app, log, files);
+        using Subscription registered = saving
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
         Change(saving, "Rendering.IsWireframe", "true");
         await SaveAsync(saving);
-        Settings opening = CreateSettings(process, log, files);
+        Settings opening = CreateSettings(app, log, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -186,17 +208,21 @@ public sealed partial class SettingsTests
     public async Task AValueSetBackToItsDefaultIsNoLongerSaved()
     {
         MemoryFileSystem files = new();
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
-        Settings saving = CreateSettings(process, log, files);
-        using Subscription registered = saving.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log) { Project = CreateProject() };
+        Settings saving = CreateSettings(app, log, files);
+        using Subscription registered = saving
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
         Change(saving, "Rendering.Resolution", "1280", "720");
         await SaveAsync(saving);
         ThrowIfFailed(Reset(saving, "Rendering.Resolution"));
         await SaveAsync(saving);
-        Settings opening = CreateSettings(process, log, files);
+        Settings opening = CreateSettings(app, log, files);
 
         (DrawSettings opened, Subscription registeredAgain) = opening.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -210,8 +236,8 @@ public sealed partial class SettingsTests
     public async Task SaveFailsWithNoProject()
     {
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
 
         Result saved = await settings.SaveAsync(TestContext.Current.CancellationToken);
 
@@ -221,10 +247,12 @@ public sealed partial class SettingsTests
     [Fact]
     public void ResetGivesAPropertyItsDefault()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
+            json,
             Draw,
             "Rendering",
             static _ => new DrawSettings()
@@ -240,10 +268,13 @@ public sealed partial class SettingsTests
     [Fact]
     public void FindGivesThePropertyOfAKeyInAnyCase()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        using Subscription registered = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        using Subscription registered = settings
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
 
         Result<SettingProperty> found = settings.Find("rendering.resolution");
 
@@ -253,10 +284,11 @@ public sealed partial class SettingsTests
     [Fact]
     public void TheSettingsOfAGemThatEndedAreNotFound()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        Subscription registered = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        Subscription registered = settings.Register(json, Draw, "Rendering", static _ => new DrawSettings()).Registered;
 
         registered.Dispose();
 
@@ -266,11 +298,15 @@ public sealed partial class SettingsTests
     [Fact]
     public void ASettingThatAnotherPartHasIsNotRegisteredAgain()
     {
+        JsonDialect json = CreateDialect();
         Log log = new(new FakeTime());
-        using AppProcess process = new(new FakeTime(), _ => { }, log);
-        Settings settings = CreateSettings(process, log, new MemoryFileSystem());
-        using Subscription first = settings.Register(Draw, "Rendering", static _ => new DrawSettings()).Registered;
+        using App app = new(new FakeTime(), _ => { }, log);
+        Settings settings = CreateSettings(app, log, new MemoryFileSystem());
+        using Subscription first = settings
+            .Register(json, Draw, "Rendering", static _ => new DrawSettings())
+            .Registered;
         (WindowSettings second, Subscription registered) = settings.Register(
+            json,
             SettingsTestsJson.Default.WindowSettings,
             "Rendering",
             static _ => new WindowSettings()
@@ -286,13 +322,8 @@ public sealed partial class SettingsTests
     private static JsonDialect CreateDialect() =>
         new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
 
-    // The settings of one run, over what kept holds from the runs before it.
-    private static Settings CreateSettings(
-        AppProcess process,
-        Log log,
-        MemoryFileSystem files,
-        KeptSettings? kept = null
-    ) => new(process, files, TestFolders.Create(), CreateDialect(), kept ?? new KeptSettings(canRestart: true), log);
+    private static Settings CreateSettings(App app, Log log, MemoryFileSystem files) =>
+        new(app, files, TestFolders.Create(), JsonDialect.CreateCore(), canRestart: true, log);
 
     // A project, which the saved settings need: they are kept for one project.
     private static Project CreateProject() =>

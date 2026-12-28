@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Events;
@@ -36,9 +37,9 @@ public sealed class TestRun : Disposable
     // More frames than work on another thread needs to end on any machine, and few enough that a fault shows soon.
     private const int FrameLimit = 10_000;
 
-    private readonly AppProcess _process;
-
     private readonly App _app;
+
+    private readonly Gems _gems;
 
     private uint _frameIndex;
 
@@ -89,16 +90,24 @@ public sealed class TestRun : Disposable
             Player = project.Player,
             Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
         };
-        _process = new AppProcess(Time, code => ExitCode = code, log)
+        _app = new App(Time, code => ExitCode = code, log)
         {
             IsHeadless = project.IsHeadless,
             Owner = project.Owner,
             Project = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen },
         };
-        Track(_process);
+        Track(_app);
 
         // A new project ends the run that was. The next run starts here, as the host starts it.
-        _process.Start();
+        _app.Start();
+        Services.Add(log);
+        Services.Add(new Assert(Folders, Time, log));
+        Services.Add(_app);
+        Services.Add(new Settings(_app, Files, Folders, JsonDialect.CreateCore(), canRestart: true, log));
+        Services.Add<IFileSystem>(Files);
+        Services.Add(Folders);
+        Services.Add<TimeProvider>(Time);
+        Services.Add<ITerminal>(Terminal);
         List<RegisteredGem> registered = [];
         foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
         {
@@ -110,18 +119,8 @@ public sealed class TestRun : Disposable
             registered.Add(CreateGem($"Gem{registered.Count + 1}", register));
         }
 
-        _app = new App(
-            _process,
-            new KeptSettings(canRestart: true),
-            Files,
-            Folders,
-            Terminal,
-            new Assert(Folders, Time, log),
-            Time,
-            log,
-            registered
-        );
-        Track(_app);
+        _gems = new Gems(registered, Services);
+        Track(_gems);
     }
 
     /// <summary>
@@ -157,7 +156,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.
     /// </summary>
-    public Services Services => _app.Services;
+    public Services Services { get; } = new();
 
     /// <summary>
     /// The frame at the time <paramref name="sec"/>, with the index <paramref name="index"/>, which brings no events.
@@ -236,7 +235,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the update hooks of the gems.
     /// </summary>
-    public void Update(in Frame frame) => _app.Gems.Update(frame);
+    public void Update(in Frame frame) => _gems.Update(frame);
 
     /// <summary>
     /// Runs frames of the update hooks, and what is posted to the engine threads between them, until
@@ -283,12 +282,12 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the hooks of the fixed step of the gems.
     /// </summary>
-    public void FixedUpdate(in Frame frame) => _app.Gems.FixedUpdate(frame);
+    public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);
 
     /// <summary>
     /// Runs the late update hooks of the gems.
     /// </summary>
-    public void LateUpdate(in Frame frame) => _app.Gems.LateUpdate(frame);
+    public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
 
     /// <summary>
     /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
@@ -296,7 +295,7 @@ public sealed class TestRun : Disposable
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => _app.Gems.Render(frame);
+    public void Render(in Frame frame) => _gems.Render(frame);
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.

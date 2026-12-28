@@ -96,7 +96,7 @@ public sealed class Assets : Disposable
     private readonly Metrics _metrics;
 
     // Its Lifetime cancels the loads in progress.
-    private readonly AppProcess _process;
+    private readonly App _app;
 
     private readonly TimeProvider _time;
 
@@ -115,7 +115,7 @@ public sealed class Assets : Disposable
         AssetCache assetCache,
         EventCoordinator events,
         Metrics metrics,
-        AppProcess process,
+        App app,
         TimeProvider time,
         Log log
     )
@@ -127,7 +127,7 @@ public sealed class Assets : Disposable
         _assetCache = assetCache;
         _events = events;
         _metrics = metrics;
-        _process = process;
+        _app = app;
         _time = time;
         _log = log;
         _versions = Track(new SourceVersions(files, assetCache, time, log));
@@ -796,7 +796,7 @@ public sealed class Assets : Disposable
 
         foreach (TaskCompletionSource<Made> waiter in waiting)
         {
-            waiter.TrySetCanceled(_process.Lifetime);
+            waiter.TrySetCanceled(_app.Lifetime);
         }
 
         // A write that the run leaves half done is a temporary file that the next run ignores; a short wait keeps the
@@ -1416,8 +1416,8 @@ public sealed class Assets : Disposable
         IProgress<LoadProgress>? progress
     )
     {
-        if (_process.Lifetime.IsCancellationRequested)
-            return (loads, Task.FromCanceled<Made>(_process.Lifetime));
+        if (_app.Lifetime.IsCancellationRequested)
+            return (loads, Task.FromCanceled<Made>(_app.Lifetime));
 
         if (dependent != 0)
         {
@@ -1513,7 +1513,7 @@ public sealed class Assets : Disposable
         IndexedFile file =
             index.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
         object? importer = Parts.FindImporter(entry.Type, file.Path);
-        CancellationToken cancel = _process.Lifetime;
+        CancellationToken cancel = _app.Lifetime;
         Task.Run(() => ReadFileAsync(id, entry, file, importer, cancel), cancel).FireAndForget(_log);
 
         return loads with
@@ -1581,7 +1581,7 @@ public sealed class Assets : Disposable
         object? before;
         lock (_gate)
         {
-            if (!Loads.Entries.TryGetValue(id, out entry) || _process.Lifetime.IsCancellationRequested)
+            if (!Loads.Entries.TryGetValue(id, out entry) || _app.Lifetime.IsCancellationRequested)
                 return;
 
             if (entry.IsStale)
