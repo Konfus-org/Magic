@@ -31,11 +31,11 @@ namespace Magic.Tests.Graphics;
 /// </remarks>
 public sealed class RenderingTests
 {
-    // The files of the crate that some tests draw: its model, its material, and the texture and the shader of
-    // that material.
     // The pass that draws the views of a porous mesh, which the bake of its occlusion reads.
     private const string BakeViews = "Bake occlusion views";
 
+    // The files of the crate that some tests draw: its model, its material, and the texture and the shader of
+    // that material.
     private const ulong CrateId = 7;
 
     private const ulong PaintId = 8;
