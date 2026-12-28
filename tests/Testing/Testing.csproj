@@ -10,6 +10,12 @@
     <InternalsVisibleTo Include="Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- What Core runs with and gives to no project that references it: the host carries them for a run, and this
+         project does for a test. Without them a test finds them only when the host was built first. -->
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="System.IO.Hashing" TreatAsUsed="true" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
     <!-- For SurfaceInputs: what the rendering gems take from the renderer gem. -->
     <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
