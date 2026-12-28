@@ -20,7 +20,7 @@ internal static class OpenCommand
     /// <c>open</c>, which runs <see cref="OpenAsync"/>.
     /// </summary>
     public static Command CreateCommand(
-        App app,
+        AppProcess process,
         IFileSystem files,
         JsonDialect json,
         Assets assets,
@@ -36,7 +36,8 @@ internal static class OpenCommand
         return new Command(
             "open",
             "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world",
-            (arguments, cancel) => OpenAsync(app, files, json, assets, world, progress, arguments.Get(project), cancel)
+            (arguments, cancel) =>
+                OpenAsync(process, files, json, assets, world, progress, arguments.Get(project), cancel)
         )
         {
             Parameters = [project],
@@ -46,7 +47,7 @@ internal static class OpenCommand
     // The task ends when a domain is open, which wait loaded waits for. A project that won't read is an error, and
     // whatever runs goes on.
     private static async Task<Result<JsonObject?>> OpenAsync(
-        App app,
+        AppProcess process,
         IFileSystem files,
         JsonDialect json,
         Assets assets,
@@ -71,7 +72,7 @@ internal static class OpenCommand
         if (!read.Ok)
             return Result.Failure($"The project {project} did not open: {read.Error}");
 
-        app.Project = read.Value;
+        process.Project = read.Value;
 
         return Command.Done;
     }

@@ -22,13 +22,8 @@ namespace Magic.CLI.BuiltIn;
 internal static class BuiltInCommands
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Commands(
-                services.Get<IFileSystem>(),
-                services.Get<JsonDialect>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new CommandRunner(
-                services.Get<App>(),
+        gem.Provides(static services => new CommandRunner(
+                services.Get<AppProcess>(),
                 services.Get<Commands>(),
                 services.Get<World>(),
                 services.Get<ITerminal>(),
@@ -43,7 +38,7 @@ internal static class BuiltInCommands
             ))
             .Update(static services => services.Get<ScreenshotCommand>().Update)
             .Provides(static services => new SetCommand(
-                services.Get<App>(),
+                services.Get<AppProcess>(),
                 services.Get<Settings>(),
                 services.Get<JsonDialect>(),
                 services.Get<Assets>(),
@@ -68,7 +63,7 @@ internal static class BuiltInCommands
             )
             .Command(static services =>
                 OpenCommand.CreateCommand(
-                    services.Get<App>(),
+                    services.Get<AppProcess>(),
                     services.Get<IFileSystem>(),
                     services.Get<JsonDialect>(),
                     services.Get<Assets>(),
@@ -131,8 +126,8 @@ internal static class BuiltInCommands
                     services.Get<FrameHandoff>()
                 )
             )
-            .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
-            .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
+            .Command(static services => CreateExitCommand(services.Get<AppProcess>(), services.Get<Log>()))
+            .Command(static services => CreateRestartCommand(services.Get<AppProcess>(), services.Get<Log>()))
             .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
             .Command(static services =>
                 DomainQuery.CreateCommand(
@@ -177,7 +172,7 @@ internal static class BuiltInCommands
         );
 
     // exit: ends the run and exits; with --now, exits the process at once, without ending the run.
-    private static Command CreateExitCommand(App app, Log log)
+    private static Command CreateExitCommand(AppProcess process, Log log)
     {
         Parameter<bool> now = new("--now", "Exit at once, without ending the run", false);
 
@@ -187,11 +182,11 @@ internal static class BuiltInCommands
             arguments =>
             {
                 if (arguments.Get(now))
-                    app.ExitNow("exit --now");
+                    process.ExitNow("exit --now");
                 else
                 {
                     log.Info("Exiting.");
-                    app.Exit();
+                    process.Exit();
                 }
 
                 return Command.Done;
@@ -204,14 +199,14 @@ internal static class BuiltInCommands
 
     // restart: a build of a gem or of the project's code changes nothing in a run, so this is how the new build
     // starts. The world stays where it was.
-    private static Command CreateRestartCommand(App app, Log log) =>
+    private static Command CreateRestartCommand(AppProcess process, Log log) =>
         new(
             "restart",
             "Ends the run and runs the project again on the code that is built now",
             _ =>
             {
                 log.Info("Restarting.");
-                app.Restart();
+                process.Restart();
 
                 return Command.Done;
             }
@@ -221,6 +216,6 @@ internal static class BuiltInCommands
 
     // The project of the run. A run starts only for a project, so the commands need no answer for a run without one.
     private static Project GetProject(Services services) =>
-        services.Get<App>().Project
+        services.Get<AppProcess>().Project
         ?? throw new InvalidOperationException("The CLI runs only in the run of a project.");
 }

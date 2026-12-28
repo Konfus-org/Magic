@@ -5,7 +5,6 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
-using Magic.Media;
 using Magic.Projects;
 using Magic.Setting;
 using Magic.Threading;
@@ -15,7 +14,7 @@ using Magic.Worlds;
 namespace Magic;
 
 /// <summary>
-/// One run of a project, all new: its services, its gems and its frames, until the run ends.
+/// One run of a project, all new: its app, its gems and its frames, until the run ends.
 /// </summary>
 internal static class Run
 {
@@ -28,8 +27,8 @@ internal static class Run
     private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
 
     /// <summary>
-    /// Runs the project that <paramref name="app"/> holds until the run ends: on an exit, a restart, another project or
-    /// another mode.
+    /// Runs the project that <paramref name="process"/> holds until the run ends: on an exit, a restart, another
+    /// project or another mode.
     /// </summary>
     /// <remarks>
     /// The world starts from <paramref name="restorePoint"/>, the world as the last run saved it, or from the
@@ -37,8 +36,8 @@ internal static class Run
     /// project again, else null.
     /// </remarks>
     public static void Play(
-        App app,
-        Settings settings,
+        AppProcess process,
+        KeptSettings keptSettings,
         IFileSystem files,
         Folders folders,
         NativeLibraries natives,
@@ -53,23 +52,11 @@ internal static class Run
         // The run's lifetime starts before the project is read, so a change of the project from here on ends this run.
         Task<Result<byte[]>>? saved = restorePoint;
         restorePoint = null;
-        app.Start();
-        if (app.Project is not { } project)
+        process.Start();
+        if (process.Project is not { } project)
             return;
 
-        // What outlives a run joins its services here. Each other service is a part of Core or of a gem, made new for
-        // the run.
-        Services services = new();
-        services.Add(app);
-        services.Add(settings);
-        services.Add(files);
-        services.Add(folders);
-        services.Add(terminal);
-        services.Add(time);
-        services.Add(log);
-        services.Add(assert);
-
-        log.Info($"Running {project.Name} in {(app.IsHeadless ? "headless" : "GUI")} mode.");
+        log.Info($"Running {project.Name} in {(process.IsHeadless ? "headless" : "GUI")} mode.");
 
         // The project's code is a gem, made after the gems that the project lists. The code of the run outlives the
         // gems and the project's code that use it, so it unloads last.
@@ -85,29 +72,29 @@ internal static class Run
         );
         try
         {
-            using Gems gems = new(registered, services);
-            settings.ReportUnknownKeys();
-            Task.Run(services.Get<AssetCache>().Sweep).FireAndForget(log);
+            // The app is the run: it makes Core's parts and the gems, and ends them when it is disposed.
+            using App app = new(process, keptSettings, files, folders, terminal, assert, time, log, registered);
+            app.Settings.ReportUnknownKeys();
+            Task.Run(app.AssetCache.Sweep).FireAndForget(log);
 
             // A run with a window needs a gem that provides the window.
-            if (!app.IsHeadless && app.Window is null)
+            if (!process.IsHeadless && app.Window is null)
             {
                 log.Warn(
                     "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
                 );
-                app.Exit();
+                process.Exit();
             }
 
-            World world = services.Get<World>();
-            PumpThreads(app, services, gems, world, terminal, saved, time, log);
+            PumpThreads(app, saved);
 
             // The world is saved while the gems are still whole, for a restart of this same project; they end as this
             // run does, last made first.
-            bool isSameNext = IsNext(app, project, log);
-            log.Info($"Closing {project.Name} and {(app.IsExiting ? "exiting" : "restarting")}.");
+            bool isSameNext = IsNext(process, project, log);
+            log.Info($"Closing {project.Name} and {(process.IsExiting ? "exiting" : "restarting")}.");
 
             if (isSameNext)
-                restorePoint = world.StartSaveAsync();
+                restorePoint = app.World.StartSaveAsync();
         }
         finally
         {
@@ -124,42 +111,24 @@ internal static class Run
     /// <remarks>
     /// After an error that ends the process, no run is next.
     /// </remarks>
-    internal static bool IsNext(App app, Project project, Log log) =>
-        !app.IsExiting && app.Project == project && !log.HasFatalError;
+    internal static bool IsNext(AppProcess process, Project project, Log log) =>
+        !process.IsExiting && process.Project == project && !log.HasFatalError;
 
     // This thread is the game thread while the world starts, then the platform thread, which pumps the OS's events. It
     // is the game thread again for what ends, after the last frame of the game thread.
-    private static void PumpThreads(
-        App app,
-        Services services,
-        Gems gems,
-        World world,
-        ITerminal terminal,
-        Task<Result<byte[]>>? restorePoint,
-        TimeProvider time,
-        Log log
-    )
+    private static void PumpThreads(App app, Task<Result<byte[]>>? restorePoint)
     {
-        Threads threads = services.Get<Threads>();
-        FrameHandoff frames = services.Get<FrameHandoff>();
-        EventCoordinator events = services.Get<EventCoordinator>();
-        Metrics metrics = services.Get<Metrics>();
-        using Subscription renderThread = threads.Start(
-            EngineThread.Render,
-            () => PumpRendering(threads, frames, gems, metrics, time)
-        );
-        world.Start(restorePoint?.WaitAsync(app.Lifetime), terminal.Progress, app.Lifetime);
-        using Subscription gameThread = threads.Start(
-            EngineThread.Game,
-            () => PumpGame(app, threads, world, events, gems, frames, metrics, time, log)
-        );
+        Threads threads = app.Threads;
+        using Subscription renderThread = threads.Start(EngineThread.Render, () => PumpRendering(app));
+        app.World.Start(restorePoint?.WaitAsync(app.Lifetime), app.Terminal.Progress, app.Lifetime);
+        using Subscription gameThread = threads.Start(EngineThread.Game, () => PumpGame(app));
 
         // Each turn of the platform thread: what was posted to it, then the OS's events through the platform gem,
         // which waits for them. With no platform gem, it waits a short time for the run to end.
         while (!app.Lifetime.IsCancellationRequested)
         {
             threads.Pump(EngineThread.Platform);
-            if (gems.Platform is { } platform)
+            if (app.Gems.Platform is { } platform)
                 platform.Pump();
             else
                 app.Lifetime.WaitHandle.WaitOne(_platformWait);
@@ -168,18 +137,16 @@ internal static class Run
 
     // Each frame waits until the render thread has taken it, so the next frame is worked out while this one draws, at
     // the render thread's pace. Under --fail-on-error, the first error logged ends the run.
-    private static void PumpGame(
-        App app,
-        Threads threads,
-        World world,
-        EventCoordinator events,
-        Gems gems,
-        FrameHandoff frames,
-        Metrics metrics,
-        TimeProvider time,
-        Log log
-    )
+    private static void PumpGame(App app)
     {
+        Threads threads = app.Threads;
+        World world = app.World;
+        EventCoordinator events = app.Events;
+        Gems gems = app.Gems;
+        FrameHandoff frames = app.Frames;
+        Metrics metrics = app.Metrics;
+        TimeProvider time = app.Time;
+
         // When the first frame of the thread started. The thread's real time counts from it, so time begins with the
         // first frame of the run, not with what was loaded before it.
         long? firstFrameStart = null;
@@ -194,7 +161,7 @@ internal static class Run
         while (threads.IsRunning(EngineThread.Game))
         {
             threads.Pump(EngineThread.Game);
-            if (log.HasFatalError)
+            if (app.Log.HasFatalError)
                 app.Exit();
 
             // The platform thread ends the game thread once it next wakes; until then no frame runs for an ended run.
@@ -257,14 +224,14 @@ internal static class Run
     // The frames of the render thread, each after what was posted to the thread, as fast as the GPU and the display
     // let it, never waiting for the game thread. A frame takes the newest published frame, schedules the gems' render
     // steps and presents the commands.
-    private static void PumpRendering(
-        Threads threads,
-        FrameHandoff frames,
-        Gems gems,
-        Metrics metrics,
-        TimeProvider time
-    )
+    private static void PumpRendering(App app)
     {
+        Threads threads = app.Threads;
+        FrameHandoff frames = app.Frames;
+        Gems gems = app.Gems;
+        Metrics metrics = app.Metrics;
+        TimeProvider time = app.Time;
+
         // When the first frame that the thread draws started. The thread's own real time counts from it.
         long? firstFrameStart = null;
         Frame? last = null;

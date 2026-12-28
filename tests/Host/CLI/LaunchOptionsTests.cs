@@ -27,7 +27,7 @@ public sealed class LaunchOptionsTests
 
         Read(run, "open", ProjectPath);
 
-        Assert.Equal(ProjectPath, run.Get<App>().Project?.Path);
+        Assert.Equal(ProjectPath, run.Get<AppProcess>().Project?.Path);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class LaunchOptionsTests
 
         Read(run, "open", ProjectPath, "--headless");
 
-        Assert.True(run.Get<App>().IsHeadless);
+        Assert.True(run.Get<AppProcess>().IsHeadless);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class LaunchOptionsTests
 
         Read(run, "open", ProjectPath, "--name", "my run");
 
-        Assert.Equal("my run", run.Get<App>().Name);
+        Assert.Equal("my run", run.Get<AppProcess>().Name);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class LaunchOptionsTests
 
         Read(run, "open", ProjectPath, "--owner", "Wizard");
 
-        Assert.Equal("Wizard", run.Get<App>().Owner?.Name);
+        Assert.Equal("Wizard", run.Get<AppProcess>().Owner?.Name);
     }
 
     [Fact]
@@ -112,10 +112,19 @@ public sealed class LaunchOptionsTests
     {
         using TestRun run = new();
         run.Files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
-        Read(run, "open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5");
+        KeptSettings kept = new(canRestart: true);
+        Read(run, kept, "open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5");
 
-        // No gem has them here, so the settings say which ones they kept.
-        run.Get<Settings>().ReportUnknownKeys();
+        // No gem has them here, so the settings of the next run say which ones were kept.
+        Settings next = new(
+            run.Get<AppProcess>(),
+            run.Files,
+            run.Folders,
+            run.Get<JsonDialect>(),
+            kept,
+            run.Get<Log>()
+        );
+        next.ReportUnknownKeys();
 
         Assert.Collection(
             run.Logged.Errors,
@@ -146,10 +155,13 @@ public sealed class LaunchOptionsTests
     }
 
     private static Result Read(TestRun run, params string[] commandLine) =>
+        Read(run, new KeptSettings(canRestart: true), commandLine);
+
+    private static Result Read(TestRun run, KeptSettings kept, params string[] commandLine) =>
         LaunchOptions.Read(
             commandLine,
-            run.Get<App>(),
-            run.Get<Settings>(),
+            run.Get<AppProcess>(),
+            kept,
             run.Files,
             run.Get<JsonDialect>(),
             (_, _) => Result.Success(0),

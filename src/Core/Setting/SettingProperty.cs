@@ -10,7 +10,7 @@ namespace Magic.Setting;
 /// </summary>
 public sealed class SettingProperty
 {
-    private readonly App _app;
+    private readonly AppProcess _process;
     private readonly JsonDialect _json;
     private readonly object _owner;
 
@@ -24,7 +24,7 @@ public sealed class SettingProperty
     private readonly Log _log;
 
     internal SettingProperty(
-        App app,
+        AppProcess process,
         JsonDialect json,
         object owner,
         object? defaults,
@@ -34,7 +34,7 @@ public sealed class SettingProperty
         Log log
     )
     {
-        _app = app;
+        _process = process;
         _json = json;
         _owner = owner;
         _defaults = defaults;
@@ -107,7 +107,7 @@ public sealed class SettingProperty
             }
 
             _log.Warn($"{Key} changed, so the run restarts.");
-            _app.Restart();
+            _process.Restart();
         }
     }
 

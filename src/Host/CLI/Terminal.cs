@@ -42,16 +42,16 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         new() { SingleReader = true, SingleWriter = true }
     );
 
-    private readonly App _app;
+    private readonly AppProcess _process;
 
     private int _isReading;
 
     /// <summary>
     /// Shows the warnings and the errors of the log in the terminal until it is disposed.
     /// </summary>
-    public Terminal(App app, Log log)
+    public Terminal(AppProcess process, Log log)
     {
-        _app = app;
+        _process = process;
 
         // UTF-8 shows the stars, not question marks.
         Console.OutputEncoding = Encoding.UTF8;
@@ -105,7 +105,7 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
     public void WriteResult(string line)
     {
         // An owner holds the standard output, so the results go to standard error.
-        if (_app.Owner is not null)
+        if (_process.Owner is not null)
         {
             Console.Error.WriteLine(line);
 
@@ -155,7 +155,7 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
                 Console.Error.Write($"{ClearLine}Welcome to the CLI, type 'help' for commands.\n{Prompt}");
         }
 
-        ChannelWriter<string> lines = _app.Owner is not null ? _ownerMessages.Writer : _lines.Writer;
+        ChannelWriter<string> lines = _process.Owner is not null ? _ownerMessages.Writer : _lines.Writer;
         Thread reader = new(() => ReadTyped(lines)) { IsBackground = true, Name = "CLI Reader" };
         reader.Start();
     }

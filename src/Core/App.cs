@@ -1,263 +1,231 @@
-using System.Collections.Immutable;
-using System.Globalization;
 using System.Linq;
+using Magic.CLI;
 using Magic.Debugging;
+using Magic.Ecs;
+using Magic.Ecs.Components;
+using Magic.Events;
+using Magic.Files;
+using Magic.Gem;
+using Magic.Graphics;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Steps;
+using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Platform;
 using Magic.Projects;
+using Magic.Scripting;
+using Magic.Setting;
+using Magic.Threading;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic;
 
 /// <summary>
-/// Holds the project that the process runs, how it runs it, and whether the process goes on.
+/// One run of the engine: it owns each part of Core by name, and the gems of the run.
 /// </summary>
 /// <remarks>
-/// Commands change it at launch and while it runs. It lasts for the whole process, so a value that a command sets stays
-/// set across runs.
+/// The constructor opens the run: it makes the parts in the order that is written there, then the gems.
+/// <see cref="Disposable.Dispose"/> closes the run: it ends what was made, last made first. A restart is a new app.
+/// What lasts for the process is in <see cref="Process"/>.
 /// </remarks>
 public sealed class App : Disposable
 {
-    private readonly TimeProvider _time;
-
-    // Ends the process at once, with a code.
-    private readonly Action<int> _exitProcess;
-
-    private readonly Log _log;
-
-    // Exit cancels it. That also cancels the Lifetime of each run.
-    private readonly CancellationTokenSource _exiting;
-
-    private CancellationTokenSource _lifetime;
-
-    // What the exit waits for: each open MustFinish, written whole. With _isExitAsked, under _mustFinishLock.
-    private ImmutableArray<MustFinish> _mustFinish = [];
-
-    private readonly Lock _mustFinishLock = new();
-
-    // The owner asks for a restart from its own thread, while the game thread can be making the next run's lifetime.
-    private readonly Lock _lifetimeLock = new();
-
-    // True after Exit.
-    private bool _isExitAsked;
-
-    // After Exit, fires at the next time limit of an open MustFinish.
-    private readonly ITimer _mustFinishLimit;
-
-    internal App(TimeProvider time, Action<int> exitProcess, Log log)
+    internal App(
+        AppProcess process,
+        KeptSettings keptSettings,
+        IFileSystem files,
+        Folders folders,
+        ITerminal terminal,
+        Assert assert,
+        TimeProvider time,
+        Log log,
+        IReadOnlyList<RegisteredGem> gems
+    )
     {
-        _time = time;
-        _exitProcess = exitProcess;
-        _log = log;
-        _exiting = Track(new CancellationTokenSource());
-        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
-        Track(() => _lifetime.Dispose());
-        _mustFinishLimit = Track(
-            time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+        Process = process;
+        Log = log;
+        Time = time;
+        Files = files;
+        Folders = folders;
+        Assert = assert;
+        Terminal = terminal;
+
+        // Made first, so that they end last: a log sink of a gem gets each line of its run.
+        LogSinks = Track(new LogSinks(log));
+        Services = new Services();
+
+        // The metrics and their sampler come before the parts that they measure, so that the sampler listens before
+        // an importer or the world loads.
+        Metrics = Track(new Metrics());
+        MetricsSampler = Track(new MetricsSampler(Metrics, time, log));
+        Events = new EventCoordinator();
+        Threads = new Threads(log);
+
+        // The JSON dialect reads the types of each gem and never changes, so it is made before a gem is.
+        Handles = new HandleRecords();
+        ComponentTypes = new ComponentTypes();
+        TagNames = new TagNames();
+        MaterialSets = new MaterialSets(time);
+        ScriptValueSets = new ScriptValueSets();
+        Json = new JsonDialect(
+            [.. Registration.Core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)],
+            Handles,
+            new ComponentJsonConverter(ComponentTypes),
+            new MaterialSetJsonConverter(MaterialSets),
+            new ScriptContainerJsonConverter(ScriptValueSets)
         );
+        Settings = new Settings(process, files, folders, Json, keptSettings, log);
+
+        AssetCache = new AssetCache(files, folders, process, time, log);
+        Assets = Track(new Assets(files, folders, Json, Handles, AssetCache, Events, Metrics, process, time, log));
+        World = Track(
+            new World(Assets, Events, Threads, process, Metrics, MaterialSets, ScriptValueSets, Json, time, log)
+        );
+
+        RenderState = new RenderState(log);
+        RenderGraph = new RenderGraph(RenderState, log);
+        RenderSteps = new RenderSteps(RenderState, Metrics, time);
+        Frames = Track(new FrameHandoff(Threads));
+        DebugViews = new DebugViews(log);
+        ScriptTypes = new ScriptTypes();
+        Commands = new Commands(files, Json, log);
+
+        Gems = Track(new Gems(gems, this));
     }
 
     /// <summary>
-    /// The name that the window shows: the value of <c>--name</c> on the command line, else the name of the project.
+    /// What lasts for the process: the project, the mode, and whether the process goes on.
     /// </summary>
-    /// <remarks>
-    /// The gem that provides the window reads it as it makes the window, and shows nothing else.
-    /// <c>set Window.Title</c> in the CLI renames a window that is already open.
-    /// </remarks>
-    public string Name
-    {
-        get => field.Length > 0 ? field : Project?.Name ?? string.Empty;
-        internal set;
-    } = string.Empty;
+    public AppProcess Process { get; }
+
+    public Log Log { get; }
+
+    public TimeProvider Time { get; }
+
+    public IFileSystem Files { get; }
+
+    public Folders Folders { get; }
+
+    public Assert Assert { get; }
+
+    public ITerminal Terminal { get; }
 
     /// <summary>
-    /// The project to run, as read from its <c>.magic</c> file, or null until a project opens.
+    /// What one gem gives to another gem, by type.
     /// </summary>
     /// <remarks>
-    /// If you set a different project, the run ends and Magic runs the new project next. If you set the same file
-    /// again, nothing changes.
+    /// Core's own parts are the named members of the app.
     /// </remarks>
-    public Project? Project
-    {
-        get;
-        set
-        {
-            if (value?.Path == field?.Path)
-                return;
+    public Services Services { get; }
 
-            field = value;
-            Restart();
-        }
-    }
+    public Metrics Metrics { get; }
+
+    public EventCoordinator Events { get; }
+
+    public Threads Threads { get; }
+
+    public ComponentTypes ComponentTypes { get; }
+
+    public TagNames TagNames { get; }
+
+    public MaterialSets MaterialSets { get; }
+
+    public ScriptValueSets ScriptValueSets { get; }
+
+    /// <summary>
+    /// The JSON dialect of the run, which reads the types of Core and of each gem of the run.
+    /// </summary>
+    public JsonDialect Json { get; }
+
+    /// <summary>
+    /// The settings of the gems of the run. Their values stay across a restart.
+    /// </summary>
+    public Settings Settings { get; }
+
+    public AssetCache AssetCache { get; }
+
+    public Assets Assets { get; }
+
+    public World World { get; }
+
+    public RenderGraph RenderGraph { get; }
+
+    public DebugViews DebugViews { get; }
+
+    public ScriptTypes ScriptTypes { get; }
 
     /// <summary>
     /// The window that the run draws into, or null when the run is headless.
     /// </summary>
     /// <remarks>
-    /// The gem that provides the window owns it. The window is valid only while the run lasts. It is set as soon as
-    /// that gem is made, so a gem that reads it in its constructor takes an <see cref="IWindow"/>? too, which makes it
-    /// after the gem that provides the window.
+    /// The gem that provides the window owns it. It is set as soon as that gem is made, so a gem that reads it in its
+    /// constructor takes an <see cref="IWindow"/>? too, which makes it after the gem that provides the window.
     /// </remarks>
     public IWindow? Window { get; internal set; }
 
     /// <summary>
-    /// The app that started Magic, or null when Magic runs alone.
+    /// The name that the window shows (<see cref="AppProcess.Name"/>).
     /// </summary>
-    /// <remarks>
-    /// <c>--owner</c> on the command line sets it.
-    /// </remarks>
-    public AppOwner? Owner { get; internal set; }
+    public string Name => Process.Name;
 
     /// <summary>
-    /// Whether the run was asked to run without a window, as <c>--headless</c> on the command line asks.
+    /// The project of the run. A different project ends the run (<see cref="AppProcess.Project"/>).
     /// </summary>
-    /// <remarks>
-    /// Only the gem that provides the window reads it, as it makes the window. Everything else reads
-    /// <see cref="Window"/>, which is null when the run has no window. If you change it, the run ends and Magic runs it
-    /// again in the new mode.
-    /// </remarks>
+    public Project? Project
+    {
+        get => Process.Project;
+        set => Process.Project = value;
+    }
+
+    /// <summary>
+    /// The app that started Magic, or null when Magic runs alone.
+    /// </summary>
+    public AppOwner? Owner => Process.Owner;
+
+    /// <summary>
+    /// Whether the run was asked to run without a window. A change ends the run (<see cref="AppProcess.IsHeadless"/>).
+    /// </summary>
     public bool IsHeadless
     {
-        get;
-        set
-        {
-            if (value == field)
-                return;
-
-            field = value;
-            Restart();
-        }
+        get => Process.IsHeadless;
+        set => Process.IsHeadless = value;
     }
 
     /// <summary>
     /// A token that is canceled when the run ends.
     /// </summary>
-    /// <remarks>
-    /// The run ends on <see cref="Exit"/>, a restart, a new project, a new mode, or an error under
-    /// <c>--fail-on-error</c>. Work that belongs to the run must stop with this token.
-    /// </remarks>
-    public CancellationToken Lifetime => _lifetime.Token;
+    public CancellationToken Lifetime => Process.Lifetime;
 
-    // True after Exit: the process ends when the run ends.
-    internal bool IsExiting => _exiting.IsCancellationRequested;
+    internal LogSinks LogSinks { get; }
 
-    /// <summary>
-    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
-    /// disposed and nothing is saved.
-    /// </summary>
-    public void ExitNow(string asker)
-    {
-        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        _exitProcess(0);
-    }
+    internal MetricsSampler MetricsSampler { get; }
 
-    /// <summary>
-    /// Ends the run and then the process.
-    /// </summary>
-    /// <remarks>
-    /// While a <see cref="MustFinish"/> is open, the exit waits until the last one ends or passes its time limit.
-    /// </remarks>
-    public void Exit()
-    {
-        lock (_mustFinishLock)
-        {
-            if (_mustFinish.Length > 0 && !_isExitAsked)
-            {
-                _log.Info(
-                    $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
-                    onScreen: true
-                );
-            }
+    internal HandleRecords Handles { get; }
 
-            _isExitAsked = true;
-        }
+    internal RenderState RenderState { get; }
 
-        ContinueExit();
-    }
+    internal RenderSteps RenderSteps { get; }
+
+    internal FrameHandoff Frames { get; }
+
+    internal Commands Commands { get; }
+
+    internal Gems Gems { get; }
 
     /// <summary>
-    /// Ends the run.
+    /// Ends the process at once with code 0, as <paramref name="asker"/> asks (<see cref="AppProcess.ExitNow"/>).
     /// </summary>
-    /// <remarks>
-    /// Magic then runs the project again from the start, with new gems and the settings as they are.
-    /// </remarks>
-    public void Restart()
-    {
-        lock (_lifetimeLock)
-            _lifetime.Cancel();
-    }
+    public void ExitNow(string asker) => Process.ExitNow(asker);
 
-    // A MustFinish starts: an exit waits for it, up to its limit from now.
-    internal void StartMustFinish(MustFinish finish)
-    {
-        finish.StartedTimestamp = _time.GetTimestamp();
-        lock (_mustFinishLock)
-        {
-            _mustFinish = _mustFinish.Add(finish);
-        }
+    /// <summary>
+    /// Ends the run and then the process (<see cref="AppProcess.Exit"/>).
+    /// </summary>
+    public void Exit() => Process.Exit();
 
-        ContinueExit();
-    }
-
-    // A MustFinish ends: the exit that waits for it goes on once no other is open.
-    internal void EndMustFinish(MustFinish finish)
-    {
-        lock (_mustFinishLock)
-        {
-            _mustFinish = _mustFinish.Remove(finish);
-        }
-
-        ContinueExit();
-    }
-
-    // Gives the next run a new Lifetime. It is already canceled if the process exits.
-    internal void Start()
-    {
-        lock (_lifetimeLock)
-        {
-            _lifetime.Dispose();
-            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
-        }
-    }
-
-    // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is
-    // open, else looks again at the next limit.
-    private void ContinueExit()
-    {
-        lock (_mustFinishLock)
-        {
-            if (!_isExitAsked || _exiting.IsCancellationRequested)
-                return;
-
-            long now = _time.GetTimestamp();
-            TimeSpan next = TimeSpan.MaxValue;
-            ImmutableArray<MustFinish> open = _mustFinish;
-            foreach (MustFinish finish in open)
-            {
-                TimeSpan left = finish.Limit - _time.GetElapsedTime(finish.StartedTimestamp, now);
-                if (left > TimeSpan.Zero)
-                {
-                    next = left < next ? left : next;
-
-                    continue;
-                }
-
-                _log.Warn(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
-                    )
-                );
-                _mustFinish = _mustFinish.Remove(finish);
-            }
-
-            if (_mustFinish.Length > 0)
-            {
-                _mustFinishLimit.Change(next, Timeout.InfiniteTimeSpan);
-
-                return;
-            }
-        }
-
-        _exiting.Cancel();
-    }
+    /// <summary>
+    /// Ends the run. Magic then runs the project again (<see cref="AppProcess.Restart"/>).
+    /// </summary>
+    public void Restart() => Process.Restart();
 }

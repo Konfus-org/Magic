@@ -855,7 +855,7 @@ public sealed class AssetsTests
 
         private readonly MemoryFileSystem _files;
 
-        private readonly App _app;
+        private readonly AppProcess _process;
 
         public Library()
             : this(new MemoryFileSystem()) { }
@@ -867,7 +867,7 @@ public sealed class AssetsTests
             FakeTime time = new();
             Log log = new(time);
             Folders folders = TestFolders.Create();
-            _app = new App(time, _ => { }, log)
+            _process = new AppProcess(time, _ => { }, log)
             {
                 Project = new Project
                 {
@@ -876,21 +876,21 @@ public sealed class AssetsTests
                     Path = "Tests.magic",
                 },
             };
-            Track(_app);
+            Track(_process);
             Track(Metrics);
 
             // A new project ends the run that was. The next run starts here, as the host starts it.
-            _app.Start();
+            _process.Start();
             files.CreateDirectory(Folder);
             Assets = new Assets(
                 files,
                 folders,
                 new JsonDialect(Registration.Core.Given.Contexts, Handles),
                 Handles,
-                new AssetCache(files, folders, _app, time, log),
+                new AssetCache(files, folders, _process, time, log),
                 Events,
                 Metrics,
-                _app,
+                _process,
                 time,
                 log
             );

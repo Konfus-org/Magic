@@ -1,0 +1,253 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
+using Magic.Debugging;
+using Magic.Projects;
+using Magic.Utils;
+
+namespace Magic;
+
+/// <summary>
+/// Holds the project that the process runs, how it runs it, and whether the process goes on.
+/// </summary>
+/// <remarks>
+/// Commands change it at launch and while it runs. It lasts for the whole process, so a value that a command sets stays
+/// set across runs. Each run has a new <see cref="App"/>, which gives these members too. A class that only ends the
+/// run, or reads its lifetime or its project, takes this and not the app.
+/// </remarks>
+public sealed class AppProcess : Disposable
+{
+    private readonly TimeProvider _time;
+
+    // Ends the process at once, with a code.
+    private readonly Action<int> _exitProcess;
+
+    private readonly Log _log;
+
+    // Exit cancels it. That also cancels the Lifetime of each run.
+    private readonly CancellationTokenSource _exiting;
+
+    private CancellationTokenSource _lifetime;
+
+    // What the exit waits for: each open MustFinish, written whole. With _isExitAsked, under _mustFinishLock.
+    private ImmutableArray<MustFinish> _mustFinish = [];
+
+    private readonly Lock _mustFinishLock = new();
+
+    // The owner asks for a restart from its own thread, while the game thread can be making the next run's lifetime.
+    private readonly Lock _lifetimeLock = new();
+
+    // True after Exit.
+    private bool _isExitAsked;
+
+    // After Exit, fires at the next time limit of an open MustFinish.
+    private readonly ITimer _mustFinishLimit;
+
+    internal AppProcess(TimeProvider time, Action<int> exitProcess, Log log)
+    {
+        _time = time;
+        _exitProcess = exitProcess;
+        _log = log;
+        _exiting = Track(new CancellationTokenSource());
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+        Track(() => _lifetime.Dispose());
+        _mustFinishLimit = Track(
+            time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+        );
+    }
+
+    /// <summary>
+    /// The name that the window shows: the value of <c>--name</c> on the command line, else the name of the project.
+    /// </summary>
+    /// <remarks>
+    /// The gem that provides the window reads it as it makes the window, and shows nothing else.
+    /// <c>set Window.Title</c> in the CLI renames a window that is already open.
+    /// </remarks>
+    public string Name
+    {
+        get => field.Length > 0 ? field : Project?.Name ?? string.Empty;
+        internal set;
+    } = string.Empty;
+
+    /// <summary>
+    /// The project to run, as read from its <c>.magic</c> file, or null until a project opens.
+    /// </summary>
+    /// <remarks>
+    /// If you set a different project, the run ends and Magic runs the new project next. If you set the same file
+    /// again, nothing changes.
+    /// </remarks>
+    public Project? Project
+    {
+        get;
+        set
+        {
+            if (value?.Path == field?.Path)
+                return;
+
+            field = value;
+            Restart();
+        }
+    }
+
+    /// <summary>
+    /// The app that started Magic, or null when Magic runs alone.
+    /// </summary>
+    /// <remarks>
+    /// <c>--owner</c> on the command line sets it.
+    /// </remarks>
+    public AppOwner? Owner { get; internal set; }
+
+    /// <summary>
+    /// Whether the run was asked to run without a window, as <c>--headless</c> on the command line asks.
+    /// </summary>
+    /// <remarks>
+    /// Only the gem that provides the window reads it, as it makes the window. Everything else reads
+    /// <see cref="App.Window"/>, which is null when the run has no window. If you change it, the run ends and Magic
+    /// runs it again in the new mode.
+    /// </remarks>
+    public bool IsHeadless
+    {
+        get;
+        set
+        {
+            if (value == field)
+                return;
+
+            field = value;
+            Restart();
+        }
+    }
+
+    /// <summary>
+    /// A token that is canceled when the run ends.
+    /// </summary>
+    /// <remarks>
+    /// The run ends on <see cref="Exit"/>, a restart, a new project, a new mode, or an error under
+    /// <c>--fail-on-error</c>. Work that belongs to the run must stop with this token.
+    /// </remarks>
+    public CancellationToken Lifetime => _lifetime.Token;
+
+    // True after Exit: the process ends when the run ends.
+    internal bool IsExiting => _exiting.IsCancellationRequested;
+
+    /// <summary>
+    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
+    /// disposed and nothing is saved.
+    /// </summary>
+    public void ExitNow(string asker)
+    {
+        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        _exitProcess(0);
+    }
+
+    /// <summary>
+    /// Ends the run and then the process.
+    /// </summary>
+    /// <remarks>
+    /// While a <see cref="MustFinish"/> is open, the exit waits until the last one ends or passes its time limit.
+    /// </remarks>
+    public void Exit()
+    {
+        lock (_mustFinishLock)
+        {
+            if (_mustFinish.Length > 0 && !_isExitAsked)
+            {
+                _log.Info(
+                    $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
+                    onScreen: true
+                );
+            }
+
+            _isExitAsked = true;
+        }
+
+        ContinueExit();
+    }
+
+    /// <summary>
+    /// Ends the run.
+    /// </summary>
+    /// <remarks>
+    /// Magic then runs the project again from the start, with new gems and the settings as they are.
+    /// </remarks>
+    public void Restart()
+    {
+        lock (_lifetimeLock)
+            _lifetime.Cancel();
+    }
+
+    // A MustFinish starts: an exit waits for it, up to its limit from now.
+    internal void StartMustFinish(MustFinish finish)
+    {
+        finish.StartedTimestamp = _time.GetTimestamp();
+        lock (_mustFinishLock)
+        {
+            _mustFinish = _mustFinish.Add(finish);
+        }
+
+        ContinueExit();
+    }
+
+    // A MustFinish ends: the exit that waits for it goes on once no other is open.
+    internal void EndMustFinish(MustFinish finish)
+    {
+        lock (_mustFinishLock)
+        {
+            _mustFinish = _mustFinish.Remove(finish);
+        }
+
+        ContinueExit();
+    }
+
+    // Gives the next run a new Lifetime. It is already canceled if the process exits.
+    internal void Start()
+    {
+        lock (_lifetimeLock)
+        {
+            _lifetime.Dispose();
+            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+        }
+    }
+
+    // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is
+    // open, else looks again at the next limit.
+    private void ContinueExit()
+    {
+        lock (_mustFinishLock)
+        {
+            if (!_isExitAsked || _exiting.IsCancellationRequested)
+                return;
+
+            long now = _time.GetTimestamp();
+            TimeSpan next = TimeSpan.MaxValue;
+            ImmutableArray<MustFinish> open = _mustFinish;
+            foreach (MustFinish finish in open)
+            {
+                TimeSpan left = finish.Limit - _time.GetElapsedTime(finish.StartedTimestamp, now);
+                if (left > TimeSpan.Zero)
+                {
+                    next = left < next ? left : next;
+
+                    continue;
+                }
+
+                _log.Warn(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
+                    )
+                );
+                _mustFinish = _mustFinish.Remove(finish);
+            }
+
+            if (_mustFinish.Length > 0)
+            {
+                _mustFinishLimit.Change(next, Timeout.InfiniteTimeSpan);
+
+                return;
+            }
+        }
+
+        _exiting.Cancel();
+    }
+}

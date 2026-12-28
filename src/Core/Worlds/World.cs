@@ -54,7 +54,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private readonly Threads _threads;
 
-    private readonly App _app;
+    private readonly AppProcess _process;
 
     private readonly Metrics _metrics;
 
@@ -71,10 +71,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Each prefab that entities of the world were spawned from, as they took it up last, which a save and a change of
     // its file compare them with. Work that holds the turn adds on any thread, and a save can read at the same time.
     private readonly ConcurrentDictionary<AssetHandle<Prefab>, Prefab> _spawnedFrom = [];
-
-    private readonly IEcs? _ecs;
-
-    private readonly ISaveSerializer? _serializer;
 
     private readonly TimeProvider _time;
 
@@ -97,13 +93,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         Assets assets,
         EventCoordinator events,
         Threads threads,
-        App app,
+        AppProcess process,
         Metrics metrics,
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
         JsonDialect json,
-        IEcs? ecs,
-        ISaveSerializer? serializer,
         TimeProvider time,
         Log log
     )
@@ -111,14 +105,12 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         _assets = assets;
         _events = events;
         _threads = threads;
-        _app = app;
+        _process = process;
         _metrics = metrics;
         _log = log;
         MaterialSets = materialSets;
         ScriptValueSets = scriptValueSets;
         _json = json;
-        _ecs = ecs;
-        _serializer = serializer;
         _time = time;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
@@ -211,6 +203,12 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; set; } = [];
 
+    // The ECS and the save serializer that a gem provides, or null. The world is made before the gems, so the gems of
+    // the run give them when they are made.
+    internal IEcs? ProvidedEcs { get; set; }
+
+    internal ISaveSerializer? SaveSerializer { get; set; }
+
     /// <summary>
     /// Whether the time of the world stands still in the next frame: while the world is hidden, and while it is paused
     /// and no loading screen shows.
@@ -242,7 +240,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private bool IsLoadingScreen => IsLoading && Domains.IsEmpty;
 
-    private IEcs Ecs => _ecs ?? throw new InvalidOperationException($"No entity call works: {NoEcs}");
+    private IEcs Ecs => ProvidedEcs ?? throw new InvalidOperationException($"No entity call works: {NoEcs}");
 
     /// <summary>
     /// Creates an entity with <paramref name="components"/> now.
@@ -292,7 +290,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// </remarks>
     public async Task<Result> RestoreAsync(byte[] bytes, IProgress<LoadProgress>? progress, CancellationToken cancel)
     {
-        if (_serializer is not { } serializer)
+        if (SaveSerializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
 
         long restoreStart = _metrics.WorldLoadDurations.Start(_time);
@@ -308,7 +306,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         await _threads.Enter(EngineThread.Game);
         try
         {
-            if (_ecs is null)
+            if (ProvidedEcs is null)
                 return Result.Failure(NoEcs);
 
             ShowLoading(
@@ -432,7 +430,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
+        if (ProvidedEcs is null)
             return Result.Failure(NoEcs);
 
         long openStart = _metrics.WorldLoadDurations.Start(_time);
@@ -440,7 +438,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         // The loading screen and the player are read at the same time as the domain.
         Task<ImmutableArray<ImmutableArray<IComponent>>> screen = ReadLoadingScreenAsync();
-        AssetHandle<Prefab> playerPrefab = _app.Project?.Player ?? AssetHandle<Prefab>.None;
+        AssetHandle<Prefab> playerPrefab = _process.Project?.Player ?? AssetHandle<Prefab>.None;
         Task<Result<Prefab>> playerRead = _assets.LoadAsync(playerPrefab, progress, cancel);
         Result<DomainRead> read = await ReadDomainAsync(domain, progress, cancel).ConfigureAwait(false);
         Result<Prefab> playerLoaded = await playerRead.ConfigureAwait(false);
@@ -484,7 +482,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         CancellationToken cancel
     )
     {
-        if (_ecs is null)
+        if (ProvidedEcs is null)
             return Result.Failure(NoEcs);
 
         Result<Prefab> loaded = await _assets.LoadAsync(prefab, progress, cancel).ConfigureAwait(false);
@@ -543,7 +541,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             );
         }
 
-        if (_serializer is not { } serializer)
+        if (SaveSerializer is not { } serializer)
             return Task.FromResult<Result<byte[]>>(Result.Failure(NoSaveSerializer));
 
         RunSaveHooks();
@@ -624,10 +622,10 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
 
         if (changed is not null)
-            ReopenAsync(changed, _app.Lifetime).FireAndForget(_log);
+            ReopenAsync(changed, _process.Lifetime).FireAndForget(_log);
 
         // A save that still writes on a worker reads the sets, so none is freed until it ends.
-        if (_ecs is { } ecs && _saving.IsCompleted)
+        if (ProvidedEcs is { } ecs && _saving.IsCompleted)
             MaterialSets.SweepIfDue(ecs);
 
         // Let a replace waiting for this frame go on.
@@ -879,7 +877,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 _log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
         }
 
-        if (_ecs is null)
+        if (ProvidedEcs is null)
         {
             _log.Warn($"No domain was opened: {NoEcs}");
 
@@ -887,7 +885,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
 
         AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
-        AssetHandle<Domain> entry = _app.Project?.EntryPoint ?? AssetHandle<Domain>.None;
+        AssetHandle<Domain> entry = _process.Project?.EntryPoint ?? AssetHandle<Domain>.None;
         AssetHandle<Domain> first = entry == AssetHandle<Domain>.None ? fallback : entry;
         Result opened = await OpenAsync(first, progress, cancel).ConfigureAwait(false);
         if (opened.Ok)
@@ -1205,7 +1203,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
+        if (ProvidedEcs is null)
             return;
 
         DropUnusedSpawnedFrom();
@@ -1380,11 +1378,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // The entities of the loading screen of the project.
     private async Task<ImmutableArray<ImmutableArray<IComponent>>> ReadLoadingScreenAsync()
     {
-        AssetHandle<Domain> screen = _app.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
+        AssetHandle<Domain> screen = _process.Project?.LoadingScreen ?? AssetHandle<Domain>.None;
         if (screen == AssetHandle<Domain>.None)
             return [];
 
-        Result<DomainRead> read = await ReadDomainAsync(screen, null, _app.Lifetime).ConfigureAwait(false);
+        Result<DomainRead> read = await ReadDomainAsync(screen, null, _process.Lifetime).ConfigureAwait(false);
         if (read.Ok)
             return GetEntities(read.Value);
 

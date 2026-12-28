@@ -29,8 +29,8 @@ internal static class LaunchOptions
     /// </remarks>
     public static Result Read(
         string[] commandLine,
-        App app,
-        Settings settings,
+        AppProcess process,
+        KeptSettings settings,
         IFileSystem files,
         JsonDialect json,
         Func<string, IReadOnlyList<string>, Result<int>> runProcess,
@@ -39,7 +39,7 @@ internal static class LaunchOptions
     {
         Argument<string> path = new("project") { Description = "The .magic file to run" };
         ParsedCommand open = new("open", "Opens the project at the given path and runs it") { path };
-        open.SetAction(parsed => OpenProject(app, files, json, parsed.GetRequiredValue(path), log));
+        open.SetAction(parsed => OpenProject(process, files, json, parsed.GetRequiredValue(path), log));
 
         RootCommand root = new(
             "Magic's command line.\nOpens a project of the Magic game engine, or makes a new project or gem."
@@ -48,7 +48,7 @@ internal static class LaunchOptions
             Subcommands = { open, NewCommand.CreateCommand(runProcess, log) },
             Options =
             {
-                Create<bool>("--headless", "Run without a GUI (headless mode)", value => app.IsHeadless = value),
+                Create<bool>("--headless", "Run without a GUI (headless mode)", value => process.IsHeadless = value),
                 Create<Log.Level>(
                     "--verbosity",
                     "The lowest level that the log prints: verbose, info, warn, error or critical",
@@ -63,12 +63,12 @@ internal static class LaunchOptions
                 Create<string>(
                     "--name",
                     "Name the window from the moment it opens, as --name \"my run\"",
-                    value => app.Name = value
+                    value => process.Name = value
                 ),
                 Create<string>(
                     "--owner",
                     "Run for an app that holds the standard input and output, as --owner Wizard",
-                    name => app.Owner = new AppOwner(name)
+                    name => process.Owner = new AppOwner(name)
                 ),
                 Create<string[]>(
                     "--configure",
@@ -111,16 +111,16 @@ internal static class LaunchOptions
         return option;
     }
 
-    private static void OpenProject(App app, IFileSystem files, JsonDialect json, string path, Log log)
+    private static void OpenProject(AppProcess process, IFileSystem files, JsonDialect json, string path, Log log)
     {
         Result<Project> read = Project.Read(files, json, path);
         if (read.Ok)
-            app.Project = read.Value;
+            process.Project = read.Value;
         else
             log.Error($"The project {path} did not open: {read.Error}");
     }
 
-    private static void Configure(Settings settings, string[] pairs, Log log)
+    private static void Configure(KeptSettings settings, string[] pairs, Log log)
     {
         foreach (string pair in pairs)
         {
