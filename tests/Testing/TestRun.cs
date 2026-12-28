@@ -38,7 +38,7 @@ public sealed class TestRun : Disposable
 
     private readonly ProjectRun _run;
 
-    private readonly TestHost _host;
+    private readonly FakeContext _context;
 
     private uint _frameIndex;
 
@@ -66,7 +66,7 @@ public sealed class TestRun : Disposable
     public TestRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
     {
         ArgumentNullException.ThrowIfNull(project);
-        _host = new TestHost(project.Files);
+        _context = new FakeContext(project.Files);
         Files.CreateDirectory(Folders.Resources);
         Files.CreateDirectory(ProjectFolder);
         foreach (TestAsset asset in project.Assets)
@@ -81,12 +81,12 @@ public sealed class TestRun : Disposable
 
         foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
         {
-            _host.Gems.Add(CreateGem(gem, static _ => { }, gem));
+            _context.Gems.Add(CreateGem(gem, static _ => { }, gem));
         }
 
         foreach (Action<GemDescription> register in gems)
         {
-            _host.Gems.Add(CreateGem($"Gem{_host.Gems.Count + 1}", register));
+            _context.Gems.Add(CreateGem($"Gem{_context.Gems.Count + 1}", register));
         }
 
         Project opened = new()
@@ -98,7 +98,7 @@ public sealed class TestRun : Disposable
             Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
         };
         opened = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen };
-        _app = new App(_host)
+        _app = new App(_context)
         {
             IsHeadless = project.IsHeadless,
             Owner = project.Owner,
@@ -116,17 +116,17 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The disk of the run.
     /// </summary>
-    public MemoryFileSystem Files => _host.Files;
+    public MemoryFileSystem Files => _context.Files;
 
     /// <summary>
     /// Where the run has its folders on its disk.
     /// </summary>
-    public Folders Folders => _host.Folders;
+    public Folders Folders => _context.Folders;
 
     /// <summary>
     /// The code that the process was to end with at once, which a test does not do; null before.
     /// </summary>
-    public int? ExitCode => _host.ExitCode;
+    public int? ExitCode => _context.ExitCode;
 
     /// <summary>
     /// The lines that the run logged.
@@ -136,12 +136,12 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The clock of the run, which the test moves on.
     /// </summary>
-    public FakeTime Time => _host.Time;
+    public FakeTime Time => _context.Time;
 
     /// <summary>
     /// The terminal of the run, which gives the lines that a test enters.
     /// </summary>
-    public FakeTerminal Terminal => _host.Terminal;
+    public FakeTerminal Terminal => _context.Terminal;
 
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.

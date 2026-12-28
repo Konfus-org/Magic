@@ -42,9 +42,9 @@ internal sealed class ProjectRun : Disposable
         _app = app;
         _project = project;
         // The code is tracked first, so it unloads last: after the gems that use it.
-        GemCode code = Track(app.Host.LoadGems(project, app.Log));
+        LoadedGems loaded = Track(app.Context.LoadGems(project, app.Log));
         Services = CreateServices(app);
-        Gems = Track(new Gems(code.Gems, Services));
+        Gems = Track(new Gems(loaded.Gems, Services));
 
         _threads = Services.Get<Threads>();
         _world = Services.Get<World>();
@@ -131,7 +131,7 @@ internal sealed class ProjectRun : Disposable
     // and the game thread never runs more than one frame ahead.
     private void PumpGameThread()
     {
-        FrameClock clock = new(_app.Time);
+        Frame frame = default;
         double owedSec = 0;
         double fixedSec = 0;
 
@@ -150,7 +150,7 @@ internal sealed class ProjectRun : Disposable
                 continue;
 
             PumpWorld();
-            Frame frame = clock.Advance(_world.FrameTimeScale) with
+            frame = frame.Next(_app.Time, _world.FrameTimeScale) with
             {
                 IsPaused = _world.IsTimeStill,
                 Events = _events.Take(),
@@ -169,6 +169,24 @@ internal sealed class ProjectRun : Disposable
 
             _frames.WaitUntilTaken(frame.Index);
             workStart = _app.Time.GetTimestamp();
+        }
+    }
+
+    // The render thread never waits for the game thread: each frame draws the newest frame that was published.
+    private void PumpRenderThread()
+    {
+        Frame frame = default;
+        while (_threads.IsRunning(EngineThread.Render))
+        {
+            _threads.Pump(EngineThread.Render);
+            _frames.Take();
+
+            frame = frame.Next(_app.Time, timeScale: 1);
+            if (frame.Index > 0)
+                _metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
+
+            Gems.Render(frame);
+            _frames.MarkDrawn();
         }
     }
 
@@ -197,24 +215,6 @@ internal sealed class ProjectRun : Disposable
         // What is still owed is dropped, so a slow frame does not make the next frames slower still.
         if (owedSec >= FixedStepSec)
             owedSec = 0;
-    }
-
-    // The render thread never waits for the game thread: each frame draws the newest frame that was published.
-    private void PumpRenderThread()
-    {
-        FrameClock clock = new(_app.Time);
-        while (_threads.IsRunning(EngineThread.Render))
-        {
-            _threads.Pump(EngineThread.Render);
-            _frames.Take();
-
-            Frame frame = clock.Advance(timeScale: 1);
-            if (frame.Index > 0)
-                _metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
-
-            Gems.Render(frame);
-            _frames.MarkDrawn();
-        }
     }
 
     // The world is saved while the gems are still whole, when the next run is the same project.

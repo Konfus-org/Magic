@@ -141,7 +141,7 @@ public sealed class AppTests
     }
 
     // The clock stands still, so no time limit of the exit passes.
-    private static App CreateApp() => new(new TestHost());
+    private static App CreateApp() => new(new FakeContext());
 
     private static Project CreateProject(string path) =>
         new()

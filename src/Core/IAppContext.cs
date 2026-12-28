@@ -7,13 +7,12 @@ using Magic.Projects;
 namespace Magic;
 
 /// <summary>
-/// What only the program that starts Magic can give the app: the machine that it runs on, and the code of the gems.
+/// Where the app runs: the clock, the disk and the console of its machine, and where the code of the gems comes from.
 /// </summary>
 /// <remarks>
-/// The development host gives the real clock, disk and console, and loads each gem from its assembly. A test gives
-/// fakes.
+/// A development build gives the real machine, and loads each gem from its assembly. A test gives fakes.
 /// </remarks>
-internal interface IHost
+internal interface IAppContext
 {
     TimeProvider Time { get; }
 
@@ -22,9 +21,10 @@ internal interface IHost
     Folders Folders { get; }
 
     /// <summary>
-    /// Whether a new value of a setting that requires a restart restarts the run.
+    /// Whether a developer runs the app, not a player. Only then, a new value of a setting that requires a restart
+    /// restarts the run.
     /// </summary>
-    bool CanRestart { get; }
+    bool IsDebug { get; }
 
     /// <summary>
     /// Opens the terminal of the process. The app ends it.
@@ -34,7 +34,7 @@ internal interface IHost
     /// <summary>
     /// Loads the code of the gems that <paramref name="project"/> lists, and of the project itself.
     /// </summary>
-    GemCode LoadGems(Project project, Log log);
+    LoadedGems LoadGems(Project project, Log log);
 
     /// <summary>
     /// Ends the process at once, with <paramref name="code"/>.

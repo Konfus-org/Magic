@@ -7,12 +7,12 @@ using Magic.Projects;
 namespace Magic.Testing;
 
 /// <summary>
-/// The host of a test: a clock that the test moves, a disk in memory, a terminal that the test types into, and the
+/// A test: a clock that the test moves, a disk in memory, a terminal that the test types into, and the
 /// gems that the test gives.
 /// </summary>
-internal sealed class TestHost(MemoryFileSystem files) : IHost
+internal sealed class FakeContext(MemoryFileSystem files) : IAppContext
 {
-    public TestHost()
+    public FakeContext()
         : this(new MemoryFileSystem()) { }
 
     public FakeTime Time { get; } = new();
@@ -33,15 +33,15 @@ internal sealed class TestHost(MemoryFileSystem files) : IHost
     /// </summary>
     public int? ExitCode { get; private set; }
 
-    public bool CanRestart => true;
+    public bool IsDebug => true;
 
-    TimeProvider IHost.Time => Time;
+    TimeProvider IAppContext.Time => Time;
 
-    IFileSystem IHost.Files => files;
+    IFileSystem IAppContext.Files => files;
 
     public ITerminal OpenTerminal(App app, Log log) => Terminal;
 
-    public GemCode LoadGems(Project project, Log log) => new(Gems, static () => { });
+    public LoadedGems LoadGems(Project project, Log log) => new(Gems, static () => { });
 
     public void Exit(int code) => ExitCode = code;
 }

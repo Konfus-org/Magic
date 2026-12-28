@@ -864,10 +864,10 @@ public sealed class AssetsTests
         {
             _files = files;
             // The asset cache keeps what a generator makes for one project.
-            TestHost host = new(files);
-            FakeTime time = host.Time;
-            Folders folders = host.Folders;
-            _app = new App(host)
+            FakeContext context = new(files);
+            FakeTime time = context.Time;
+            Folders folders = context.Folders;
+            _app = new App(context)
             {
                 Project = new Project
                 {

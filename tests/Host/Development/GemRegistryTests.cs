@@ -270,7 +270,7 @@ public sealed class GemRegistryTests
         FakeTime time = new();
         Log log = new(time);
         Folders folders = TestFolders.Create();
-        using App app = new(new TestHost())
+        using App app = new(new FakeContext())
         {
             Project = new Project
             {

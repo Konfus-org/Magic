@@ -7,7 +7,7 @@ internal static class Program
 {
     private static int Main(string[] commandLine)
     {
-        using App app = new(new DevelopmentHost());
+        using App app = new(new DevContext());
 
         // An exception that nothing caught, on any thread, crashes and leaves a crash file.
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>

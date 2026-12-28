@@ -454,7 +454,7 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    private static App CreateApp() => new(new TestHost());
+    private static App CreateApp() => new(new FakeContext());
 
     // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
     // settings, the file system and its folders, the clock and the terminal.

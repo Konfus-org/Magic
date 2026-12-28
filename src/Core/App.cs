@@ -40,17 +40,17 @@ public sealed class App : Disposable
     // After Exit, fires at the next time limit of an open MustFinish.
     private readonly ITimer _mustFinishLimit;
 
-    internal App(IHost host)
+    internal App(IAppContext context)
     {
-        Host = host;
-        Time = host.Time;
-        Files = host.Files;
-        Folders = host.Folders;
+        Context = context;
+        Time = context.Time;
+        Files = context.Files;
+        Folders = context.Folders;
         Log = new Log(Time);
         Assert = new Assert(Folders, Time, Log);
 
         // With no run, no gem gives its types yet: Core's are enough for the project file and the settings file.
-        Settings = new Settings(this, Files, Folders, JsonDialect.CreateCore(), host.CanRestart, Log);
+        Settings = new Settings(this, Files, Folders, JsonDialect.CreateCore(), context.IsDebug, Log);
 
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
@@ -60,7 +60,7 @@ public sealed class App : Disposable
         );
 
         // The terminal is tracked last, so it ends first.
-        Terminal = host.OpenTerminal(this, Log);
+        Terminal = context.OpenTerminal(this, Log);
         Track(() => (Terminal as IDisposable)?.Dispose());
     }
 
@@ -145,7 +145,7 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
-    internal IHost Host { get; }
+    internal IAppContext Context { get; }
 
     internal TimeProvider Time { get; }
 
@@ -174,7 +174,7 @@ public sealed class App : Disposable
     public void ExitNow(string asker)
     {
         Log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        Host.Exit(0);
+        Context.Exit(0);
     }
 
     /// <summary>
