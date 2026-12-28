@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using ParsedCommand = System.CommandLine.Command;
 
@@ -62,6 +63,9 @@ public sealed class Parameter<T> : Parameter
     // What the value is when the line leaves it out; null when the line must give it.
     internal Func<T>? Fallback { get; }
 
+    // What an option does with its value before the command of the line runs; null for a value that the command reads.
+    internal Action<T>? Apply { get; init; }
+
     internal override void AddTo(ParsedCommand command)
     {
         // Help prints each fallback that says something: not that a flag is off, or that there is no value.
@@ -70,16 +74,18 @@ public sealed class Parameter<T> : Parameter
         bool takesMany = typeof(T) == typeof(string[]);
         if (Name.StartsWith("--", StringComparison.Ordinal))
         {
-            command.Add(
-                new Option<T>(Name, Aliases)
-                {
-                    Description = Description,
-                    Recursive = IsShared,
-                    Required = Fallback is null,
-                    AllowMultipleArgumentsPerToken = takesMany,
-                    DefaultValueFactory = shown,
-                }
-            );
+            Option<T> option = new(Name, Aliases)
+            {
+                Description = Description,
+                Recursive = IsShared,
+                Required = Fallback is null,
+                AllowMultipleArgumentsPerToken = takesMany,
+                DefaultValueFactory = shown,
+            };
+            if (Apply is { } apply)
+                option.Action = new ApplyAction(parsed => apply(parsed.GetRequiredValue(option)));
+
+            command.Add(option);
 
             return;
         }
@@ -89,5 +95,18 @@ public sealed class Parameter<T> : Parameter
             argument.Arity = takesMany ? ArgumentArity.ZeroOrMore : ArgumentArity.ZeroOrOne;
 
         command.Add(argument);
+    }
+
+    // It does not end the line, so the command of the line still runs after it.
+    private sealed class ApplyAction(Action<ParseResult> apply) : SynchronousCommandLineAction
+    {
+        public override bool Terminating => false;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            apply(parseResult);
+
+            return 0;
+        }
     }
 }

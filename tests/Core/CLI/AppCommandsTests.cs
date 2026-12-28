@@ -11,7 +11,7 @@ namespace Magic.Tests.CLI;
 /// <c>open</c> sets the project, and each option applies before it. A line with no command or with an unknown option
 /// does not run.
 /// </remarks>
-public sealed class LaunchCommandsTests : IDisposable
+public sealed class AppCommandsTests : IDisposable
 {
     private const string ProjectPath = "Game/Game.magic";
 
@@ -21,7 +21,7 @@ public sealed class LaunchCommandsTests : IDisposable
 
     private readonly App _app;
 
-    public LaunchCommandsTests()
+    public AppCommandsTests()
     {
         _app = new App(new FakeContext(_files));
         _app.Log.Register(_logged);

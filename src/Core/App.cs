@@ -65,6 +65,7 @@ public sealed class App : Disposable
         JsonDialect json = JsonDialect.CreateCore();
         Settings = new Settings(this, context.Files, context.Folders, json, context.IsDebug, Log);
         Commands = new Commands(context.Files, json, Log);
+        Track(Commands.Register(Registration.Core.Name, AppCommands.Create(this)));
 
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
@@ -263,16 +264,20 @@ public sealed class App : Disposable
         WaitForCriticalCompletionOrTimeout();
     }
 
-    // Runs the command line that Magic starts with: open and a project, and the options that say how the process
-    // runs. When it does not run, logs why and returns false. Only at launch are these the commands: a run has its own.
+    // Runs the command line that Magic starts with, as the CLI runs a line. When it does not run, or opens nothing
+    // and answers nothing, logs why and returns false.
     internal bool Launch(string[] commandLine)
     {
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
-        using Subscription launch = Commands.Register(Registration.Core.Name, LaunchCommands.Create(this));
         Result<string> answer = Commands.Run(commandLine);
+        if (answer is { Ok: true, Value.Length: 0 } && Project is null)
+            answer = Result.Failure(
+                "it has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
+            );
+
         if (!answer.Ok)
-            Log.Critical($"The command line was not run: {answer.Error}");
+            Log.Error($"The command line was not run: {answer.Error}");
         else if (answer.Value.Length > 0)
             Terminal.WriteResult(answer.Value);
 

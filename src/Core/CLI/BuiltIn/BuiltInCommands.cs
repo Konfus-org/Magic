@@ -61,16 +61,6 @@ internal static class BuiltInCommands
                     services.Get<Log>()
                 )
             )
-            .Command(static services =>
-                OpenCommand.CreateCommand(
-                    services.Get<App>(),
-                    services.Get<IFileSystem>(),
-                    services.Get<JsonDialect>(),
-                    services.Get<Assets>(),
-                    services.Get<World>(),
-                    GetProgress(services)
-                )
-            )
             .Command(static _ => new Command("new", "Makes the file of an asset"))
             .Command(static services =>
                 AssetCommand.CreateCommand(
