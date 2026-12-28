@@ -1,5 +1,4 @@
 using Magic.CLI;
-using Magic.Files;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -99,7 +98,7 @@ public sealed class ArgumentsTests
     private static async Task<(Result<string> Ran, IReadOnlyList<T> Read)> ReadAsync<T>(string line, Parameter<T> asked)
     {
         List<T> read = [];
-        Commands commands = new(new MemoryFileSystem(), JsonDialect.CreateCore(), new Log(new FakeTime()));
+        Commands commands = new(new MemoryFileSystem(), new Log(new FakeTime()));
         Command command = new(
             "read",
             "Keeps what the line gives",

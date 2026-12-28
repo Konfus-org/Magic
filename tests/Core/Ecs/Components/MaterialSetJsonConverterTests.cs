@@ -78,7 +78,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.CreateCore();
+        JsonDialect json = JsonDialect.Core;
 
         Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialSet));
 
@@ -88,7 +88,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AWriteWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.CreateCore();
+        JsonDialect json = JsonDialect.Core;
 
         Result<JsonElement> written = json.Write(new Renderer(), typeof(Renderer));
 

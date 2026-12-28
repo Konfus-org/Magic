@@ -17,7 +17,7 @@ namespace Magic.CLI;
 /// <remarks>
 /// It reads no terminal and writes to none. Game thread.
 /// </remarks>
-internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
+internal sealed class Commands(IFileSystem files, Log log)
 {
     // The word that the commands which a tool reads are under. It is there from the start, so it is first in the help.
     private const string Query = "query";
@@ -273,15 +273,15 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
         // A person reads the answer of a query, so it is indented. A tool reads each other answer, as one line.
         bool isSubject = command.Name.StartsWith($"{Query} ", StringComparison.Ordinal);
         if (!isSubject && command.Name != Query)
-            return Result.Success(answer.ToJsonString(json.Options));
+            return Result.Success(answer.ToJsonString(JsonDialect.Core.Options));
 
         // The query of a path writes its file itself, because its log line says what the file holds.
         if (!isSubject || arguments.Get(QueryCommand.Output) is not { } file)
-            return Result.Success(answer.ToJsonString(json.Indented));
+            return Result.Success(answer.ToJsonString(JsonDialect.Core.Indented));
 
         Result written = QueryCommand.WriteAnswer(
             files,
-            json,
+            JsonDialect.Core,
             file,
             answer,
             $"The answer of {command.Name} is in",

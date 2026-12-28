@@ -50,7 +50,6 @@ public sealed class Settings
 
     // Core's dialect: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
     // written with the dialect of the run that made the gem.
-    private readonly JsonDialect _json;
 
     // Whether a new value of a setting that requires a restart restarts the run.
     private readonly bool _canRestart;
@@ -70,12 +69,11 @@ public sealed class Settings
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal Settings(App app, IFileSystem files, Folders folders, JsonDialect json, bool canRestart, Log log)
+    internal Settings(App app, IFileSystem files, Folders folders, bool canRestart, Log log)
     {
         _app = app;
         _files = files;
         _folders = folders;
-        _json = json;
         _canRestart = canRestart;
         _log = log;
     }
@@ -119,7 +117,7 @@ public sealed class Settings
         if (saved.Count > 0)
         {
             written = await _files
-                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, _json.Indented), cancel)
+                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, JsonDialect.Core.Indented), cancel)
                 .ConfigureAwait(false);
         }
         else
@@ -316,7 +314,7 @@ public sealed class Settings
 
         Result<byte[]> bytes = _files.ReadBytes(file);
         Result<Dictionary<string, JsonElement>> read = bytes.Ok
-            ? _json.Read<Dictionary<string, JsonElement>>(bytes.Value)
+            ? JsonDialect.Core.Read<Dictionary<string, JsonElement>>(bytes.Value)
             : Result.Failure(bytes.Error);
         if (!read.Ok)
         {

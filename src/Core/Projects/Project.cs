@@ -48,10 +48,10 @@ public readonly record struct Project
     /// <remarks>
     /// The file holds only Core's types, because it says which gems run.
     /// </remarks>
-    public static Result<Project> Read(IFileSystem files, JsonDialect json, string path)
+    public static Result<Project> Read(IFileSystem files, string path)
     {
         Result<byte[]> bytes = files.ReadBytes(path);
-        Result<Project> read = bytes.Ok ? json.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
+        Result<Project> read = bytes.Ok ? JsonDialect.Core.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
         if (!read.Ok)
             return read;
 

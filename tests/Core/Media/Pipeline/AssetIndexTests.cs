@@ -229,7 +229,7 @@ public sealed class AssetIndexTests
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
-            JsonDialect.CreateCore(),
+            JsonDialect.Core,
             "First.note.meta",
             "Tests/First.note",
             "First.note"
@@ -246,7 +246,7 @@ public sealed class AssetIndexTests
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
-            JsonDialect.CreateCore(),
+            JsonDialect.Core,
             "First.note.meta",
             "Tests/First.note",
             "First.note"
@@ -263,7 +263,7 @@ public sealed class AssetIndexTests
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
-            JsonDialect.CreateCore(),
+            JsonDialect.Core,
             "First.note.meta",
             "Tests/First.note",
             "First.note"
@@ -280,7 +280,7 @@ public sealed class AssetIndexTests
 
         Result<IndexedFile> read = AssetIndex.ReadSidecar(
             files,
-            JsonDialect.CreateCore(),
+            JsonDialect.Core,
             "First.note.meta",
             "Tests/First.note",
             "First.note"
@@ -420,7 +420,7 @@ public sealed class AssetIndexTests
     // The index of what directories hold now.
     private static AssetIndex CreateIndex(MemoryFileSystem files, params AssetDirectory[] directories)
     {
-        JsonDialect json = JsonDialect.CreateCore();
+        JsonDialect json = JsonDialect.Core;
         Log log = new(new FakeTime());
 
         return AssetIndex.Create([.. directories.Select(directory => directory.Read(files, json, log))], BuiltIn, log);

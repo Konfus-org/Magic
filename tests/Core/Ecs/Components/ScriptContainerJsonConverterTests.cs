@@ -110,7 +110,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonDialect json = JsonDialect.CreateCore();
+        JsonDialect json = JsonDialect.Core;
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("[]"u8);
 

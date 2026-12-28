@@ -323,7 +323,7 @@ public sealed partial class SettingsTests
         new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
 
     private static Settings CreateSettings(App app, Log log, MemoryFileSystem files) =>
-        new(app, files, TestFolders.Create(), JsonDialect.CreateCore(), canRestart: true, log);
+        new(app, files, TestFolders.Create(), canRestart: true, log);
 
     // A project, which the saved settings need: they are kept for one project.
     private static Project CreateProject() =>

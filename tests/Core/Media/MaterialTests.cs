@@ -17,7 +17,7 @@ public sealed class MaterialTests
     {
         const string Params =
             """{"color":{"r":1},"roughness":{"x":1},"metalness":{"x":1},"emissive":{"x":2},"clarity":{"x":3}}""";
-        JsonDialect json = JsonDialect.CreateCore();
+        JsonDialect json = JsonDialect.Core;
         byte[] file = Encoding.UTF8.GetBytes($$"""{"shader":{"id":10001},"params":{{Params}}}""");
         Material material = Assert.IsType<Material>(json.Read<Material>(file).Value);
 
@@ -31,7 +31,7 @@ public sealed class MaterialTests
     {
         byte[] file = """{"shader":{"id":10001},"params":{"color":{"r":1},"color":{"r":0.5}}}"""u8.ToArray();
 
-        Material? material = JsonDialect.CreateCore().Read<Material>(file).Value;
+        Material? material = JsonDialect.Core.Read<Material>(file).Value;
 
         Assert.Equal(0.5f, material?.Params["color"].R);
     }
@@ -41,7 +41,7 @@ public sealed class MaterialTests
     {
         byte[] file = """{"shader":{"id":10001},"params":{"color":null}}"""u8.ToArray();
 
-        Result<Material> read = JsonDialect.CreateCore().Read<Material>(file);
+        Result<Material> read = JsonDialect.Core.Read<Material>(file);
 
         Assert.Contains("color", read.Error, StringComparison.Ordinal);
     }

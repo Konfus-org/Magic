@@ -119,7 +119,7 @@ internal static class AppCommands
                 return Result.Failure($"{path} did not open: {domain.Error}");
         }
 
-        Result<Project> read = Project.Read(app.Services.Get<IFileSystem>(), JsonDialect.CreateCore(), path);
+        Result<Project> read = Project.Read(app.Services.Get<IFileSystem>(), path);
         if (!read.Ok)
             return Result.Failure($"The project {path} did not open: {read.Error}");
 

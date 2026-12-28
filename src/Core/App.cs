@@ -5,7 +5,6 @@ using Magic.CLI;
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
 using Magic.Events;
-using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Media;
@@ -61,10 +60,8 @@ public sealed class App : Disposable
         Time = context.Time;
         Log = new Log(Time);
 
-        // With no run, no gem gives its types yet: Core's are enough for the project file and the settings file.
-        JsonDialect json = JsonDialect.CreateCore();
-        Settings = new Settings(this, context.Files, context.Folders, json, context.IsDebug, Log);
-        Commands = new Commands(context.Files, json, Log);
+        Settings = new Settings(this, context.Files, context.Folders, context.IsDebug, Log);
+        Commands = new Commands(context.Files, Log);
         Track(Commands.Register(Registration.Core.Name, AppCommands.Create(this)));
 
         _exiting = Track(new CancellationTokenSource());
