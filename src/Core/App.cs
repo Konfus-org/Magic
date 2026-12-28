@@ -67,7 +67,7 @@ public sealed class App : Disposable
 
         Settings = new Settings(this, context.Files, context.Folders, context.IsDebug, Log);
         Commands = new Commands(context.Files, Log);
-        Track(Commands.Register(Registration.Core.Name, AppCommands.Create(this)));
+        Track(Commands.Register(Registration.Core.Name, BuiltInCommands.CreateForApp(this)));
 
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);

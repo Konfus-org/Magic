@@ -21,6 +21,16 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class BuiltInCommands
 {
+    /// <summary>
+    /// The commands that change the app. They last for the process, so the command line that the process starts with
+    /// runs them before the first run, and a line of the CLI runs them during a run.
+    /// </summary>
+    public static Command[] CreateForApp(App app) =>
+        [OptionsCommand.CreateCommand(app), OpenCommand.CreateCommand(app)];
+
+    /// <summary>
+    /// The commands of a run, which need its parts.
+    /// </summary>
     public static void Register(GemDescription gem) =>
         gem.Provides(static services => new CommandRunner(
                 services.Get<App>(),
