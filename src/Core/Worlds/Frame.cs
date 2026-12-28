@@ -52,7 +52,7 @@ public readonly record struct Frame
     public bool IsPaused { get; init; }
 
     // The timestamp of the first frame of the thread, which the times count from. Null before the first frame.
-    internal long? StartTimestamp { get; init; }
+    private long? StartTimestamp { get; init; }
 
     /// <summary>
     /// The frame after this one on the clock of its thread. The frame after <c>default</c> is the first one: it has

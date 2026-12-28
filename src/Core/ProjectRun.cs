@@ -44,7 +44,7 @@ internal sealed class ProjectRun : Disposable
         // The code is tracked first, so it unloads last: after the gems that use it.
         LoadedGems loaded = Track(app.Context.LoadGems(project, app.Log));
         Services = CreateServices(app);
-        Gems = Track(new Gems(loaded.Gems, Services));
+        Gems = Track(new Gems(loaded, Services));
 
         _threads = Services.Get<Threads>();
         _world = Services.Get<World>();
