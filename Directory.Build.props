@@ -50,6 +50,12 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 
+  <!-- The test runner makes a results folder for each run, by default in the folder that the command runs from. It
+       holds nothing unless a run asks for a report, so it goes with the intermediate files of the project. -->
+  <PropertyGroup Condition="$(MagicSource.StartsWith('tests/'))">
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory "$(BaseIntermediateOutputPath)TestResults"</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
   <!-- A gem's root namespace, and its tests', the samples' and the gem template's, which the bindings it generates
        take too. -->
   <PropertyGroup Condition="$(MagicSource.StartsWith('src/Gems/')) Or $(MagicSource.StartsWith('samples/')) Or $(MagicSource.StartsWith('tests/')) Or $(MagicSource.StartsWith('tools/VS Templates/Gem/'))">
