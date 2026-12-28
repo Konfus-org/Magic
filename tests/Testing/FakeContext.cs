@@ -1,4 +1,3 @@
-using Magic.CLI;
 using Magic.Debugging;
 using Magic.Files;
 using Magic.Gem;
@@ -7,10 +6,10 @@ using Magic.Projects;
 namespace Magic.Testing;
 
 /// <summary>
-/// A test: a clock that the test moves, a disk in memory, a terminal that the test types into, and the
-/// gems that the test gives.
+/// Where a test runs an app: a clock that the test moves, a disk in memory, a terminal that the test types into, and
+/// the gems that the test registers.
 /// </summary>
-internal sealed class FakeContext(MemoryFileSystem files) : IAppContext
+internal sealed class FakeContext(MemoryFileSystem files) : IGemLoader
 {
     public FakeContext()
         : this(new MemoryFileSystem()) { }
@@ -29,19 +28,10 @@ internal sealed class FakeContext(MemoryFileSystem files) : IAppContext
     public List<RegisteredGem> Gems { get; } = [];
 
     /// <summary>
-    /// The code that the process was to end with at once, which a test does not do. Null before.
+    /// An app that runs here, with no command line.
     /// </summary>
-    public int? ExitCode { get; private set; }
+    public App CreateApp() =>
+        new([], new AppContext(Time, files, Folders, this, IsDebug: true) { Terminal = Terminal });
 
-    public bool IsDebug => true;
-
-    TimeProvider IAppContext.Time => Time;
-
-    IFileSystem IAppContext.Files => files;
-
-    public ITerminal OpenTerminal(App app, Log log) => Terminal;
-
-    public LoadedGems LoadGems(Project project, Log log) => new(Gems, static () => { });
-
-    public void Exit(int code) => ExitCode = code;
+    public LoadedGems Load(Project project, Log log) => new(Gems, static () => { });
 }

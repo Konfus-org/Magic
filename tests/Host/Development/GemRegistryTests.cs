@@ -264,14 +264,12 @@ public sealed class GemRegistryTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference PlayThenUnload(Disk disk)
     {
-        using App app = new(new FakeContext(disk.Files))
+        using App app = new FakeContext(disk.Files).CreateApp();
+        app.Project = new Project
         {
-            Project = new Project
-            {
-                Name = "Tests",
-                Gems = ["Lamp"],
-                Path = "Tests/Tests.magic",
-            },
+            Name = "Tests",
+            Gems = ["Lamp"],
+            Path = "Tests/Tests.magic",
         };
         app.StartLifetime();
         (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(

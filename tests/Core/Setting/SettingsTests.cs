@@ -28,7 +28,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         Subscription registered = settings.Register(json, Draw, "Rendering", static _ => new DrawSettings()).Registered;
         Change(settings, "Rendering.Resolution", "2560", "1440");
@@ -50,7 +50,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
             json,
@@ -70,7 +70,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         settings.Configure("Rendering.Resolution", "1280 720");
 
@@ -90,7 +90,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         using Subscription registered = settings
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -106,7 +106,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
             json,
@@ -127,7 +127,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         using Subscription registered = settings.Register(json, new Clock(3), SettingsTestsJson.Default.Clock, "Clock");
 
@@ -141,7 +141,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         using Subscription registered = settings
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -158,7 +158,8 @@ public sealed partial class SettingsTests
         MemoryFileSystem files = new();
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext()) { Project = CreateProject() };
+        using App app = new FakeContext().CreateApp();
+        app.Project = CreateProject();
         Settings saving = CreateSettings(app, log, files);
         using Subscription registered = saving
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -184,7 +185,8 @@ public sealed partial class SettingsTests
         MemoryFileSystem files = new();
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext()) { Project = CreateProject() };
+        using App app = new FakeContext().CreateApp();
+        app.Project = CreateProject();
         Settings saving = CreateSettings(app, log, files);
         using Subscription registered = saving
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -210,7 +212,8 @@ public sealed partial class SettingsTests
         MemoryFileSystem files = new();
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext()) { Project = CreateProject() };
+        using App app = new FakeContext().CreateApp();
+        app.Project = CreateProject();
         Settings saving = CreateSettings(app, log, files);
         using Subscription registered = saving
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -236,7 +239,7 @@ public sealed partial class SettingsTests
     public async Task SaveFailsWithNoProject()
     {
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
 
         Result saved = await settings.SaveAsync(TestContext.Current.CancellationToken);
@@ -249,7 +252,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         (DrawSettings made, Subscription registered) = settings.Register(
             json,
@@ -270,7 +273,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         using Subscription registered = settings
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())
@@ -286,7 +289,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         Subscription registered = settings.Register(json, Draw, "Rendering", static _ => new DrawSettings()).Registered;
 
@@ -300,7 +303,7 @@ public sealed partial class SettingsTests
     {
         JsonFormat json = CreateFormat();
         Log log = new(new FakeTime());
-        using App app = new(new FakeContext());
+        using App app = new FakeContext().CreateApp();
         Settings settings = CreateSettings(app, log, new MemoryFileSystem());
         using Subscription first = settings
             .Register(json, Draw, "Rendering", static _ => new DrawSettings())

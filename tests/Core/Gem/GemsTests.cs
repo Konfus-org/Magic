@@ -453,7 +453,7 @@ public sealed partial class GemsTests
         Assert.Contains(Marker, lines.Messages);
     }
 
-    private static App CreateApp() => new(new FakeContext());
+    private static App CreateApp() => new FakeContext().CreateApp();
 
     // The services of a run of the app, which starts only for a project.
     private static Services CreateServices(App app)

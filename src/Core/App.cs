@@ -54,9 +54,14 @@ public sealed class App : Disposable
     // After Exit, fires at the next time limit of an open Critical.
     private readonly ITimer _criticalLimit;
 
-    internal App(IAppContext context)
+    private readonly IGemLoader _gemLoader;
+
+    // True when the command line had an answer to print, such as the help.
+    private bool _isCommandLineAnswered;
+
+    internal App(string[] commandLine, AppContext context)
     {
-        Context = context;
+        _gemLoader = context.GemLoader;
         Time = context.Time;
         Log = new Log(Time);
 
@@ -77,7 +82,7 @@ public sealed class App : Disposable
         );
 
         // The terminal is tracked last, so it ends first.
-        Terminal = context.OpenTerminal(this, Log);
+        Terminal = context.Terminal ?? new Terminal(this, Log);
         Track(() => (Terminal as IDisposable)?.Dispose());
 
         // What outlasts a run. Each other service is a part of Core or of a gem, which a run adds and takes away.
@@ -90,6 +95,8 @@ public sealed class App : Disposable
         Services.Add(Settings);
         Services.Add(Commands);
         Services.Add(Terminal);
+
+        RunCommandLine(commandLine);
     }
 
     /// <summary>
@@ -173,8 +180,6 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
-    internal IAppContext Context { get; }
-
     internal TimeProvider Time { get; }
 
     // What outlasts a run, and during a run also each part of Core and of a gem.
@@ -198,7 +203,7 @@ public sealed class App : Disposable
     public void ExitNow(string asker)
     {
         Log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        Context.Exit(0);
+        Environment.Exit(0);
     }
 
     /// <summary>
@@ -260,30 +265,33 @@ public sealed class App : Disposable
         WaitForCriticalCompletionOrTimeout();
     }
 
-    // Runs the command line that Magic starts with, as the CLI runs a line. When it does not run, or opens nothing
-    // and answers nothing, logs why and returns false.
-    internal bool Launch(string[] commandLine)
+    // Runs the command line that Magic starts with, as the CLI runs a line: open and a project, with the options that
+    // say how the process runs.
+    internal void RunCommandLine(string[] commandLine)
     {
         Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
 
         Result<string> answer = Commands.Run(commandLine);
-        if (answer is { Ok: true, Value.Length: 0 } && Project is null)
-            answer = Result.Failure(
-                "it has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
-            );
-
         if (!answer.Ok)
             Log.Error($"The command line was not run: {answer.Error}");
         else if (answer.Value.Length > 0)
             Terminal.WriteResult(answer.Value);
 
-        return answer.Ok;
+        _isCommandLineAnswered = answer is { Ok: true, Value.Length: > 0 };
     }
 
     // Plays the project, each run all new, until the process exits. A restart, another project or another mode ends
     // a run, and the next run starts.
     internal int Run()
     {
+        // A command line that opened nothing and answered nothing, such as one with options alone, is a mistake.
+        if (Project is null && Log.ErrorCount == 0 && !_isCommandLineAnswered)
+        {
+            Log.Error(
+                "The command line has no command; open a project with 'Magic open <project>', or see 'Magic --help'."
+            );
+        }
+
         // The world as the last run saved it, which the next run of the same project starts from.
         Task<Result<byte[]>>? savedWorld = null;
 
@@ -300,7 +308,7 @@ public sealed class App : Disposable
             Log.Info($"Running {project.Name} in {(IsHeadless ? "headless" : "GUI")} mode.");
 
             // The code is loaded first, so it unloads last: after the gems that use it.
-            using LoadedGems loaded = Context.LoadGems(project, Log);
+            using LoadedGems loaded = _gemLoader.Load(project, Log);
             using Gems gems = new(loaded, Services);
             Play(savedWorld);
 

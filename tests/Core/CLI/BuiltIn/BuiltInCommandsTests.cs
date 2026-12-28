@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Magic.Ecs.Components;
-using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -44,32 +43,6 @@ public sealed class BuiltInCommandsTests
         string file = cli.Run.Folders.RelativeToUser(TestRun.ProjectFolder, "Settings.json");
         JsonNode? saved = JsonNode.Parse(cli.Run.Files.ReadBytes(file).Value);
         Assert.Equal(5, (int?)saved?["Rendering.Output.ColorBits"]);
-    }
-
-    [Fact]
-    public void ExitNowEndsTheProcessWithNoError()
-    {
-        using CliRun cli = new();
-
-        cli.Enter("exit --now");
-
-        Assert.Equal(0, cli.Run.ExitCode);
-    }
-
-    [Fact]
-    public void ExitNowDoesNotWaitForTheStartOfTheWorld()
-    {
-        using CliRun cli = new(
-            new TestProject { Assets = Scene.Assets, EntryPoint = new AssetHandle<Domain>(Scene.YardId) },
-            Scene.Register,
-            static gem => gem.Provides(static _ => new EndlessLoad())
-        );
-        cli.Run.BeginWorld();
-
-        cli.Terminal.Enter("exit --now");
-        cli.Run.UpdateUntil(() => cli.Run.ExitCode is not null);
-
-        Assert.False(cli.Run.Get<World>().Started.IsCompleted);
     }
 
     [Theory]

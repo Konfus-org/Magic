@@ -187,17 +187,6 @@ public sealed class LinkTests
     }
 
     [Fact]
-    public void ExitEndsTheProcessWithNoError()
-    {
-        using TestRun run = CreateRun();
-        run.Terminal.EnterOwnerMessage("""{"method":"exit"}""");
-
-        RunLink(run);
-
-        Assert.Equal(0, run.ExitCode);
-    }
-
-    [Fact]
     public void TheLinkOfTheNextRunAnswersTheMessagesThatComeAfterARestart()
     {
         using TestRun run = CreateRun();

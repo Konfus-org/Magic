@@ -23,7 +23,7 @@ public sealed class AppCommandsTests : IDisposable
 
     public AppCommandsTests()
     {
-        _app = new App(new FakeContext(_files));
+        _app = new FakeContext(_files).CreateApp();
         _app.Log.Register(_logged);
     }
 
@@ -34,7 +34,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath]);
+        _app.RunCommandLine(["open", ProjectPath]);
 
         Assert.Equal(ProjectPath, _app.Project?.Path);
     }
@@ -44,7 +44,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, "--headless"]);
+        _app.RunCommandLine(["open", ProjectPath, "--headless"]);
 
         Assert.True(_app.IsHeadless);
     }
@@ -54,7 +54,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, "--name", "my run"]);
+        _app.RunCommandLine(["open", ProjectPath, "--name", "my run"]);
 
         Assert.Equal("my run", _app.Name);
     }
@@ -64,7 +64,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, "--owner", "Wizard"]);
+        _app.RunCommandLine(["open", ProjectPath, "--owner", "Wizard"]);
 
         Assert.Equal("Wizard", _app.Owner?.Name);
     }
@@ -72,17 +72,17 @@ public sealed class AppCommandsTests : IDisposable
     [Fact]
     public void ALineWithNoCommandDoesNotApply()
     {
-        bool isRun = _app.Launch(["--headless"]);
+        _app.RunCommandLine(["--headless"]);
 
-        Assert.False(isRun);
+        Assert.Equal(1, _app.Run());
     }
 
     [Fact]
     public void AnUnknownOptionDoesNotApply()
     {
-        bool isRun = _app.Launch(["open", ProjectPath, "--no-such-option"]);
+        _app.RunCommandLine(["open", ProjectPath, "--no-such-option"]);
 
-        Assert.False(isRun);
+        Assert.Equal(1, _app.Run());
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, option, "warn"]);
+        _app.RunCommandLine(["open", ProjectPath, option, "warn"]);
 
         Assert.Equal(Log.Level.Warn, _app.Log.MinLevel);
     }
@@ -102,7 +102,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, "--fail-on-error"]);
+        _app.RunCommandLine(["open", ProjectPath, "--fail-on-error"]);
 
         Assert.True(_app.Log.IsErrorFatal);
     }
@@ -111,7 +111,7 @@ public sealed class AppCommandsTests : IDisposable
     public void ConfigureKeepsEachValueForTheGemThatHasTheSetting()
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
-        _app.Launch(["open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5"]);
+        _app.RunCommandLine(["open", ProjectPath, "--configure", "Garden.Soil=wet", "Garden.Trees=5"]);
 
         // No gem has them here, so the settings say which ones they kept.
         _app.Settings.ReportUnknownKeys();
@@ -128,7 +128,7 @@ public sealed class AppCommandsTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        _app.Launch(["open", ProjectPath, "--configure", "Garden.Soil"]);
+        _app.RunCommandLine(["open", ProjectPath, "--configure", "Garden.Soil"]);
 
         Assert.Contains("Garden.Soil", Assert.Single(_logged.Errors), StringComparison.Ordinal);
     }
@@ -136,7 +136,7 @@ public sealed class AppCommandsTests : IDisposable
     [Fact]
     public void AProjectThatDoesNotReadIsAnErrorWithItsPath()
     {
-        _app.Launch(["open", ProjectPath]);
+        _app.RunCommandLine(["open", ProjectPath]);
 
         Assert.Contains(ProjectPath, Assert.Single(_logged.Errors), StringComparison.Ordinal);
     }

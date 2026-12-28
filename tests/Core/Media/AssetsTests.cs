@@ -867,14 +867,12 @@ public sealed class AssetsTests
             FakeContext context = new(files);
             FakeTime time = context.Time;
             Folders folders = context.Folders;
-            _app = new App(context)
+            _app = context.CreateApp();
+            _app.Project = new Project
             {
-                Project = new Project
-                {
-                    Name = "Tests",
-                    Gems = [],
-                    Path = "Tests.magic",
-                },
+                Name = "Tests",
+                Gems = [],
+                Path = "Tests.magic",
             };
             Track(_app);
             Track(Metrics);

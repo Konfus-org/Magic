@@ -142,7 +142,7 @@ public sealed class AppTests
     }
 
     // The clock stands still, so no time limit of the exit passes.
-    private static App CreateApp() => new(new FakeContext());
+    private static App CreateApp() => new FakeContext().CreateApp();
 
     private static Project CreateProject(string path) =>
         new()

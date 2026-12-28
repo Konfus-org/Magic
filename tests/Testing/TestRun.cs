@@ -98,12 +98,10 @@ public sealed class TestRun : Disposable
             Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
         };
         opened = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen };
-        _app = new App(_context)
-        {
-            IsHeadless = project.IsHeadless,
-            Owner = project.Owner,
-            Project = opened,
-        };
+        _app = _context.CreateApp();
+        _app.IsHeadless = project.IsHeadless;
+        _app.Owner = project.Owner;
+        _app.Project = opened;
         Track(_app);
         Track(_app.Log.Register(Logged));
 
@@ -122,11 +120,6 @@ public sealed class TestRun : Disposable
     /// Where the run has its folders on its disk.
     /// </summary>
     public Folders Folders => _context.Folders;
-
-    /// <summary>
-    /// The code that the process was to end with at once, which a test does not do; null before.
-    /// </summary>
-    public int? ExitCode => _context.ExitCode;
 
     /// <summary>
     /// The lines that the run logged.
