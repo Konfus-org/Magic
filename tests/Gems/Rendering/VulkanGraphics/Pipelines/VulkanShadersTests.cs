@@ -81,7 +81,7 @@ public sealed class VulkanShadersTests
         bench.Give(fill);
 
         bench.Shaders.Reload(PixelModule);
-        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) != GpuState.Failed);
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(fill) == GpuState.Ready);
 
         Assert.Equal(GpuState.Ready, bench.Shaders.GetState(fill));
     }
