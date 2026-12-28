@@ -15,13 +15,18 @@ namespace Magic.VulkanGraphics.Pipelines;
 /// <remarks>
 /// Each shader compiles for Vulkan on its first ask, and a compute shader is then built into its pipeline. Each draw
 /// pipeline is built on its first draw, with its shaders and its target formats. A draw pipeline that no pass asks
-/// for in <see cref="UnusedSec"/> seconds is destroyed. Call it only on the render thread. The
+/// for in <see cref="UnusedSec"/> seconds and <see cref="UnusedFrameCount"/> frames is destroyed. Call it only on the render thread. The
 /// compiles run on a worker.
 /// </remarks>
 internal sealed class VulkanShaders : Disposable
 {
-    // Seconds, not frames, so that a pass that pauses for a while does not build its pipeline again at any frame rate.
+    // Seconds, so that a pass that pauses for a while does not build its pipeline again at any frame rate. The seconds
+    // start at the end of the last frame with an ask.
     private const double UnusedSec = 10;
+
+    // Frames too: where a frame takes seconds, a pass that draws each few frames would build its pipeline again each
+    // time, and the builds make the frames slower still.
+    private const int UnusedFrameCount = 120;
 
     private readonly IShaderCompiler _compiler;
 
@@ -47,9 +52,6 @@ internal sealed class VulkanShaders : Disposable
 
     // Counts the builds of draw pipelines that still have to end on a worker, and one more until the dispose.
     private readonly CountdownEvent _builds = new(1);
-
-    // When the last frame ended, as a timestamp of _time: the time of each ask in the frame after it.
-    private long _frameTimestamp;
 
     /// <param name="compiler">Compiles the shaders.</param>
     /// <param name="pipelines">Builds the pipelines from the compiled shaders.</param>
@@ -77,7 +79,6 @@ internal sealed class VulkanShaders : Disposable
         _threads = threads;
         _time = time;
         _log = log;
-        _frameTimestamp = time.GetTimestamp();
 
         // Tracked items run last first: the cancel, the wait for the builds that it did not stop, then the dispose.
         Track(_stopping);
@@ -140,7 +141,7 @@ internal sealed class VulkanShaders : Disposable
             (shaders, colors, depth),
             out bool wasAsked
         );
-        kept.Timestamp = _frameTimestamp;
+        kept.IsAsked = true;
         if (wasAsked)
             return kept.Pipeline;
 
@@ -185,7 +186,7 @@ internal sealed class VulkanShaders : Disposable
     }
 
     /// <summary>
-    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds, after the frames
+    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds and <see cref="UnusedFrameCount"/> frames, after the frames
     /// in flight are done with it.
     /// </summary>
     /// <remarks>
@@ -194,20 +195,32 @@ internal sealed class VulkanShaders : Disposable
     public void DestroyUnused()
     {
         int destroyed = 0;
-        _frameTimestamp = _time.GetTimestamp();
+        long now = _time.GetTimestamp();
         long unusedTicks = (long)(UnusedSec * _time.TimestampFrequency);
-        foreach (((DrawShaders Shaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
+        foreach ((DrawShaders Shaders, ulong, GpuFormat) key in _drawPipelines.Keys)
         {
             // No pass asks for a pipeline while its first build runs, as its shader is loading then. Its time with no
             // ask starts when it is built, or a build that takes long is thrown away and started again without end.
-            if (entry.IsBuilding || _frameTimestamp - entry.Timestamp < unusedTicks)
+            ref Asked entry = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
+            if (entry.IsAsked || entry.IsBuilding)
+            {
+                entry.IsAsked = false;
+                entry.Timestamp = now;
+                entry.UnusedFrameCount = 0;
+
+                continue;
+            }
+
+            entry.UnusedFrameCount++;
+            if (entry.UnusedFrameCount < UnusedFrameCount || now - entry.Timestamp < unusedTicks)
                 continue;
 
+            Asked unused = entry;
             _drawPipelines.Remove(key);
-            if (entry.IsRebuilding)
+            if (unused.IsRebuilding)
                 GetOrStart(key.Shaders.Pixel).RebuildingPipelineCount--;
 
-            if (entry.Pipeline is not { } removed)
+            if (unused.Pipeline is not { } removed)
                 continue;
 
             _destroy(removed);
@@ -304,10 +317,7 @@ internal sealed class VulkanShaders : Disposable
         {
             pixelShader.BuildingPipelineCount--;
             if (!Unsafe.IsNullRef(ref kept))
-            {
                 kept.IsBuilding = false;
-                kept.Timestamp = _frameTimestamp;
-            }
         }
 
         // A build from a shader that compiled again since is dropped: the newer build can have ended before it. The
@@ -483,15 +493,18 @@ internal sealed class VulkanShaders : Disposable
         return Result.Success();
     }
 
-    // A draw pipeline, the time of the last ask for it as a timestamp, the formats of its color targets, whether a
-    // shader of it compiled again since its last build started, whether it draws with older code than that of its
-    // shaders, until it is built again, and whether its first build runs.
+    // A draw pipeline, the end of the last frame that asked for it as a timestamp, the formats of its color targets,
+    // whether a shader of it compiled again since its last build started, whether it draws with older code than that
+    // of its shaders, until it is built again, whether its first build runs, whether this frame asked for it, and the
+    // count of frames since then that did not.
     private record struct Asked(
         VulkanPipeline? Pipeline,
         long Timestamp,
         GpuFormat[] ColorFormats,
         bool IsStale,
         bool IsRebuilding,
-        bool IsBuilding
+        bool IsBuilding,
+        bool IsAsked,
+        int UnusedFrameCount
     );
 }

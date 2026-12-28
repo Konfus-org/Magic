@@ -165,12 +165,52 @@ public sealed class VulkanShadersTests
         bench.Run.UpdateUntil(() => bench.Pipelines.Started.Count == 1);
 
         // No pass asks for a pipeline while its shader is loading, so the time of the build is time with no ask.
-        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
-        bench.Shaders.DestroyUnused();
+        bench.LeaveUnused();
         bench.Pipelines.ReleaseAll();
         bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) != GpuState.Loading);
 
         Assert.NotNull(bench.Get(draw));
+    }
+
+    [Fact]
+    public void APipelineThatEachFrameAsksForStaysWhenTheFramesTakeLong()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline built = bench.BuildFirst(draw);
+        bench.Shaders.DestroyUnused();
+
+        bench.Get(draw);
+        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
+        bench.Shaders.DestroyUnused();
+
+        Assert.Equal((built, 0), (bench.Get(draw), bench.Destroyed.Count));
+    }
+
+    [Fact]
+    public void APipelineThatAFewLongFramesDoNotAskForStays()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        VulkanPipeline built = bench.BuildFirst(draw);
+        bench.Shaders.DestroyUnused();
+
+        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
+        bench.Shaders.DestroyUnused();
+        bench.Shaders.DestroyUnused();
+
+        Assert.Equal((built, 0), (bench.Get(draw), bench.Destroyed.Count));
+    }
+
+    [Fact]
+    public void APipelineThatNoFrameOfAMinuteAsksForIsDestroyed()
+    {
+        using Bench bench = new();
+        VulkanPipeline built = bench.BuildFirst(CreateDraw());
+
+        bench.LeaveUnused();
+
+        Assert.Equal([built], bench.Destroyed);
     }
 
     [Fact]
@@ -266,8 +306,7 @@ public sealed class VulkanShadersTests
         using Bench bench = new();
         DrawShaders draw = CreateDraw();
         bench.BuildRefused(draw, draw.Vertex);
-        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
-        bench.Shaders.DestroyUnused();
+        bench.LeaveUnused();
 
         bench.Edit(draw.Vertex);
 
@@ -398,9 +437,8 @@ public sealed class VulkanShadersTests
         DrawShaders draw = CreateDraw();
         bench.BuildFirst(draw);
         bench.Edit(draw.Pixel, bench.Pipelines.Hold);
-        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
 
-        bench.Shaders.DestroyUnused();
+        bench.LeaveUnused();
 
         Assert.Equal(GpuState.Ready, bench.Shaders.GetState(draw.Pixel));
     }
@@ -589,6 +627,19 @@ public sealed class VulkanShadersTests
         }
 
         public VulkanPipeline? Get(in DrawShaders draw) => Shaders.Get(draw, _targets);
+
+        /// <summary>
+        /// Ends the frame of the last asks, and then the frames of a minute with no ask.
+        /// </summary>
+        public void LeaveUnused()
+        {
+            Shaders.DestroyUnused();
+            Run.Time.Advance(TimeSpan.FromMinutes(1));
+            for (int i = 0; i < 200; i++)
+            {
+                Shaders.DestroyUnused();
+            }
+        }
 
         /// <summary>
         /// Asks for the pipeline of the draw, and waits until its build ends.
