@@ -155,6 +155,25 @@ public sealed class VulkanShadersTests
     }
 
     [Fact]
+    public void APipelineWhoseFirstBuildTakesLongIsInUseWhenItIsBuilt()
+    {
+        using Bench bench = new();
+        DrawShaders draw = CreateDraw();
+        bench.Compile(draw.Vertex);
+        bench.Pipelines.Hold(bench.Compile(draw.Pixel));
+        bench.Get(draw);
+        bench.Run.UpdateUntil(() => bench.Pipelines.Started.Count == 1);
+
+        // No pass asks for a pipeline while its shader is loading, so the time of the build is time with no ask.
+        bench.Run.Time.Advance(TimeSpan.FromMinutes(1));
+        bench.Shaders.DestroyUnused();
+        bench.Pipelines.ReleaseAll();
+        bench.Run.UpdateUntil(() => bench.Shaders.GetState(draw.Pixel) != GpuState.Loading);
+
+        Assert.NotNull(bench.Get(draw));
+    }
+
+    [Fact]
     public void TheNewPipelineTakesThePlaceOfTheOldOne()
     {
         using Bench bench = new();

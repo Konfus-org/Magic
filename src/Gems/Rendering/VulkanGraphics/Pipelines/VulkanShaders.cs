@@ -198,7 +198,9 @@ internal sealed class VulkanShaders : Disposable
         long unusedTicks = (long)(UnusedSec * _time.TimestampFrequency);
         foreach (((DrawShaders Shaders, ulong, GpuFormat) key, Asked entry) in _drawPipelines)
         {
-            if (_frameTimestamp - entry.Timestamp < unusedTicks)
+            // No pass asks for a pipeline while its first build runs, as its shader is loading then. Its time with no
+            // ask starts when it is built, or a build that takes long is thrown away and started again without end.
+            if (entry.IsBuilding || _frameTimestamp - entry.Timestamp < unusedTicks)
                 continue;
 
             _drawPipelines.Remove(key);
@@ -227,6 +229,7 @@ internal sealed class VulkanShaders : Disposable
     {
         kept.IsStale = false;
         bool isRebuild = kept.Pipeline is not null;
+        kept.IsBuilding = !isRebuild;
         if (!isRebuild)
             GetOrStart(key.Shaders.Pixel).BuildingPipelineCount++;
 
@@ -296,8 +299,16 @@ internal sealed class VulkanShaders : Disposable
             return;
 
         VulkanShader pixelShader = GetOrStart(key.Shaders.Pixel);
+        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
         if (!isRebuild)
+        {
             pixelShader.BuildingPipelineCount--;
+            if (!Unsafe.IsNullRef(ref kept))
+            {
+                kept.IsBuilding = false;
+                kept.Timestamp = _frameTimestamp;
+            }
+        }
 
         // A build from a shader that compiled again since is dropped: the newer build can have ended before it. The
         // compile made the pipeline stale, so it is built again.
@@ -309,7 +320,6 @@ internal sealed class VulkanShaders : Disposable
             return;
         }
 
-        ref Asked kept = ref CollectionsMarshal.GetValueRefOrNullRef(_drawPipelines, key);
         if (!Unsafe.IsNullRef(ref kept) && kept.IsRebuilding)
         {
             kept.IsRebuilding = false;
@@ -474,13 +484,14 @@ internal sealed class VulkanShaders : Disposable
     }
 
     // A draw pipeline, the time of the last ask for it as a timestamp, the formats of its color targets, whether a
-    // shader of it compiled again since its last build started, and whether it draws with older code than that of its
-    // shaders, until it is built again.
+    // shader of it compiled again since its last build started, whether it draws with older code than that of its
+    // shaders, until it is built again, and whether its first build runs.
     private record struct Asked(
         VulkanPipeline? Pipeline,
         long Timestamp,
         GpuFormat[] ColorFormats,
         bool IsStale,
-        bool IsRebuilding
+        bool IsRebuilding,
+        bool IsBuilding
     );
 }
