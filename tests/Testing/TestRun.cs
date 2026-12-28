@@ -36,7 +36,7 @@ public sealed class TestRun : Disposable
 
     private readonly App _app;
 
-    private readonly ProjectRun _run;
+    private readonly Gems _gems;
 
     private readonly FakeContext _context;
 
@@ -109,8 +109,8 @@ public sealed class TestRun : Disposable
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
         _app.StartLifetime();
-        _run = new ProjectRun(_app, opened);
-        Track(_run);
+        _gems = new Gems(_context.Gems, _app.CreateServices());
+        Track(_gems);
     }
 
     /// <summary>
@@ -146,7 +146,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.
     /// </summary>
-    public Services Services => _run.Services;
+    public Services Services => _gems.Services;
 
     /// <summary>
     /// The frame at the time <paramref name="sec"/>, with the index <paramref name="index"/>, which brings no events.
@@ -225,7 +225,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the update hooks of the gems.
     /// </summary>
-    public void Update(in Frame frame) => _run.Gems.Update(frame);
+    public void Update(in Frame frame) => _gems.Update(frame);
 
     /// <summary>
     /// Runs frames of the update hooks, and what is posted to the engine threads between them, until
@@ -272,12 +272,12 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the hooks of the fixed step of the gems.
     /// </summary>
-    public void FixedUpdate(in Frame frame) => _run.Gems.FixedUpdate(frame);
+    public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);
 
     /// <summary>
     /// Runs the late update hooks of the gems.
     /// </summary>
-    public void LateUpdate(in Frame frame) => _run.Gems.LateUpdate(frame);
+    public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
 
     /// <summary>
     /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
@@ -285,7 +285,7 @@ public sealed class TestRun : Disposable
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => _run.Gems.Render(frame);
+    public void Render(in Frame frame) => _gems.Render(frame);
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.

@@ -3,11 +3,17 @@ using System.Globalization;
 using System.Linq;
 using Magic.CLI;
 using Magic.Debugging;
+using Magic.Events;
 using Magic.Files;
+using Magic.Gem;
+using Magic.Graphics;
+using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Setting;
+using Magic.Threading;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic;
 
@@ -21,6 +27,14 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable
 {
+    // 60 fixed steps a second, and at most 4 in a frame.
+    private const double FixedStepSec = 1.0 / 60;
+
+    private const int MaxFixedSteps = 4;
+
+    // How long the platform thread waits between its turns when no platform gem waits on the OS.
+    private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
+
     // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
 
@@ -251,9 +265,29 @@ public sealed class App : Disposable
                 continue;
 
             Log.Info($"Running {project.Name} in {(IsHeadless ? "headless" : "GUI")} mode.");
-            using ProjectRun run = new(this, project);
-            run.Play();
+
+            // The code is loaded first, so it unloads last: after the gems that use it.
+            using LoadedGems loaded = Context.LoadGems(project, Log);
+            using Gems gems = new(loaded, CreateServices());
+            Play(project, gems);
         }
+    }
+
+    // What outlasts a run joins its services here. Each other service is a part of Core or of a gem, made new for
+    // the run.
+    internal Services CreateServices()
+    {
+        Services services = new();
+        services.Add(this);
+        services.Add(Settings);
+        services.Add(Files);
+        services.Add(Folders);
+        services.Add(Terminal);
+        services.Add(Time);
+        services.Add(Log);
+        services.Add(Assert);
+
+        return services;
     }
 
     // Gives the next run a new Lifetime. It is already canceled if the process exits.
@@ -270,6 +304,22 @@ public sealed class App : Disposable
     // process, no run is next.
     internal bool IsNext(Project project) => !IsExiting && Project == project && !Log.HasFatalError;
 
+    // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
+    private static void RunFixedSteps(Gems gems, in Frame frame, ref double owedSec, ref double fixedSec)
+    {
+        owedSec += frame.SimDeltaSec;
+        for (int step = 0; step < MaxFixedSteps && owedSec >= FixedStepSec; step++)
+        {
+            owedSec -= FixedStepSec;
+            fixedSec += FixedStepSec;
+            gems.FixedUpdate(frame with { SimSec = fixedSec, SimDeltaSec = FixedStepSec, Events = FrameEvents.None });
+        }
+
+        // What is still owed is dropped, so a slow frame does not make the next frames slower still.
+        if (owedSec >= FixedStepSec)
+            owedSec = 0;
+    }
+
     // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
     // done, or the project did not open.
     private int? FindExitCode()
@@ -285,6 +335,149 @@ public sealed class App : Disposable
             return Log.ErrorCount == 0 ? 0 : 1;
 
         return IsExiting ? 0 : null;
+    }
+
+    // One run, until its lifetime ends. The world starts as the last run saved it, or from the entry point of the
+    // project.
+    private void Play(Project project, Gems gems)
+    {
+        Settings.ReportUnknownKeys();
+        Task.Run(gems.Services.Get<AssetCache>().Sweep).FireAndForget(Log);
+        ExitIfNoWindow();
+
+        PumpThreads(gems);
+
+        SaveWorldForNextRun(project, gems.Services.Get<World>());
+    }
+
+    private void ExitIfNoWindow()
+    {
+        if (IsHeadless || Window is not null)
+            return;
+
+        Log.Warn(
+            "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
+        );
+        Exit();
+    }
+
+    // The calling thread is the game thread while the world starts, then the platform thread. It is the game thread
+    // again for what ends, after the last frame of the game thread.
+    private void PumpThreads(Gems gems)
+    {
+        Threads threads = gems.Services.Get<Threads>();
+        Task<Result<byte[]>>? savedWorld = SavedWorld;
+        SavedWorld = null;
+
+        using Subscription renderThread = threads.Start(EngineThread.Render, () => PumpRenderThread(gems));
+        gems.Services.Get<World>().Start(savedWorld?.WaitAsync(Lifetime), Terminal.Progress, Lifetime);
+        using Subscription gameThread = threads.Start(EngineThread.Game, () => PumpGameThread(gems));
+
+        PumpPlatformThread(gems);
+    }
+
+    // Each turn: what was posted to the thread, then the events of the OS, which the platform gem waits for.
+    private void PumpPlatformThread(Gems gems)
+    {
+        Threads threads = gems.Services.Get<Threads>();
+
+        while (!Lifetime.IsCancellationRequested)
+        {
+            threads.Pump(EngineThread.Platform);
+            if (gems.Platform is { } platform)
+                platform.Pump();
+            else
+                Lifetime.WaitHandle.WaitOne(_platformWait);
+        }
+    }
+
+    // Each frame waits until the render thread has taken it. So the next frame is worked out while this one draws,
+    // and the game thread never runs more than one frame ahead.
+    private void PumpGameThread(Gems gems)
+    {
+        Threads threads = gems.Services.Get<Threads>();
+        World world = gems.Services.Get<World>();
+        EventCoordinator events = gems.Services.Get<EventCoordinator>();
+        FrameHandoff frames = gems.Services.Get<FrameHandoff>();
+        Metrics metrics = gems.Services.Get<Metrics>();
+
+        Frame frame = default;
+        double owedSec = 0;
+        double fixedSec = 0;
+
+        // When the work of the frame started: the end of the last wait for the render thread.
+        long? workStart = null;
+        while (threads.IsRunning(EngineThread.Game))
+        {
+            threads.Pump(EngineThread.Game);
+
+            // Under --fail-on-error, the first error ends the run.
+            if (Log.HasFatalError)
+                Exit();
+
+            // The platform thread ends this thread when it next wakes. Until then, an ended run gets no frame.
+            if (Lifetime.IsCancellationRequested)
+                continue;
+
+            long worldStart = metrics.StepDurations.Start(Time);
+            world.Pump();
+            metrics.StepDurations.RecordSince(
+                worldStart,
+                Time,
+                new KeyValuePair<string, object?>(Metrics.StepTag, "World")
+            );
+
+            frame = frame.Next(Time, world.FrameTimeScale) with
+            {
+                IsPaused = world.IsTimeStill,
+                Events = events.Take(),
+            };
+
+            // The time before the first frame is the load's, not a frame's.
+            if (frame.Index > 0)
+                metrics.FrameDurations.Record(frame.AppDeltaSec);
+
+            workStart ??= Time.GetTimestamp();
+            gems.Update(frame);
+            RunFixedSteps(gems, frame, ref owedSec, ref fixedSec);
+            gems.LateUpdate(frame);
+            frames.Publish(frame.Index);
+            metrics.FrameWorkDurations.RecordSince(workStart.Value, Time);
+
+            frames.WaitUntilTaken(frame.Index);
+            workStart = Time.GetTimestamp();
+        }
+    }
+
+    // The render thread never waits for the game thread: each frame draws the newest frame that was published.
+    private void PumpRenderThread(Gems gems)
+    {
+        Threads threads = gems.Services.Get<Threads>();
+        FrameHandoff frames = gems.Services.Get<FrameHandoff>();
+        Metrics metrics = gems.Services.Get<Metrics>();
+
+        Frame frame = default;
+        while (threads.IsRunning(EngineThread.Render))
+        {
+            threads.Pump(EngineThread.Render);
+            frames.Take();
+
+            frame = frame.Next(Time, timeScale: 1);
+            if (frame.Index > 0)
+                metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
+
+            gems.Render(frame);
+            frames.MarkDrawn();
+        }
+    }
+
+    // The world is saved while the gems are still whole, when the next run is the same project.
+    private void SaveWorldForNextRun(Project project, World world)
+    {
+        Log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
+
+        if (IsNext(project))
+            SavedWorld = world.StartSaveAsync();
     }
 
     // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is
