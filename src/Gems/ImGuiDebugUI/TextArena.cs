@@ -43,10 +43,12 @@ internal sealed unsafe class TextArena : Disposable
             _blocks[_block] = ((nint)NativeMemory.Alloc((nuint)bytes), bytes);
         }
 
+        // The span checks each write against the room that is left in the block.
+        Span<byte> room = new Span<byte>((void*)_blocks[_block].Start, _blocks[_block].Bytes).Slice(_used, most);
+        int written = Encoding.UTF8.GetBytes(text, room[..^1]);
+        written += Encoding.UTF8.GetBytes(more, room[written..^1]);
+        room[written] = 0;
         byte* at = (byte*)_blocks[_block].Start + _used;
-        int written = Encoding.UTF8.GetBytes(text, new Span<byte>(at, most - 1));
-        written += Encoding.UTF8.GetBytes(more, new Span<byte>(at + written, most - 1 - written));
-        at[written] = 0;
         _used += written + 1;
 
         return at;

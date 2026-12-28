@@ -274,13 +274,16 @@ internal sealed unsafe class VulkanRecorder(
         if (!device.HasDebugUtils)
             return;
 
-        int bytes = Encoding.UTF8.GetByteCount(name);
-        byte* label = stackalloc byte[bytes + suffix.Length + 1];
-        Encoding.UTF8.GetBytes(name, new Span<byte>(label, bytes));
-        suffix.CopyTo(new Span<byte>(label + bytes, suffix.Length));
+        // The span checks each write against the size of the label.
+        Span<byte> label = stackalloc byte[Encoding.UTF8.GetByteCount(name) + suffix.Length + 1];
+        int bytes = Encoding.UTF8.GetBytes(name, label);
+        suffix.CopyTo(label[bytes..]);
         label[bytes + suffix.Length] = 0;
-        VkDebugUtilsLabelEXT info = new() { pLabelName = label };
-        device.InstanceApi.vkCmdBeginDebugUtilsLabelEXT(cmd, &info);
+        fixed (byte* text = label)
+        {
+            VkDebugUtilsLabelEXT info = new() { pLabelName = text };
+            device.InstanceApi.vkCmdBeginDebugUtilsLabelEXT(cmd, &info);
+        }
     }
 
     private void EndGroup(VkCommandBuffer cmd)
