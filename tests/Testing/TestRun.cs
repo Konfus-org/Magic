@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using Magic.CLI;
-using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Events;
 using Magic.Files;
@@ -11,7 +9,6 @@ using Magic.Graphics;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
-using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
@@ -39,7 +36,9 @@ public sealed class TestRun : Disposable
 
     private readonly App _app;
 
-    private readonly Gems _gems;
+    private readonly ProjectRun _run;
+
+    private readonly TestHost _host;
 
     private uint _frameIndex;
 
@@ -67,7 +66,7 @@ public sealed class TestRun : Disposable
     public TestRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
     {
         ArgumentNullException.ThrowIfNull(project);
-        Files = project.Files;
+        _host = new TestHost(project.Files);
         Files.CreateDirectory(Folders.Resources);
         Files.CreateDirectory(ProjectFolder);
         foreach (TestAsset asset in project.Assets)
@@ -80,8 +79,16 @@ public sealed class TestRun : Disposable
             Write(Folders.Resources, asset);
         }
 
-        Log log = new(Time);
-        Track(log.Register(Logged));
+        foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
+        {
+            _host.Gems.Add(CreateGem(gem, static _ => { }, gem));
+        }
+
+        foreach (Action<GemDescription> register in gems)
+        {
+            _host.Gems.Add(CreateGem($"Gem{_host.Gems.Count + 1}", register));
+        }
+
         Project opened = new()
         {
             Name = ProjectFolder,
@@ -90,53 +97,36 @@ public sealed class TestRun : Disposable
             Player = project.Player,
             Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
         };
-        _app = new App(Time, code => ExitCode = code, log)
+        opened = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen };
+        _app = new App(_host)
         {
             IsHeadless = project.IsHeadless,
             Owner = project.Owner,
-            Project = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen },
+            Project = opened,
         };
         Track(_app);
+        Track(_app.Log.Register(Logged));
 
-        // A new project ends the run that was. The next run starts here, as the host starts it.
-        _app.Start();
-        Services.Add(log);
-        Services.Add(new Assert(Folders, Time, log));
-        Services.Add(_app);
-        Services.Add(new Settings(_app, Files, Folders, JsonDialect.CreateCore(), canRestart: true, log));
-        Services.Add<IFileSystem>(Files);
-        Services.Add(Folders);
-        Services.Add<TimeProvider>(Time);
-        Services.Add<ITerminal>(Terminal);
-        List<RegisteredGem> registered = [];
-        foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
-        {
-            registered.Add(CreateGem(gem, static _ => { }, gem));
-        }
-
-        foreach (Action<GemDescription> register in gems)
-        {
-            registered.Add(CreateGem($"Gem{registered.Count + 1}", register));
-        }
-
-        _gems = new Gems(registered, Services);
-        Track(_gems);
+        // A new project ends the run that was. The next run starts here, as the app starts it.
+        _app.StartLifetime();
+        _run = new ProjectRun(_app, opened);
+        Track(_run);
     }
 
     /// <summary>
     /// The disk of the run.
     /// </summary>
-    public MemoryFileSystem Files { get; }
+    public MemoryFileSystem Files => _host.Files;
 
     /// <summary>
     /// Where the run has its folders on its disk.
     /// </summary>
-    public Folders Folders { get; } = TestFolders.Create();
+    public Folders Folders => _host.Folders;
 
     /// <summary>
     /// The code that the process was to end with at once, which a test does not do; null before.
     /// </summary>
-    public int? ExitCode { get; private set; }
+    public int? ExitCode => _host.ExitCode;
 
     /// <summary>
     /// The lines that the run logged.
@@ -146,17 +136,17 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The clock of the run, which the test moves on.
     /// </summary>
-    public FakeTime Time { get; } = new();
+    public FakeTime Time => _host.Time;
 
     /// <summary>
     /// The terminal of the run, which gives the lines that a test enters.
     /// </summary>
-    public FakeTerminal Terminal { get; } = new();
+    public FakeTerminal Terminal => _host.Terminal;
 
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.
     /// </summary>
-    public Services Services { get; } = new();
+    public Services Services => _run.Services;
 
     /// <summary>
     /// The frame at the time <paramref name="sec"/>, with the index <paramref name="index"/>, which brings no events.
@@ -235,7 +225,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the update hooks of the gems.
     /// </summary>
-    public void Update(in Frame frame) => _gems.Update(frame);
+    public void Update(in Frame frame) => _run.Gems.Update(frame);
 
     /// <summary>
     /// Runs frames of the update hooks, and what is posted to the engine threads between them, until
@@ -282,12 +272,12 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the hooks of the fixed step of the gems.
     /// </summary>
-    public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);
+    public void FixedUpdate(in Frame frame) => _run.Gems.FixedUpdate(frame);
 
     /// <summary>
     /// Runs the late update hooks of the gems.
     /// </summary>
-    public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
+    public void LateUpdate(in Frame frame) => _run.Gems.LateUpdate(frame);
 
     /// <summary>
     /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
@@ -295,7 +285,7 @@ public sealed class TestRun : Disposable
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => _gems.Render(frame);
+    public void Render(in Frame frame) => _run.Gems.Render(frame);
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.

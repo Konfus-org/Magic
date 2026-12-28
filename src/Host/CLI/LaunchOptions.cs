@@ -21,6 +21,28 @@ namespace Magic.CLI;
 internal static class LaunchOptions
 {
     /// <summary>
+    /// Applies <paramref name="commandLine"/> to <paramref name="app"/>. When it does not apply, logs why and
+    /// returns false.
+    /// </summary>
+    public static bool Read(string[] commandLine, App app)
+    {
+        app.Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
+        Result read = Read(
+            commandLine,
+            app,
+            app.Settings,
+            app.Files,
+            JsonDialect.CreateCore(),
+            NewCommand.RunProcess,
+            app.Log
+        );
+        if (!read.Ok)
+            app.Log.Critical($"The command line was not run: {read.Error}");
+
+        return read.Ok;
+    }
+
+    /// <summary>
     /// Applies <paramref name="commandLine"/> to the process, or returns why it does not apply.
     /// </summary>
     /// <remarks>

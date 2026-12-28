@@ -1,7 +1,6 @@
 using Magic.Projects;
 using Magic.Testing;
 using Xunit;
-using Log = Magic.Debugging.Log;
 
 namespace Magic.Tests;
 
@@ -49,7 +48,7 @@ public sealed class AppTests
         using App app = CreateApp();
         app.Restart();
 
-        app.Start();
+        app.StartLifetime();
 
         Assert.False(app.Lifetime.IsCancellationRequested);
     }
@@ -60,7 +59,7 @@ public sealed class AppTests
         using App app = CreateApp();
         app.Exit();
 
-        app.Start();
+        app.StartLifetime();
 
         Assert.True(app.Lifetime.IsCancellationRequested);
     }
@@ -80,7 +79,7 @@ public sealed class AppTests
     {
         using App app = CreateApp();
         app.Project = CreateProject("First.magic");
-        app.Start();
+        app.StartLifetime();
 
         app.Project = CreateProject("First.magic");
 
@@ -142,7 +141,7 @@ public sealed class AppTests
     }
 
     // The clock stands still, so no time limit of the exit passes.
-    private static App CreateApp() => new(new FakeTime(), _ => { }, new Log(new FakeTime()));
+    private static App CreateApp() => new(new TestHost());
 
     private static Project CreateProject(string path) =>
         new()

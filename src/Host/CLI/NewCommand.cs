@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.ComponentModel;
+using System.Diagnostics;
 using Magic.Debugging;
 using Magic.Utils;
 using ParsedCommand = System.CommandLine.Command;
@@ -55,6 +57,24 @@ internal static class NewCommand
                 log.Error($"{name} was not made from {fullTemplate}: dotnet did not start: {exitCode.Error}");
             else if (exitCode.Value != 0)
                 log.Error($"{name} was not made from {fullTemplate}: dotnet exited with code {exitCode.Value}.");
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="program"/> until it ends, and gives its exit code, or why it did not start.
+    /// </summary>
+    public static Result<int> RunProcess(string program, IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            using Process process = Process.Start(program, arguments);
+            process.WaitForExit();
+
+            return Result.Success(process.ExitCode);
+        }
+        catch (Win32Exception ex)
+        {
+            return Result.Failure(ex.Message);
         }
     }
 }

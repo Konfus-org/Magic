@@ -1,3 +1,4 @@
+using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
 
@@ -12,12 +13,15 @@ namespace Magic.Host.Tests;
 /// </remarks>
 public sealed class FrameClockTests
 {
+    private readonly FakeTime _time = new();
+
     [Fact]
     public void EachFrameHasTheNextIndex()
     {
-        Frame first = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
+        FrameClock clock = new(_time);
+        Frame first = clock.Advance(timeScale: 1);
 
-        Frame second = FrameClock.Advance(first, nowSec: 2, timeScale: 1);
+        Frame second = clock.Advance(timeScale: 1);
 
         Assert.Equal(first.Index + 1, second.Index);
     }
@@ -25,9 +29,11 @@ public sealed class FrameClockTests
     [Fact]
     public void AFrameHasTheRealTimeSinceTheOneBefore()
     {
-        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
+        FrameClock clock = new(_time);
+        clock.Advance(timeScale: 1);
+        _time.Advance(TimeSpan.FromSeconds(2));
 
-        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 1);
+        Frame frame = clock.Advance(timeScale: 1);
 
         Assert.Equal(2, frame.AppDeltaSec);
     }
@@ -35,9 +41,11 @@ public sealed class FrameClockTests
     [Fact]
     public void TheSimulationMovesByTheRealTimeTimesTheTimeScale()
     {
-        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
+        FrameClock clock = new(_time);
+        clock.Advance(timeScale: 1);
+        _time.Advance(TimeSpan.FromSeconds(2));
 
-        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0.5f);
+        Frame frame = clock.Advance(timeScale: 0.5f);
 
         Assert.Equal(1, frame.SimDeltaSec);
     }
@@ -45,9 +53,11 @@ public sealed class FrameClockTests
     [Fact]
     public void ATimeScaleOfZeroKeepsTheSimulationStill()
     {
-        Frame before = FrameClock.Advance(last: null, nowSec: 1, timeScale: 1);
+        FrameClock clock = new(_time);
+        Frame before = clock.Advance(timeScale: 1);
+        _time.Advance(TimeSpan.FromSeconds(2));
 
-        Frame frame = FrameClock.Advance(before, nowSec: 3, timeScale: 0);
+        Frame frame = clock.Advance(timeScale: 0);
 
         Assert.Equal(before.SimSec, frame.SimSec);
     }

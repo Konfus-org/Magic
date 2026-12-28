@@ -864,10 +864,10 @@ public sealed class AssetsTests
         {
             _files = files;
             // The asset cache keeps what a generator makes for one project.
-            FakeTime time = new();
-            Log log = new(time);
-            Folders folders = TestFolders.Create();
-            _app = new App(time, _ => { }, log)
+            TestHost host = new(files);
+            FakeTime time = host.Time;
+            Folders folders = host.Folders;
+            _app = new App(host)
             {
                 Project = new Project
                 {
@@ -879,8 +879,9 @@ public sealed class AssetsTests
             Track(_app);
             Track(Metrics);
 
-            // A new project ends the run that was. The next run starts here, as the host starts it.
-            _app.Start();
+            // A new project ends the run that was. The next run starts here, as the app starts it.
+            _app.StartLifetime();
+            Log log = _app.Log;
             files.CreateDirectory(Folder);
             Assets = new Assets(
                 files,

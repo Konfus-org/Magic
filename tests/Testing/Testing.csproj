@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- Core.Tests: the helpers that make an internal type of Core. -->
     <InternalsVisibleTo Include="Core.Tests" />
+    <InternalsVisibleTo Include="Host.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- What Core runs with and gives to no project that references it: the host carries them for a run, and this

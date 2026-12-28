@@ -18,7 +18,7 @@ public sealed class RunTests
         Project project = GetProject(app);
         app.Restart();
 
-        bool isNext = Run.IsNext(app, project, run.Get<Log>());
+        bool isNext = app.IsNext(project);
 
         Assert.True(isNext);
     }
@@ -31,7 +31,7 @@ public sealed class RunTests
         Project project = GetProject(app);
         app.Project = project with { Path = "Other/Other.magic" };
 
-        bool isNext = Run.IsNext(app, project, run.Get<Log>());
+        bool isNext = app.IsNext(project);
 
         Assert.False(isNext);
     }
@@ -43,7 +43,7 @@ public sealed class RunTests
         App app = run.Get<App>();
         app.Exit();
 
-        bool isNext = Run.IsNext(app, GetProject(app), run.Get<Log>());
+        bool isNext = app.IsNext(GetProject(app));
 
         Assert.False(isNext);
     }
@@ -59,7 +59,7 @@ public sealed class RunTests
         log.IsErrorFatal = isFatal;
         log.Error("A lamp broke.");
 
-        bool isNext = Run.IsNext(app, GetProject(app), log);
+        bool isNext = app.IsNext(GetProject(app));
 
         Assert.Equal(expected, isNext);
     }

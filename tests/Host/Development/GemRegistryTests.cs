@@ -270,7 +270,7 @@ public sealed class GemRegistryTests
         FakeTime time = new();
         Log log = new(time);
         Folders folders = TestFolders.Create();
-        using App app = new(time, static _ => { }, log)
+        using App app = new(new TestHost())
         {
             Project = new Project
             {
@@ -279,7 +279,7 @@ public sealed class GemRegistryTests
                 Path = "Tests/Tests.magic",
             },
         };
-        app.Start();
+        app.StartLifetime();
         Services services = new();
         services.Add(log);
         services.Add(app);

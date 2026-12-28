@@ -1,15 +1,19 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using Magic.CLI;
 using Magic.Debugging;
+using Magic.Files;
 using Magic.Platform;
 using Magic.Projects;
+using Magic.Setting;
 using Magic.Utils;
 
 namespace Magic;
 
 /// <summary>
-/// Holds the project that the process runs, how it runs it, and whether the process goes on.
+/// The root of Magic: it holds the project that the process runs and how it runs it, and it plays the project, one
+/// run after the other, until the process exits.
 /// </summary>
 /// <remarks>
 /// Commands change it at launch and while it runs. It lasts for the whole process, so a value that a command sets stays
@@ -17,13 +21,6 @@ namespace Magic;
 /// </remarks>
 public sealed class App : Disposable
 {
-    private readonly TimeProvider _time;
-
-    // Ends the process at once, with a code.
-    private readonly Action<int> _exitProcess;
-
-    private readonly Log _log;
-
     // Exit cancels it. That also cancels the Lifetime of each run.
     private readonly CancellationTokenSource _exiting;
 
@@ -43,17 +40,28 @@ public sealed class App : Disposable
     // After Exit, fires at the next time limit of an open MustFinish.
     private readonly ITimer _mustFinishLimit;
 
-    internal App(TimeProvider time, Action<int> exitProcess, Log log)
+    internal App(IHost host)
     {
-        _time = time;
-        _exitProcess = exitProcess;
-        _log = log;
+        Host = host;
+        Time = host.Time;
+        Files = host.Files;
+        Folders = host.Folders;
+        Log = new Log(Time);
+        Assert = new Assert(Folders, Time, Log);
+
+        // With no run, no gem gives its types yet: Core's are enough for the project file and the settings file.
+        Settings = new Settings(this, Files, Folders, JsonDialect.CreateCore(), host.CanRestart, Log);
+
         _exiting = Track(new CancellationTokenSource());
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
         _mustFinishLimit = Track(
-            time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+            Time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
         );
+
+        // The terminal is tracked last, so it ends first.
+        Terminal = host.OpenTerminal(this, Log);
+        Track(() => (Terminal as IDisposable)?.Dispose());
     }
 
     /// <summary>
@@ -137,6 +145,25 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
+    internal IHost Host { get; }
+
+    internal TimeProvider Time { get; }
+
+    internal IFileSystem Files { get; }
+
+    internal Folders Folders { get; }
+
+    internal Log Log { get; }
+
+    internal Assert Assert { get; }
+
+    internal Settings Settings { get; }
+
+    internal ITerminal Terminal { get; }
+
+    // The world as the last run saved it, which the next run of the same project starts from. Null with none.
+    internal Task<Result<byte[]>>? SavedWorld { get; set; }
+
     // True after Exit: the process ends when the run ends.
     internal bool IsExiting => _exiting.IsCancellationRequested;
 
@@ -146,8 +173,8 @@ public sealed class App : Disposable
     /// </summary>
     public void ExitNow(string asker)
     {
-        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        _exitProcess(0);
+        Log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        Host.Exit(0);
     }
 
     /// <summary>
@@ -162,7 +189,7 @@ public sealed class App : Disposable
         {
             if (_mustFinish.Length > 0 && !_isExitAsked)
             {
-                _log.Info(
+                Log.Info(
                     $"Exits when {string.Join(" and ", _mustFinish.Select(finish => finish.Name))} finishes.",
                     onScreen: true
                 );
@@ -189,7 +216,7 @@ public sealed class App : Disposable
     // A MustFinish starts: an exit waits for it, up to its limit from now.
     internal void StartMustFinish(MustFinish finish)
     {
-        finish.StartedTimestamp = _time.GetTimestamp();
+        finish.StartedTimestamp = Time.GetTimestamp();
         lock (_mustFinishLock)
         {
             _mustFinish = _mustFinish.Add(finish);
@@ -209,14 +236,55 @@ public sealed class App : Disposable
         ContinueExit();
     }
 
+    // Plays the project, each run all new, until the process exits. A restart, another project or another mode ends
+    // a run, and the next run starts.
+    internal int Run()
+    {
+        while (true)
+        {
+            if (FindExitCode() is { } code)
+                return code;
+
+            // The lifetime starts before the project is read, so a change of the project from here on ends this run.
+            StartLifetime();
+            if (Project is not { } project)
+                continue;
+
+            Log.Info($"Running {project.Name} in {(IsHeadless ? "headless" : "GUI")} mode.");
+            using ProjectRun run = new(this, project);
+            run.Play();
+        }
+    }
+
     // Gives the next run a new Lifetime. It is already canceled if the process exits.
-    internal void Start()
+    internal void StartLifetime()
     {
         lock (_lifetimeLock)
         {
             _lifetime.Dispose();
             _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         }
+    }
+
+    // Whether the next run is project again, so that it takes up the world of this run. After an error that ends the
+    // process, no run is next.
+    internal bool IsNext(Project project) => !IsExiting && Project == project && !Log.HasFatalError;
+
+    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
+    // done, or the project did not open.
+    private int? FindExitCode()
+    {
+        if (Log.HasFatalError)
+        {
+            Log.Critical($"Exiting with code 2 due to logged errors. Error count: {Log.ErrorCount}");
+
+            return 2;
+        }
+
+        if (Project is null)
+            return Log.ErrorCount == 0 ? 0 : 1;
+
+        return IsExiting ? 0 : null;
     }
 
     // After Exit: stops the wait for each open MustFinish past its time limit, with a warning. Then exits when none is
@@ -228,12 +296,12 @@ public sealed class App : Disposable
             if (!_isExitAsked || _exiting.IsCancellationRequested)
                 return;
 
-            long now = _time.GetTimestamp();
+            long now = Time.GetTimestamp();
             TimeSpan next = TimeSpan.MaxValue;
             ImmutableArray<MustFinish> open = _mustFinish;
             foreach (MustFinish finish in open)
             {
-                TimeSpan left = finish.Limit - _time.GetElapsedTime(finish.StartedTimestamp, now);
+                TimeSpan left = finish.Limit - Time.GetElapsedTime(finish.StartedTimestamp, now);
                 if (left > TimeSpan.Zero)
                 {
                     next = left < next ? left : next;
@@ -241,7 +309,7 @@ public sealed class App : Disposable
                     continue;
                 }
 
-                _log.Warn(
+                Log.Warn(
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Exits before {finish.Name} finishes: it is open longer than {finish.Limit.TotalSeconds} s."
