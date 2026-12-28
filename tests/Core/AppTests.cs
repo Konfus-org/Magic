@@ -1,5 +1,6 @@
 using Magic.Projects;
 using Magic.Testing;
+using Magic.Utils;
 using Xunit;
 
 namespace Magic.Tests;
@@ -118,10 +119,10 @@ public sealed class AppTests
     }
 
     [Fact]
-    public void ExitWaitsForWorkThatMustFinish()
+    public void ExitWaitsForWorkThatCritical()
     {
         using App app = CreateApp();
-        using MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
+        using Critical save = new(app, "the save", TimeSpan.FromHours(1));
 
         app.Exit();
 
@@ -129,10 +130,10 @@ public sealed class AppTests
     }
 
     [Fact]
-    public void ExitGoesOnWhenTheWorkThatMustFinishEnds()
+    public void ExitGoesOnWhenTheWorkThatCriticalEnds()
     {
         using App app = CreateApp();
-        MustFinish save = new(app, "the save", TimeSpan.FromHours(1));
+        Critical save = new(app, "the save", TimeSpan.FromHours(1));
         app.Exit();
 
         save.Dispose();

@@ -1,3 +1,6 @@
+using System.Linq;
+using Magic.Utils;
+
 namespace Magic.Gem;
 
 /// <summary>
@@ -82,6 +85,20 @@ public sealed class Services
     // A part or the settings of Core or of a gem, made at the first ask.
     internal void Add(Type type, string owner, Func<Services, object> create) =>
         _entries.Add(type, new Entry(owner) { Create = create });
+
+    // Each service that is added from now on leaves when the subscription is disposed: the parts of one run.
+    internal Subscription StartRun()
+    {
+        HashSet<Type> lasting = [.. _entries.Keys];
+
+        return new Subscription(() =>
+        {
+            foreach (Type type in _entries.Keys.Where(type => !lasting.Contains(type)).ToArray())
+            {
+                _entries.Remove(type);
+            }
+        });
+    }
 
     // Who provides type: Core, or a gem by its name. Null when nothing does.
     internal string? FindOwner(Type type) => _entries.GetValueOrDefault(type)?.Owner;

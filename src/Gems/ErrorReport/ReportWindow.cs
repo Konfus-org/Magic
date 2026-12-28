@@ -177,7 +177,7 @@ internal sealed class ReportWindow(
     {
         // The capture and the zip take a few seconds. A minute also lets a few screenshots wait their 15 s and fail,
         // and a close does not wait longer than a user does.
-        using MustFinish finish = new(app, "the error report", TimeSpan.FromMinutes(1));
+        using Critical finish = new(app, "the error report", TimeSpan.FromMinutes(1));
         _capture = writer.CaptureAsync(_stop.Token);
         Result<ReportContents> captured = await _capture.ConfigureAwait(false);
         if (!captured.Ok)

@@ -1,12 +1,13 @@
 using Magic.Testing;
+using Magic.Utils;
 using Xunit;
 
-namespace Magic.Tests;
+namespace Magic.Tests.Utils;
 
 /// <summary>
 /// Work that an exit waits for, up to a time limit.
 /// </summary>
-public sealed class MustFinishTests
+public sealed class CriticalTests
 {
     [Theory]
     [InlineData(-1)]
@@ -17,7 +18,7 @@ public sealed class MustFinishTests
         using TestRun run = new();
         App app = run.Get<App>();
 
-        MustFinish Create() => new(app, "the save", TimeSpan.FromSeconds(seconds));
+        Critical Create() => new(app, "the save", TimeSpan.FromSeconds(seconds));
 
         Assert.Throws<ArgumentOutOfRangeException>(Create);
     }
@@ -27,8 +28,8 @@ public sealed class MustFinishTests
     {
         using TestRun run = new();
         App app = run.Get<App>();
-        using MustFinish other = new(app, "the bake", TimeSpan.FromMinutes(1));
-        MustFinish save = new(app, "the save", TimeSpan.FromMinutes(1));
+        using Critical other = new(app, "the bake", TimeSpan.FromMinutes(1));
+        Critical save = new(app, "the save", TimeSpan.FromMinutes(1));
         app.Exit();
         save.Dispose();
 
@@ -42,7 +43,7 @@ public sealed class MustFinishTests
     {
         using TestRun run = new();
         App app = run.Get<App>();
-        using MustFinish save = new(app, "the save", TimeSpan.FromSeconds(5));
+        using Critical save = new(app, "the save", TimeSpan.FromSeconds(5));
         app.Exit();
 
         run.Time.Advance(TimeSpan.FromSeconds(5));
@@ -55,7 +56,7 @@ public sealed class MustFinishTests
     {
         using TestRun run = new();
         App app = run.Get<App>();
-        using MustFinish save = new(app, "the save", TimeSpan.FromSeconds(5));
+        using Critical save = new(app, "the save", TimeSpan.FromSeconds(5));
         app.Exit();
 
         run.Time.Advance(TimeSpan.FromSeconds(4));
@@ -68,7 +69,7 @@ public sealed class MustFinishTests
     {
         using TestRun run = new();
         App app = run.Get<App>();
-        using MustFinish save = new(app, "the save", TimeSpan.FromSeconds(5));
+        using Critical save = new(app, "the save", TimeSpan.FromSeconds(5));
         app.Exit();
 
         run.Time.Advance(TimeSpan.FromSeconds(5));

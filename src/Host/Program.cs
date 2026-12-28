@@ -1,3 +1,4 @@
+using Magic.Debugging;
 using Magic.Development;
 
 namespace Magic;
@@ -10,7 +11,7 @@ internal static class Program
 
         // An exception that nothing caught, on any thread, crashes and leaves a crash file.
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
-            app.Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
+            app.Services.Get<Assert>().Now($"Unhandled exception: {crash.ExceptionObject}");
 
         return app.Launch(commandLine) ? app.Run() : 1;
     }

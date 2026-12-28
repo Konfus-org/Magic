@@ -233,9 +233,12 @@ public sealed partial class GemsTests
         Services services = CreateServices(app);
         Gems gems = new([gem], services);
 
+        // The parts of a run leave the services when it ends.
+        ComponentTypes types = services.Get<ComponentTypes>();
+
         gems.Dispose();
 
-        Assert.False(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
+        Assert.False(types.Find(nameof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -273,9 +276,12 @@ public sealed partial class GemsTests
         Services services = CreateServices(app);
         Gems gems = new([TestRun.CreateGem("Scripted", gem => gem.Script<Greeter>())], services);
 
+        // The parts of a run leave the services when it ends.
+        ScriptTypes types = services.Get<ScriptTypes>();
+
         gems.Dispose();
 
-        Assert.False(services.Get<ScriptTypes>().Find(nameof(Greeter)).Ok);
+        Assert.False(types.Find(nameof(Greeter)).Ok);
     }
 
     [Fact]
@@ -460,7 +466,7 @@ public sealed partial class GemsTests
         };
         app.StartLifetime();
 
-        return app.CreateServices();
+        return app.Services;
     }
 
     private sealed class Lender

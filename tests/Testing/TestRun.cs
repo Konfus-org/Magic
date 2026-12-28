@@ -109,7 +109,7 @@ public sealed class TestRun : Disposable
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
         _app.StartLifetime();
-        _gems = new Gems(_context.Gems, _app.CreateServices());
+        _gems = new Gems(_context.Gems, _app.Services);
         Track(_gems);
     }
 
@@ -146,7 +146,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// The services of the run: Core's parts and the parts of the gems.
     /// </summary>
-    public Services Services => _gems.Services;
+    public Services Services => _app.Services;
 
     /// <summary>
     /// The frame at the time <paramref name="sec"/>, with the index <paramref name="index"/>, which brings no events.
@@ -201,7 +201,8 @@ public sealed class TestRun : Disposable
     /// </summary>
     public void RestartWorld(Result<byte[]> restorePoint)
     {
-        Get<World>().Start(Task.FromResult(restorePoint), progress: null, CancellationToken.None);
+        Get<SavedWorld>().Bytes = Task.FromResult(restorePoint);
+        Get<World>().Start(progress: null, CancellationToken.None);
         UpdateUntil(() => Get<World>().Started.IsCompleted);
     }
 
@@ -220,7 +221,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Starts to open the first domain of the project, and runs no frame.
     /// </summary>
-    public void BeginWorld() => Get<World>().Start(restorePoint: null, progress: null, CancellationToken.None);
+    public void BeginWorld() => Get<World>().Start(progress: null, CancellationToken.None);
 
     /// <summary>
     /// Runs the update hooks of the gems.

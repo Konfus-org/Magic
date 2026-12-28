@@ -129,6 +129,7 @@ internal static class Registration
                 services.Get<JsonDialect>(),
                 services.Find<IEcs>(),
                 services.Find<ISaveSerializer>(),
+                services.Get<SavedWorld>(),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))

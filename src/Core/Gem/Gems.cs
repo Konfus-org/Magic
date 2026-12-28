@@ -51,8 +51,10 @@ internal sealed class Gems : Disposable
     )]
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
-        Services = services;
-        // Tracked first, so it runs last as the run ends: a log sink ends after each other part, so that it gets each
+        // Tracked first, so it runs last: the parts of the run leave the services after each part ended.
+        Track(services.StartRun());
+
+        // Tracked before each part, so it runs after them as the run ends: a log sink ends after each other part, so that it gets each
         // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.
         _log = services.Get<Log>();
         List<(ILogSink Sink, Subscription Registered)> sinks = [];
@@ -315,9 +317,6 @@ internal sealed class Gems : Disposable
             _log.Info($"Started {gem.Name} {registered.Version.ToString(3)} by {registered.Author}{what}");
         }
     }
-
-    // The services of the run: what outlasts it, then each part of Core and of a gem.
-    internal Services Services { get; }
 
     // Each gem that the run started, in the order that the gems were made. Read it when each gem is made.
     internal IEnumerable<RegisteredGem> Started => _started.Select(static gem => gem.Registered);

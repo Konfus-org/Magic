@@ -279,7 +279,7 @@ public sealed class GemRegistryTests
             null,
             app.Log
         );
-        using (new Gems(registered, app.CreateServices())) { }
+        using (new Gems(registered, app.Services)) { }
 
         WeakReference loaded = new(code["Lamp"].LoadCode().Value);
         code["Lamp"].Unload();

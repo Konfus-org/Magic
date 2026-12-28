@@ -104,7 +104,7 @@ internal static class LaunchCommands
 
     private static void Open(App app, string path)
     {
-        Result<Project> read = Project.Read(app.Files, JsonDialect.CreateCore(), path);
+        Result<Project> read = Project.Read(app.Services.Get<IFileSystem>(), JsonDialect.CreateCore(), path);
         if (read.Ok)
             app.Project = read.Value;
         else
