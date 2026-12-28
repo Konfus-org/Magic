@@ -1,12 +1,9 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Magic.CLI;
 using Magic.Development;
-using Magic.Files;
 using Magic.Gem;
 using Magic.Projects;
-using Magic.Setting;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -267,10 +264,7 @@ public sealed class GemRegistryTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference PlayThenUnload(Disk disk)
     {
-        FakeTime time = new();
-        Log log = new(time);
-        Folders folders = TestFolders.Create();
-        using App app = new(new FakeContext())
+        using App app = new(new FakeContext(disk.Files))
         {
             Project = new Project
             {
@@ -280,16 +274,12 @@ public sealed class GemRegistryTests
             },
         };
         app.StartLifetime();
-        Services services = new();
-        services.Add(log);
-        services.Add(app);
-        services.Add(new Settings(app, disk.Files, folders, JsonDialect.CreateCore(), canRestart: true, log));
-        services.Add<IFileSystem>(disk.Files);
-        services.Add(folders);
-        services.Add<TimeProvider>(time);
-        services.Add<ITerminal>(new FakeTerminal());
-        (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(["Lamp"], null, log);
-        using (new Gems(registered, services)) { }
+        (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(
+            ["Lamp"],
+            null,
+            app.Log
+        );
+        using (new Gems(registered, app.CreateServices())) { }
 
         WeakReference loaded = new(code["Lamp"].LoadCode().Value);
         code["Lamp"].Unload();

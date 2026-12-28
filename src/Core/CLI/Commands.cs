@@ -80,20 +80,9 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
         if (words.Length == 0)
             return Result.Success(string.Empty);
 
-        _root ??= CreateRoot();
-        if (
-            !words[0].StartsWith('-', StringComparison.Ordinal)
-            && !_root.Subcommands.Any(command => command.Name == words[0])
-        )
-            words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
-
-        ParseResult parsed = _root.Parse(words);
+        ParseResult parsed = Parse(words);
         if (parsed.Errors.Count > 0)
-        {
-            return Result.Failure(
-                $"'{line}' was not run: {string.Join("; ", parsed.Errors.Select(error => error.Message))}"
-            );
-        }
+            return Result.Failure($"'{line}' was not run: {JoinErrors(parsed)}");
 
         using StringWriter output = new();
         using StringWriter errors = new();
@@ -101,9 +90,26 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
             .InvokeAsync(new InvocationConfiguration { Output = output, Error = errors }, cancel)
             .ConfigureAwait(false);
 
-        return errors.GetStringBuilder().Length > 0
-            ? Result.Failure(errors.ToString().TrimEnd())
-            : Result.Success(output.ToString().TrimEnd());
+        return GetAnswer(output, errors);
+    }
+
+    /// <summary>
+    /// Runs the command line that Magic starts with, as <see cref="RunAsync"/> runs a line.
+    /// </summary>
+    /// <remarks>
+    /// It returns when the command ends: at launch nothing else runs yet.
+    /// </remarks>
+    public Result<string> Run(string[] commandLine)
+    {
+        ParseResult parsed = Parse([.. commandLine]);
+        if (parsed.Errors.Count > 0)
+            return Result.Failure(JoinErrors(parsed));
+
+        using StringWriter output = new();
+        using StringWriter errors = new();
+        parsed.Invoke(new InvocationConfiguration { Output = output, Error = errors });
+
+        return GetAnswer(output, errors);
     }
 
     /// <summary>
@@ -155,6 +161,14 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
         return [.. words];
     }
 
+    private static string JoinErrors(ParseResult parsed) =>
+        string.Join("; ", parsed.Errors.Select(error => error.Message));
+
+    private static Result<string> GetAnswer(StringWriter output, StringWriter errors) =>
+        errors.GetStringBuilder().Length > 0
+            ? Result.Failure(errors.ToString().TrimEnd())
+            : Result.Success(output.ToString().TrimEnd());
+
     // Writes the answer or the error of a command to what the parse of its line writes to. It is a method of its own
     // because VSTHRD103 refuses a synchronous write in the async action, and a write to a string never blocks.
     private static void Write(InvocationConfiguration to, Result<string> answer)
@@ -163,6 +177,20 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
             to.Output.Write(answer.Value);
         else
             to.Error.Write(answer.Error);
+    }
+
+    // A first word that is no command is an option, which can leave out the leading --, or the - of a one-letter option.
+    private ParseResult Parse(string[] words)
+    {
+        _root ??= CreateRoot();
+        if (
+            words.Length > 0
+            && !words[0].StartsWith('-', StringComparison.Ordinal)
+            && !_root.Subcommands.Any(command => command.Name == words[0])
+        )
+            words[0] = (words[0].Length == 1 ? "-" : "--") + words[0];
+
+        return _root.Parse(words);
     }
 
     // The tree of the commands as the parser takes it.
@@ -177,14 +205,27 @@ internal sealed class Commands(IFileSystem files, JsonDialect json, Log log)
             Place(root, command);
         }
 
+        // A name that holds no command and says nothing, as query at launch, is not in the help.
+        ParsedCommand[] empty =
+        [
+            .. root.Subcommands.Where(static sub =>
+                sub.Action is null && sub.Subcommands.Count == 0 && string.IsNullOrEmpty(sub.Description)
+            ),
+        ];
+        foreach (ParsedCommand command in empty)
+        {
+            root.Subcommands.Remove(command);
+        }
+
         return root;
     }
 
-    // Puts command in the tree: each word of its name is a command under the word before it.
+    // Puts command in the tree: each word of its name is a command under the word before it. A command with no name
+    // is the root: what a line with no command runs, and the options of each command.
     private void Place(RootCommand root, Command command)
     {
         ParsedCommand at = root;
-        foreach (string word in command.Name.Split(' '))
+        foreach (string word in command.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             ParsedCommand? next = at.Subcommands.FirstOrDefault(sub => sub.Name == word);
             if (next is null)

@@ -103,8 +103,8 @@ window, because `Rendering.Resolution` is a size in pixels, but the upscale to a
 solution, so a template that does not compile fails the build. To install the templates, run
 `tools/VS Templates/InstallTemplates.ps1`. Run it again after a template changes.
 
-- **A gem:** from the root of the repository, run `Magic new gem Foo -o src/Gems/Foo`.
-- **A project:** outside `samples/`, run `Magic new project Foo -o <folder>/Foo`. The new `.magic` file lists no
+- **A gem:** from the root of the repository, run `dotnet new magic-gem --name Foo -o src/Gems/Foo`.
+- **A project:** outside `samples/`, run `dotnet new magic-project --name Foo -o <folder>/Foo`. The new `.magic` file lists no
   gems.
 - **A sample:** the samples are one project. To add a sample, add a domain folder to it with a `.domain` file that
   holds `{}`, `import` each file of it in a run of the samples, and `open` it.
@@ -115,7 +115,7 @@ Add `--native <library>` to make a gem that builds and binds a C library
 ([Native libraries](GEMS.md#native-libraries)). `dotnet new magic-gem --help` gives each option. For example:
 
 ```powershell
-Magic new gem Foo -o src/Gems/Foo --native foo --repository https://github.com/example/foo --gitTag v1.0
+dotnet new magic-gem --name Foo -o src/Gems/Foo --native foo --repository https://github.com/example/foo --gitTag v1.0
 ```
 
 ## Analyzers

@@ -109,11 +109,11 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS
 | Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../../../docs/TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |
 | The visual tests and the reference tools | [Rendering commands](#rendering-commands) |
-| Make a gem | `Magic new gem <Name> -o src/Gems/<Name>`, from the repository root ([New gem](#new-gem)) |
+| Make a gem | `dotnet new magic-gem --name <Name> -o src/Gems/<Name>`, from the repository root ([New gem](#new-gem)) |
 | The user's review, QA and the final merge | The [finish skill](finish/SKILL.md) |
 
 - **Run Magic:** start Magic only with `tools/Scripts/Run.ps1`, or with `Screenshot.ps1` and `Validate.ps1`, which
-  run it themselves. `Magic new` and `Magic --help` open nothing, so they are allowed.
+  run it themselves. `Magic --help` opens nothing, so it is allowed.
 - **Run slots:** the scripts that run Magic or the tests wait for a free run slot first, so only `MAGIC_RUN_SLOTS`
   runs (1 if not set) go at the same time, from all sessions. A `dotnet test` of one test project takes no slot: do
   not run all the tests in another way.
@@ -160,7 +160,7 @@ turn ([Commands](#commands)) adds its time to the limit.
 What the [new-gem skill](new-gem/SKILL.md) needs:
 
 - **What a gem is:** [Gems, hooks and services](../../../docs/CODE_STANDARDS.md#gems-hooks-and-services).
-- **The template:** `Magic new gem <Name> -o src/Gems/<Name>`, from the repository root
+- **The template:** `dotnet new magic-gem --name <Name> -o src/Gems/<Name>`, from the repository root
   ([Templates](../../../docs/TOOLS.md#templates)). Only its csproj gives its `Description`, `Version` and `Authors`.
   For a gem that calls a C library, add `--native` and its options
   ([A gem that calls a C library](../../../docs/TOOLS.md#a-gem-that-calls-a-c-library)). A C# binding to a C library

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using Magic.CLI;
+using Magic.CLI.BuiltIn;
 using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
@@ -72,6 +73,8 @@ public sealed class App : Disposable
         _mustFinishLimit = Track(
             Time.CreateTimer(_ => ContinueExit(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
         );
+
+        Commands = new Commands(Files, JsonDialect.CreateCore(), Log);
 
         // The terminal is tracked last, so it ends first.
         Terminal = context.OpenTerminal(this, Log);
@@ -173,6 +176,8 @@ public sealed class App : Disposable
 
     internal Settings Settings { get; }
 
+    internal Commands Commands { get; }
+
     internal ITerminal Terminal { get; }
 
     // The world as the last run saved it, which the next run of the same project starts from. Null with none.
@@ -250,6 +255,22 @@ public sealed class App : Disposable
         ContinueExit();
     }
 
+    // Runs the command line that Magic starts with: open and a project, and the options that say how the process
+    // runs. When it does not run, logs why and returns false. Only at launch are these the commands: a run has its own.
+    internal bool Launch(string[] commandLine)
+    {
+        Log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
+
+        using Subscription launch = Commands.Register(Registration.Core.Name, LaunchCommands.Create(this));
+        Result<string> answer = Commands.Run(commandLine);
+        if (!answer.Ok)
+            Log.Critical($"The command line was not run: {answer.Error}");
+        else if (answer.Value.Length > 0)
+            Terminal.WriteResult(answer.Value);
+
+        return answer.Ok;
+    }
+
     // Plays the project, each run all new, until the process exits. A restart, another project or another mode ends
     // a run, and the next run starts.
     internal int Run()
@@ -282,6 +303,7 @@ public sealed class App : Disposable
         services.Add(Settings);
         services.Add(Files);
         services.Add(Folders);
+        services.Add(Commands);
         services.Add(Terminal);
         services.Add(Time);
         services.Add(Log);

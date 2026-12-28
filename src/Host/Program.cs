@@ -1,4 +1,3 @@
-using Magic.CLI;
 using Magic.Development;
 
 namespace Magic;
@@ -13,6 +12,6 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, crash) =>
             app.Assert.Now($"Unhandled exception: {crash.ExceptionObject}");
 
-        return LaunchOptions.Read(commandLine, app) ? app.Run() : 1;
+        return app.Launch(commandLine) ? app.Run() : 1;
     }
 }

@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using Magic.CLI;
 using Magic.Ecs;
 using Magic.Files;
 using Magic.Gem;
@@ -77,12 +76,9 @@ public sealed partial class GemsTests
     public void APartThatIsALogSinkGetsTheLinesOfTheRun()
     {
         Lines lines = new();
-        Log log = new(new FakeTime());
         using App app = CreateApp();
-        using Gems gems = new(
-            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
-            CreateServices(app, log)
-        );
+        Log log = app.Log;
+        using Gems gems = new([TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))], CreateServices(app));
 
         log.Info(Marker);
 
@@ -93,13 +89,13 @@ public sealed partial class GemsTests
     public void APartProvidedAsTwoTypesGetsEachLineOneTime()
     {
         Lines lines = new();
-        Log log = new(new FakeTime());
         using App app = CreateApp();
+        Log log = app.Log;
         RegisteredGem gem = TestRun.CreateGem(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
         );
-        using Gems gems = new([gem], CreateServices(app, log));
+        using Gems gems = new([gem], CreateServices(app));
 
         log.Info(Marker);
 
@@ -407,7 +403,7 @@ public sealed partial class GemsTests
         first.Dispose();
 
         // The host gives each run the same store.
-        using Gems second = new([], CreateServices(app, settings: settings));
+        using Gems second = new([], CreateServices(app));
 
         Assert.False(settings.Find("Lantern.Oil").Ok);
     }
@@ -440,29 +436,22 @@ public sealed partial class GemsTests
     public void ASinkOfTheNextRunGetsTheLinesFromBetweenTheRuns()
     {
         Lines lines = new();
-        Log log = new(new FakeTime());
         using App app = CreateApp();
-        Gems first = new([], CreateServices(app, log));
+        Log log = app.Log;
+        Gems first = new([], CreateServices(app));
         first.Dispose();
         log.Info(Marker);
 
-        using Gems second = new(
-            [TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))],
-            CreateServices(app, log)
-        );
+        using Gems second = new([TestRun.CreateGem("Logging", gem => gem.Provides(_ => lines))], CreateServices(app));
 
         Assert.Contains(Marker, lines.Messages);
     }
 
     private static App CreateApp() => new(new FakeContext());
 
-    // What the host adds before the parts of a run, which starts only for a project: the log, the application, its
-    // settings, the file system and its folders, the clock and the terminal.
-    private static Services CreateServices(App app, Log? log = null, Settings? settings = null)
+    // The services of a run of the app, which starts only for a project.
+    private static Services CreateServices(App app)
     {
-        log ??= new Log(new FakeTime());
-        MemoryFileSystem files = new();
-        Folders folders = TestFolders.Create();
         app.Project = new Project
         {
             Name = "Tests",
@@ -470,16 +459,8 @@ public sealed partial class GemsTests
             Path = "Tests.magic",
         };
         app.StartLifetime();
-        Services services = new();
-        services.Add(log);
-        services.Add(app);
-        services.Add(settings ?? new Settings(app, files, folders, JsonDialect.CreateCore(), canRestart: true, log));
-        services.Add<IFileSystem>(files);
-        services.Add(folders);
-        services.Add<TimeProvider>(new FakeTime());
-        services.Add<ITerminal>(new FakeTerminal());
 
-        return services;
+        return app.CreateServices();
     }
 
     private sealed class Lender

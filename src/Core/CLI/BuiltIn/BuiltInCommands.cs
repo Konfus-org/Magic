@@ -22,12 +22,7 @@ namespace Magic.CLI.BuiltIn;
 internal static class BuiltInCommands
 {
     public static void Register(GemDescription gem) =>
-        gem.Provides(static services => new Commands(
-                services.Get<IFileSystem>(),
-                services.Get<JsonDialect>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new CommandRunner(
+        gem.Provides(static services => new CommandRunner(
                 services.Get<App>(),
                 services.Get<Commands>(),
                 services.Get<World>(),

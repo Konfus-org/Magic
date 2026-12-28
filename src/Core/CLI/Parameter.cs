@@ -31,6 +31,9 @@ public abstract class Parameter
     /// </summary>
     internal bool IsShared { get; init; }
 
+    // Other names of an option, as -v for --verbosity.
+    internal string[] Aliases { get; init; } = [];
+
     // Gives the parser's own form of the command the parameter.
     internal abstract void AddTo(ParsedCommand command);
 }
@@ -68,7 +71,7 @@ public sealed class Parameter<T> : Parameter
         if (Name.StartsWith("--", StringComparison.Ordinal))
         {
             command.Add(
-                new Option<T>(Name)
+                new Option<T>(Name, Aliases)
                 {
                     Description = Description,
                     Recursive = IsShared,
