@@ -6,7 +6,7 @@ namespace Magic.Graphics.Api;
 /// <remarks>
 /// It is only the name and the view, with no table behind it. So a gem declares each one once, as a
 /// <c>static readonly</c> field of its resources class, and each run asks for its own resource with it. Two gems that
-/// declare one name ask for one resource. The name is the label that a GPU debugger and <c>query resources</c> show.
+/// declare one name ask for one resource. The name is the label that a GPU debugger and <c>query metrics</c> show.
 /// </remarks>
 public readonly record struct ResourceHandle<T>
     where T : struct

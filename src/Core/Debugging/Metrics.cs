@@ -42,6 +42,11 @@ public sealed class Metrics : Disposable
     /// </summary>
     public const string TypeTag = "magic.core.assets.type";
 
+    /// <summary>
+    /// The name of the GPU resource that a value is of, such as <c>Vertices</c>.
+    /// </summary>
+    public const string ResourceTag = "magic.core.gpu.resource";
+
     private static readonly string[] _hookNames = Enum.GetNames<Hook>();
 
     internal Metrics()
@@ -79,6 +84,21 @@ public sealed class Metrics : Disposable
             "s",
             "One phase of a world's load, save or restore."
         );
+        GpuUploadSizes = meter.CreateCounter<long>(
+            "magic.core.gpu.upload.size",
+            "By",
+            "What Core uploads into a resource of the GPU."
+        );
+        GpuPoolUsages = meter.CreateGauge<long>(
+            "magic.core.gpu.pool.usage",
+            "By",
+            "The part of a pool on the GPU that holds content."
+        );
+        GpuFlushes = meter.CreateCounter<int>(
+            "magic.core.gpu.flushes",
+            "{flush}",
+            "The times that each step lost what the frames before drew."
+        );
     }
 
     internal Histogram<double> FrameDurations { get; }
@@ -96,6 +116,12 @@ public sealed class Metrics : Disposable
     internal Histogram<double> AssetIndexDurations { get; }
 
     internal Histogram<double> WorldLoadDurations { get; }
+
+    internal Counter<long> GpuUploadSizes { get; }
+
+    internal Gauge<long> GpuPoolUsages { get; }
+
+    internal Counter<int> GpuFlushes { get; }
 
     /// <summary>
     /// Creates a meter of the run, named <c>Magic.Gems.&lt;gem&gt;</c>, which the caller disposes.

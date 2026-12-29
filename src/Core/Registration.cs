@@ -219,7 +219,12 @@ internal static class Registration
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
-                GpuResources gpu = new(services.Get<IGraphicsApi>(), services.Get<Threads>(), graph);
+                GpuResources gpu = new(
+                    services.Get<IGraphicsApi>(),
+                    services.Get<Threads>(),
+                    graph,
+                    services.Get<Metrics>()
+                );
                 graph.Gpu = gpu;
 
                 return gpu;

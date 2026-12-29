@@ -490,7 +490,7 @@ public sealed class GpuMaterialsTests
     {
         Log log = run.Get<Log>();
         RenderGraph graph = new(new RenderState(log), log);
-        GpuResources resources = new(api, run.Get<Threads>(), graph);
+        GpuResources resources = new(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
         Assets assets = run.Get<Assets>();
         textures = new GpuTextures(assets, resources, new TextureSettings(log), log);
 

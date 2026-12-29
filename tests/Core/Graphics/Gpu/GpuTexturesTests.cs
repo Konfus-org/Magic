@@ -63,7 +63,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         Log log = run.Get<Log>();
         RenderGraph graph = new(new RenderState(log), log);
-        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
         GpuTextures textures = new(run.Get<Assets>(), gpu, new TextureSettings(log), log);
         Settle(run, textures, CreateParam(WallId));
 
@@ -138,7 +138,7 @@ public sealed class GpuTexturesTests
         using TestRun run = CreateRun();
         Log log = run.Get<Log>();
         RenderGraph graph = new(new RenderState(log), log);
-        GpuResources gpu = new(api, run.Get<Threads>(), graph);
+        GpuResources gpu = new(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
         GpuTextures textures = new(run.Get<Assets>(), gpu, new TextureSettings(log), log);
         Settle(run, textures, CreateParam(WallId));
         run.WriteAsset<Texture>("Wall.tex", WallId, "ponmlkjihgfedcba");

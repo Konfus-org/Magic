@@ -2,6 +2,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
+using Magic.Debugging;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
@@ -22,7 +23,7 @@ namespace Magic.Graphics;
 /// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
 /// Call members on the render thread, unless a member says otherwise.
 /// </remarks>
-internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph)
+internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph, Metrics metrics)
 {
     /// <summary>
     /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unused
@@ -48,10 +49,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
 
-    // What was uploaded into each named buffer and texture, by its heap id.
-    private readonly Dictionary<uint, Uploads> _bufferUploads = [];
+    // Each buffer and texture that this made, by its heap id: its name, and whether an upload went into it.
+    private readonly Dictionary<uint, Made> _madeBuffers = [];
 
-    private readonly Dictionary<uint, Uploads> _textureUploads = [];
+    private readonly Dictionary<uint, Made> _madeTextures = [];
 
     // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the
     // next.
@@ -77,9 +78,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The frame of the last flush of each view alone, by the index of the view. It grows to the most views flushed.
     private ulong[] _viewFlushFrames = [];
 
-    // The count of the flushes, for the query.
-    private int _flushes;
-
     // Whether a step of the frame in record asked for a shader that is built for the first time.
     private bool _asksBuildingShader;
 
@@ -104,11 +102,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // The count of the frames presented in which each step could ask for what it keeps.
     private ulong _askFrame;
-
-    // The uploads of the frame that records now and of the frame before it: their count and their bytes.
-    private (int Count, long Bytes) _staged;
-
-    private (int Count, long Bytes) _stagedBefore;
 
     /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
@@ -318,11 +311,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// again. A buffer that only changed its size keeps its contents and its uploads
     /// (<see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>).
     /// </remarks>
-    public bool IsUploaded(GpuBuffer buffer) =>
-        _bufferUploads.TryGetValue(buffer.Id, out Uploads uploads) && uploads.Bytes > 0;
+    public bool IsUploaded(GpuBuffer buffer) => _madeBuffers.TryGetValue(buffer.Id, out Made made) && made.IsUploaded;
 
     /// <summary>
-    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query resources</c>.
+    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query metrics</c>.
     /// </summary>
     /// <remarks>
     /// A pool, such as the vertices of the meshes, keeps its buffer while a part of it is in use, so the size of the
@@ -330,11 +322,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// </remarks>
     public void ReportUse(GpuBuffer pool, long usedBytes)
     {
-        ref Uploads into = ref CollectionsMarshal.GetValueRefOrNullRef(_bufferUploads, pool.Id);
-        if (Unsafe.IsNullRef(ref into) || into.UsedBytes == usedBytes)
-            return;
-
-        into = into with { UsedBytes = usedBytes };
+        if (_madeBuffers.TryGetValue(pool.Id, out Made made))
+            metrics.GpuPoolUsages.Record(usedBytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, made.Name));
     }
 
     // Gives what an ask made, or tells the frame why its step lacks it.
@@ -375,7 +364,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         Result<GpuTexture> created = api.CreateTexture(description);
         if (created.Ok)
-            _textureUploads[created.Value.Id] = new Uploads(description.Name);
+            _madeTextures[created.Value.Id] = new Made(description.Name);
 
         return created;
     }
@@ -386,7 +375,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     internal void Destroy(GpuTexture texture)
     {
         api.Destroy(texture);
-        _textureUploads.Remove(texture.Id);
+        _madeTextures.Remove(texture.Id);
         _fills.Remove(texture.Id);
     }
 
@@ -505,7 +494,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy, or tells the
     // failure when there is no room.
-    internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_bufferUploads, to.Id, bytes);
+    internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
 
     // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does
     // not stop the step that runs. The world's textures and meshes keep what was not sent and send it in a later frame,
@@ -517,7 +506,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             return [];
 
         int bytes = rows * Unsafe.SizeOf<T>();
-        GpuUpload upload = Stage(_bufferUploads, to.Id, bytes);
+        GpuUpload upload = Stage(_madeBuffers, to.Id, bytes);
         if (upload.Buffer.IsNone)
         {
             frame.FailUpload(isAlone);
@@ -533,7 +522,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     internal bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level, bool isAlone)
     {
-        GpuUpload upload = Stage(_textureUploads, to.Id, pixels.Length);
+        GpuUpload upload = Stage(_madeTextures, to.Id, pixels.Length);
         if (upload.Buffer.IsNone)
         {
             frame.FailUpload(isAlone);
@@ -570,7 +559,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
     /// <summary>
-    /// Describes what Core keeps on the GPU: the count of the named resources, the uploads and the histories.
+    /// Describes what Core keeps on the GPU: the count of the named resources, the histories and the kept resources.
     /// </summary>
     /// <remarks>
     /// Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
@@ -603,7 +592,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         }
 
         _flushFrame = Frame;
-        _flushes++;
+        metrics.GpuFlushes.Add(1);
     }
 
     /// <summary>
@@ -642,8 +631,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         KeepWrites(commands, isLeftOut);
         Volatile.Write(ref _isBuildingShaders, _asksBuildingShader || IsBuildingLeftOut(commands, isLeftOut));
         _asksBuildingShader = false;
-        _stagedBefore = _staged;
-        _staged = default;
         Frame++;
         if (Interlocked.Exchange(ref _isFlushAsked, false) || TakeRebuilt())
             Flush();
@@ -666,16 +653,12 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
 
     // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
-    // the uploads of the last frame, for each resource that got an upload, the bytes of all of them, the bytes in the
-    // last frame, and for a pool the bytes of it that are in use, and for each history, whether the last frame wrote
-    // it, so that the next frame can read it.
+    // for each history, whether the last frame wrote it, so that the next frame can read it, and for each kept
+    // resource, whether its step must make it again.
     private JsonObject Describe()
     {
-        JsonObject uploads = [];
         JsonObject histories = [];
         JsonObject kept = [];
-        Add(uploads, _bufferUploads);
-        Add(uploads, _textureUploads);
         foreach (History history in _histories.Values)
         {
             // The last frame wrote one of the two, and which one depends on where the swap is.
@@ -696,35 +679,12 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         return new JsonObject
         {
-            ["textures"] = _textureUploads.Count,
-            ["buffers"] = _bufferUploads.Count,
+            ["textures"] = _madeTextures.Count,
+            ["buffers"] = _madeBuffers.Count,
             ["samplers"] = _samplers.Count,
-            ["frameUploads"] = _stagedBefore.Count,
-            ["frameUploadBytes"] = _stagedBefore.Bytes,
-            ["uploads"] = uploads,
             ["histories"] = histories,
             ["kept"] = kept,
-            ["flushes"] = _flushes,
         };
-
-        void Add(JsonObject into, Dictionary<uint, Uploads> from)
-        {
-            foreach (Uploads got in from.Values)
-            {
-                if (got.Bytes == 0)
-                    continue;
-
-                JsonObject resource = new()
-                {
-                    ["bytes"] = got.Bytes,
-                    ["frameBytes"] = got.Frame + 1 == Frame ? got.FrameBytes : 0,
-                };
-                if (got.UsedBytes >= 0)
-                    resource["usedBytes"] = got.UsedBytes;
-
-                into[got.Name] = resource;
-            }
-        }
     }
 
     // Whether a pass that ran wrote the texture of a history in the frame before, with no flush after it.
@@ -954,7 +914,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         api.Copy(named.Made, created.Value, Math.Min(named.Description.Bytes, description.Bytes));
         // The new buffer holds what the old one got, so its uploads carry over, and what it holds as a kept buffer.
-        _bufferUploads[created.Value.Id] = _bufferUploads[named.Made.Id];
+        _madeBuffers[created.Value.Id] = _madeBuffers[named.Made.Id];
         if (_bufferFills.TryGetValue(named.Made.Id, out Fill fill))
             _bufferFills[created.Value.Id] = fill;
 
@@ -1019,7 +979,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         Result<GpuBuffer> created = api.CreateBuffer(description);
         if (created.Ok)
-            _bufferUploads[created.Value.Id] = new Uploads(description.Name);
+            _madeBuffers[created.Value.Id] = new Made(description.Name);
 
         return created;
     }
@@ -1027,27 +987,27 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     private void Destroy(GpuBuffer buffer)
     {
         api.Destroy(buffer);
-        _bufferUploads.Remove(buffer.Id);
+        _madeBuffers.Remove(buffer.Id);
         _bufferFills.Remove(buffer.Id);
     }
 
-    // Gets room in the frame's staging ring, and adds the bytes to what the resource got. A resource without a name
-    // here, such as a transient texture, is not counted by name.
-    private GpuUpload Stage(Dictionary<uint, Uploads> uploads, uint id, int bytes)
+    // Gets room in the frame's staging ring, and counts the bytes for the resource. A resource that this did not
+    // make, such as a transient texture, has no name here.
+    private GpuUpload Stage(Dictionary<uint, Made> made, uint id, int bytes)
     {
         GpuUpload upload = api.BeginUpload(bytes);
         if (upload.Buffer.IsNone)
             return upload;
 
-        _staged = (_staged.Count + 1, _staged.Bytes + bytes);
-        ref Uploads into = ref CollectionsMarshal.GetValueRefOrNullRef(uploads, id);
-        if (Unsafe.IsNullRef(ref into))
-            return upload;
+        string name = "Transient";
+        ref Made into = ref CollectionsMarshal.GetValueRefOrNullRef(made, id);
+        if (!Unsafe.IsNullRef(ref into))
+        {
+            into = into with { IsUploaded = true };
+            name = into.Name;
+        }
 
-        if (into.Frame != Frame)
-            into = into with { Frame = Frame, FrameBytes = 0 };
-
-        into = into with { Bytes = into.Bytes + bytes, FrameBytes = into.FrameBytes + bytes };
+        metrics.GpuUploadSizes.Add(bytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, name));
 
         return upload;
     }
@@ -1081,15 +1041,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         ulong Asked
     );
 
-    // What a named resource got since it was made: the bytes of all its uploads, the bytes of those of the last
-    // frame that uploaded into it, and for a pool the bytes of it that are in use, else -1.
-    private readonly record struct Uploads(
-        string Name,
-        long Bytes = 0,
-        ulong Frame = 0,
-        long FrameBytes = 0,
-        long UsedBytes = -1
-    );
+    private readonly record struct Made(string Name, bool IsUploaded = false);
 
     // Holds what a kept resource is made from, so that the value is compared and set with no boxing.
     private sealed class MadeFrom<T>

@@ -14,6 +14,9 @@ namespace Magic.Testing;
 /// </summary>
 public static class TestGpu
 {
+    // The meters of the resources that a test makes with no run. They last for the process, because no run ends them.
+    private static readonly Metrics _metrics = new();
+
     /// <summary>
     /// The frame of the render thread at the time <paramref name="sec"/>, with the index <paramref name="index"/>.
     /// </summary>
@@ -38,12 +41,12 @@ public static class TestGpu
     {
         Log log = new(new FakeTime());
         RenderGraph graph = new(new RenderState(log), log);
-        graph.Gpu = new GpuResources(api, new Threads(log), graph);
+        graph.Gpu = new GpuResources(api, new Threads(log), graph, _metrics);
 
         return graph;
     }
 
     // The resources that api gives, for a part that takes no graph.
     internal static GpuResources CreateResources(IGraphicsApi api, Threads threads, Log log) =>
-        new(api, threads, new RenderGraph(new RenderState(log), log));
+        new(api, threads, new RenderGraph(new RenderState(log), log), _metrics);
 }
