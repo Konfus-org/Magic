@@ -9,7 +9,7 @@ using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Host.Tests.Development;
+namespace Magic.Tests.Development;
 
 /// <summary>
 /// The code of the gems of one run: what each registration gives, and what the next run gets after a build.

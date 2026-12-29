@@ -1,4 +1,4 @@
-namespace Magic.Host.Tests.Development;
+namespace Magic.Tests.Development;
 
 /// <summary>
 /// Whether the garbage collector takes the code that a run unloaded.

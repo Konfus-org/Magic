@@ -8,7 +8,7 @@ using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Host.Tests.Development;
+namespace Magic.Tests.Development;
 
 /// <summary>
 /// The code of one gem: loaded from its file, and unloaded when the run ends, so that the next run loads what a build

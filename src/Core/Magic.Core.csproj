@@ -11,8 +11,6 @@
     <InternalsVisibleTo Include="Magic" />
     <!-- The tests drive the render steps' order directly. -->
     <InternalsVisibleTo Include="Core.Tests" />
-    <!-- The tests of the host make a registered gem, which the host orders. -->
-    <InternalsVisibleTo Include="Host.Tests" />
     <!-- The test support makes Core's objects for the test of a gem, which cannot make them. -->
     <InternalsVisibleTo Include="Testing" />
   </ItemGroup>

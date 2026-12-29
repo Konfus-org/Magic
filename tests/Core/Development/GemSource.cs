@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
 
-namespace Magic.Host.Tests.Development;
+namespace Magic.Tests.Development;
 
 /// <summary>
 /// The source of a small gem with a public class <c>Part</c>, compiled in memory with the entry that the build writes.

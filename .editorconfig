@@ -287,3 +287,8 @@ dotnet_diagnostic.CA1028.severity = none
 dotnet_diagnostic.CA1724.severity = none
 # Data structs keep their public fields (CODESTANDARDS State), so an ECS component's can be written through a span.
 dotnet_code_quality.CA1051.exclude_structs = true
+
+# The development loader is the one part of Core that finds and loads code at run time: the code of the gems of a
+# project, new on each run. The ban of reflection (BannedSymbols.Reflection.txt) holds for the rest of Core.
+[src/Core/Development/*.cs]
+dotnet_diagnostic.RS0030.severity = none

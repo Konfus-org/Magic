@@ -1,7 +1,7 @@
 using Magic.Development;
 using Xunit;
 
-namespace Magic.Host.Tests.Development;
+namespace Magic.Tests.Development;
 
 /// <summary>
 /// The native libraries that the code of the gems shares.

@@ -2,7 +2,7 @@ using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
 
-namespace Magic.Host.Tests;
+namespace Magic.Tests.Worlds;
 
 /// <summary>
 /// The frames of a thread, with their index and their times.

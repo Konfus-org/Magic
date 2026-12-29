@@ -4,6 +4,7 @@ using System.Linq;
 using Magic.CLI;
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
+using Magic.Development;
 using Magic.Events;
 using Magic.Gem;
 using Magic.Graphics;
@@ -35,7 +36,7 @@ public sealed class App : Disposable
     // How long the platform thread waits between its turns when no platform gem waits on the OS.
     private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
 
-    private readonly IGemLoader _gemLoader;
+    private readonly GemLoader _gemLoader;
 
     private readonly TimeProvider _time;
 
@@ -71,7 +72,7 @@ public sealed class App : Disposable
 
     internal App(string[] commandLine, AppContext context)
     {
-        _gemLoader = context.GemLoader;
+        _gemLoader = new GemLoader(context.Files, context.Folders, context.Gems);
         _time = context.Time;
         _log = new Log(_time);
         _settings = new Settings(this, context.Files, context.Folders, context.IsDebug, _log);

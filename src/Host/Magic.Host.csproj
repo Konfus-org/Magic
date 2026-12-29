@@ -1,20 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Magic: the executable that reads the command line, loads a project and runs it on Core. -->
+  <!-- Magic: the executable. It makes the app of Core with the command line, and runs it. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>Magic</AssemblyName>
     <RootNamespace>Magic</RootNamespace>
     <!-- Magic's version; CI adds the run's number as the patch. -->
     <VersionPrefix>0.1</VersionPrefix>
-    <!-- The development loader finds and loads the gems' code at run time. -->
-    <MagicBansReflection>false</MagicBansReflection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- The tests make the host's own parts, such as the frame clock. -->
-    <InternalsVisibleTo Include="Host.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />

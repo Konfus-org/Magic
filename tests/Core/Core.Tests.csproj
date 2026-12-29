@@ -5,9 +5,11 @@
     <RootNamespace>Magic.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- The tests are in no program, and they look into types to check them. -->
+    <!-- The tests are in no program, and they look into types to check them. The tests of the development loader
+         load the code that they compile, and unload it. -->
     <MagicBansReflection>false</MagicBansReflection>
-    <!-- For the text of a native library. -->
+    <!-- For the text of a native library, and for the compiler, which reads its references where the runtime has
+         them in memory. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>Exe</OutputType>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
@@ -15,6 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- Compiles the small gems that the tests of the development loader load. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" />
