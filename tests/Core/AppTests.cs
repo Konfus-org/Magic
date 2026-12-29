@@ -40,7 +40,7 @@ public sealed class AppTests
 
         app.Restart();
 
-        Assert.False(app.Services.Get<AppExit>().IsExiting);
+        Assert.False(app.IsExiting);
     }
 
     [Fact]

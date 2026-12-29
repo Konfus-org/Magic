@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
 using Magic.CLI;
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
@@ -44,13 +47,24 @@ public sealed class App : Disposable
 
     private readonly ITerminal _terminal;
 
-    private readonly AppExit _exit;
-
     // Canceled when the run ends. Each run gets a new one.
     private CancellationTokenSource _lifetime;
 
     // The owner asks for a restart from its own thread, while the game thread can be making the next run's lifetime.
     private readonly Lock _lifetimeLock = new();
+
+    // Canceled when the process exits: after Exit, once no Critical is open. That also ends the Lifetime of each run.
+    private readonly CancellationTokenSource _exiting;
+
+    // Each open Critical, written whole. With _isExitAsked, under _criticalLock.
+    private ImmutableArray<Critical> _critical = [];
+
+    private bool _isExitAsked;
+
+    private readonly Lock _criticalLock = new();
+
+    // After Exit, fires at the next time limit of an open Critical.
+    private readonly ITimer _criticalLimit;
 
     // True when the command line had an answer to print, such as the help.
     private readonly bool _isCommandLineAnswered;
@@ -64,9 +78,17 @@ public sealed class App : Disposable
         _commands = new Commands(context.Files, _log);
 
         // An exit ends the lifetime of each run.
-        _exit = Track(new AppExit(_time, _log));
-        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exit.Token);
+        _exiting = Track(new CancellationTokenSource());
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         Track(() => _lifetime.Dispose());
+        _criticalLimit = Track(
+            _time.CreateTimer(
+                _ => WaitForCriticalCompletionOrTimeout(),
+                null,
+                Timeout.InfiniteTimeSpan,
+                Timeout.InfiniteTimeSpan
+            )
+        );
 
         // The terminal is tracked last, so it ends first.
         _terminal = context.Terminal ?? new Terminal(this, _log);
@@ -82,7 +104,6 @@ public sealed class App : Disposable
         Services.Add(_settings);
         Services.Add(_commands);
         Services.Add(_terminal);
-        Services.Add(_exit);
 
         // The command line that the process starts with runs as the CLI runs a line: open and a project, with the
         // options that say how the process runs.
@@ -182,6 +203,9 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
+    // True after the exit: the process ends when the run ends.
+    internal bool IsExiting => _exiting.IsCancellationRequested;
+
     // What outlasts a run, and during a run also each part of Core and of a gem.
     internal Services Services { get; } = new();
 
@@ -201,7 +225,23 @@ public sealed class App : Disposable
     /// <remarks>
     /// While a <see cref="Critical"/> is open, the exit waits until the last one ends or passes its time limit.
     /// </remarks>
-    public void Exit() => _exit.Ask();
+    public void Exit()
+    {
+        lock (_criticalLock)
+        {
+            if (_critical.Length > 0 && !_isExitAsked)
+            {
+                _log.Info(
+                    $"Exits when {string.Join(" and ", _critical.Select(critical => critical.Name))} finishes.",
+                    onScreen: true
+                );
+            }
+
+            _isExitAsked = true;
+        }
+
+        WaitForCriticalCompletionOrTimeout();
+    }
 
     /// <summary>
     /// Ends the run.
@@ -213,6 +253,29 @@ public sealed class App : Disposable
     {
         lock (_lifetimeLock)
             _lifetime.Cancel();
+    }
+
+    // A Critical starts: an exit waits for it, up to its limit from now.
+    internal void StartCritical(Critical critical)
+    {
+        critical.StartedTimestamp = _time.GetTimestamp();
+        lock (_criticalLock)
+        {
+            _critical = _critical.Add(critical);
+        }
+
+        WaitForCriticalCompletionOrTimeout();
+    }
+
+    // A Critical ends: the exit that waits for it goes on once no other is open.
+    internal void EndCritical(Critical critical)
+    {
+        lock (_criticalLock)
+        {
+            _critical = _critical.Remove(critical);
+        }
+
+        WaitForCriticalCompletionOrTimeout();
     }
 
     // Plays the project, each run all new, until the process exits. A restart, another project or another mode ends
@@ -246,7 +309,7 @@ public sealed class App : Disposable
             Play(savedWorld);
 
             // The world is saved while the gems are still whole.
-            _log.Info($"Closing {project.Name} and {(_exit.IsExiting ? "exiting" : "restarting")}.");
+            _log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
             savedWorld = IsNext(project) ? Services.Get<World>().StartSaveAsync() : null;
 
             // A change of the project from here on ends the next run, which then plays the new project.
@@ -260,13 +323,13 @@ public sealed class App : Disposable
         lock (_lifetimeLock)
         {
             _lifetime.Dispose();
-            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exit.Token);
+            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
         }
     }
 
     // Whether the next run is project again, so that it takes up the world of this run. After an error that ends the
     // process, no run is next.
-    internal bool IsNext(Project project) => !_exit.IsExiting && Project == project && !_log.HasFatalError;
+    internal bool IsNext(Project project) => !IsExiting && Project == project && !_log.HasFatalError;
 
     // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
     private static void RunFixedSteps(Gems gems, in Frame frame, ref double owedSec, ref double fixedSec)
@@ -298,7 +361,7 @@ public sealed class App : Disposable
         if (Project is null)
             return _log.ErrorCount == 0 ? 0 : 1;
 
-        return _exit.IsExiting ? 0 : null;
+        return IsExiting ? 0 : null;
     }
 
     // One run, until its lifetime ends. The world starts as the last run saved it, or from the entry point of the
@@ -435,5 +498,46 @@ public sealed class App : Disposable
             gems.Render(frame);
             frames.MarkDrawn();
         }
+    }
+
+    // After Exit: stops the wait for each open Critical past its time limit, with a warning. Then exits when none is
+    // open, else looks again at the next limit.
+    private void WaitForCriticalCompletionOrTimeout()
+    {
+        lock (_criticalLock)
+        {
+            if (!_isExitAsked || IsExiting)
+                return;
+
+            long now = _time.GetTimestamp();
+            TimeSpan next = TimeSpan.MaxValue;
+            foreach (Critical critical in _critical)
+            {
+                TimeSpan left = critical.Limit - _time.GetElapsedTime(critical.StartedTimestamp, now);
+                if (left > TimeSpan.Zero)
+                {
+                    next = left < next ? left : next;
+
+                    continue;
+                }
+
+                _log.Warn(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Exits before {critical.Name} finishes: it is open longer than {critical.Limit.TotalSeconds} s."
+                    )
+                );
+                _critical = _critical.Remove(critical);
+            }
+
+            if (_critical.Length > 0)
+            {
+                _criticalLimit.Change(next, Timeout.InfiniteTimeSpan);
+
+                return;
+            }
+        }
+
+        _exiting.Cancel();
     }
 }
