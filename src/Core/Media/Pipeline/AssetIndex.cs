@@ -211,10 +211,7 @@ internal sealed record AssetIndex
             return Result.Failure($"{file} is under no asset directory of this run.");
 
         ulong id =
-            ById.Values.Where(indexed =>
-                    directory.FindFile(indexed.Path) is { } held
-                    && ToSlashes(indexed.File).Equals(ToSlashes(held), StringComparison.OrdinalIgnoreCase)
-                )
+            ById.Values.Where(indexed => FindDirectory(indexed.File) == directory)
                 .Select(indexed => indexed.Id)
                 .DefaultIfEmpty()
                 .Max() + 1;
@@ -328,8 +325,6 @@ internal sealed record AssetIndex
             defaults.TryAdd(file.Type, file);
         }
     }
-
-    private static string ToSlashes(string path) => path.Replace('\\', '/');
 
     // Materials/Default for Materials/Default.mat.
     private static string RemoveExtension(string path)

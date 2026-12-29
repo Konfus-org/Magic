@@ -232,6 +232,15 @@ public sealed class AssetCache
         }
     }
 
+    // Waits a short time for the writes in progress, which are the ends of the lanes: a write that the run leaves
+    // half done is a temporary file that the next run ignores, and the wait keeps the entries that are nearly written.
+    [SuppressMessage(
+        "Usage",
+        "VSTHRD002:Avoid problematic synchronous waits",
+        Justification = "The host ends the run on its own thread, with no context to deadlock, and waits at most 5 s."
+    )]
+    internal void WaitForWrites() => _ = Task.WhenAll(_laneEnds).Wait(TimeSpan.FromSeconds(5));
+
     private static string GetEntryFile<T>(string folder, ulong key) =>
         IFileSystem.Combine(folder, typeof(T).Name, key.ToString(CultureInfo.InvariantCulture));
 

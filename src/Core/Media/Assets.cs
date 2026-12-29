@@ -60,9 +60,6 @@ public sealed class Assets : Disposable
     /// </summary>
     private const string BuiltInRoot = "Magic";
 
-    // The .meta settings of a file that has none.
-    private static readonly JsonElement _noSettings = JsonElement.Parse("{}");
-
     // Held only to swap Index, Loads and Parts: never across a wait, a file read or an importer.
     private readonly Lock _gate = new();
 
@@ -87,9 +84,6 @@ public sealed class Assets : Disposable
     private readonly Lock _indexing = new();
 
     private readonly SourceVersions _versions;
-
-    // The cache writes in progress, which Dispose waits for.
-    private readonly ConcurrentDictionary<Task, byte> _writes = new();
 
     private readonly EventCoordinator _events;
 
@@ -422,30 +416,22 @@ public sealed class Assets : Disposable
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        AssetIndex index = Index;
-        if (index.ByPath.TryGetValue(path, out IndexedFile? file))
-            return BakeAsync([file], progress, cancel);
-
-        // The files in the folder and in every folder under it.
-        string folder = path.TrimEnd('/');
-        List<IndexedFile> under = [];
-        foreach ((string indexed, ImmutableArray<string> files) in index.ByFolder)
-        {
-            bool isUnder =
-                indexed.Equals(folder, StringComparison.OrdinalIgnoreCase)
-                || indexed.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-            if (isUnder)
-                under.AddRange(files.Select(held => index.ByPath[held]));
-        }
-
-        if (under.Count == 0)
+        string folder = path.TrimEnd('/') + "/";
+        IndexedFile[] found =
+        [
+            .. Index.ByPath.Values.Where(file =>
+                file.Path.Equals(path, StringComparison.OrdinalIgnoreCase)
+                || file.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+            ),
+        ];
+        if (found.Length == 0)
         {
             return Task.FromResult<Result<ImmutableArray<ulong>>>(
                 Result.Failure($"no asset is at {path}, and no folder of assets.")
             );
         }
 
-        return BakeAsync(under, progress, cancel);
+        return BakeAsync(found, progress, cancel);
     }
 
     /// <summary>
@@ -801,7 +787,7 @@ public sealed class Assets : Disposable
 
         // A write that the run leaves half done is a temporary file that the next run ignores; a short wait keeps the
         // entries that are nearly written.
-        WaitForWrites();
+        _assetCache.WaitForWrites();
     }
 
     private static Result<IndexedFile> FindDefaultOfType(AssetIndex index, string type, string builtIn) =>
@@ -822,32 +808,6 @@ public sealed class Assets : Disposable
             ?.Type;
 
     private static Made Fail(string error) => new(Result.Failure(error), 0);
-
-    // Takes out of loads each entry whose file the index had before and has not now, and adds its waiters to told and
-    // its path to unloaded. Under _gate.
-    private static AssetLoads RemoveGone(
-        AssetLoads loads,
-        AssetIndex before,
-        AssetIndex now,
-        List<(TaskCompletionSource<Made> Waiter, Made Gone)> told,
-        List<string> unloaded
-    )
-    {
-        foreach ((ulong id, AssetEntry entry) in loads.Entries)
-        {
-            if (now.ById.ContainsKey(id) || !before.ById.TryGetValue(id, out IndexedFile? file))
-                continue;
-
-            Made gone = Fail($"{file.Path} is gone.");
-            if (entry.Landing is { } waiter)
-                told.Add((waiter, gone));
-
-            unloaded.Add(file.Path);
-            loads = loads with { Entries = loads.Entries.Remove(id) };
-        }
-
-        return loads;
-    }
 
     // What names a generated asset after its source: the tag, when its generator has one, and the name.
     private static string GetGeneratedName(string tag, string name) => tag.Length == 0 ? name : $"{tag}/{name}";
@@ -925,7 +885,7 @@ public sealed class Assets : Disposable
         int importerVersion = reader.Version;
 
         // The handles that the import reads and the assets that it finds: what the asset depends on.
-        HandleRecord handles = _handles.Start();
+        ConcurrentQueue<ulong> handles = _handles.Start();
 
         // The version of a file that did not change is known without reading it.
         long start = _metrics.AssetLoadDurations.Start(_time);
@@ -966,7 +926,7 @@ public sealed class Assets : Disposable
         await RunGeneratorsAsync(id, version, imported.Value, cancel).ConfigureAwait(false);
         RecordPhase(start, typeName, "generate");
 
-        return new Made(Result.Success<object>(imported.Value), version, handles.Ids);
+        return new Made(Result.Success<object>(imported.Value), version, [.. handles]);
 
         async Task<Result<T>> ImportAsync()
         {
@@ -994,7 +954,7 @@ public sealed class Assets : Disposable
     private Result<object?> ReadImport<T>(JsonElement settings)
         where T : IAsset<T>
     {
-        bool isSet = settings.ValueKind == JsonValueKind.Object && settings.GetPropertyCount() > 0;
+        bool isSet = settings.GetPropertyCount() > 0;
         if (T.ImportSettings is not { } type)
         {
             return isSet
@@ -1002,7 +962,7 @@ public sealed class Assets : Disposable
                 : Result.Success<object?>(null);
         }
 
-        Result<object> read = _json.Read(isSet ? settings : _noSettings, type);
+        Result<object> read = _json.Read(settings, type);
         if (read.Ok)
             return Result.Success<object?>(read.Value);
 
@@ -1041,7 +1001,21 @@ public sealed class Assets : Disposable
             lock (_gate)
             {
                 now = KeepGenerated(now);
-                AssetLoads loads = RemoveGone(Loads, before, now, told, unloaded);
+
+                // Each entry whose file is gone leaves, and its waiters hear it.
+                AssetLoads loads = Loads;
+                foreach ((ulong id, AssetEntry entry) in loads.Entries)
+                {
+                    if (now.ById.ContainsKey(id) || !before.ById.TryGetValue(id, out IndexedFile? gone))
+                        continue;
+
+                    if (entry.Landing is { } waiter)
+                        told.Add((waiter, Fail($"{gone.Path} is gone.")));
+
+                    unloaded.Add(gone.Path);
+                    loads = loads with { Entries = loads.Entries.Remove(id) };
+                }
+
                 HashSet<ulong> changed = AssetIndex.Diff(before, now, touched);
                 changed.UnionWith(loads.GetListers(touched));
                 HashSet<ulong> reload = [.. changed, .. loads.GetMadeFromThese(changed)];
@@ -1207,35 +1181,6 @@ public sealed class Assets : Disposable
             : Result.Failure(loaded.Error);
     }
 
-    // Keeps a cache write until it ends, so that Dispose can wait for it.
-    private void KeepWriting(Task write)
-    {
-        _ = _writes.TryAdd(write, 0);
-        FinishAsync(write).FireAndForget(_log);
-
-        async Task FinishAsync(Task task)
-        {
-            try
-            {
-                await task.ConfigureAwait(false);
-            }
-            finally
-            {
-                _ = _writes.TryRemove(task, out _);
-            }
-        }
-    }
-
-    [SuppressMessage(
-        "Usage",
-        "VSTHRD002:Avoid problematic synchronous waits",
-        Justification = "The host ends the run on its own thread, with no context to deadlock, and waits at most 5 s."
-    )]
-    private void WaitForWrites() =>
-        _ = Task.WhenAll(_writes.Keys)
-            .ContinueWith(static _ => { }, TaskScheduler.Default)
-            .Wait(TimeSpan.FromSeconds(5));
-
     // What the cache holds of asset id at version in format; else what create gives, which goes to the cache as the
     // caller goes on. With no format, it is what create gives.
     private async Task<Result<T>> ReadCachedOrCreateAsync<T>(
@@ -1258,7 +1203,7 @@ public sealed class Assets : Disposable
 
         Result<T> made = await create().ConfigureAwait(false);
         if (made.Ok)
-            KeepWriting(_assetCache.WriteAsync(id, version, made.Value, format, CancellationToken.None));
+            _assetCache.WriteAsync(id, version, made.Value, format, CancellationToken.None).FireAndForget(_log);
 
         return made;
     }
@@ -1524,7 +1469,8 @@ public sealed class Assets : Disposable
                 {
                     Stage = AssetStage.Loading,
                     IsStale = false,
-                    DependsOn = [],
+                    MadeFrom = [],
+                    Handles = [],
                     Folders = [],
                     Progress = null,
                 }

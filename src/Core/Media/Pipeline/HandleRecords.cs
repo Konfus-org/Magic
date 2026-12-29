@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Collections.Concurrent;
 using Magic.Files;
 
 namespace Magic.Media.Pipeline;
@@ -13,18 +13,16 @@ namespace Magic.Media.Pipeline;
 /// </remarks>
 internal sealed class HandleRecords
 {
-    private readonly AsyncLocal<HandleRecord?> _current = new();
+    private readonly AsyncLocal<ConcurrentQueue<ulong>?> _current = new();
 
     /// <summary>
-    /// Starts the record of the import that runs in the calling flow.
+    /// Starts the record of the import that runs in the calling flow: the id of each asset that the import names, each
+    /// <see cref="AssetHandle{T}"/> that its JSON reads hold and each asset that it finds by path.
     /// </summary>
-    public HandleRecord Start()
-    {
-        HandleRecord started = new();
-        _current.Value = started;
-
-        return started;
-    }
+    /// <remarks>
+    /// An asset that the import names two times is in it two times.
+    /// </remarks>
+    public ConcurrentQueue<ulong> Start() => _current.Value = new();
 
     /// <summary>
     /// Adds <paramref name="id"/> to the record of the import that runs, when one does.
@@ -35,39 +33,6 @@ internal sealed class HandleRecords
     public void Add(ulong id)
     {
         if (id != 0)
-            _current.Value?.Add(id);
-    }
-}
-
-/// <summary>
-/// The ids of the assets that one import names: each <see cref="AssetHandle{T}"/> that its JSON reads hold, and each
-/// asset that it finds by path.
-/// </summary>
-internal sealed class HandleRecord
-{
-    private readonly Lock _lock = new();
-
-    private readonly HashSet<ulong> _ids = [];
-
-    /// <summary>
-    /// The ids recorded so far.
-    /// </summary>
-    public ImmutableArray<ulong> Ids
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _ids];
-            }
-        }
-    }
-
-    public void Add(ulong id)
-    {
-        lock (_lock)
-        {
-            _ids.Add(id);
-        }
+            _current.Value?.Enqueue(id);
     }
 }
