@@ -859,19 +859,14 @@ public sealed class World : Disposable, IWorldSettings
         {
             foreach (ref readonly ScriptContainer scripts in chunk.First)
             {
-                AddValues(in scripts, held);
+                foreach (ScriptSlot slot in scripts)
+                {
+                    held.Add(slot.Values);
+                }
             }
         }
 
         ScriptValueSets.FreeUnheld(held);
-
-        static void AddValues(in ScriptContainer scripts, HashSet<ScriptValues> held)
-        {
-            foreach (ScriptSlot slot in scripts)
-            {
-                held.Add(slot.Values);
-            }
-        }
     }
 
     private void RunSaveHooks()
@@ -1167,7 +1162,11 @@ public sealed class World : Disposable, IWorldSettings
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
         foreach (EcsChunk<Owner> chunk in Entities.Query<Owner>())
         {
-            AddOwned(chunk, domain, leaving);
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                if (chunk.First[i].Domain == domain)
+                    leaving.Add(chunk.Entities[i]);
+            }
         }
 
         foreach (Entity entity in leaving)
@@ -1183,15 +1182,6 @@ public sealed class World : Disposable, IWorldSettings
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
         _log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
-
-        static void AddOwned(EcsChunk<Owner> chunk, AssetHandle<Domain> domain, List<Entity> owned)
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                if (chunk.First[i].Domain == domain)
-                    owned.Add(chunk.Entities[i]);
-            }
-        }
     }
 
     // Gives the entities that were spawned from the prefab what changed in its file. A field that the game changed keeps
@@ -1379,12 +1369,10 @@ public sealed class World : Disposable, IWorldSettings
             .SelectMany(entity => entity.OfType<Transform>())
             .Cast<Transform?>()
             .FirstOrDefault();
-        if (spawn is not { } at)
-        {
+        if (spawn is null)
             _log.Warn($"{GetName(domain)} has no entity tagged spawn, so the player is put at its origin.");
 
-            return AddSpawn(prefab, loaded.Value, new Transform());
-        }
+        Transform at = spawn ?? new Transform();
 
         return AddSpawn(prefab, loaded.Value, new Transform { Position = at.Position, Rotation = at.Rotation });
     }

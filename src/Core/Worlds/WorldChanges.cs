@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -167,12 +168,7 @@ public sealed record WorldChanges(
             );
         }
 
-        foreach (IReadOnlyDictionary<string, IComponent> components in Added.Values)
-        {
-            entities.Add([.. components.Values]);
-        }
-
-        foreach (IReadOnlyDictionary<string, IComponent> components in Made)
+        foreach (IReadOnlyDictionary<string, IComponent> components in Added.Values.Concat(Made))
         {
             entities.Add([.. components.Values]);
         }
