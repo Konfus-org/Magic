@@ -179,7 +179,7 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
-    /// Opens the first domain of the project, as the host does when a run starts, and runs frames until it is open.
+    /// Opens the first domain of the project, as the app does when a run starts, and runs frames until it is open.
     /// </summary>
     public void StartWorld()
     {
@@ -188,7 +188,7 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
-    /// Starts the world from what the last run saved in <paramref name="restorePoint"/>, as the host does after a
+    /// Starts the world from what the last run saved in <paramref name="restorePoint"/>, as the app does after a
     /// restart, and runs frames until it is open.
     /// </summary>
     public void RestartWorld(Result<byte[]> restorePoint)
@@ -238,7 +238,7 @@ public sealed class TestRun : Disposable
 
             Pump();
 
-            // As the host does when a frame starts, so that a load of the world goes on.
+            // As the game thread does when a frame starts, so that a load of the world goes on.
             Get<World>().Pump();
             Frame next = CreateNextFrame();
             Update(next);
@@ -343,7 +343,7 @@ public sealed class TestRun : Disposable
         }
     }
 
-    // A gem as the host finds it. Its parts are what register gives, and resources is its folder of assets.
+    // A gem as a run takes it. Its parts are what register gives, and resources is its folder of assets.
     internal static RegisteredGem CreateGem(string name, Action<GemDescription> register, string? resources = null) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], resources);
 
