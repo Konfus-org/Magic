@@ -28,10 +28,11 @@ namespace Magic.Gem;
 /// </remarks>
 internal sealed class Gems : Disposable
 {
-    // In the order that they were made.
-    private readonly List<StartedGem> _started = [];
+    private readonly Services _services;
 
-    private readonly RenderSteps _renderSteps;
+    private readonly Log _log;
+
+    private readonly Settings _settings;
 
     private readonly RenderGraph _graph;
 
@@ -41,47 +42,40 @@ internal sealed class Gems : Disposable
 
     private readonly TimeProvider _time;
 
-    private readonly Log _log;
+    private readonly RenderSteps _renderSteps;
+
+    private readonly ScriptTypes _scriptTypes;
+
+    // In the order that they were made.
+    private readonly List<StartedGem> _started = [];
+
+    // Each part that Core took, so that a part that is provided as two types is taken one time.
+    private readonly HashSet<object> _taken = [with(ReferenceEqualityComparer.Instance)];
+
+    private readonly List<(ILogSink Sink, Subscription Registered)> _logSinks = [];
 
     // The gems are made in the order of the list. A part that another part takes is made before it.
-    [SuppressMessage(
-        "Design",
-        "CA1031:Do not catch general exception types",
-        Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
-    )]
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
-        // Tracked before each part, so it runs after them as the run ends: a log sink ends after each other part, so that it gets each
-        // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.
+        _services = services;
         _log = services.Get<Log>();
-        List<(ILogSink Sink, Subscription Registered)> sinks = [];
-        Track(() =>
-        {
-            _log.KeepLines(sinks.Select(static sink => sink.Registered));
-            for (int i = sinks.Count - 1; i >= 0; i--)
-            {
-                (sinks[i].Sink as IDisposable)?.Dispose();
-            }
-        });
+        _settings = services.Get<Settings>();
+
+        // Tracked before each part, so it runs after them as the run ends.
+        Track(EndLogSinks);
 
         // The parts and settings of Core and of each gem join the services, to be made when first asked for. Core's
-        // come first, so they end last. Its renderer is made after the gems, as it needs the GPU that one of them
-        // provides.
-        Settings settings = services.Get<Settings>();
-        HashSet<object> taken = [with(ReferenceEqualityComparer.Instance)];
-        StartedGem core = new(Registration.Core);
-        StartedGem coreCli = new(Registration.CLI);
-        StartedGem coreRendering = new(Registration.Rendering);
-        Provide(core);
-        Provide(coreCli);
-        Provide(coreRendering);
+        // come first, so they end last.
+        StartedGem core = Provide(Registration.Core);
+        StartedGem coreCli = Provide(Registration.CLI);
+        StartedGem coreRendering = Provide(Registration.Rendering);
         _graph = services.Get<RenderGraph>();
         _debugViews = services.Get<DebugViews>();
         _metrics = services.Get<Metrics>();
         _time = services.Get<TimeProvider>();
         _renderSteps = new(services.Get<RenderState>(), _metrics, _time);
         ComponentTypes componentTypes = services.Get<ComponentTypes>();
-        ScriptTypes scriptTypes = services.Get<ScriptTypes>();
+        _scriptTypes = services.Get<ScriptTypes>();
 
         // For the query that names the gems of the run.
         Track(services.Add(this));
@@ -89,16 +83,10 @@ internal sealed class Gems : Disposable
         List<StartedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
         {
-            if (FindClash(services, registered) is { } clash)
-            {
+            if (FindClash(registered) is { } clash)
                 _log.Error(clash);
-
-                continue;
-            }
-
-            StartedGem gem = new(registered);
-            Provide(gem);
-            gems.Add(gem);
+            else
+                gems.Add(Provide(registered));
         }
 
         // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
@@ -126,19 +114,16 @@ internal sealed class Gems : Disposable
             gem.Components = componentTypes.Register(gem.Name, gem.Given.ComponentTypes);
         }
 
-        // A constructor may load an asset of a type that a part made after it reads.
-        Subscription importersWait = assets.ExpectImporters();
-        CreateParts(core);
-        foreach (StartedGem gem in gems)
+        // A constructor may load an asset of a type that a part made after it reads. Core's renderer is made after
+        // the gems, as it needs the GPU that one of them provides.
+        using (assets.ExpectImporters())
         {
-            CreateParts(gem);
+            CreateParts(core);
+            gems.ForEach(CreateParts);
+            CreateParts(coreCli);
+            if (_taken.Any(static part => part is IGraphicsApi))
+                CreateParts(coreRendering);
         }
-
-        CreateParts(coreCli);
-        if (taken.Any(static part => part is IGraphicsApi))
-            CreateParts(coreRendering);
-
-        importersWait.Dispose();
 
         // The run cannot go on without a part of Core.
         if (core.HasFailed || coreCli.HasFailed || coreRendering.HasFailed)
@@ -159,166 +144,8 @@ internal sealed class Gems : Disposable
         // Each sink of the gems has the lines from before it was made.
         _log.DropKeptLines();
 
-        // Adds what gem makes to the services: each part, and its settings with their defaults and overrides.
-        void Provide(StartedGem gem)
-        {
-            foreach (ProvidedPart part in gem.Given.Parts)
-            {
-                Track(services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
-            }
-
-            foreach (StoredSettings stored in gem.Given.StoredSettings)
-            {
-                Track(
-                    services.Add(
-                        stored.Type,
-                        gem.Name,
-                        parts =>
-                        {
-                            (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonFormat>());
-                            Track(registered);
-
-                            return made;
-                        }
-                    )
-                );
-            }
-        }
-
-        // Makes a part when it is first asked for, and gives Core what the part is. A part that cannot be made fails
-        // its gem, and the part that asked for it.
-        object CreatePart(StartedGem gem, ProvidedPart part, Services parts)
-        {
-            if (gem.HasFailed)
-                throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
-
-            object made;
-            try
-            {
-                made = part.Create(parts);
-            }
-            catch (Exception ex)
-            {
-                Fail(gem, ex);
-
-                throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
-            }
-
-            Take(gem, made);
-
-            return made;
-        }
-
-        // What Core does with a part, by what the part is. It ends in reverse order when the run ends: what Core took
-        // of the part, then the part. A part that is provided as two types is taken one time.
-        void Take(StartedGem gem, object part)
-        {
-            if (!taken.Add(part))
-                return;
-
-            if (part is ILogSink sink)
-                sinks.Add((sink, _log.Register(sink)));
-            else
-                Track(() => (part as IDisposable)?.Dispose());
-
-            if (part is IPlatform platform)
-                Platform = platform;
-
-            // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
-            if (part is IWindow window && services.Get<App>() is { IsHeadless: false } windowed)
-            {
-                windowed.Window = window;
-                Track(() => windowed.Window = null);
-            }
-
-            if (part is IAssetImporter importer)
-                Track(importer.RegisterWith(services.Get<Assets>()));
-
-            if (part is IAssetExporter exporter)
-                Track(exporter.RegisterWith(services.Get<Assets>()));
-
-            if (part is IAssetGenerator generator)
-                Track(generator.RegisterWith(services.Get<Assets>()));
-
-            if (part is IHookIntoWorldSave saveHooks)
-                gem.SaveHooks.Add(saveHooks);
-
-            if (part is IHookIntoDomainLoading loadingHooks)
-                gem.LoadingHooks.Add(loadingHooks);
-        }
-
-        // A missing part, a gem it needs that was not started, or a part that can't start says why in the message;
-        // anything else is a bug in the gem, and its stack says where.
-        void Fail(StartedGem gem, Exception ex)
-        {
-            if (gem.HasFailed)
-                return;
-
-            string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
-            _log.Error($"Gem {gem.Name} was not started: {why}");
-            gem.HasFailed = true;
-            gem.Components.Dispose();
-        }
-
-        // Makes each part of gem that no other part asked for yet, and sets up what the gem runs each frame.
-        void CreateParts(StartedGem gem)
-        {
-            GemDescription given = gem.Given;
-            try
-            {
-                foreach (StoredSettings stored in given.StoredSettings)
-                {
-                    _ = services.Find(stored.Type);
-                }
-
-                foreach (ProvidedPart part in given.Parts)
-                {
-                    _ = services.Find(part.Type);
-                }
-
-                foreach (Func<Services, Settings, Subscription> register in given.PartSettings)
-                {
-                    Track(register(services, settings));
-                }
-
-                gem.Hooks = given
-                    .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(services))
-                    .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
-                gem.Steps = [.. given.Steps.Select(step => step(services))];
-                DebugView[] views = [.. given.DebugViews.Select(create => create(services))];
-                Command[] commands = [.. given.Commands.Select(create => create(services))];
-                Track(_debugViews.Register(gem.Name, views));
-                Track(services.Get<Commands>().Register(gem.Name, commands));
-            }
-            catch (Exception ex)
-            {
-                Fail(gem, ex);
-
-                return;
-            }
-
-            if (gem.HasFailed)
-                return;
-
-            Track(gem.Components);
-            Track(scriptTypes.Register(gem.Name, given.ScriptTypes.Select(create => create(services))));
-
-            // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
-            try
-            {
-                Track(_renderSteps.Register(gem.Steps));
-            }
-            catch (InvalidOperationException ex)
-            {
-                _log.Error($"Gem {gem.Name} renders nothing: {ex.Message}");
-            }
-
-            _started.Add(gem);
-
-            RegisteredGem registered = gem.Registered;
-            string what = registered.Description.Length > 0 ? $": {registered.Description}" : ".";
-            _log.Info($"Started {gem.Name} {registered.Version.ToString(3)} by {registered.Author}{what}");
-        }
+        // Each gem has its settings now, so a value of the command line that none of them took has no setting.
+        _settings.ReportUnknownKeys();
     }
 
     // Each gem that the run started, in the order that the gems were made. Read it when each gem is made.
@@ -343,8 +170,19 @@ internal sealed class Gems : Disposable
     // After the gems' late hooks, the world as they left it goes to the render thread.
     internal void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
 
+    // A log sink ends after each other part, so that it gets each line of its run. In the same step, the log starts
+    // to keep the lines for the sinks of the next run.
+    private void EndLogSinks()
+    {
+        _log.KeepLines(_logSinks.Select(static sink => sink.Registered));
+        for (int i = _logSinks.Count - 1; i >= 0; i--)
+        {
+            (_logSinks[i].Sink as IDisposable)?.Dispose();
+        }
+    }
+
     // Why the gem is refused when Core or another gem already provides one of its types, or null.
-    private static string? FindClash(Services services, RegisteredGem gem)
+    private string? FindClash(RegisteredGem gem)
     {
         IEnumerable<Type> types = gem
             .Given.Parts.Select(part => part.Type)
@@ -352,7 +190,7 @@ internal sealed class Gems : Disposable
         HashSet<Type> own = [];
         foreach (Type type in types)
         {
-            string? owner = own.Add(type) ? services.FindOwner(type) : gem.Name;
+            string? owner = own.Add(type) ? _services.FindOwner(type) : gem.Name;
             if (owner is null)
                 continue;
 
@@ -362,6 +200,176 @@ internal sealed class Gems : Disposable
         }
 
         return null;
+    }
+
+    // Adds what the gem makes to the services: each part, and its settings with their defaults and overrides.
+    private StartedGem Provide(RegisteredGem registered)
+    {
+        StartedGem gem = new(registered);
+        foreach (ProvidedPart part in gem.Given.Parts)
+        {
+            Track(_services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
+        }
+
+        foreach (StoredSettings stored in gem.Given.StoredSettings)
+        {
+            Track(_services.Add(stored.Type, gem.Name, parts => CreateSettings(stored, parts)));
+        }
+
+        return gem;
+    }
+
+    private object CreateSettings(StoredSettings stored, Services parts)
+    {
+        (object made, Subscription registered) = stored.Register(_settings, parts.Get<JsonFormat>());
+        Track(registered);
+
+        return made;
+    }
+
+    // Makes a part when it is first asked for, and gives Core what the part is. A part that cannot be made fails
+    // its gem, and the part that asked for it.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
+    )]
+    private object CreatePart(StartedGem gem, ProvidedPart part, Services parts)
+    {
+        if (gem.HasFailed)
+            throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
+
+        object made;
+        try
+        {
+            made = part.Create(parts);
+        }
+        catch (Exception ex)
+        {
+            Fail(gem, ex);
+
+            throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
+        }
+
+        Take(gem, made);
+
+        return made;
+    }
+
+    // What Core does with a part, by what the part is. It ends in reverse order when the run ends: what Core took
+    // of the part, then the part.
+    private void Take(StartedGem gem, object part)
+    {
+        if (!_taken.Add(part))
+            return;
+
+        if (part is ILogSink sink)
+            _logSinks.Add((sink, _log.Register(sink)));
+        else
+            Track(() => (part as IDisposable)?.Dispose());
+
+        if (part is IPlatform platform)
+            Platform = platform;
+
+        // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
+        if (part is IWindow window && _services.Get<App>() is { IsHeadless: false } windowed)
+        {
+            windowed.Window = window;
+            Track(() => windowed.Window = null);
+        }
+
+        if (part is IAssetImporter importer)
+            Track(importer.RegisterWith(_services.Get<Assets>()));
+
+        if (part is IAssetExporter exporter)
+            Track(exporter.RegisterWith(_services.Get<Assets>()));
+
+        if (part is IAssetGenerator generator)
+            Track(generator.RegisterWith(_services.Get<Assets>()));
+
+        if (part is IHookIntoWorldSave saveHooks)
+            gem.SaveHooks.Add(saveHooks);
+
+        if (part is IHookIntoDomainLoading loadingHooks)
+            gem.LoadingHooks.Add(loadingHooks);
+    }
+
+    // A missing part, a gem it needs that was not started, or a part that can't start says why in the message;
+    // anything else is a bug in the gem, and its stack says where.
+    private void Fail(StartedGem gem, Exception ex)
+    {
+        if (gem.HasFailed)
+            return;
+
+        string why = ex is InvalidOperationException ? ex.Message : ex.ToString();
+        _log.Error($"Gem {gem.Name} was not started: {why}");
+        gem.HasFailed = true;
+        gem.Components.Dispose();
+    }
+
+    // Makes each part of the gem that no other part asked for yet, and sets up what the gem runs each frame.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
+    )]
+    private void CreateParts(StartedGem gem)
+    {
+        GemDescription given = gem.Given;
+        try
+        {
+            foreach (StoredSettings stored in given.StoredSettings)
+            {
+                _ = _services.Find(stored.Type);
+            }
+
+            foreach (ProvidedPart part in given.Parts)
+            {
+                _ = _services.Find(part.Type);
+            }
+
+            foreach (Func<Services, Settings, Subscription> register in given.PartSettings)
+            {
+                Track(register(_services, _settings));
+            }
+
+            gem.Hooks = given
+                .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(_services))
+                .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
+            gem.Steps = [.. given.Steps.Select(step => step(_services))];
+            DebugView[] views = [.. given.DebugViews.Select(create => create(_services))];
+            Command[] commands = [.. given.Commands.Select(create => create(_services))];
+            Track(_debugViews.Register(gem.Name, views));
+            Track(_services.Get<Commands>().Register(gem.Name, commands));
+        }
+        catch (Exception ex)
+        {
+            Fail(gem, ex);
+
+            return;
+        }
+
+        if (gem.HasFailed)
+            return;
+
+        Track(gem.Components);
+        Track(_scriptTypes.Register(gem.Name, given.ScriptTypes.Select(create => create(_services))));
+
+        // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
+        try
+        {
+            Track(_renderSteps.Register(gem.Steps));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _log.Error($"Gem {gem.Name} renders nothing: {ex.Message}");
+        }
+
+        _started.Add(gem);
+
+        RegisteredGem registered = gem.Registered;
+        string what = registered.Description.Length > 0 ? $": {registered.Description}" : ".";
+        _log.Info($"Started {gem.Name} {registered.Version.ToString(3)} by {registered.Author}{what}");
     }
 
     // Runs the hook on each gem still in the frame. A gem that throws leaves the frame.

@@ -329,7 +329,6 @@ public sealed class App : Disposable
     // point of the project.
     private void Play(Task<Result<byte[]>>? worldBytes)
     {
-        _settings.ReportUnknownKeys();
         Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(_log);
         ExitIfNoWindow();
 
