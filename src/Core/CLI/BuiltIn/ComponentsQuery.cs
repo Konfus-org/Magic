@@ -20,9 +20,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class ComponentsQuery
 {
-    /// <summary>
-    /// <c>query components</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
     public static Command CreateCommand(JsonFormat json, ComponentTypes types, Log log) =>
         new(
             "query components",

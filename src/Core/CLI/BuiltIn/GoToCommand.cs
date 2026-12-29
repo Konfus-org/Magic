@@ -28,76 +28,70 @@ internal static class GoToCommand
         return new Command(
             "go-to",
             "Goes to a position, domain, entity id or named place",
-            (arguments, cancel) => GoToAsync(assets, world, threads, progress, arguments.Get(place), cancel)
+            (arguments, cancel) => GoToAsync(arguments.Get(place), cancel)
         )
         {
             Parameters = [place],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> GoToAsync(
-        Assets assets,
-        World world,
-        Threads threads,
-        IProgress<LoadProgress> progress,
-        string[] place,
-        CancellationToken cancel
-    )
-    {
-        if (place.Length == 3)
+        async Task<Result<JsonObject?>> GoToAsync(string[] place, CancellationToken cancel)
         {
-            Result<Vector3> position = CommandLookups.ParsePosition(place, NumberStyles.Float);
-            if (!position.Ok)
-                return Result.Failure($"The player was not moved: {position.Error}");
+            if (place.Length == 3)
+            {
+                Result<Vector3> position = CommandLookups.ParsePosition(place, NumberStyles.Float);
+                if (!position.Ok)
+                    return Result.Failure($"The player was not moved: {position.Error}");
 
-            await threads.Enter(EngineThread.Game);
+                await threads.Enter(EngineThread.Game);
 
-            return MovePlayer(world, position.Value, null);
-        }
+                return MovePlayer(world, position.Value, null);
+            }
 
-        // After a domain, a number can have a group separator, as 1,000.
-        const NumberStyles Grouped = NumberStyles.Float | NumberStyles.AllowThousands;
-        if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1), Grouped) is { Ok: true } there)
-        {
-            Result<AssetHandle<Domain>> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
-            if (!named.Ok)
-                return Result.Failure($"The player was not moved: {named.Error}");
+            // After a domain, a number can have a group separator, as 1,000.
+            const NumberStyles Grouped = NumberStyles.Float | NumberStyles.AllowThousands;
+            if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1), Grouped) is { Ok: true } there)
+            {
+                Result<AssetHandle<Domain>> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
+                if (!named.Ok)
+                    return Result.Failure($"The player was not moved: {named.Error}");
 
-            Result<JsonObject?> opened = await OpenDomainAsync(world, progress, named.Value, place[0], cancel)
-                .ConfigureAwait(false);
-            if (!opened.Ok)
-                return opened;
+                Result<JsonObject?> opened = await OpenDomainAsync(world, progress, named.Value, place[0], cancel)
+                    .ConfigureAwait(false);
+                if (!opened.Ok)
+                    return opened;
 
-            await threads.Enter(EngineThread.Game);
+                await threads.Enter(EngineThread.Game);
 
-            return MovePlayer(world, there.Value, null);
-        }
+                return MovePlayer(world, there.Value, null);
+            }
 
-        if (place.Length != 1)
-            return Result.Failure(
-                "go-to takes x y z, a domain, a domain followed by x y z, an entity id or the name of a place."
+            if (place.Length != 1)
+                return Result.Failure(
+                    "go-to takes x y z, a domain, a domain followed by x y z, an entity id or the name of a place."
+                );
+
+            string asked = place[0];
+            bool isNumber = int.TryParse(asked, CultureInfo.InvariantCulture, out int id);
+
+            // A number is the id of an entity first, so a domain with that id does not take its place.
+            ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
+            DomainQuery.Spawned? found = isNumber ? spawned.FirstOrDefault(item => item.Id == id) : null;
+            if (found is null && CommandLookups.FindAsset<Domain>(assets, asked) is { Ok: true } domain)
+                return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
+
+            // Else an entity by the name of its part.
+            found ??= spawned.FirstOrDefault(item =>
+                item.Placed is { Part.Name: { Length: > 0 } name }
+                && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
             );
+            if (found is null)
+                return Result.Failure($"The player was not moved: there is no domain, entity or place named {asked}.");
 
-        string asked = place[0];
-        bool isNumber = int.TryParse(asked, CultureInfo.InvariantCulture, out int id);
+            await threads.Enter(EngineThread.Game);
+            Transform at = found.Components.OfType<Transform>().FirstOrDefault();
 
-        // A number is the id of an entity first, so a domain with that id does not take its place.
-        ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
-        DomainQuery.Spawned? found = isNumber ? spawned.FirstOrDefault(item => item.Id == id) : null;
-        if (found is null && CommandLookups.FindAsset<Domain>(assets, asked) is { Ok: true } domain)
-            return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
-
-        // Else an entity by the name of its part.
-        found ??= spawned.FirstOrDefault(item =>
-            item.Placed is { Part.Name: { Length: > 0 } name } && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
-        );
-        if (found is null)
-            return Result.Failure($"The player was not moved: there is no domain, entity or place named {asked}.");
-
-        await threads.Enter(EngineThread.Game);
-        Transform at = found.Components.OfType<Transform>().FirstOrDefault();
-
-        return MovePlayer(world, at.Position, at.Rotation);
+            return MovePlayer(world, at.Position, at.Rotation);
+        }
     }
 
     private static async Task<Result<JsonObject?>> OpenDomainAsync(

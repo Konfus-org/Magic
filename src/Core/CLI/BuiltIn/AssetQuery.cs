@@ -13,9 +13,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class AssetQuery
 {
-    /// <summary>
-    /// <c>query asset</c>, which prints what <see cref="Describe(Assets, string?, string?)"/> gives.
-    /// </summary>
     public static Command CreateCommand(Assets assets)
     {
         Parameter<string?> path = new(

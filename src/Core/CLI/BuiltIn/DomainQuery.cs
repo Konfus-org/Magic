@@ -28,9 +28,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class DomainQuery
 {
-    /// <summary>
-    /// <c>query domain</c>, which prints what <see cref="DescribeAsync"/> gives.
-    /// </summary>
     public static Command CreateCommand(
         Project project,
         IFileSystem files,
@@ -140,6 +137,30 @@ internal static class DomainQuery
                 );
             }),
         ];
+    }
+
+    /// <summary>
+    /// Each object under <paramref name="node"/> that holds the id of an asset, with the id.
+    /// </summary>
+    /// <remarks>
+    /// A handle is any object with an id, so the id of a script that a container holds is found as the id of a
+    /// material is. The caller can add fields to an object that it gets.
+    /// </remarks>
+    internal static IEnumerable<(JsonObject Holder, ulong Id)> FindHandles(JsonNode? node)
+    {
+        if (node is JsonObject held && held["id"] is JsonValue value && value.TryGetValue(out ulong id))
+            yield return (held, id);
+
+        IEnumerable<JsonNode?> under = node switch
+        {
+            JsonArray items => items,
+            JsonObject fields => fields.Select(static field => field.Value).ToArray(),
+            _ => [],
+        };
+        foreach ((JsonObject, ulong) found in under.SelectMany(FindHandles))
+        {
+            yield return found;
+        }
     }
 
     // The name of each tag of the entity that this run knows, so a tool reads a tag without the hash. A tag that
@@ -513,29 +534,11 @@ internal static class DomainQuery
     }
 
     // Adds the path and the type of the asset to each handle under the node, which a file writes as its id alone.
-    // A handle is any object with an id that an asset has, so the id of a script that a container holds is
-    // resolved as the id of a material is.
     private static void Resolve(Assets assets, JsonNode? node)
     {
-        if (node is JsonArray items)
+        foreach ((JsonObject handle, ulong id) in FindHandles(node))
         {
-            foreach (JsonNode? item in items)
-            {
-                Resolve(assets, item);
-            }
-
-            return;
-        }
-
-        if (node is not JsonObject held)
-            return;
-
-        if (held["id"] is JsonValue value && value.TryGetValue(out ulong id))
-            AddAsset(assets, held, id);
-
-        foreach (KeyValuePair<string, JsonNode?> pair in held.ToArray())
-        {
-            Resolve(assets, pair.Value);
+            AddAsset(assets, handle, id);
         }
     }
 

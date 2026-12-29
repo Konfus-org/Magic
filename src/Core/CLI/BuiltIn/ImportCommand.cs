@@ -21,9 +21,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class ImportCommand
 {
-    /// <summary>
-    /// <c>import</c>, which runs <see cref="ImportAsync"/>.
-    /// </summary>
     public static Command CreateCommand(
         Project project,
         IFileSystem files,
@@ -58,76 +55,64 @@ internal static class ImportCommand
             "Copies a file into the project as an asset, and prints the id, the path and the type of the asset",
             (arguments, cancel) =>
                 ImportAsync(
-                    project,
-                    files,
-                    json,
-                    assets,
-                    progress,
                     arguments.Get(file),
                     arguments.Get(folder),
                     arguments.Get(replace),
                     arguments.Get(meta),
-                    log,
                     cancel
                 )
         )
         {
             Parameters = [file, folder, replace, meta],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> ImportAsync(
-        Project project,
-        IFileSystem files,
-        JsonFormat json,
-        Assets assets,
-        IProgress<LoadProgress> progress,
-        string file,
-        string? folder,
-        bool replace,
-        string? meta,
-        Log log,
-        CancellationToken cancel
-    )
-    {
-        // The import settings that --meta names, and nothing to set when it names none.
-        Result<JsonObject> settings = meta is null
-            ? Result.Success(new JsonObject())
-            : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
-        if (!settings.Ok)
-            return Result.Failure($"{file} was not imported: --meta is no JSON object: {settings.Error}");
-
-        // A file in the project gets its .meta where it stands, so the asset keeps the path that other files name. Its
-        // path is joined to the project's folder, because a path relative to the terminal's folder names no asset.
-        string projectFolder = IFileSystem.GetParent(project.Path);
-        string under = Path.GetRelativePath(projectFolder, file);
-        bool isInProject = !Path.IsPathRooted(under) && !under.StartsWith("..", StringComparison.Ordinal);
-        Result<IndexedFile> made;
-        if (isInProject)
-            made = assets.CreateSidecar(IFileSystem.Combine(projectFolder, under), settings.Value);
-        else
+        async Task<Result<JsonObject?>> ImportAsync(
+            string file,
+            string? folder,
+            bool replace,
+            string? meta,
+            CancellationToken cancel
+        )
         {
-            // The folder under the project takes the copy.
-            string copy = IFileSystem.Combine(
-                folder is null ? projectFolder : IFileSystem.Combine(projectFolder, folder),
-                Path.GetFileName(file)
-            );
-            made = replace
-                ? Replace(files, assets, file, copy, settings.Value)
-                : Add(files, assets, file, copy, settings.Value);
+            // The import settings that --meta names, and nothing to set when it names none.
+            Result<JsonObject> settings = meta is null
+                ? Result.Success(new JsonObject())
+                : json.Read<JsonObject>(Encoding.UTF8.GetBytes(meta));
+            if (!settings.Ok)
+                return Result.Failure($"{file} was not imported: --meta is no JSON object: {settings.Error}");
+
+            // A file in the project gets its .meta where it stands, so the asset keeps the path that other files name. Its
+            // path is joined to the project's folder, because a path relative to the terminal's folder names no asset.
+            string projectFolder = IFileSystem.GetParent(project.Path);
+            string under = Path.GetRelativePath(projectFolder, file);
+            bool isInProject = !Path.IsPathRooted(under) && !under.StartsWith("..", StringComparison.Ordinal);
+            Result<IndexedFile> made;
+            if (isInProject)
+                made = assets.CreateSidecar(IFileSystem.Combine(projectFolder, under), settings.Value);
+            else
+            {
+                // The folder under the project takes the copy.
+                string copy = IFileSystem.Combine(
+                    folder is null ? projectFolder : IFileSystem.Combine(projectFolder, folder),
+                    Path.GetFileName(file)
+                );
+                made = replace
+                    ? Replace(files, assets, file, copy, settings.Value)
+                    : Add(files, assets, file, copy, settings.Value);
+            }
+
+            if (!made.Ok)
+                return Result.Failure($"{file} was not imported: {made.Error}");
+
+            // Loads the new asset one time.
+            Result<ImmutableArray<ulong>> loaded = await assets
+                .BakeAsync(made.Value.Path, progress, cancel)
+                .ConfigureAwait(false);
+            if (!loaded.Ok)
+                log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
+
+            return Result.Success<JsonObject?>(AssetQuery.Describe(made.Value));
         }
-
-        if (!made.Ok)
-            return Result.Failure($"{file} was not imported: {made.Error}");
-
-        // Loads the new asset one time.
-        Result<ImmutableArray<ulong>> loaded = await assets
-            .BakeAsync(made.Value.Path, progress, cancel)
-            .ConfigureAwait(false);
-        if (!loaded.Ok)
-            log.Error($"{made.Value.Path} was imported, but did not load: {loaded.Error}");
-
-        return Result.Success<JsonObject?>(AssetQuery.Describe(made.Value));
     }
 
     // Copies the file in as an asset of its own and writes its .meta. A copy that gets no .meta is deleted again,

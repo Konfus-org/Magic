@@ -17,9 +17,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class ResetCommand
 {
-    /// <summary>
-    /// <c>reset</c>, which runs <see cref="Reset"/>.
-    /// </summary>
     public static Command CreateCommand(Settings settings, JsonFormat json, Log log)
     {
         Parameter<string> named = new(

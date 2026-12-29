@@ -46,7 +46,7 @@ public sealed class ExportCommandTests
 
     [Theory]
     [InlineData("export Tests/Ramp.curve", "{}")]
-    [InlineData("export Tests/Ramp.curve --defaults", """{"keys":[]}""")]
+    [InlineData("export Tests/Ramp.curve --include-defaults", """{"keys":[]}""")]
     public void ExportWritesAValueThatHoldsItsDefaultOnlyWithTheDefaultsOption(string line, string expected)
     {
         using CliRun cli = new();

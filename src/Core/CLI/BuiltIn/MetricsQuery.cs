@@ -18,9 +18,6 @@ internal static class MetricsQuery
     // How long one print measures for, so rates have something to be rates of.
     private static readonly TimeSpan _sampleTime = TimeSpan.FromSeconds(1);
 
-    /// <summary>
-    /// <c>query metrics</c>, which prints what <see cref="DescribeAsync"/> gives.
-    /// </summary>
     public static Command CreateCommand(MetricsSampler sampler)
     {
         Parameter<string> category = new(
@@ -37,47 +34,42 @@ internal static class MetricsQuery
         return new Command(
             "query metrics",
             "Prints what the meters measure over a second, or a category of it",
-            (arguments, cancel) => DescribeAsync(sampler, arguments.Get(category), arguments.Get(every), cancel)
+            (arguments, cancel) => DescribeAsync(arguments.Get(category), arguments.Get(every), cancel)
         )
         {
             Parameters = [category, every],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> DescribeAsync(
-        MetricsSampler sampler,
-        string category,
-        double? everySec,
-        CancellationToken cancel
-    )
-    {
-        if (everySec < 0)
+        async Task<Result<JsonObject?>> DescribeAsync(string category, double? everySec, CancellationToken cancel)
         {
-            return Result.Failure(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"--every takes a number of seconds, 0 to stop, not {everySec}."
-                )
+            if (everySec < 0)
+            {
+                return Result.Failure(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"--every takes a number of seconds, 0 to stop, not {everySec}."
+                    )
+                );
+            }
+
+            if (everySec is { } seconds)
+            {
+                sampler.Start(category, seconds);
+
+                return Command.Done;
+            }
+
+            // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
+            List<string> metrics = await sampler.SampleAsync(category, _sampleTime, cancel).ConfigureAwait(false);
+
+            return Result.Success<JsonObject?>(
+                new JsonObject
+                {
+                    ["category"] = category,
+                    ["seconds"] = _sampleTime.TotalSeconds,
+                    ["metrics"] = new JsonArray([.. metrics.Select(line => JsonValue.Create(line))]),
+                }
             );
         }
-
-        if (everySec is { } seconds)
-        {
-            sampler.Start(category, seconds);
-
-            return Command.Done;
-        }
-
-        // The lines after it wait for the second that it measures, so an exit does not leave before it prints.
-        List<string> metrics = await sampler.SampleAsync(category, _sampleTime, cancel).ConfigureAwait(false);
-
-        return Result.Success<JsonObject?>(
-            new JsonObject
-            {
-                ["category"] = category,
-                ["seconds"] = _sampleTime.TotalSeconds,
-                ["metrics"] = new JsonArray([.. metrics.Select(line => JsonValue.Create(line))]),
-            }
-        );
     }
 }

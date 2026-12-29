@@ -62,13 +62,11 @@ internal static class BuiltInCommands
             .Command(static services =>
                 QueryCommand.CreateCommand(
                     services.Get<Settings>(),
-                    services.Get<IFileSystem>(),
                     services.Get<JsonFormat>(),
                     services.Get<Assets>(),
                     services.Get<World>(),
                     services.Get<Threads>(),
-                    GetProgress(services),
-                    services.Get<Log>()
+                    GetProgress(services)
                 )
             )
             .Command(static _ => new Command("new", "Makes the file of an asset"))

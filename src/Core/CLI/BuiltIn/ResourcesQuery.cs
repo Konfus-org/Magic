@@ -13,9 +13,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class ResourcesQuery
 {
-    /// <summary>
-    /// <c>query resources</c>, which prints what <see cref="DescribeAsync"/> gives.
-    /// </summary>
     public static Command CreateCommand(RenderGraph graph) =>
         new(
             "query resources",
@@ -28,13 +25,6 @@ internal static class ResourcesQuery
         if (graph.Gpu is not { } gpu)
             return Result.Failure("query resources has no answer: this run has no GPU provider.");
 
-        try
-        {
-            return Result.Success<JsonObject?>(await gpu.DescribeAsync().WaitAsync(cancel).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-        {
-            return Result.Failure("query resources has no answer: the run ended first.");
-        }
+        return Result.Success<JsonObject?>(await gpu.DescribeAsync().WaitAsync(cancel).ConfigureAwait(false));
     }
 }

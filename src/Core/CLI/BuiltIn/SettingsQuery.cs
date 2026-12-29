@@ -15,9 +15,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class SettingsQuery
 {
-    /// <summary>
-    /// <c>query settings</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
     public static Command CreateCommand(Settings settings, JsonFormat json)
     {
         Parameter<string?> named = new(

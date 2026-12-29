@@ -18,14 +18,20 @@ internal static class CommandLookups
     /// The asset at the path <paramref name="asked"/>, or the one with that id, or else the first whose file has that
     /// name, as every command that names an asset takes one; or why there is none.
     /// </summary>
-    public static Result<IndexedFile> FindAsset(Assets assets, string asked)
+    /// <remarks>
+    /// With <paramref name="type"/>, only an asset of that type. The name is in any case and without its extension
+    /// (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>).
+    /// </remarks>
+    public static Result<IndexedFile> FindAsset(Assets assets, string asked, string? type = null)
     {
-        if (FindIndexed(assets, asked) is { } indexed)
-            return Result.Success(indexed);
+        IndexedFile? found =
+            FindIndexed(assets, asked) is { } indexed && (type is null || indexed.Type == type)
+                ? indexed
+                : FindNamed(assets, asked).FirstOrDefault(named => type is null || named.Type == type);
 
-        return FindNamed(assets, asked).FirstOrDefault() is { } named
-            ? Result.Success(named)
-            : Result.Failure($"no asset has the path, the id or the name {asked}.");
+        return found is null
+            ? Result.Failure($"no {type ?? "asset"} has the path, the id or the name {asked}.")
+            : Result.Success(found);
     }
 
     /// <summary>
@@ -54,21 +60,12 @@ internal static class CommandLookups
     /// The <typeparamref name="T"/> at the path <paramref name="asked"/>, or the one with that id, or else the first
     /// whose file has that name; or why there is none.
     /// </summary>
-    /// <remarks>
-    /// The name is in any case and without its extension (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>).
-    /// </remarks>
     public static Result<AssetHandle<T>> FindAsset<T>(Assets assets, string asked)
         where T : IAsset<T>
     {
-        string type = typeof(T).Name;
-        IndexedFile? found =
-            FindIndexed(assets, asked) is { } indexed && indexed.Type == type
-                ? indexed
-                : FindNamed(assets, asked).FirstOrDefault(named => named.Type == type);
+        Result<IndexedFile> found = FindAsset(assets, asked, typeof(T).Name);
 
-        return found is null
-            ? Result.Failure($"no {type} has the path, the id or the name {asked}.")
-            : Result.Success(new AssetHandle<T>(found.Id));
+        return found.Ok ? Result.Success(new AssetHandle<T>(found.Value.Id)) : Result.Failure(found.Error);
     }
 
     /// <summary>

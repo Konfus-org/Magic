@@ -270,25 +270,23 @@ internal sealed class Commands(IFileSystem files, Log log)
         if (answer is null)
             return Result.Success(string.Empty);
 
-        // A person reads the answer of a query, so it is indented. A tool reads each other answer, as one line.
-        bool isSubject = command.Name.StartsWith($"{Query} ", StringComparison.Ordinal);
-        if (!isSubject && command.Name != Query)
+        // A tool reads the answer of a command, as one line.
+        bool isQuery = command.Name == Query || command.Name.StartsWith($"{Query} ", StringComparison.Ordinal);
+        if (!isQuery)
             return Result.Success(answer.ToJsonString(JsonFormat.Core.Options));
 
-        // The query of a path writes its file itself, because its log line says what the file holds.
-        if (!isSubject || arguments.Get(QueryCommand.Output) is not { } file)
-            return Result.Success(answer.ToJsonString(JsonFormat.Core.Indented));
+        // A person reads the answer of a query, so it is indented.
+        string text = answer.ToJsonString(JsonFormat.Core.Indented);
+        if (arguments.Get(QueryCommand.Output) is not { } file)
+            return Result.Success(text);
 
-        Result written = QueryCommand.WriteAnswer(
-            files,
-            JsonFormat.Core,
-            file,
-            answer,
-            $"The answer of {command.Name} is in",
-            log
-        );
+        Result written = files.WriteText(file, text);
+        if (!written.Ok)
+            return Result.Failure($"{file} was not written: {written.Error}");
 
-        return written.Ok ? Result.Success(string.Empty) : Result.Failure(written.Error);
+        log.Info($"The answer of {command.Name} is in {file}.");
+
+        return Result.Success(string.Empty);
     }
 
     // A command, and the gem that gave it.

@@ -17,9 +17,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class ExportCommand
 {
-    /// <summary>
-    /// <c>export</c>, which runs <see cref="ExportAsync"/>.
-    /// </summary>
     public static Command CreateCommand(Assets assets, IProgress<LoadProgress> progress, Log log)
     {
         Parameter<string> asset = new(
@@ -32,7 +29,7 @@ internal static class ExportCommand
             null
         );
         Parameter<bool> defaults = new(
-            "--defaults",
+            "--include-defaults",
             "Write each value that holds the default of its type too; without it, they are left out",
             false
         );
@@ -41,44 +38,33 @@ internal static class ExportCommand
             "export",
             "Writes an asset, by its path, its id or its name, to a file, or to its own file",
             (arguments, cancel) =>
-                ExportAsync(
-                    assets,
-                    progress,
-                    arguments.Get(asset),
-                    arguments.Get(file),
-                    arguments.Get(defaults),
-                    log,
-                    cancel
-                )
+                ExportAsync(arguments.Get(asset), arguments.Get(file), arguments.Get(defaults), cancel)
         )
         {
             Parameters = [asset, file, defaults],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> ExportAsync(
-        Assets assets,
-        IProgress<LoadProgress> progress,
-        string asked,
-        string? file,
-        bool includesDefaults,
-        Log log,
-        CancellationToken cancel
-    )
-    {
-        Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
-        if (!found.Ok)
-            return Result.Failure($"{asked} was not exported: {found.Error}");
+        async Task<Result<JsonObject?>> ExportAsync(
+            string asked,
+            string? file,
+            bool includesDefaults,
+            CancellationToken cancel
+        )
+        {
+            Result<IndexedFile> found = CommandLookups.FindAsset(assets, asked);
+            if (!found.Ok)
+                return Result.Failure($"{asked} was not exported: {found.Error}");
 
-        string into = file ?? found.Value.File;
-        Result written = await assets
-            .ExportAsync(found.Value.Id, into, includesDefaults, progress, cancel)
-            .ConfigureAwait(false);
-        if (!written.Ok)
-            return Result.Failure($"{asked} was not exported: {written.Error}");
+            string into = file ?? found.Value.File;
+            Result written = await assets
+                .ExportAsync(found.Value.Id, into, includesDefaults, progress, cancel)
+                .ConfigureAwait(false);
+            if (!written.Ok)
+                return Result.Failure($"{asked} was not exported: {written.Error}");
 
-        log.Info($"Exported {found.Value.Path} to {into}.");
+            log.Info($"Exported {found.Value.Path} to {into}.");
 
-        return Command.Done;
+            return Command.Done;
+        }
     }
 }

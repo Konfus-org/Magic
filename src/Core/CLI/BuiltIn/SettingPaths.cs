@@ -54,9 +54,7 @@ internal static class SettingPaths
         if (value is null)
             return Result.Failure($"{property.Key} is null.");
 
-        Result<(object Value, Type Type)> member = EntityPaths.ReadMembers(json, value, value.GetType(), members);
-
-        return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
+        return EntityPaths.ReadNode(json, value, value.GetType(), members);
     }
 
     /// <summary>

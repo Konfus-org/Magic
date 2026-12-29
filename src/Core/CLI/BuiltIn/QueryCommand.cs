@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Magic.Debugging;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -32,13 +31,11 @@ internal static class QueryCommand
 
     public static Command CreateCommand(
         Settings settings,
-        IFileSystem files,
         JsonFormat json,
         Assets assets,
         World world,
         Threads threads,
-        IProgress<LoadProgress> progress,
-        Log log
+        IProgress<LoadProgress> progress
     )
     {
         Parameter<string?> path = new(
@@ -50,13 +47,13 @@ internal static class QueryCommand
         return new Command(
             "query",
             "Prints what the run knows about a subject, or the value at a path that set takes, as JSON",
-            (arguments, cancel) => ReadAsync(arguments.Get(path), arguments.Get(Output), cancel)
+            (arguments, cancel) => ReadAsync(arguments.Get(path), cancel)
         )
         {
             Parameters = [path, Output],
         };
 
-        async Task<Result<JsonObject?>> ReadAsync(string? what, string? file, CancellationToken cancel)
+        async Task<Result<JsonObject?>> ReadAsync(string? what, CancellationToken cancel)
         {
             if (what is null)
             {
@@ -67,12 +64,12 @@ internal static class QueryCommand
 
             // A setting's key or a member of its value first, as set finds a setting before an entity.
             if (SettingPaths.Find(settings, what) is { } found)
-                return AnswerValue(what, SettingPaths.Read(json, found.Property, found.Members), file);
+                return AnswerValue(what, SettingPaths.Read(json, found.Property, found.Members));
 
             // Else each setting of a category.
             JsonObject rows = SettingsQuery.Describe(settings, json, what);
             if (rows["settings"] is JsonArray { Count: > 0 })
-                return Answer(rows, "The settings are in", file);
+                return Result.Success<JsonObject?>(rows);
 
             // Else the value at the path on each entity it names, or why there is none.
             Result<JsonArray> read = EntityPaths.Read(world, json, what);
@@ -81,33 +78,19 @@ internal static class QueryCommand
             if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)
                 return AnswerValue(
                     what,
-                    await ReadAssetAsync(asset.Asset, asset.Members, cancel).ConfigureAwait(false),
-                    file
+                    await ReadAssetAsync(asset.Asset, asset.Members, cancel).ConfigureAwait(false)
                 );
 
             if (!read.Ok)
                 return Result.Failure($"{what} was not read: {read.Error}");
 
-            JsonObject values = new() { ["path"] = what, ["values"] = read.Value };
-
-            return Answer(values, "The values are in", file);
+            return Result.Success<JsonObject?>(new JsonObject { ["path"] = what, ["values"] = read.Value });
         }
 
-        Result<JsonObject?> AnswerValue(string what, Result<JsonNode?> value, string? file) =>
+        Result<JsonObject?> AnswerValue(string what, Result<JsonNode?> value) =>
             value.Ok
-                ? Answer(new() { ["path"] = what, ["value"] = value.Value }, "The value is in", file)
+                ? Result.Success<JsonObject?>(new JsonObject { ["path"] = what, ["value"] = value.Value })
                 : Result.Failure($"{what} was not read: {value.Error}");
-
-        // The answer, or none when it goes to a file.
-        Result<JsonObject?> Answer(JsonObject answer, string what, string? file)
-        {
-            if (file is null)
-                return Result.Success<JsonObject?>(answer);
-
-            Result written = WriteAnswer(files, json, file, answer, what, log);
-
-            return written.Ok ? Command.Done : Result.Failure(written.Error);
-        }
 
         // Reads on the game thread, where set changes an asset.
         async Task<Result<JsonNode?>> ReadAssetAsync(IndexedFile asset, string[] members, CancellationToken cancel)
@@ -117,36 +100,7 @@ internal static class QueryCommand
             if (!loaded.Ok)
                 return Result.Failure(loaded.Error);
 
-            Result<(object Value, Type Type)> member = EntityPaths.ReadMembers(
-                json,
-                loaded.Value,
-                loaded.Value.GetType(),
-                members
-            );
-
-            return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
+            return EntityPaths.ReadNode(json, loaded.Value, loaded.Value.GetType(), members);
         }
-    }
-
-    /// <summary>
-    /// Writes <paramref name="answer"/> to <paramref name="file"/>, indented for a person to read, or gives why it was
-    /// not written. <paramref name="what"/> says in the log what is in the file.
-    /// </summary>
-    public static Result WriteAnswer(
-        IFileSystem files,
-        JsonFormat json,
-        string file,
-        JsonObject answer,
-        string what,
-        Log log
-    )
-    {
-        Result written = files.WriteText(file, answer.ToJsonString(json.Indented));
-        if (!written.Ok)
-            return Result.Failure($"{file} was not written: {written.Error}");
-
-        log.Info($"{what} {file}.");
-
-        return Result.Success();
     }
 }

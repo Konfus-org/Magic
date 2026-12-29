@@ -17,9 +17,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class AssetCommand
 {
-    /// <summary>
-    /// <c>new asset</c>, which runs <see cref="CreateAssetAsync"/>.
-    /// </summary>
     public static Command CreateCommand(
         IFileSystem files,
         Assets assets,
@@ -35,49 +32,42 @@ internal static class AssetCommand
         return new Command(
             "new asset",
             "Makes a new asset file with the values of Magic's default asset of its type, and prints the id, the path and the type of the asset",
-            (arguments, cancel) => CreateAssetAsync(files, assets, threads, progress, arguments.Get(file), cancel)
+            (arguments, cancel) => CreateAssetAsync(arguments.Get(file), cancel)
         )
         {
             Parameters = [file],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> CreateAssetAsync(
-        IFileSystem files,
-        Assets assets,
-        Threads threads,
-        IProgress<LoadProgress> progress,
-        string file,
-        CancellationToken cancel
-    )
-    {
-        // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
-        // that exists would take every value of it away.
-        if (files.FileExists(file))
+        async Task<Result<JsonObject?>> CreateAssetAsync(string file, CancellationToken cancel)
         {
-            return Result.Failure(
-                $"{file} was not made: there is a file there already. Name another file, or set the values of the "
-                    + "asset that stands there."
-            );
+            // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
+            // that exists would take every value of it away.
+            if (files.FileExists(file))
+            {
+                return Result.Failure(
+                    $"{file} was not made: there is a file there already. Name another file, or set the values of the "
+                        + "asset that stands there."
+                );
+            }
+
+            Result<IndexedFile> standard = assets.FindDefault(file);
+            if (!standard.Ok)
+                return Result.Failure($"{file} was not made: {standard.Error}");
+
+            Result written = await assets
+                .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, cancel)
+                .ConfigureAwait(false);
+            await threads.Enter(EngineThread.Game);
+
+            // The .meta is written on the game thread, where the asset directories are read again.
+            if (!written.Ok)
+                return Result.Failure($"{file} was not made: {written.Error}");
+
+            Result<IndexedFile> made = assets.CreateSidecar(file, []);
+
+            return made.Ok
+                ? Result.Success<JsonObject?>(AssetQuery.Describe(made.Value))
+                : Result.Failure($"{file} was written, and it is no asset: {made.Error}");
         }
-
-        Result<IndexedFile> standard = assets.FindDefault(file);
-        if (!standard.Ok)
-            return Result.Failure($"{file} was not made: {standard.Error}");
-
-        Result written = await assets
-            .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, cancel)
-            .ConfigureAwait(false);
-        await threads.Enter(EngineThread.Game);
-
-        // The .meta is written on the game thread, where the asset directories are read again.
-        if (!written.Ok)
-            return Result.Failure($"{file} was not made: {written.Error}");
-
-        Result<IndexedFile> made = assets.CreateSidecar(file, []);
-
-        return made.Ok
-            ? Result.Success<JsonObject?>(AssetQuery.Describe(made.Value))
-            : Result.Failure($"{file} was written, and it is no asset: {made.Error}");
     }
 }

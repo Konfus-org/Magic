@@ -15,9 +15,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class WaitCommand
 {
-    /// <summary>
-    /// <c>wait</c>, which runs <see cref="WaitAsync"/>.
-    /// </summary>
     public static Command CreateCommand(World world, Threads threads, TimeProvider time)
     {
         Parameter<string> until = new("until", "How many frames pass first, or seconds as 10s, or loaded");
@@ -25,56 +22,47 @@ internal static class WaitCommand
         return new Command(
             "wait",
             "Waits for a number of frames, seconds ending in s, a loaded world or the first drawn frame",
-            (arguments, _) => WaitAsync(world, threads, time, arguments.Get(until))
+            (arguments, _) => WaitAsync(arguments.Get(until))
         )
         {
             Parameters = [until],
         };
-    }
 
-    private static async Task<Result<JsonObject?>> WaitAsync(
-        World world,
-        Threads threads,
-        TimeProvider time,
-        string until
-    )
-    {
-        if (until == "loaded")
+        async Task<Result<JsonObject?>> WaitAsync(string until)
         {
-            while (world.IsLoading || world.Domains.IsEmpty)
+            if (until == "loaded")
+                return await WaitWhileAsync(() => world.IsLoading || world.Domains.IsEmpty).ConfigureAwait(false);
+
+            bool isSeconds = until.EndsWith('s', StringComparison.Ordinal);
+            string amount = isSeconds ? until[..^1] : until;
+            if (
+                !double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count)
+                || count < 0
+            )
+            {
+                return Result.Failure(
+                    $"wait takes a number of frames, a number of seconds ending in s, loaded or drawn, not '{until}'."
+                );
+            }
+
+            long start = time.GetTimestamp();
+            int framesLeft = (int)count;
+            Func<bool> isWaiting = isSeconds
+                ? () => time.GetElapsedTime(start).TotalSeconds < count
+                : () => framesLeft-- > 0;
+
+            return await WaitWhileAsync(isWaiting).ConfigureAwait(false);
+        }
+
+        // Each wait looks one time in a frame of the game.
+        async Task<Result<JsonObject?>> WaitWhileAsync(Func<bool> isWaiting)
+        {
+            while (isWaiting())
             {
                 await threads.EnterNext(EngineThread.Game);
             }
 
             return Command.Done;
         }
-
-        bool isSeconds = until.EndsWith('s', StringComparison.Ordinal);
-        string amount = isSeconds ? until[..^1] : until;
-        if (!double.TryParse(amount, NumberStyles.Float, CultureInfo.InvariantCulture, out double count) || count < 0)
-        {
-            return Result.Failure(
-                $"wait takes a number of frames, a number of seconds ending in s, loaded or drawn, not '{until}'."
-            );
-        }
-
-        if (isSeconds)
-        {
-            long start = time.GetTimestamp();
-            while (time.GetElapsedTime(start).TotalSeconds < count)
-            {
-                await threads.EnterNext(EngineThread.Game);
-            }
-        }
-        else
-        {
-            int left = (int)count;
-            while (left-- > 0)
-            {
-                await threads.EnterNext(EngineThread.Game);
-            }
-        }
-
-        return Command.Done;
     }
 }

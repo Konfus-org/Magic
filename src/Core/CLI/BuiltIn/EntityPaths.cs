@@ -38,15 +38,11 @@ internal static class EntityPaths
         string[] members = path.Split('.')[2..];
         foreach ((Entity entity, IComponent component) in found.Value)
         {
-            Result<(object Value, Type Type)> value = ReadMembers(json, component, component.GetType(), members);
+            Result<JsonNode?> value = ReadNode(json, component, component.GetType(), members);
             if (!value.Ok)
                 return Result.Failure(value.Error);
 
-            Result<JsonNode?> written = json.WriteNode(value.Value.Value, value.Value.Type);
-            if (!written.Ok)
-                return Result.Failure(written.Error);
-
-            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = written.Value });
+            values.Add(new JsonObject { ["entity"] = entity.Id, ["value"] = value.Value });
         }
 
         return Result.Success(values);
@@ -91,6 +87,16 @@ internal static class EntityPaths
         }
 
         return Result.Success(found.Value.Length);
+    }
+
+    /// <summary>
+    /// The value at <paramref name="members"/> under <paramref name="owner"/> as JSON, or why there is none.
+    /// </summary>
+    public static Result<JsonNode?> ReadNode(JsonFormat json, object owner, Type type, string[] members)
+    {
+        Result<(object Value, Type Type)> member = ReadMembers(json, owner, type, members);
+
+        return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
     }
 
     /// <summary>

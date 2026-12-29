@@ -84,31 +84,6 @@ internal static class DomainDigest
 
     private static string Hash(string text) => Convert.ToHexString(XxHash128.Hash(Encoding.UTF8.GetBytes(text)));
 
-    // Adds to ids each asset id that a handle under the node names.
-    private static void AddIds(JsonNode? node, SortedSet<ulong> ids)
-    {
-        if (node is JsonArray items)
-        {
-            foreach (JsonNode? item in items)
-            {
-                AddIds(item, ids);
-            }
-
-            return;
-        }
-
-        if (node is not JsonObject held)
-            return;
-
-        if (held["id"] is JsonValue value && value.TryGetValue(out ulong id) && id != 0)
-            ids.Add(id);
-
-        foreach (KeyValuePair<string, JsonNode?> pair in held)
-        {
-            AddIds(pair.Value, ids);
-        }
-    }
-
     private static async Task<JsonObject> DescribeAsync(
         IFileSystem files,
         JsonFormat json,
@@ -142,7 +117,8 @@ internal static class DomainDigest
             }
 
             text.Append(type.Name).Append('=').Append(written.Value.GetRawText()).Append('|');
-            AddIds(JsonNode.Parse(written.Value.GetRawText()), ids);
+            JsonNode? node = JsonNode.Parse(written.Value.GetRawText());
+            ids.UnionWith(DomainQuery.FindHandles(node).Select(static found => found.Id).Where(static id => id != 0));
             // A renderer with no model, such as a terrain entity's before its gem gives it a section, draws nothing of
             // its own, so the part counts as global.
             isDrawn |= component is Renderer { Model.Id: not 0 };

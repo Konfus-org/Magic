@@ -17,9 +17,6 @@ namespace Magic.CLI.BuiltIn;
 /// </remarks>
 internal static class WorldQuery
 {
-    /// <summary>
-    /// <c>query world</c>, which prints what <see cref="Describe"/> gives.
-    /// </summary>
     public static Command CreateCommand(Assets assets, World world) =>
         new(
             "query world",
