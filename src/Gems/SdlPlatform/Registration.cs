@@ -64,7 +64,8 @@ public static class Registration
                 services.Get<Metrics>(),
                 services.Get<Log>()
             ))
-            .Provides<IPlatform>(static services => services.Get<Platform>())
+            .Provides<IOsEvents>(static services => services.Get<Platform>())
+            .Provides<IOsShell>(static services => services.Get<Platform>())
             .Update(static services => services.Get<Window>().Update)
             .Update(static services => services.Get<Input>().Update);
 }

@@ -28,7 +28,7 @@ public static class Registration
                 services.Get<JsonFormat>(),
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),
-                services.Find<IPlatform>(),
+                services.Find<IOsShell>(),
                 services.Get<LogFile>().Path,
                 ReadSystem(),
                 services.Get<TimeProvider>(),
@@ -40,7 +40,7 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<World>(),
                 services.Find<IDebugUI>(),
-                services.Find<IInput>(),
+                services.Get<IInput>(),
                 services.Get<Log>()
             ))
             .Update(static services => services.Get<ErrorReportWriter>().Update)

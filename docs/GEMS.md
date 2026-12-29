@@ -25,7 +25,7 @@ the run has, so a run does not know the types of a gem of another run. Do not ke
 A part that finds a component type by its name, or by its struct, takes the `ComponentTypes` of the run the same
 way.
 
-A part that logs takes the `Log` the same way. The host makes it one time for the process, so its lines and its counts
+A part that logs takes the `Log` the same way. The `App` makes it one time for the process, so its lines and its counts
 of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it was made.
 
 A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
@@ -155,7 +155,7 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 
 - It speaks only when `--owner` names the app that holds the standard input and output. Then the CLI reads no
   lines from the input and the results of commands go to the standard error, so the output holds only messages.
-- It reads the owner's messages from the terminal, which the host reads for the whole process. A gem that read the
+- It reads the owner's messages from the terminal, which the `App` reads for the whole process. A gem that read the
   input on a thread of its own would keep its code from unloading, and after a `restart` two readers would take
   turns.
 - What the handshake gave is on `App.Owner`, so the Bridge of the run after a `restart` goes on from it, and sends
@@ -187,7 +187,7 @@ runs them. To write a script:
    each one on the public settable property of that name.
 
 - Each entity gets its own copy. The constructor takes what the script needs, such as the log. A part that can be
-  absent is null: use `services.Find<IInput>()` in the declaration.
+  absent is null: use `services.Find<IDebugUI>()` in the declaration.
 - Make a constructor with parameters `internal`. The JSON code that .NET generates reads the types of the parameters of
   a public constructor, and a part is no JSON. Magic makes no copy from JSON: it sets the values on a copy.
 - `Start` gives the copy its entity and the world, after its values are set. Each frame hook of `IBehavior` gets
@@ -283,7 +283,7 @@ Captures frames with RenderDoc, through the CLI command `render-doc`
 ### SdlPlatform
 
 Gives the window, the clipboard, the input and the events of the OS, through
-[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput` and `IPlatform`. A gem that needs
+[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput`, `IOsEvents` and `IOsShell`. A gem that needs
 SDL references the SDL bindings project.
 
 - Keys are physical keys, the same on each keyboard layout. Typed text follows the layout.

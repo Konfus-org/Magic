@@ -159,7 +159,7 @@ public sealed class CameraControllerTests
         World world = run.Get<World>();
         Transform start = new() { Position = new Vector3(1, 2, 3) };
         Entity camera = world.Create([start, default(ScriptContainer)]);
-        CameraController controller = new(input: null);
+        CameraController controller = new(run.Get<IInput>());
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 

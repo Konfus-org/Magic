@@ -89,6 +89,13 @@ internal sealed class Gems : Disposable
                 gems.Add(Provide(registered));
         }
 
+        // A part that no gem provides gets the stand-in of Core, which is made when a part first takes it.
+        StartedGem standIns = new(Registration.StandIns);
+        foreach (ProvidedPart part in standIns.Given.Parts.Where(part => services.FindOwner(part.Type) is null))
+        {
+            Track(services.Add(part.Type, standIns.Name, parts => CreatePart(standIns, part, parts)));
+        }
+
         // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
         // services here: after the last gem, and before the first part that reads a file.
         Track(
@@ -150,9 +157,6 @@ internal sealed class Gems : Disposable
 
     // Each gem that the run started, in the order that the gems were made. Read it when each gem is made.
     internal IEnumerable<RegisteredGem> Started => _started.Select(static gem => gem.Registered);
-
-    // Pumps the OS events on the platform thread while the run lasts, or null when no gem provides it.
-    internal IPlatform? Platform { get; private set; }
 
     // The update hooks run on the game thread, on each gem still in the frame, in the order that they were made.
     internal void Update(in Frame frame) => RunHook(Metrics.Hook.Update, frame);
@@ -267,9 +271,6 @@ internal sealed class Gems : Disposable
             _logSinks.Add((sink, _log.Register(sink)));
         else
             Track(() => (part as IDisposable)?.Dispose());
-
-        if (part is IPlatform platform)
-            Platform = platform;
 
         // A headless run has no window. The window is the gem's, which can't unload while the app holds it.
         if (part is IWindow window && _services.Get<App>() is { IsHeadless: false } windowed)

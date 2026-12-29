@@ -2,6 +2,8 @@ using System.Linq;
 using Magic.Ecs;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
+using Magic.Input;
+using Magic.Platform;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -119,7 +121,7 @@ public sealed unsafe class RendererTests
             Track(_run);
             App app = _run.Get<App>();
             IEcs ecs = _run.Get<IEcs>();
-            UI = new DebugUI(Settings, app, ecs, new ScreenText(), input: null, clipboard: null);
+            UI = new DebugUI(Settings, app, ecs, new ScreenText(), _run.Get<IInput>(), _run.Get<IClipboard>());
             Track(UI);
             _renderer = new Renderer(_run.Assets, UI);
         }

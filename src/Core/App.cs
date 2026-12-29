@@ -33,9 +33,6 @@ public sealed class App : Disposable
 
     private const int MaxFixedSteps = 4;
 
-    // How long the platform thread waits between its turns when no platform gem waits on the OS.
-    private static readonly TimeSpan _platformWait = TimeSpan.FromMilliseconds(10);
-
     private readonly GemLoader _gemLoader;
 
     private readonly TimeProvider _time;
@@ -356,19 +353,16 @@ public sealed class App : Disposable
             () => PumpGameThread(gems, threads, world, events, frames, metrics)
         );
 
-        PumpPlatformThread(gems, threads);
+        PumpPlatformThread(threads, Services.Get<IOsEvents>());
     }
 
-    // Each turn: what was posted to the thread, then the events of the OS, which the platform gem waits for.
-    private void PumpPlatformThread(Gems gems, Threads threads)
+    // Each turn: what was posted to the thread, then the events of the OS, which the pump waits a short time for.
+    private void PumpPlatformThread(Threads threads, IOsEvents osEvents)
     {
         while (!Lifetime.IsCancellationRequested)
         {
             threads.Pump(EngineThread.Platform);
-            if (gems.Platform is { } platform)
-                platform.Pump();
-            else
-                Lifetime.WaitHandle.WaitOne(_platformWait);
+            osEvents.Pump();
         }
     }
 

@@ -16,7 +16,7 @@ namespace Magic.SdlPlatform;
 /// <remarks>
 /// It also measures the RAM that the process holds.
 /// </remarks>
-internal sealed class Platform : Disposable, IPlatform
+internal sealed class Platform : Disposable, IOsEvents, IOsShell
 {
     // The longest a pump waits for the OS's next event, so what was handed to the platform thread is never kept
     // longer.

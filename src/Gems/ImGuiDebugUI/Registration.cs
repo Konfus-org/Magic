@@ -17,8 +17,8 @@ public static class Registration
                 services.Get<App>(),
                 services.Get<IEcs>(),
                 services.Get<ScreenText>(),
-                services.Find<IInput>(),
-                services.Find<IClipboard>()
+                services.Get<IInput>(),
+                services.Get<IClipboard>()
             ))
             .Provides<IDebugUI>(static services => services.Get<DebugUI>())
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<DebugUI>()))

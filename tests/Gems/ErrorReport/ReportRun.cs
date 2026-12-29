@@ -56,7 +56,7 @@ internal sealed class ReportRun : Disposable
                     services.Get<JsonFormat>(),
                     services.Get<EventCoordinator>(),
                     services.Get<DebugViews>(),
-                    FileManager,
+                    Shell,
                     logPath,
                     new SystemDescription("Test OS", "Test64", "Test 1.0", 3),
                     services.Get<TimeProvider>(),
@@ -93,7 +93,7 @@ internal sealed class ReportRun : Disposable
 
     public FakeInput Input { get; } = new();
 
-    public FakeFileManager FileManager { get; } = new();
+    public FakeOsShell Shell { get; } = new();
 
     /// <summary>
     /// Whether the renderer writes screenshots and the clock goes on. Off, a capture stays where it is.
@@ -180,15 +180,13 @@ internal sealed class ReportRun : Disposable
     }
 
     /// <summary>
-    /// A platform that keeps the files that it is told to show in the file manager.
+    /// A shell of the OS that keeps the files that it is told to show in the file manager.
     /// </summary>
-    internal sealed class FakeFileManager : IPlatform
+    internal sealed class FakeOsShell : IOsShell
     {
         private readonly List<string> _revealed = [];
 
         public IReadOnlyList<string> Revealed => _revealed;
-
-        public void Pump() { }
 
         public void RevealFile(string file) => _revealed.Add(file);
     }

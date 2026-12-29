@@ -40,7 +40,7 @@ internal sealed class ErrorReportWriter(
     JsonFormat json,
     EventCoordinator events,
     DebugViews debugViews,
-    IPlatform? platform,
+    IOsShell? shell,
     string? logPath,
     SystemDescription system,
     TimeProvider time,
@@ -185,7 +185,7 @@ internal sealed class ErrorReportWriter(
     /// <summary>
     /// Writes the report of <paramref name="contents"/> with <paramref name="note"/> as its zip beside its work folder,
     /// deletes the work folder, and shows the zip in the file manager when
-    /// <see cref="ErrorReportSettings.IsFolderOpened"/> says so and a platform gem is there.
+    /// <see cref="ErrorReportSettings.IsFolderOpened"/> says so and a gem provides the shell of the OS.
     /// </summary>
     /// <remarks>
     /// The work folder goes also when the write fails or is canceled, and the zip is whole or not there.
@@ -215,7 +215,7 @@ internal sealed class ErrorReportWriter(
 
         log.Info($"Wrote the error report {path}.", onScreen: true);
         if (settings.IsFolderOpened)
-            platform?.RevealFile(path);
+            shell?.RevealFile(path);
     }
 
     /// <summary>

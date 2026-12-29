@@ -71,8 +71,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
     private readonly App _app;
     private readonly IEcs _ecs;
     private readonly ScreenText _screenText;
-    private readonly IInput? _input;
-    private readonly IClipboard? _clipboard;
+    private readonly IInput _input;
+    private readonly IClipboard _clipboard;
     private readonly unsafe ImGuiContext_t* _context;
 
     // The engine's style at a scale of 1, which each change of the UI's scale starts again from.
@@ -111,8 +111,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
         App app,
         IEcs ecs,
         ScreenText screenText,
-        IInput? input,
-        IClipboard? clipboard
+        IInput input,
+        IClipboard clipboard
     )
     {
         _settings = settings;
@@ -145,7 +145,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         Track(_self);
         Track(_text);
         Track(() => ImGui_DestroyContext(_context));
-        Track(() => _input?.IsKeyboardTaken = false);
+        Track(() => _input.IsKeyboardTaken = false);
     }
 
     public bool IsEnabled { get; set; } = true;
@@ -507,13 +507,13 @@ internal sealed class DebugUI : Disposable, IDebugUI
             // click.
             ImGuiIO_AddFocusEvent(io, false);
             ImGuiIO_AddMousePosEvent(io, -float.MaxValue, -float.MaxValue);
-            _input?.IsKeyboardTaken = false;
+            _input.IsKeyboardTaken = false;
         }
-        else if (_input is { } input)
+        else
         {
             // ImGui gets the real keys, also while one of its text fields has the keyboard.
-            input.IsKeyboardTaken = false;
-            ImGuiInput.Feed(io, input, _text);
+            _input.IsKeyboardTaken = false;
+            ImGuiInput.Feed(io, _input, _text);
         }
 
         // The style at the UI's scale and font size, made again from scale 1 only when either changed. ImGui scales the
@@ -534,7 +534,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
         ImGui_NewFrame();
 
         // What the user types into a text field must not also steer the game.
-        _input?.IsKeyboardTaken = IsEnabled && io->WantTextInput;
+        _input.IsKeyboardTaken = IsEnabled && io->WantTextInput;
     }
 
     /// <summary>
@@ -579,11 +579,8 @@ internal sealed class DebugUI : Disposable, IDebugUI
         GCHandle<DebugUI>.FromIntPtr((nint)ImGui_GetPlatformIO()->Platform_ClipboardUserData).Target;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe void SetClipboard(ImGuiContext_t* context, byte* text)
-    {
-        if (GetSelf()._clipboard is { } clipboard)
-            clipboard.Text = CString.Read(text);
-    }
+    private static unsafe void SetClipboard(ImGuiContext_t* context, byte* text) =>
+        GetSelf()._clipboard.Text = CString.Read(text);
 
     // The clipboard's text from the frame's arena: ImGui copies it within the call, which a widget makes during the
     // frame.
@@ -592,7 +589,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     {
         DebugUI ui = GetSelf();
 
-        return ui._clipboard is { } clipboard ? ui._text.Add(clipboard.Text) : null;
+        return ui._text.Add(ui._clipboard.Text);
     }
 
     // The window's size in pixels, which ImGui lays out in and the renderer draws the UI over.

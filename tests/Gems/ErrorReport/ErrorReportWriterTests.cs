@@ -312,7 +312,7 @@ public sealed class ErrorReportWriterTests
 
         Write(report, contents, "it broke");
 
-        Assert.Equal([IFileSystem.Combine("Reports", "Error.zip")], report.FileManager.Revealed);
+        Assert.Equal([IFileSystem.Combine("Reports", "Error.zip")], report.Shell.Revealed);
     }
 
     [Theory]
@@ -327,7 +327,7 @@ public sealed class ErrorReportWriterTests
 
         Write(report, contents, "it broke");
 
-        Assert.Empty(report.FileManager.Revealed);
+        Assert.Empty(report.Shell.Revealed);
     }
 
     // Captures while nothing writes the screenshot, up to the end of the 15 s that the capture waits for it.

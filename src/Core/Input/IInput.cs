@@ -63,3 +63,19 @@ public interface IInput
     /// </summary>
     ControlState this[InputDevice device, Control control] { get; }
 }
+
+// For a run with no gem that provides the input: no device, and each control reads as up and at zero.
+internal sealed class NoInput : IInput
+{
+    public ReadOnlySpan<InputDevice> Devices => [];
+
+    public string Text => string.Empty;
+
+    public bool IsKeyboardTaken { get; set; }
+
+    public bool IsBlocked { get; set; }
+
+    public ControlState this[Control control] => default;
+
+    public ControlState this[InputDevice device, Control control] => default;
+}

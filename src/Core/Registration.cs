@@ -14,8 +14,10 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
+using Magic.Input;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Platform;
 using Magic.Scripting;
 using Magic.Threading;
 using Magic.Worlds;
@@ -52,6 +54,19 @@ internal static class Registration
     /// </summary>
     public static RegisteredGem Rendering { get; } =
         CreateGem("Rendering", "Core's renderer of the world.", RegisterRendering);
+
+    /// <summary>
+    /// What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
+    /// </summary>
+    public static RegisteredGem StandIns { get; } =
+        CreateGem(
+            "Core",
+            "Core's stand-ins for the parts of a platform gem.",
+            static gem =>
+                gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
+                    .Provides<IInput>(static _ => new NoInput())
+                    .Provides<IClipboard>(static _ => new AppClipboard())
+        );
 
     // A part is made when another part first takes it, or else in the order of this list. So each part is below
     // the parts that it takes.

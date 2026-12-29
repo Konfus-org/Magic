@@ -11,8 +11,8 @@ namespace Magic.DebugTools;
 /// of the world does.
 /// </summary>
 /// <remarks>
-/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. Without input,
-/// no key works. It listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
+/// The key of <see cref="DebugToolsSettings.FrameRateKey"/> shows and hides the line of the frame rate. It
+/// listens to the meters only while that line shows, and reads them each <see cref="CollectSec"/>.
 /// </remarks>
 internal sealed class DebugLines(
     DebugToolsSettings settings,
@@ -20,7 +20,7 @@ internal sealed class DebugLines(
     World world,
     DebugViews debugViews,
     Metrics metrics,
-    IInput? input,
+    IInput input,
     TimeProvider time
 ) : Disposable
 {
@@ -54,7 +54,7 @@ internal sealed class DebugLines(
     /// </remarks>
     internal void Report()
     {
-        if (ui.IsEnabled && input is not null && input[settings.FrameRateKey].WasPressed)
+        if (ui.IsEnabled && input[settings.FrameRateKey].WasPressed)
             settings.IsFrameRateShown = !settings.IsFrameRateShown;
 
         if (!ui.IsEnabled || !settings.IsFrameRateShown)

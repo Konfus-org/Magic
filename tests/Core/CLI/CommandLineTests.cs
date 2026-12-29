@@ -123,7 +123,7 @@ public sealed class CommandLineTests : IDisposable
     {
         _files.WriteText(ProjectPath, """{ "name": "Game", "gems": [] }""");
 
-        App app = Launch("open", ProjectPath, "--configure", "Garden.Soil");
+        Launch("open", ProjectPath, "--configure", "Garden.Soil");
 
         Assert.Contains("Garden.Soil", Assert.Single(_logged.Errors), StringComparison.Ordinal);
     }
@@ -131,7 +131,7 @@ public sealed class CommandLineTests : IDisposable
     [Fact]
     public void AProjectThatDoesNotReadIsAnErrorWithItsPath()
     {
-        App app = Launch("open", ProjectPath);
+        Launch("open", ProjectPath);
 
         Assert.Contains(ProjectPath, Assert.Single(_logged.Errors), StringComparison.Ordinal);
     }

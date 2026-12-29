@@ -23,7 +23,7 @@ internal sealed class ReportWindow(
     App app,
     World world,
     IDebugUI? ui,
-    IInput? input,
+    IInput input,
     Log log
 ) : Disposable
 {
@@ -167,7 +167,7 @@ internal sealed class ReportWindow(
     private void StartCapture()
     {
         _step = Step.Capturing;
-        input?.IsBlocked = true;
+        input.IsBlocked = true;
         _report.SetResult(CaptureAndWriteAsync($"Summary: {_summary}\n\nDescription:\n{_description}\n"));
     }
 
@@ -194,7 +194,7 @@ internal sealed class ReportWindow(
     {
         _step = Step.Closed;
         _capture = null;
-        input?.IsBlocked = false;
+        input.IsBlocked = false;
         world.IsPaused = _wasPaused;
     }
 

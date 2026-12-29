@@ -17,10 +17,10 @@ namespace Magic.Samples.Code.Scripts;
 /// </remarks>
 public sealed class CameraController : IBehavior
 {
-    private readonly IInput? _input;
+    private readonly IInput _input;
 
     // Not public: JSON must not read the types of the parameters (docs/GEMS.md, CSharpScripting).
-    internal CameraController(IInput? input) => _input = input;
+    internal CameraController(IInput input) => _input = input;
 
     /// <summary>
     /// The script that the first input takes off the entity, so that it does not turn the camera too; none for no
@@ -45,10 +45,6 @@ public sealed class CameraController : IBehavior
 
     public void Update(in Frame frame, Entity owner, World world)
     {
-        // A run with no input gem has nothing to steer the camera with.
-        if (_input is null)
-            return;
-
         // Right, up and forward, in the space of the camera.
         Vector3 move = new(GetAxis(_input, Control.KeyD, Control.KeyA), 0, GetAxis(_input, Control.KeyW, Control.KeyS));
         Vector2 look = _input[Control.MouseRight].IsDown
