@@ -271,21 +271,6 @@ for the files of its extension, and the script that it makes gives each copy.
   no gem makes copies of goes to the log one time.
 - A save holds the values of each copy.
 
-### DebuggerLog
-
-Sends each line of the log to an attached debugger, such as the Output window of Visual Studio.
-
-### FileLog
-
-Writes the log of the process to `Logs/<start time>_<process id>.log` beside Magic.
-
-- The file starts with the lines from before the gem was made: the log keeps the last lines, and a gem's sink gets
-  the lines that it did not get yet.
-- Each run of the process writes on in the same file, because the name comes from the start of the process.
-- Without it, a run has no log file, and no `query log`. A crash file goes to `Crashes/` with or without it, and
-  holds the id of the process, which is in the name of the log file.
-- The ErrorReport gem needs it, so it loads with that gem.
-
 ### DomainImporter
 
 Reads `.domain` files into domains. Provides `IAssetImporter<Domain>`.

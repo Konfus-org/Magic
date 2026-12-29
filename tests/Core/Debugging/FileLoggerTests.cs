@@ -1,17 +1,18 @@
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Magic.Files;
 using Magic.Testing;
 using Xunit;
+using FileLogger = Magic.Debugging.FileLogger;
 using Log = Magic.Debugging.Log;
+using LogFileSettings = Magic.Debugging.LogFileSettings;
 
-namespace Magic.FileLog.Tests;
+namespace Magic.Tests.Debugging;
 
 /// <summary>
 /// The file that holds the log of the process, in a file system in memory.
 /// </summary>
-public sealed class LogFileTests
+public sealed class FileLoggerTests
 {
     private const string FilePath = "Logs/2026-05-01.log";
 
@@ -19,7 +20,7 @@ public sealed class LogFileTests
     public void ALineIsInTheFileWhenItsWriteReturns()
     {
         using TestRun run = new();
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         file.Write(Lines.CreateLine("first"));
 
@@ -30,7 +31,7 @@ public sealed class LogFileTests
     public void AMessageOfMoreLinesHasOneKindOfLineEnd()
     {
         using TestRun run = new();
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         file.Write(Lines.CreateLine("first\r\nsecond"));
 
@@ -43,7 +44,7 @@ public sealed class LogFileTests
         using TestRun run = new();
         WriteOldFiles(run.Files, 21);
 
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         string[] left = run.Files.EnumerateFiles("Logs", "*.log", recursive: false).Value ?? [];
         Assert.Equal([.. Enumerable.Range(3, 19).Select(GetOldPath), FilePath], left.Order(StringComparer.Ordinal));
@@ -53,9 +54,9 @@ public sealed class LogFileTests
     public void ALaterRunOfTheProcessWritesOnInItsFile()
     {
         using TestRun run = new();
-        using (LogFile before = LogFile.Open(run.Files, FilePath, run.Get<Log>()))
+        using (FileLogger before = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>()))
             before.Write(Lines.CreateLine("first"));
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         file.Write(Lines.CreateLine("second"));
 
@@ -69,7 +70,7 @@ public sealed class LogFileTests
         run.Files.WriteText(FilePath, string.Empty);
         WriteOldFiles(run.Files, 21);
 
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         Assert.True(run.Files.FileExists(GetOldPath(1)));
     }
@@ -81,7 +82,7 @@ public sealed class LogFileTests
     {
         using TestRun run = CreateRunWithFullDisk(hasFolder);
 
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         Assert.Null(file.Path);
     }
@@ -93,7 +94,7 @@ public sealed class LogFileTests
     {
         using TestRun run = CreateRunWithFullDisk(hasFolder);
 
-        using LogFile file = LogFile.Open(run.Files, FilePath, run.Get<Log>());
+        using FileLogger file = new(new LogFileSettings(), run.Files, FilePath, run.Get<Log>());
 
         Assert.Contains(
             run.Logged.Messages,
@@ -104,17 +105,17 @@ public sealed class LogFileTests
     [Fact]
     public void QueryLogGivesThePathOfTheFile()
     {
-        using CliRun cli = CreateCli();
+        using CliRun cli = new();
 
         cli.Enter("query log");
 
-        Assert.Equal(FilePath, (string?)cli.LastResult?["path"]);
+        Assert.Equal(cli.Run.Get<FileLogger>().Path, (string?)cli.LastResult?["path"]);
     }
 
     [Fact]
     public void QueryLogCountsTheWarnings()
     {
-        using CliRun cli = CreateCli();
+        using CliRun cli = new();
         int before = cli.Run.Get<Log>().WarningCount;
         cli.Run.Get<Log>().Warn("The first.");
         cli.Run.Get<Log>().Warn("The second.");
@@ -127,7 +128,7 @@ public sealed class LogFileTests
     [Fact]
     public void QueryLogCountsTheErrors()
     {
-        using CliRun cli = CreateCli();
+        using CliRun cli = new();
         int before = cli.Run.Get<Log>().ErrorCount;
         cli.Run.Get<Log>().Error("The first.");
         cli.Run.Get<Log>().Error("The second.");
@@ -136,12 +137,6 @@ public sealed class LogFileTests
 
         Assert.Equal(before + 2, (int?)cli.LastResult?["errors"]);
     }
-
-    private static CliRun CreateCli() =>
-        new(static gem =>
-            gem.Provides(static services => LogFile.Open(services.Get<IFileSystem>(), FilePath, services.Get<Log>()))
-                .Command(static services => services.Get<LogFile>().CreateCommand(services.Get<Log>()))
-        );
 
     // A run whose disk takes no new file, with or without the folder of the log.
     private static TestRun CreateRunWithFullDisk(bool hasFolder)

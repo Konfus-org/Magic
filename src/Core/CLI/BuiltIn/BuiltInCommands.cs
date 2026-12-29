@@ -153,6 +153,7 @@ internal static class BuiltInCommands
                 SettingsQuery.CreateCommand(services.Get<Settings>(), services.Get<JsonFormat>())
             )
             .Command(static services => WorldQuery.CreateCommand(services.Get<Assets>(), services.Get<World>()))
+            .Command(static services => LogQuery.CreateCommand(services.Get<FileLogger>(), services.Get<Log>()))
             .Command(static services => MetricsQuery.CreateCommand(services.Get<MetricsSampler>()))
             .Command(static services => ResourcesQuery.CreateCommand(services.Get<RenderGraph>()));
 

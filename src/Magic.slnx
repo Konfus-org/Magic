@@ -28,8 +28,6 @@
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
     <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
     <Project Path="Gems/Bridge/Bridge.csproj" />
-    <Project Path="Gems/DebuggerLog/DebuggerLog.csproj" />
-    <Project Path="Gems/FileLog/FileLog.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
     <Project Path="Gems/Rendering/AmbientOcclusion/AmbientOcclusion.csproj" />
@@ -70,7 +68,6 @@
     <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
     <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
     <Project Path="../tests/Gems/ErrorReport/ErrorReport.Tests.csproj" />
-    <Project Path="../tests/Gems/FileLog/FileLog.Tests.csproj" />
     <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
     <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/AmbientOcclusion/AmbientOcclusion.Tests.csproj" />

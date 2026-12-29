@@ -71,9 +71,17 @@ internal static class Registration
     // A part is made when another part first takes it, or else in the order of this list. So each part is below
     // the parts that it takes.
     public static void Register(GemDescription gem) =>
-        // The metrics and their sampler are the first parts, so that the sampler listens before an importer or the
-        // world loads.
-        gem.Provides(static _ => new Metrics())
+        // The loggers get the lines from before they are made, so their place in the list changes nothing.
+        gem.Provides(static services => new FileLogger(
+                services.Get<LogFileSettings>(),
+                services.Get<IFileSystem>(),
+                FileLogger.GetPathOfProcess(services.Get<Folders>()),
+                services.Get<Log>()
+            ))
+            .Provides(static _ => new DebuggerLogger())
+            // The metrics and their sampler are the first of the other parts, so that the sampler listens before an
+            // importer or the world loads.
+            .Provides(static _ => new Metrics())
             .Provides(static services => new MetricsSampler(
                 services.Get<Metrics>(),
                 services.Get<TimeProvider>(),
@@ -176,6 +184,7 @@ internal static class Registration
             .Settings(JsonTypes.Default.UpscalingSettings, "Rendering.Upscaling")
             .Settings(JsonTypes.Default.OutputSettings, "Rendering.Output", static log => new OutputSettings(log))
             .Settings(JsonTypes.Default.TextureSettings, "Rendering.Textures", static log => new TextureSettings(log))
+            .Settings(JsonTypes.Default.LogFileSettings, "Debug.LogFile")
             .Settings(static services => services.Get<DebugViews>(), JsonTypes.Default.DebugViews, "Debug.Views")
             .Settings(static services => services.Get<World>(), JsonTypes.Default.IWorldSettings, "World")
             .Update(RefuseScreenshots);

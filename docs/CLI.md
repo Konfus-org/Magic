@@ -60,8 +60,8 @@ not the asset files.
 
 - Standard output holds only the result of a command. The log, the progress bars and the prompt go to standard
   error, so a pipe never mixes the two.
-- The terminal shows only the warnings and the errors of the log. When the project lists the FileLog gem, the log file
-  holds each line, and `query log` prints its path.
+- The terminal shows only the warnings and the errors of the log. The log file holds each line, and `query log`
+  prints its path. The setting `Debug.LogFile.Enabled` turns the file off.
 - The prompt appears after the startup load ends. Only `exit` runs before that, so that a long load has a way out.
 - The exit code is `0` for a clean exit. It is `1` for a bad command line, a command that failed or a project that
   does not open. It is `2` at the first error that Magic logs under `--fail-on-error`.

@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Events;
-using Magic.FileLog;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics.Output;
@@ -29,7 +28,7 @@ public static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<DebugViews>(),
                 services.Find<IOsShell>(),
-                services.Get<LogFile>().Path,
+                services.Get<FileLogger>().Path,
                 ReadSystem(),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()

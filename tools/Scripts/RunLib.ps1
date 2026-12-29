@@ -55,7 +55,7 @@ function Write-NativeCrash([string] $Magic, [System.Diagnostics.Process] $Proces
     if ($first -lt 0) { $first = [Math]::Max(0, $lines.Count - 40) }
     $text = @("Crash: Magic ended with the native fault 0x$($status.ToString('X8')) (exit code $Code).")
     $text += $lines[$first..($lines.Count - 1)] | Where-Object { $null -ne $_ }
-    # The FileLog gem writes the log of the run, named by the id of the process.
+    # Magic names the log of the run by the id of the process.
     $logs = Join-Path (Split-Path -Parent $Magic) 'Logs'
     $log = Get-ChildItem $logs -Filter "*_$($Process.Id).log" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($log) { $text += "Log: $($log.FullName)" }
