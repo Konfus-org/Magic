@@ -1,6 +1,6 @@
 # Tests
 
-The unit tests check one class at a time, in Core, in the host and in the gems.
+The unit tests check one class at a time, in Core and in the gems.
 
 An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENTS.md)).
 
@@ -12,8 +12,8 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 ## Test projects
 
 - `tests/` has the same folders as `src/`. Each tested project has one xunit test project, in the folder that its
-  own folder has in `src/`: `tests/Core` for Core, `tests/Host` for the host, and `tests/Gems/<Gem>` for a gem. The
-  name of the test project is the name of that folder and `.Tests`.
+  own folder has in `src/`: `tests/Core` for Core, and `tests/Gems/<Gem>` for a gem. The name of the test project is
+  the name of that folder and `.Tests`. The host is `Program.cs` alone, and has no tests.
 - `tests/Analyzers` tests the house rules of `tools/Analyzers`, over source text in memory.
 - A gem gets a test project only when it has types with behavior.
 - `tests/Samples` has the tests of the scripts of the samples, in `samples/Code`.
@@ -38,9 +38,9 @@ An agent writes a new test only when the user asks for one ([AGENTS.md](../AGENT
 - **No fixture:** A test class has no fields, except constants. Each test makes the object and the data that it checks.
 - **Tested project only:** Check what the tested project can see: a return value, an event, or a call that a fake
   received. A test project can use the internal members of the project that it tests, through `InternalsVisibleTo` in
-  the csproj of that project. Do not use reflection or private state. The tests of the host are an
-  exception: the host loads the code of the gems, so its tests compile small assemblies in memory and load them. The
-  csproj of these tests turns the ban on reflection off for that.
+  the csproj of that project. Do not use reflection or private state. The tests of the development
+  loader of Core are an exception: the loader loads the code of the gems, so its tests compile small assemblies in
+  memory and load them.
 - **Nothing added for a test:** Do not add a member or an interface, or make a member more visible, only so that a
   test can get to it.
 - **Our code only:** Do not test framework code or third-party code. Test the code that we wrote on top of it.
