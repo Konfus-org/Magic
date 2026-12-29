@@ -9,14 +9,43 @@ settings or scripts, has no part. To make a gem, use the gem template ([Template
 A published game links its gems into one program, which cannot search them. So Magic finds nothing in a gem by
 reflection: a part that `Register` does not name stays inside the gem.
 
+## What a gem gives
+
+`Register` is in `Registration.cs`, in the namespace of the folder of the gem. Each call on `gem` names one thing:
+
+| Call | Gives |
+| --- | --- |
+| `Provides<T>` | A part, made from what it takes: `services.Get<T>()`, or `services.Find<T>()` if optional |
+| `Update`, `FixedUpdate`, `LateUpdate` | A hook, which runs each frame on the game thread |
+| `Render` | A render step, which runs on the render thread ([Rendering](RENDERING.md#steps)) |
+| `Settings`, `Component`, `Asset<T>`, `Script`, `Json` | Data, which needs no part |
+| `Command`, `DebugView` | A CLI command, a debug view |
+
+- **Parts.** Core makes a part one time, after the parts that it takes, and disposes the parts in the reverse order
+  at the end of the run. Provide a part as its class, and also as an interface when Core or another gem uses it
+  through one. Parts that share native state take one shared part from the services. A gem that keeps nothing gives
+  a static method to a hook, and has no part.
+- **What a part is.** Core also uses a part for the interfaces that it implements: it reads or writes assets, takes
+  the lines of the log, or hooks into a save or a change of the world. Such a part needs no other call.
+- **Hooks.** `Update`, `FixedUpdate` and `LateUpdate` run in that order. The hooks of one kind run over the gems in
+  the order that the project lists them, and in a gem in the order of its calls. A gem that throws in one of them is
+  logged and leaves those hooks ([Failures](DEBUGGING.md#failures)).
+- **Messages.** Gems talk through message structs. Each message is an `IEvent`. Publish one from any thread, and each
+  gem reads it in the next frame from `frame.Events`, in the order of the gems. If a gem sets `IsHandled` on one, the
+  gems after it do not get it.
+- **A replaced world.** A gem that keeps something for each entity compares what it holds with the entities each
+  frame: it adds what came and drops what went. A gem that must do work when the world is replaced has a part that
+  implements `IHookIntoDomainLoading`. The world awaits that part while the loading screen or the cover shows.
+- **A restart.** What a run makes is new for that run. A restart keeps only the world and the settings of the gems.
+
 ## The JSON types of a gem
 
 Magic reads and writes JSON only through the code that .NET generates for each type at build time. So a gem that has its
 own settings, components or assets, or that reads its own files as JSON, has one `JsonSerializerContext`, named
 `JsonTypes`. List each such type in it with `[JsonSerializable]`. A call that takes one of these types, such as
-`Settings` or `Component`, adds the context itself. When the gem's files hold a type that no such call names, name the
-context in `Register` with `gem.Json(JsonTypes.Default)`. A type that no context lists fails when Magic reads or writes
-it.
+`Settings` or `Component`, adds the context itself. A gem declares an asset type of its own with `Asset<T>()`. When
+the gem's files hold a type that no such call names, name the context in `Register` with
+`gem.Json(JsonTypes.Default)`. A type that no context lists fails when Magic reads or writes it.
 
 A part that reads or writes JSON takes the `JsonFormat` of the run from the services, with
 `services.Get<JsonFormat>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
@@ -25,8 +54,9 @@ the run has, so a run does not know the types of a gem of another run. Do not ke
 A part that finds a component type by its name, or by its struct, takes the `ComponentTypes` of the run the same
 way.
 
-A part that logs takes the `Log` the same way. The `App` makes it one time for the process, so its lines and its counts
-of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it was made.
+A part that logs takes the `Log` the same way. The `App` makes it one time for the process, so its lines and its
+counts of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it
+was made.
 
 A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
 `Add` of the run's `TagNames`, so that an export and `query domain` can write the name.
@@ -34,6 +64,21 @@ A tag is only the hash of its name. A part that reads tags from a file, or tags 
 A `Renderer` holds only the number of its materials, and a `ScriptContainer` the numbers of the values of its
 scripts. The run holds the materials and the values, in `world.MaterialSets` and `world.ScriptValueSets`. So only the
 format of the same run reads and writes such a component.
+
+## Generated assets
+
+A gem can make assets from the assets of a project. It provides a part that is an `IAssetGenerator<T, TMade>`:
+
+- **For each asset of a type,** such as the levels of detail of a model: the generator has no tag. It runs when the
+  asset is imported, so `bake` runs each generator on each asset. The gem loads what it made with
+  `Assets.GetGenerated(source)`.
+- **For the assets that a user marks,** such as the sections of a terrain: the generator has a tag, and makes its
+  assets from each asset whose `.meta` has that tag, as in `"tags": ["terrain"]`. `Assets.GetGenerated` gives the
+  handle of one by its source, the tag and a name. Other things can refer to it.
+- A generated asset loads, is cached and is let go as each other asset. It has the tags of its source, so it can be
+  the source of another one.
+- When two gems share generated assets, Core holds the tag and the form of the name, so that neither gem knows the
+  other.
 
 ## Gems that use other gems
 
@@ -48,6 +93,9 @@ one copy of its types. If the project does not list the other gem, Magic loads i
 A gem can need another gem without its types, as CSharpScripting needs ScriptStreamer to run its copies. Reference the
 other gem with `ReferenceOutputAssembly="false"` and `Private="false"`. The build writes the name into your gem, so
 the other gem loads with it.
+
+A gem throws when a part that it needs is not there. A gem stays replaceable only for the gems that use it through
+the interfaces of Core alone.
 
 ## A project's code is a gem
 
@@ -106,6 +154,13 @@ To let `set` and `query` reach the properties of a part, name the part in `Regis
 are not saved. A value that the user keeps is a setting, in a settings class, that `Register` provides with
 `gem.Settings(JsonTypes.Default.GemSettings, "Category")`.
 
+- The settings class is a `sealed class` with settable properties, and a default and a doc comment for each property.
+- `[Restart]` marks a property that the gem reads only when it is made. `[NotSaved]` marks one that the settings file
+  does not keep.
+- A part takes the settings in its constructor, and Core changes a member on that same object. So a part reads the
+  value of now, and needs no event for a change.
+- Game code takes the settings class of the gem from the services, and sets its properties.
+
 ## Native libraries
 
 A gem can call a C library. Declare the library as a `NativeLibrary` item in the csproj of the gem. The build gets
@@ -120,6 +175,8 @@ with the item, use the `--native` option of the gem template
 - If more than one gem calls a library, put the library in a project of its own. The gems reference that project,
   and no `.magic` file lists it.
 - To leave out a declaration, list it in the `Unbound` metadata of the item, with a comment that tells why.
+- Write a binding by hand only where the generator cannot, and say so in the section of the gem below.
+- The gem that declares a library ships its binary under `runtimes/<rid>/native/`.
 
 ## Bundled gems
 
@@ -133,6 +190,8 @@ The entity world. Provides `IEcs`.
 
 - Change the world only on the game thread. On other threads, a change throws.
 - A use of a dead entity, or a structural change inside a query loop, throws.
+- Work over many entities is a system: a function over chunks that a gem calls from a hook. It reads through
+  `IEcs.Query` and writes through `IEcs.Mutate`.
 
 ### AssetWatcher
 
@@ -283,9 +342,11 @@ Captures frames with RenderDoc, through the CLI command `render-doc`
 ### SdlPlatform
 
 Gives the window, the clipboard, the input and the events of the OS, through
-[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput`, `IOsEvents` and `IOsShell`. A gem that needs
-SDL references the SDL bindings project.
+[SDL3](https://github.com/libsdl-org/SDL). Provides `IWindow`, `IClipboard`, `IInput`, `IOsEvents` and `IOsShell`. A
+gem that needs SDL references the SDL bindings project.
 
+- The platform thread is the first thread of the process. The gem gets the events of the OS on it, and gives the
+  game thread the input from them as data.
 - Keys are physical keys, the same on each keyboard layout. Typed text follows the layout.
 - Use the members of the window and the clipboard only on the game thread. On other threads, a set throws.
 - Without a window, the gem needs no display, and only gamepads give input.

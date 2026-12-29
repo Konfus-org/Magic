@@ -23,6 +23,9 @@ The failure shows in the picture as a flashing color with text, and the log gets
 
 To take a picture of a failure, use `Screenshot.ps1` with `-AllowErrors` and `-Window`.
 
+A gem that throws in `Update`, `FixedUpdate` or `LateUpdate` is logged with its error, and leaves those hooks for
+the rest of the run.
+
 ### Report a failure from a gem
 
 The render graph reports what a step asks it for: a resource that was not made, a shader that did not build, and an

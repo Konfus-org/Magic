@@ -25,7 +25,19 @@ Each arrow is a reference. A second renderer brings its own records, and the gem
 
 ## Steps
 
-A render step is a method that takes records and gives a record. Start at `Renders` and `RenderGraph`.
+A render step is a method of the `Renderer` of a gem that takes records and gives a record. Start at `Renders` and
+`RenderGraph`. The method has the form that fits the step:
+
+| Form | The step |
+| --- | --- |
+| `Renders` | Takes nothing from other gems and makes nothing for them |
+| `RendersFrom<TInput>` | Takes their output |
+| `RendersInto<TOutput>` | Makes its own output |
+| `Renders<TInput, TOutput>` | Does both |
+
+`Register` names each step with one `Render` call, which gives the method: `static part => part.RenderLight`. An
+input is one output of another gem, or a record of such outputs that the call builds from `StepInputs`. An output is
+one type, made for the gems that take it.
 
 - A step runs after the steps that make its inputs. A step that takes the views, or the output of such a step, runs
   one time for each view.
@@ -37,6 +49,8 @@ A render step is a method that takes records and gives a record. Start at `Rende
   stages between them.
 - A gem can share a picture of the view through an image of Core, with no record between the steps. The first write
   sets the image, and each later write multiplies into it. A read with no writer gives the default.
+- A step reads the settings of its gem directly. Core writes them one member at a time, so a frame can see one old
+  member and one new member.
 - `query <category>` lists the settings of a gem, and `set` changes one. The category of each rendering setting is
   `Rendering`, or a category under it, such as `Rendering.Shadows` for the settings of the shadows of each gem.
 
@@ -149,6 +163,11 @@ To measure the light against a path tracer, use the reference views ([Debugging]
 A gem works only through the render graph, which its step gets with the frame. Core owns each resource of the GPU:
 no gem holds a texture, a buffer or a sampler from frame to frame.
 
+- **Publish what a step draws as data.** A `LateUpdate` hook of the `Renderer` publishes it, and the `Renderer` owns
+  the hand-off to the render thread. The newest value goes through a `Mailbox<T>`, and what must not be lost goes
+  through a `Channel<T>`.
+- **Keep the state of a view by its view.** A step that runs one time for each view keeps what it holds for a view by
+  the view of its frame.
 - **Declare each resource that a pass reads or writes,** also one that its shader reads through an id in its
   constants. The graph runs a pass as early as its declared uses let it, also before a pass of an earlier stage.
 - **Wait for the shaders.** A step draws nothing until each shader entry point that it runs is built. It asks the
