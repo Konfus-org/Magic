@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-using Magic.Files;
 using Magic.Media;
 
 namespace Magic.Ecs.Components;
@@ -13,7 +11,6 @@ namespace Magic.Ecs.Components;
 /// for any count of slots. The run holds equal lists one time, so equal lists are equal sets. In a file, it is an array
 /// of instances by slot, as <see cref="MaterialSlots"/>.
 /// </remarks>
-[JsonConverter(typeof(JsonFormat.RunOnly<MaterialSet>))]
 public readonly struct MaterialSet : IEquatable<MaterialSet>
 {
     public const int Capacity = MaterialSlots.Capacity;

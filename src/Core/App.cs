@@ -95,15 +95,15 @@ public sealed class App : Disposable
         Track(() => (_terminal as IDisposable)?.Dispose());
 
         // What outlasts a run. Each other service is a part of Core or of a gem, which a run adds and takes away.
-        Services.Add(this);
-        Services.Add(_time);
-        Services.Add(_log);
-        Services.Add(new Assert(context.Folders, _time, _log));
-        Services.Add(context.Files);
-        Services.Add(context.Folders);
-        Services.Add(_settings);
-        Services.Add(_commands);
-        Services.Add(_terminal);
+        Track(Services.Add(this));
+        Track(Services.Add(_time));
+        Track(Services.Add(_log));
+        Track(Services.Add(new Assert(context.Folders, _time, _log)));
+        Track(Services.Add(context.Files));
+        Track(Services.Add(context.Folders));
+        Track(Services.Add(_settings));
+        Track(Services.Add(_commands));
+        Track(Services.Add(_terminal));
 
         // The command line that the process starts with runs as the CLI runs a line: open and a project, with the
         // options that say how the process runs.
@@ -203,11 +203,11 @@ public sealed class App : Disposable
     /// </remarks>
     public CancellationToken Lifetime => _lifetime.Token;
 
-    // True after the exit: the process ends when the run ends.
-    internal bool IsExiting => _exiting.IsCancellationRequested;
-
     // What outlasts a run, and during a run also each part of Core and of a gem.
     internal Services Services { get; } = new();
+
+    // True after the exit: the process ends when the run ends.
+    private bool IsExiting => _exiting.IsCancellationRequested;
 
     /// <summary>
     /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
@@ -308,28 +308,20 @@ public sealed class App : Disposable
             using Gems gems = new(loaded, Services);
             Play(savedWorld);
 
-            // The world is saved while the gems are still whole.
+            // The next run of the same project takes up the world of this run, which is saved while the gems are
+            // still whole. After an exit or an error that ends the process, no run is next.
+            bool isSameProjectNext = !IsExiting && Project == project && !_log.HasFatalError;
             _log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
-            savedWorld = IsNext(project) ? Services.Get<World>().StartSaveAsync() : null;
+            savedWorld = isSameProjectNext ? Services.Get<World>().StartSaveAsync() : null;
 
-            // A change of the project from here on ends the next run, which then plays the new project.
-            StartLifetime();
+            // The next run gets a new lifetime. It is already canceled if the process exits.
+            lock (_lifetimeLock)
+            {
+                _lifetime.Dispose();
+                _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
+            }
         }
     }
-
-    // Gives the next run a new Lifetime, as a run ends. It is already canceled if the process exits.
-    internal void StartLifetime()
-    {
-        lock (_lifetimeLock)
-        {
-            _lifetime.Dispose();
-            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(_exiting.Token);
-        }
-    }
-
-    // Whether the next run is project again, so that it takes up the world of this run. After an error that ends the
-    // process, no run is next.
-    internal bool IsNext(Project project) => !IsExiting && Project == project && !_log.HasFatalError;
 
     // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
     private static void RunFixedSteps(Gems gems, in Frame frame, ref double owedSec, ref double fixedSec)

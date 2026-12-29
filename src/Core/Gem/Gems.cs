@@ -51,9 +51,6 @@ internal sealed class Gems : Disposable
     )]
     internal Gems(IReadOnlyList<RegisteredGem> registeredGems, Services services)
     {
-        // Tracked first, so it runs last: the parts of the run leave the services after each part ended.
-        Track(services.StartGems());
-
         // Tracked before each part, so it runs after them as the run ends: a log sink ends after each other part, so that it gets each
         // line of its run. In the same step, the log starts to keep the lines for the sinks of the next run.
         _log = services.Get<Log>();
@@ -87,7 +84,7 @@ internal sealed class Gems : Disposable
         ScriptTypes scriptTypes = services.Get<ScriptTypes>();
 
         // For the query that names the gems of the run.
-        services.Add(this);
+        Track(services.Add(this));
 
         List<StartedGem> gems = [];
         foreach (RegisteredGem registered in registeredGems)
@@ -106,7 +103,11 @@ internal sealed class Gems : Disposable
 
         // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
         // services here: after the last gem, and before the first part that reads a file.
-        services.Add(new JsonContexts([.. core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)]));
+        Track(
+            services.Add(
+                new JsonContexts([.. core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)])
+            )
+        );
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.
@@ -163,21 +164,23 @@ internal sealed class Gems : Disposable
         {
             foreach (ProvidedPart part in gem.Given.Parts)
             {
-                services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts));
+                Track(services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
             }
 
             foreach (StoredSettings stored in gem.Given.StoredSettings)
             {
-                services.Add(
-                    stored.Type,
-                    gem.Name,
-                    parts =>
-                    {
-                        (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonFormat>());
-                        Track(registered);
+                Track(
+                    services.Add(
+                        stored.Type,
+                        gem.Name,
+                        parts =>
+                        {
+                            (object made, Subscription registered) = stored.Register(settings, parts.Get<JsonFormat>());
+                            Track(registered);
 
-                        return made;
-                    }
+                            return made;
+                        }
+                    )
                 );
             }
         }

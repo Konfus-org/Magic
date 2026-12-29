@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
-using Magic.Files;
 using Magic.Media;
 using Magic.Utils;
 
@@ -23,7 +21,6 @@ namespace Magic.Ecs.Components;
 /// </para>
 /// </remarks>
 [InlineArray(Capacity)]
-[JsonConverter(typeof(JsonFormat.RunOnly<ScriptContainer>))]
 public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 {
     public const int Capacity = 8;

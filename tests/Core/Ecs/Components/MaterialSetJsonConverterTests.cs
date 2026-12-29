@@ -85,16 +85,6 @@ public sealed class MaterialSetJsonConverterTests
         Assert.False(read.Ok);
     }
 
-    [Fact]
-    public void AWriteWithNoRunFails()
-    {
-        JsonFormat json = JsonFormat.Core;
-
-        Result<JsonElement> written = json.Write(new Renderer(), typeof(Renderer));
-
-        Assert.False(written.Ok);
-    }
-
     // A new store, and the format that reads and writes its sets.
     private static (MaterialSets Sets, JsonFormat Json) CreateFormat()
     {

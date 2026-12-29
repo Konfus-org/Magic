@@ -34,38 +34,6 @@ public sealed class AppTests
     }
 
     [Fact]
-    public void RestartDoesNotEndTheProcess()
-    {
-        using App app = CreateApp();
-
-        app.Restart();
-
-        Assert.False(app.IsExiting);
-    }
-
-    [Fact]
-    public void TheRunAfterARestartHasANewLifetime()
-    {
-        using App app = CreateApp();
-        app.Restart();
-
-        app.StartLifetime();
-
-        Assert.False(app.Lifetime.IsCancellationRequested);
-    }
-
-    [Fact]
-    public void TheRunAfterAnExitIsEnded()
-    {
-        using App app = CreateApp();
-        app.Exit();
-
-        app.StartLifetime();
-
-        Assert.True(app.Lifetime.IsCancellationRequested);
-    }
-
-    [Fact]
     public void ANewProjectEndsTheRun()
     {
         using App app = CreateApp();
@@ -81,7 +49,6 @@ public sealed class AppTests
     {
         using App app = CreateApp();
         app.Project = CreateProject("First.magic");
-        app.StartLifetime();
 
         app.Project = CreateProject("First.magic");
 

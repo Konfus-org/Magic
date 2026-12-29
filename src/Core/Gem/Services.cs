@@ -1,4 +1,3 @@
-using System.Linq;
 using Magic.Utils;
 
 namespace Magic.Gem;
@@ -78,30 +77,23 @@ public sealed class Services
         return entry.Value;
     }
 
-    // What outlives a run, which the host adds before the parts of the run.
-    internal void Add<T>(T value)
-        where T : class => _entries.Add(typeof(T), new Entry("Core") { Value = value });
+    // A value that Core made. It leaves when the subscription is disposed.
+    internal Subscription Add<T>(T value)
+        where T : class => Add(typeof(T), new Entry("Core") { Value = value });
 
-    // A part or the settings of Core or of a gem, made at the first ask.
-    internal void Add(Type type, string owner, Func<Services, object> create) =>
-        _entries.Add(type, new Entry(owner) { Create = create });
-
-    // Each service that the gems add from now on leaves when the subscription is disposed, as the gems end.
-    internal Subscription StartGems()
-    {
-        HashSet<Type> lasting = [.. _entries.Keys];
-
-        return new Subscription(() =>
-        {
-            foreach (Type type in _entries.Keys.Where(type => !lasting.Contains(type)).ToArray())
-            {
-                _entries.Remove(type);
-            }
-        });
-    }
+    // A part or the settings of Core or of a gem, made at the first ask. It leaves when the subscription is disposed.
+    internal Subscription Add(Type type, string owner, Func<Services, object> create) =>
+        Add(type, new Entry(owner) { Create = create });
 
     // Who provides type: Core, or a gem by its name. Null when nothing does.
     internal string? FindOwner(Type type) => _entries.GetValueOrDefault(type)?.Owner;
+
+    private Subscription Add(Type type, Entry entry)
+    {
+        _entries.Add(type, entry);
+
+        return new Subscription(() => _entries.Remove(type));
+    }
 
     private sealed class Entry(string owner)
     {
