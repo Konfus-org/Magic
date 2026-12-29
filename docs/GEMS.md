@@ -90,9 +90,8 @@ A gem can use the types of another gem:
 With `Private="false"`, the build does not copy the assembly of the other gem next to yours, so the two gems share
 one copy of its types. If the project does not list the other gem, Magic loads it with your gem, before it.
 
-A gem can need another gem without its types, as CSharpScripting needs ScriptStreamer to run its copies. Reference the
-other gem with `ReferenceOutputAssembly="false"` and `Private="false"`. The build writes the name into your gem, so
-the other gem loads with it.
+A gem can need another gem without its types. Reference the other gem with `ReferenceOutputAssembly="false"` and
+`Private="false"`. The build writes the name into your gem, so the other gem loads with it.
 
 A gem throws when a part that it needs is not there. A gem stays replaceable only for the gems that use it through
 the interfaces of Core alone.
@@ -232,8 +231,8 @@ Lets an editor such as Wizard host Magic, as Wizard's engine protocol v1 says
 
 ### CSharpScripting
 
-Makes the copies of the C# scripts of the entities. Provides `IAssetImporter<Script>`. It needs ScriptStreamer, which
-runs them. To write a script:
+Makes the copies of the C# scripts of the entities, and runs them. Provides `IAssetImporter<Script>`. To write a
+script:
 
 1. Write a class that implements `IBehavior`, or `ISystem` for work over many entities. Give the file the name of the
    class.
@@ -256,10 +255,7 @@ runs them. To write a script:
 - `Stop` undoes what `Start` made, such as a subscription to an event. It is also called when `Start` throws, so it
   must not assume that `Start` ended.
 
-### ScriptStreamer
-
-Runs the scripts of the entities, in each language that a gem reads. A language gem gives an importer of `Script`
-for the files of its extension, and the script that it makes gives each copy.
+How the gem runs the copies:
 
 - It starts a copy when an entity gets a script, gives it the values that change, and stops it when the script or the
   entity goes, and when the run ends.

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Magic.ScriptStreamer;
+namespace Magic.CSharpScripting;
 
 /// <summary>
 /// The gem's own types that the settings store and the files hold as JSON, with the code that .NET generates for them.

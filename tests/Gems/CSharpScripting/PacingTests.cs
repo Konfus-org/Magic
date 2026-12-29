@@ -2,7 +2,7 @@ using System.Numerics;
 using Magic.Ecs;
 using Xunit;
 
-namespace Magic.ScriptStreamer.Tests;
+namespace Magic.CSharpScripting.Tests;
 
 /// <summary>
 /// How often a behavior runs: each frame near a camera, and less often with the distance from the nearest one.

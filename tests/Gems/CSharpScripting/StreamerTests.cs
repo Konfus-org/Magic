@@ -13,7 +13,7 @@ using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
 
-namespace Magic.ScriptStreamer.Tests;
+namespace Magic.CSharpScripting.Tests;
 
 /// <summary>
 /// The scripts of the entities of a world: when a copy starts, runs, takes new values and stops.

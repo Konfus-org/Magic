@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Magic.ScriptStreamer.Tests;
+namespace Magic.CSharpScripting.Tests;
 
 /// <summary>
 /// The settings of the pacing, which refuse a value that would stop the scripts.

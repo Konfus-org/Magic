@@ -14,7 +14,7 @@ using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
 
-namespace Magic.ScriptStreamer;
+namespace Magic.CSharpScripting;
 
 /// <summary>
 /// Runs a copy of each script that an entity's <see cref="ScriptContainer"/> holds, from the frame after the handle

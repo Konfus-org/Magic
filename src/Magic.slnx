@@ -26,7 +26,6 @@
     <Project Path="Gems/ErrorReport/ErrorReport.csproj" />
     <Project Path="Gems/ImGuiDebugUI/ImGuiDebugUI.csproj" />
     <Project Path="Gems/CSharpScripting/CSharpScripting.csproj" />
-    <Project Path="Gems/ScriptStreamer/ScriptStreamer.csproj" />
     <Project Path="Gems/Bridge/Bridge.csproj" />
   </Folder>
   <Folder Name="/Gems/Rendering/">
@@ -85,7 +84,6 @@
     <Project Path="../tests/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/VulkanGraphics/VulkanGraphics.Tests.csproj" />
     <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
-    <Project Path="../tests/Gems/ScriptStreamer/ScriptStreamer.Tests.csproj" />
     <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />
     <Project Path="../tests/Gems/SdlTextureImporter/SdlTextureImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Terrain/Terrain.Tests.csproj" />

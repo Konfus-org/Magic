@@ -1,4 +1,4 @@
-namespace Magic.ScriptStreamer;
+namespace Magic.CSharpScripting;
 
 /// <summary>
 /// How much less often a behavior far from each camera updates.

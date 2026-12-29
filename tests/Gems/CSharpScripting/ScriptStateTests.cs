@@ -7,7 +7,7 @@ using Magic.Testing;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.ScriptStreamer.Tests;
+namespace Magic.CSharpScripting.Tests;
 
 /// <summary>
 /// The state of a script copy: what a save reads out of it, and what a file or a save sets in it.

@@ -7,7 +7,7 @@ using Magic.Files;
 using Magic.Scripting;
 using Magic.Utils;
 
-namespace Magic.ScriptStreamer;
+namespace Magic.CSharpScripting;
 
 /// <summary>
 /// The values of a copy of a script as JSON by name, both ways: out of a copy for a save, and into a copy from a file

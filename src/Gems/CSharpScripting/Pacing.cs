@@ -2,7 +2,7 @@ using System.Numerics;
 using Magic.Ecs;
 using Magic.Scripting;
 
-namespace Magic.ScriptStreamer;
+namespace Magic.CSharpScripting;
 
 /// <summary>
 /// Tells how often a behavior runs its <see cref="IBehavior.Update"/> and <see cref="IBehavior.LateUpdate"/>, by its
