@@ -153,7 +153,7 @@ public sealed class WorldTests
         );
         Open(run);
 
-        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+        Result<byte[]> saved = Finish(run, run.Get<World>().SerializeAsync(CancellationToken.None));
 
         Assert.False(saved.Ok);
     }
@@ -294,7 +294,7 @@ public sealed class WorldTests
         World world = run.Get<World>();
         Task<Result> open = world.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None);
         run.UpdateUntil(() => open.IsCompleted);
-        Task<Result<byte[]>> saving = world.SaveAsync(CancellationToken.None);
+        Task<Result<byte[]>> saving = world.SerializeAsync(CancellationToken.None);
 
         // The write also ends after a check that fails, so that no thread goes on waiting.
         using Subscription _ = new(() =>
@@ -1240,7 +1240,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateSaveRun();
 
-        Result<byte[]> saved = Finish(run, run.Get<World>().SaveAsync(CancellationToken.None));
+        Result<byte[]> saved = Finish(run, run.Get<World>().SerializeAsync(CancellationToken.None));
 
         Assert.Contains("no domain", saved.Error, StringComparison.Ordinal);
     }
@@ -1456,7 +1456,7 @@ public sealed class WorldTests
     }
 
     private static void Restore(TestRun run, byte[] saved) =>
-        Finish(run, run.Get<World>().RestoreAsync(saved, null, CancellationToken.None));
+        Finish(run, run.Get<World>().DeserializeAsync(saved, null, CancellationToken.None));
 
     // Runs the frames of the world until a flush ends. A flush that failed fails the test here.
     private static void Flush(TestRun run)

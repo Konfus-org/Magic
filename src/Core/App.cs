@@ -211,16 +211,6 @@ public sealed class App : Disposable
     private bool IsExiting => _exiting.IsCancellationRequested;
 
     /// <summary>
-    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
-    /// disposed and nothing is saved.
-    /// </summary>
-    public void ExitNow(string asker)
-    {
-        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
-        Environment.Exit(0);
-    }
-
-    /// <summary>
     /// Ends the run and then the process.
     /// </summary>
     /// <remarks>
@@ -254,6 +244,16 @@ public sealed class App : Disposable
     {
         lock (_lifetimeLock)
             _lifetime.Cancel();
+    }
+
+    /// <summary>
+    /// Ends the process at once with code 0, as <paramref name="asker"/> asks: the run does not end, so no gem is
+    /// disposed and nothing is saved.
+    /// </summary>
+    public void ExitNow(string asker)
+    {
+        _log.Info($"Exiting immediately with code 0, as {asker} asks.");
+        Environment.Exit(0);
     }
 
     // A Critical starts: an exit waits for it, up to its limit from now.
@@ -291,8 +291,8 @@ public sealed class App : Disposable
             );
         }
 
-        // The world as the last run saved it, which the next run of the same project starts from.
-        Task<Result<byte[]>>? savedWorld = null;
+        // The world of the last run as bytes, which a reload of the same project starts from. It stays in memory.
+        Task<Result<byte[]>>? worldBytes = null;
 
         while (true)
         {
@@ -307,13 +307,14 @@ public sealed class App : Disposable
             // The code is loaded first, so it unloads last: after the gems that use it.
             using LoadedGems loaded = _gemLoader.Load(project, _log);
             using Gems gems = new(loaded, Services);
-            Play(savedWorld);
+            Play(worldBytes);
 
-            // The next run of the same project takes up the world of this run, which is saved while the gems are
-            // still whole. After an exit or an error that ends the process, no run is next.
-            bool isSameProjectNext = !IsExiting && Project == project && !_log.HasFatalError;
+            // A reload is the same project again: its next run takes up the world of this run, which is copied
+            // while the gems are still whole. An exit, another project or an error that ends the process keeps
+            // nothing.
+            bool isReloading = !IsExiting && Project == project && !_log.HasFatalError;
             _log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
-            savedWorld = isSameProjectNext ? Services.Get<World>().StartSaveAsync() : null;
+            worldBytes = isReloading ? Services.Get<World>().SerializeNowAsync() : null;
 
             // The next run gets a new lifetime. It is already canceled if the process exits.
             lock (_lifetimeLock)
@@ -324,64 +325,20 @@ public sealed class App : Disposable
         }
     }
 
-    // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
-    private static void RunFixedSteps(Gems gems, in Frame frame, ref double owedSec, ref double fixedSec)
-    {
-        owedSec += frame.SimDeltaSec;
-        for (int step = 0; step < MaxFixedSteps && owedSec >= FixedStepSec; step++)
-        {
-            owedSec -= FixedStepSec;
-            fixedSec += FixedStepSec;
-            gems.FixedUpdate(frame with { SimSec = fixedSec, SimDeltaSec = FixedStepSec, Events = FrameEvents.None });
-        }
-
-        // What is still owed is dropped, so a slow frame does not make the next frames slower still.
-        if (owedSec >= FixedStepSec)
-            owedSec = 0;
-    }
-
-    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
-    // done, or the project did not open.
-    private int? FindExitCode()
-    {
-        if (_log.HasFatalError)
-        {
-            _log.Critical($"Exiting with code 2 due to logged errors. Error count: {_log.ErrorCount}");
-
-            return 2;
-        }
-
-        if (Project is null)
-            return _log.ErrorCount == 0 ? 0 : 1;
-
-        return IsExiting ? 0 : null;
-    }
-
-    // One run, until its lifetime ends. The world starts as the last run saved it, or from the entry point of the
-    // project.
-    private void Play(Task<Result<byte[]>>? savedWorld)
+    // One run, until its lifetime ends. The world starts from the bytes of the run before a reload, or from the entry
+    // point of the project.
+    private void Play(Task<Result<byte[]>>? worldBytes)
     {
         _settings.ReportUnknownKeys();
         Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(_log);
         ExitIfNoWindow();
 
-        PumpThreads(savedWorld);
-    }
-
-    private void ExitIfNoWindow()
-    {
-        if (IsHeadless || Window is not null)
-            return;
-
-        _log.Warn(
-            "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
-        );
-        Exit();
+        PumpThreads(worldBytes);
     }
 
     // The calling thread is the game thread while the world starts, then the platform thread. It is the game thread
     // again for what ends, after the last frame of the game thread.
-    private void PumpThreads(Task<Result<byte[]>>? savedWorld)
+    private void PumpThreads(Task<Result<byte[]>>? worldBytes)
     {
         Gems gems = Services.Get<Gems>();
         Threads threads = Services.Get<Threads>();
@@ -394,7 +351,7 @@ public sealed class App : Disposable
             EngineThread.Render,
             () => PumpRenderThread(gems, threads, frames, metrics)
         );
-        world.Start(savedWorld?.WaitAsync(Lifetime), _terminal.Progress, Lifetime);
+        world.Start(worldBytes?.WaitAsync(Lifetime), _terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
             () => PumpGameThread(gems, threads, world, events, frames, metrics)
@@ -465,13 +422,36 @@ public sealed class App : Disposable
 
             workStart ??= _time.GetTimestamp();
             gems.Update(frame);
-            RunFixedSteps(gems, frame, ref owedSec, ref fixedSec);
+            RunFixedSteps();
             gems.LateUpdate(frame);
             frames.Publish(frame.Index);
             metrics.FrameWorkDurations.RecordSince(workStart.Value, _time);
 
             frames.WaitUntilTaken(frame.Index);
             workStart = _time.GetTimestamp();
+        }
+
+        // The fixed steps catch the simulation up with the frame. A fixed step sees its own time and no events.
+        void RunFixedSteps()
+        {
+            owedSec += frame.SimDeltaSec;
+            for (int step = 0; step < MaxFixedSteps && owedSec >= FixedStepSec; step++)
+            {
+                owedSec -= FixedStepSec;
+                fixedSec += FixedStepSec;
+                gems.FixedUpdate(
+                    frame with
+                    {
+                        SimSec = fixedSec,
+                        SimDeltaSec = FixedStepSec,
+                        Events = FrameEvents.None,
+                    }
+                );
+            }
+
+            // What is still owed is dropped, so a slow frame does not make the next frames slower still.
+            if (owedSec >= FixedStepSec)
+                owedSec = 0;
         }
     }
 
@@ -491,6 +471,34 @@ public sealed class App : Disposable
             gems.Render(frame);
             frames.MarkDrawn();
         }
+    }
+
+    // The exit code of the process, or null while the app has a project to run. With no project, a job such as new is
+    // done, or the project did not open.
+    private int? FindExitCode()
+    {
+        if (_log.HasFatalError)
+        {
+            _log.Critical($"Exiting with code 2 due to logged errors. Error count: {_log.ErrorCount}");
+
+            return 2;
+        }
+
+        if (Project is null)
+            return _log.ErrorCount == 0 ? 0 : 1;
+
+        return IsExiting ? 0 : null;
+    }
+
+    private void ExitIfNoWindow()
+    {
+        if (IsHeadless || Window is not null)
+            return;
+
+        _log.Warn(
+            "No gem that the project lists provides a window (IWindow), so the run is exiting. List one, or use --headless."
+        );
+        Exit();
     }
 
     // After Exit: stops the wait for each open Critical past its time limit, with a warning. Then exits when none is

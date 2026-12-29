@@ -202,7 +202,7 @@ public sealed class TestRun : Disposable
     /// </summary>
     public byte[] SaveWorld()
     {
-        Task<Result<byte[]>> saving = Get<World>().SaveAsync(CancellationToken.None);
+        Task<Result<byte[]>> saving = Get<World>().SerializeAsync(CancellationToken.None);
         UpdateUntil(() => saving.IsCompleted);
         Result<byte[]> saved = Wait(saving);
 

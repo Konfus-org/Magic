@@ -260,20 +260,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     public void DestroyMany(ReadOnlySpan<Entity> entities) => Ecs.DestroyMany(entities);
 
     /// <summary>
-    /// Returns the game as a save holds it: the open domains, and how the world differs from them.
+    /// Returns the game as bytes: the open domains, and how the world differs from them. A save is these bytes in a
+    /// file.
     /// </summary>
     /// <remarks>
     /// It returns why not while the world loads or has no open domain, or when no gem provides the save serializer. A
     /// later run of the same gems can read the bytes.
     /// </remarks>
-    public async Task<Result<byte[]>> SaveAsync(CancellationToken cancel)
+    public async Task<Result<byte[]>> SerializeAsync(CancellationToken cancel)
     {
         long saveStart = _metrics.WorldLoadDurations.Start(_time);
         Task<Result<byte[]>> saving;
         using (await EnterTurnAsync(cancel).ConfigureAwait(false))
         {
             await _threads.Enter(EngineThread.Game);
-            saving = StartSaveAsync();
+            saving = SerializeNowAsync();
         }
 
         Result<byte[]> bytes = await saving.ConfigureAwait(false);
@@ -283,14 +284,18 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     /// <summary>
-    /// Puts the world back as the <paramref name="bytes"/> of <see cref="SaveAsync(CancellationToken)"/> hold it, in
+    /// Puts the world back as the <paramref name="bytes"/> of <see cref="SerializeAsync(CancellationToken)"/> hold it, in
     /// place of everything in the world, globals too.
     /// </summary>
     /// <remarks>
     /// It returns why not when no gem provides the save serializer, the serializer refuses the bytes, or one of the
     /// domains does not open. Then the world stays as it was.
     /// </remarks>
-    public async Task<Result> RestoreAsync(byte[] bytes, IProgress<LoadProgress>? progress, CancellationToken cancel)
+    public async Task<Result> DeserializeAsync(
+        byte[] bytes,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
     {
         if (_serializer is not { } serializer)
             return Result.Failure(NoSaveSerializer);
@@ -528,13 +533,13 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     }
 
     /// <summary>
-    /// Copies the world on the game thread, then compares it and writes the save on a worker.
+    /// Copies the world at once on the game thread, then compares it and writes the bytes on a worker.
     /// </summary>
     /// <remarks>
-    /// Call it on the game thread. The next save frees the script state that the copy refers to only after this write
-    /// ends.
+    /// Call it on the game thread. It does not wait for its turn, so the close of a run can copy the world before the
+    /// gems end. The next copy frees the script state that this copy refers to only after this write ends.
     /// </remarks>
-    internal Task<Result<byte[]>> StartSaveAsync()
+    internal Task<Result<byte[]>> SerializeNowAsync()
     {
         if (IsLoading || Domains.IsEmpty)
         {
@@ -868,7 +873,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         {
             Result<byte[]> saved = await restorePoint.ConfigureAwait(false);
             Result restored = saved.Ok
-                ? await RestoreAsync(saved.Value, progress, cancel).ConfigureAwait(false)
+                ? await DeserializeAsync(saved.Value, progress, cancel).ConfigureAwait(false)
                 : saved;
             if (restored.Ok)
                 return;

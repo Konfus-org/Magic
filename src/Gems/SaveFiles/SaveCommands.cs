@@ -69,7 +69,7 @@ internal static class SaveCommands
     )
     {
         string path = GetPath(folders, project, name);
-        Result<byte[]> bytes = await world.SaveAsync(CancellationToken.None).ConfigureAwait(false);
+        Result<byte[]> bytes = await world.SerializeAsync(CancellationToken.None).ConfigureAwait(false);
         Result saved = bytes.Ok
             ? await files.WriteBytesAsync(path, bytes.Value, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
@@ -94,7 +94,7 @@ internal static class SaveCommands
             .ReadBytesAsync(GetPath(folders, project, name), CancellationToken.None)
             .ConfigureAwait(false);
         Result loaded = bytes.Ok
-            ? await world.RestoreAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
+            ? await world.DeserializeAsync(bytes.Value, progress, CancellationToken.None).ConfigureAwait(false)
             : Result.Failure(bytes.Error);
 
         return loaded.Ok ? Command.Done : Result.Failure($"The save {name} was not loaded: {loaded.Error}");
