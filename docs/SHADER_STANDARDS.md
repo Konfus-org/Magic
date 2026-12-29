@@ -9,7 +9,7 @@ The rules for Slang shaders in Magic. [Code Standards](CODE_STANDARDS.md) covers
   the exception: it declares its own heap binding, so that it builds when another module does not.
 - Name a pass for its job, a verb and what it acts on (`ResolveLayers`, `CopyFarTiles`), in its feature's module. Its
   constants are one struct, which the entry reads with `LoadConstants<T>()` after `GetPassHeader()`.
-- Names follow [Naming](CODE_STANDARDS.md#naming):
+- Names follow [Naming](CODE_STANDARDS.md#names):
   - A function that returns a value starts with `Get` (`GetLuminance`), or `Load`/`Sample` for memory reads, `To` for
     conversions, `Encode`/`Decode` for packing and `Create` for a struct it builds. A contract's work is `Evaluate`,
     `Shade` or `Apply`.

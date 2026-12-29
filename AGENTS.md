@@ -42,7 +42,7 @@ These rules apply to each task, also when no skill is in use. A name in brackets
 | Document | Read |
 | --- | --- |
 | [README](README.md) | When you do not know what Magic is, or where a thing is |
-| [Code Standards](docs/CODE_STANDARDS.md) | Before editing any `.cs` file: "How we write code" and "Ground rules", then each other section the change needs. Naming, API shape and Performance hold those rules |
+| [Code Standards](docs/CODE_STANDARDS.md) | Before editing any `.cs` file: "How we write code" and "Ground rules", then each other section the change needs. Names, Methods and Performance hold those rules |
 | [Shader Standards](docs/SHADER_STANDARDS.md) | Before editing any `.slang` file, or a C# struct that a shader shares |
 | [Tests](docs/TESTS.md) | Before running or touching tests |
 | [Tools](docs/TOOLS.md) | "Traps" and "Script notes" one time, and the help of a script before you run it the first time |

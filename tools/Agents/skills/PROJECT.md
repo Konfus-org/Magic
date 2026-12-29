@@ -159,7 +159,7 @@ turn ([Commands](#commands)) adds its time to the limit.
 
 What the [new-gem skill](new-gem/SKILL.md) needs:
 
-- **What a gem is:** [Gems, hooks and services](../../../docs/CODE_STANDARDS.md#gems-hooks-and-services).
+- **What a gem is:** [Gems, hooks and services](../../../docs/CODE_STANDARDS.md#gems).
 - **The template:** `dotnet new magic-gem --name <Name> -o src/Gems/<Name>`, from the repository root
   ([Templates](../../../docs/TOOLS.md#templates)). Only its csproj gives its `Description`, `Version` and `Authors`.
   For a gem that calls a C library, add `--native` and its options
