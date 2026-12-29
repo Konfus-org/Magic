@@ -72,7 +72,7 @@ internal static class QueryCommand
                 return Result.Success<JsonObject?>(rows);
 
             // Else the value at the path on each entity it names, or why there is none.
-            Result<JsonArray> read = EntityPaths.Read(world, json, what);
+            Result<JsonArray> read = EntityPaths.Read(world.Entities, json, what);
 
             // Else a value of the asset that the path names before its members, in the order in which set looks.
             if (!read.Ok && CommandLookups.FindAssetPath(assets, what) is { } asset)

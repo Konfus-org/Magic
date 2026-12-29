@@ -95,7 +95,7 @@ internal sealed class SetCommand(
         }
 
         // Else an entity's value, on each entity the path names that has the component.
-        Result<int> written = EntityPaths.Write(world, json, what, values);
+        Result<int> written = EntityPaths.Write(world.Entities, json, what, values);
         if (written.Ok)
         {
             log.Info(

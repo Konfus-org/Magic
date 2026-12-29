@@ -29,7 +29,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
         {
             Hour = hour,
@@ -48,7 +48,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
         {
             Hour = 12,
@@ -68,7 +68,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day()) { Hour = 23, HoursPerMinute = 4 };
         cycle.Start(sun, world);
 
@@ -82,7 +82,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight { Mode = DirectionalLightMode.Sun }]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight { Mode = DirectionalLightMode.Sun }]);
         DayCycle cycle = new(new Day { Hour = 6 }) { Hour = 15, HoursPerMinute = 60 };
         cycle.Start(sun, world);
 
@@ -96,7 +96,10 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity moon = world.Create([new Transform(), new DirectionalLight { Mode = DirectionalLightMode.Moon }]);
+        Entity moon = world.Entities.Create([
+            new Transform(),
+            new DirectionalLight { Mode = DirectionalLightMode.Moon },
+        ]);
         DayCycle cycle = new(new Day { Hour = 20 }) { Hour = 15, HoursPerMinute = 60 };
         cycle.Start(moon, world);
 
@@ -110,11 +113,11 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day()) { Hour = 9, HoursPerMinute = 60 };
         cycle.Start(sun, world);
         cycle.Update(run.CreateNextFrame(deltaSec: 1), sun, world);
-        long version = world.Query<Transform>().Version;
+        long version = world.Entities.Query<Transform>().Version;
 
         cycle.Update(run.CreateNextFrame(deltaSec: 1) with { SimDeltaSec = 0 }, sun, world);
 
@@ -126,7 +129,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day())
         {
             Hour = 15,
@@ -148,7 +151,7 @@ public sealed class DayCycleTests
     {
         using TestRun run = new(FakeEcs.Register, Registration.Register);
         World world = run.Get<World>();
-        Entity sun = world.Create([new Transform(), new DirectionalLight()]);
+        Entity sun = world.Entities.Create([new Transform(), new DirectionalLight()]);
         DayCycle cycle = new(new Day());
         cycle.Start(sun, world);
 
@@ -162,13 +165,13 @@ public sealed class DayCycleTests
 
     // The way that the light of the entity shines.
     private static Vector3 GetDirection(World world, Entity entity) =>
-        Vector3.Transform(Vector3.UnitZ, world.Get<Transform>(entity).Rotation);
+        Vector3.Transform(Vector3.UnitZ, world.Entities.Get<Transform>(entity).Rotation);
 
     // Whether a transform was written after the query that had the version.
     private static bool IsWrittenAfter(World world, long version)
     {
         bool isWritten = false;
-        foreach (EcsChunk<Transform> chunk in world.Query<Transform>())
+        foreach (EcsChunk<Transform> chunk in world.Entities.Query<Transform>())
         {
             isWritten |= chunk.Written > version;
         }

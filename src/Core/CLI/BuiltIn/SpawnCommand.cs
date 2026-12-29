@@ -45,7 +45,7 @@ internal static class SpawnCommand
 
             // With no place given, it goes in front of the player, the way it faces, or to the origin with no player.
             Vector3 ahead = Vector3.Zero;
-            if (where.Length == 0 && world.FindPlayer() is { } player)
+            if (where.Length == 0 && world.Entities.FindPlayer() is { } player)
                 ahead = player.Position + (Vector3.Transform(Vector3.UnitZ, player.Rotation) * SpawnAheadMeters);
 
             Result<Vector3> position =

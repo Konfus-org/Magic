@@ -15,7 +15,7 @@ public interface ISystem<T1> : ISystem
     /// </summary>
     void Run(in Frame frame, EcsQuery<EcsMutableChunk<T1>> entities);
 
-    void ISystem.Run(in Frame frame, World world) => Run(frame, world.Mutate<T1>());
+    void ISystem.Run(in Frame frame, World world) => Run(frame, world.Entities.Mutate<T1>());
 }
 
 /// <summary>
@@ -31,5 +31,5 @@ public interface ISystem<T1, T2> : ISystem
     /// </summary>
     void Run(in Frame frame, EcsQuery<EcsMutableChunk<T1, T2>> entities);
 
-    void ISystem.Run(in Frame frame, World world) => Run(frame, world.Mutate<T1, T2>());
+    void ISystem.Run(in Frame frame, World world) => Run(frame, world.Entities.Mutate<T1, T2>());
 }

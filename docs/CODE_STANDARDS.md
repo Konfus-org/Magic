@@ -14,7 +14,7 @@ Each thing is one of four kinds:
 
 - **Data:** plain values, such as `Domain` and `Prefab`.
 - **Databases:** one place that holds state and does little else, such as the database of the assets.
-- **Services:** what you call, such as `world.Create` and `assets.Find`.
+- **Services:** what you call, such as `world.OpenAsync` and `assets.Find`.
 - **Steps:** work done in an order, as named methods that take values and return values. `App.Run` reads this way.
 
 The rules:

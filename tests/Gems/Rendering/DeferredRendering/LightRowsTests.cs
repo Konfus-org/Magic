@@ -138,7 +138,7 @@ public sealed class LightRowsTests
         using StepRun run = new(FakeEcs.Register);
         foreach (IComponent[] light in lights)
         {
-            run.Get<World>().Create(light);
+            run.Get<World>().Entities.Create(light);
         }
 
         GpuLight[] rows = [];

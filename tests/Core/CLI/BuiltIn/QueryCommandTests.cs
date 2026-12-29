@@ -41,7 +41,7 @@ public sealed class QueryCommandTests
     public void QueryPrintsTheValueOfAnEntity()
     {
         using CliRun cli = new();
-        Entity entity = cli.Run.Get<World>().Create([new Transform { Position = new Vector3(4, 0, 0) }]);
+        Entity entity = cli.Run.Get<World>().Entities.Create([new Transform { Position = new Vector3(4, 0, 0) }]);
 
         cli.Enter($"query {entity.Id}.Transform.Position.X");
 

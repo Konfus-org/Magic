@@ -134,7 +134,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         List<Owner> owners = [];
-        foreach (EcsChunk<Owner> chunk in world.Query<Owner>())
+        foreach (EcsChunk<Owner> chunk in world.Entities.Query<Owner>())
         {
             owners.AddRange(chunk.First.ToArray());
         }
@@ -177,13 +177,13 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         Entity moved = run.GetEntities()[0];
-        world.Mutate<Transform>(moved).Position = new Vector3(5, 0, 0);
+        world.Entities.Mutate<Transform>(moved).Position = new Vector3(5, 0, 0);
         byte[] saved = run.SaveWorld();
-        world.Mutate<Transform>(moved).Position = new Vector3(9, 0, 0);
+        world.Entities.Mutate<Transform>(moved).Position = new Vector3(9, 0, 0);
 
         Restore(run, saved);
 
-        Assert.Contains(5, run.GetEntities().Select(entity => world.Get<Transform>(entity).Position.X));
+        Assert.Contains(5, run.GetEntities().Select(entity => world.Entities.Get<Transform>(entity).Position.X));
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class WorldTests
         Open(run);
         World world = run.Get<World>();
         byte[] saved = run.SaveWorld();
-        world.Destroy(run.GetEntities()[0]);
+        world.Entities.Destroy(run.GetEntities()[0]);
 
         Restore(run, saved);
 
@@ -206,7 +206,7 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        world.Destroy(run.GetEntities()[0]);
+        world.Entities.Destroy(run.GetEntities()[0]);
         byte[] saved = run.SaveWorld();
 
         Restore(run, saved);
@@ -220,9 +220,9 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        Entity made = world.Create([new Transform()]);
+        Entity made = world.Entities.Create([new Transform()]);
         byte[] saved = run.SaveWorld();
-        world.Destroy(made);
+        world.Entities.Destroy(made);
 
         Restore(run, saved);
 
@@ -264,7 +264,7 @@ public sealed class WorldTests
         scripts.Add(script);
         scripts.Keep(script, run.Get<World>().ScriptValueSets.Add([CreateValue("health", "4")]));
         ScriptValues state = scripts[0].Values;
-        run.Get<World>().Create([scripts]);
+        run.Get<World>().Entities.Create([scripts]);
 
         Flush(run);
 
@@ -459,16 +459,13 @@ public sealed class WorldTests
     }
 
     [Fact]
-    public void OpenFailsWhenNoGemGivesTheEcs()
+    public void AnOpenWarnsWhenNoGemGivesTheEcs()
     {
         using TestRun run = new(Scene.Assets, Scene.Register);
 
-        Result opened = Finish(
-            run,
-            run.Get<World>().OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None)
-        );
+        Finish(run, run.Get<World>().OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None));
 
-        Assert.Contains("ECS", opened.Error, StringComparison.Ordinal);
+        Assert.Contains(run.Logged.Warnings, static line => line.Contains("ECS", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -476,11 +473,11 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: "4");
         Open(run);
-        Entity global = run.Get<World>().Create([CreateTags(Tag.Global)]);
+        Entity global = run.Get<World>().Entities.Create([CreateTags(Tag.Global)]);
 
         Open(run, new AssetHandle<Domain>(FieldId));
 
-        Assert.True(run.Get<World>().IsAlive(global));
+        Assert.True(run.Get<World>().Entities.IsAlive(global));
     }
 
     [Fact]
@@ -489,11 +486,11 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         byte[] saved = run.SaveWorld();
-        Entity global = run.Get<World>().Create([CreateTags(Tag.Global)]);
+        Entity global = run.Get<World>().Entities.Create([CreateTags(Tag.Global)]);
 
         Restore(run, saved);
 
-        Assert.False(run.Get<World>().IsAlive(global));
+        Assert.False(run.Get<World>().Entities.IsAlive(global));
     }
 
     [Fact]
@@ -599,7 +596,7 @@ public sealed class WorldTests
             gem => gem.Provides<ISaveSerializer>(_ => kept)
         );
         Open(last);
-        last.Get<World>().Mutate<Transform>(last.GetEntities()[0]).Position = new Vector3(0, 70, 0);
+        last.Get<World>().Entities.Mutate<Transform>(last.GetEntities()[0]).Position = new Vector3(0, 70, 0);
         byte[] saved = last.SaveWorld();
         using TestRun run = CreateTextRun(
             new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
@@ -666,7 +663,7 @@ public sealed class WorldTests
         run.Files.WriteText("Tests/Bush.prefab", "camera 7");
         run.UpdateUntil(() => HasReopened(run));
 
-        Assert.True(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+        Assert.True(run.Get<World>().Entities.Has<Camera>(Assert.Single(run.GetEntities())));
     }
 
     [Fact]
@@ -683,7 +680,7 @@ public sealed class WorldTests
         run.Files.WriteText("Tests/Lamp.prefab", "2");
         run.UpdateUntil(() => HasReopened(run));
 
-        Assert.False(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+        Assert.False(run.Get<World>().Entities.Has<Camera>(Assert.Single(run.GetEntities())));
     }
 
     [Fact]
@@ -717,7 +714,7 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
         Open(run);
-        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(0, 70, 0);
+        run.Get<World>().Entities.Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(0, 70, 0);
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8 9");
@@ -731,13 +728,13 @@ public sealed class WorldTests
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "4", field: string.Empty);
         Open(run);
-        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Scale = new Vector3(2, 2, 2);
+        run.Get<World>().Entities.Mutate<Transform>(run.GetEntities()[0]).Scale = new Vector3(2, 2, 2);
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
         run.UpdateUntil(() => HasReopened(run));
 
-        Transform at = run.Get<World>().Get<Transform>(Assert.Single(run.GetEntities()));
+        Transform at = run.Get<World>().Entities.Get<Transform>(Assert.Single(run.GetEntities()));
         Assert.Equal((8, 2), (at.Position.Y, at.Scale.X));
     }
 
@@ -750,13 +747,13 @@ public sealed class WorldTests
             field: string.Empty
         );
         Open(run);
-        run.Get<World>().Mutate<Camera>(run.GetEntities()[0]).Near = 3;
+        run.Get<World>().Entities.Mutate<Camera>(run.GetEntities()[0]).Near = 3;
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Lamp.prefab", "2");
         run.UpdateUntil(() => HasReopened(run));
 
-        Assert.False(run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+        Assert.False(run.Get<World>().Entities.Has<Camera>(Assert.Single(run.GetEntities())));
     }
 
     [Fact]
@@ -799,7 +796,7 @@ public sealed class WorldTests
         run.Files.WriteText("Tests/Bush.prefab", "8");
         run.UpdateUntil(() => HaveSpawnedFollowed(run));
 
-        Assert.True(run.Get<World>().IsAlive(bush));
+        Assert.True(run.Get<World>().Entities.IsAlive(bush));
     }
 
     [Fact]
@@ -808,7 +805,7 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
         Open(run);
         Entity bush = Spawn(run, BushId, height: 20).Single();
-        run.Get<World>().Mutate<Transform>(bush).Position = new Vector3(0, 70, 0);
+        run.Get<World>().Entities.Mutate<Transform>(bush).Position = new Vector3(0, 70, 0);
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
@@ -823,13 +820,13 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: "1", field: string.Empty);
         Open(run);
         Entity bush = Spawn(run, BushId, height: 20).Single();
-        run.Get<World>().Mutate<Transform>(bush).Scale = new Vector3(2, 2, 2);
+        run.Get<World>().Entities.Mutate<Transform>(bush).Scale = new Vector3(2, 2, 2);
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
         run.UpdateUntil(() => HaveSpawnedFollowed(run));
 
-        Transform at = run.Get<World>().Get<Transform>(bush);
+        Transform at = run.Get<World>().Entities.Get<Transform>(bush);
         Assert.Equal((28, 2), (at.Position.Y, at.Scale.X));
     }
 
@@ -851,7 +848,7 @@ public sealed class WorldTests
         run.Files.WriteText(file, text);
         run.UpdateUntil(() => HaveSpawnedFollowed(run));
 
-        Assert.Equal(hasCamera, run.Get<World>().Has<Camera>(Assert.Single(run.GetEntities())));
+        Assert.Equal(hasCamera, run.Get<World>().Entities.Has<Camera>(Assert.Single(run.GetEntities())));
     }
 
     [Theory]
@@ -877,7 +874,7 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
         run.Files.WriteText("Tests/Bush.prefab", "7 9");
         Open(run);
-        run.Get<World>().Destroy(Spawn(run, BushId, height: 20)[0]);
+        run.Get<World>().Entities.Destroy(Spawn(run, BushId, height: 20)[0]);
         Spawn(run, BushId, height: 40);
         using Subscription watch = WatchAssets(run);
 
@@ -953,7 +950,7 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
         Open(run);
         Entity bush = Spawn(run, BushId, height: 20).Single();
-        run.Get<World>().Mutate<Tags>(bush).Add(Tag.Global);
+        run.Get<World>().Entities.Mutate<Tags>(bush).Add(Tag.Global);
         Open(run, new AssetHandle<Domain>(FieldId));
         using Subscription watch = WatchAssets(run);
 
@@ -1000,8 +997,8 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7 9 11");
         Open(last);
         ImmutableArray<Entity> bushes = Spawn(last, BushId, height: 20);
-        last.Get<World>().Destroy(bushes[0]);
-        last.Get<World>().Mutate<Transform>(bushes[1]).Position = new Vector3(0, 70, 0);
+        last.Get<World>().Entities.Destroy(bushes[0]);
+        last.Get<World>().Entities.Mutate<Transform>(bushes[1]).Position = new Vector3(0, 70, 0);
         byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7 9 11");
 
@@ -1063,8 +1060,8 @@ public sealed class WorldTests
         using TestRun last = CreateJsonRun(bush: "7");
         Open(last);
         World world = last.Get<World>();
-        Entity copy = world.Create(world.GetComponents(Spawn(last, BushId, height: 20).Single()));
-        world.Mutate<Transform>(copy).Position = new Vector3(0, 70, 0);
+        Entity copy = world.Entities.Create(world.Entities.GetComponents(Spawn(last, BushId, height: 20).Single()));
+        world.Entities.Mutate<Transform>(copy).Position = new Vector3(0, 70, 0);
         byte[] saved = last.SaveWorld();
         using TestRun run = CreateJsonRun(bush: "7");
 
@@ -1080,9 +1077,9 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun(kept);
         Open(run);
         World world = run.Get<World>();
-        IComponent[] tree = world.GetComponents(Spawn(run, Scene.TreeId, height: 20)[0]);
+        IComponent[] tree = world.Entities.GetComponents(Spawn(run, Scene.TreeId, height: 20)[0]);
         Open(run, new AssetHandle<Domain>(FieldId));
-        world.Create(tree);
+        world.Entities.Create(tree);
 
         run.SaveWorld();
 
@@ -1111,7 +1108,9 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: "4 1", field: string.Empty);
         Open(run);
         World world = run.Get<World>();
-        world.Destroy(run.GetEntities().Single(entity => world.Get<Transform>(entity).Position.Y == 7));
+        world.Entities.Destroy(
+            run.GetEntities().Single(entity => world.Entities.Get<Transform>(entity).Position.Y == 7)
+        );
         using Subscription watch = WatchAssets(run);
 
         run.Files.WriteText("Tests/Bush.prefab", "8");
@@ -1139,7 +1138,7 @@ public sealed class WorldTests
         Kept kept = new();
         using TestRun run = CreateSaveRun(kept);
         Open(run);
-        run.Get<World>().Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(5, 0, 0);
+        run.Get<World>().Entities.Mutate<Transform>(run.GetEntities()[0]).Position = new Vector3(5, 0, 0);
 
         run.SaveWorld();
 
@@ -1152,7 +1151,7 @@ public sealed class WorldTests
         Kept kept = new();
         using TestRun run = CreateSaveRun(kept);
         Open(run);
-        run.Get<World>().Remove<Transform>(run.GetEntities()[0]);
+        run.Get<World>().Entities.Remove<Transform>(run.GetEntities()[0]);
 
         run.SaveWorld();
 
@@ -1165,12 +1164,12 @@ public sealed class WorldTests
         using TestRun run = CreateSaveRun();
         Open(run);
         World world = run.Get<World>();
-        world.Remove<Transform>(run.GetEntities()[0]);
+        world.Entities.Remove<Transform>(run.GetEntities()[0]);
         byte[] saved = run.SaveWorld();
 
         Restore(run, saved);
 
-        Assert.Single(run.GetEntities(), entity => !world.Has<Transform>(entity));
+        Assert.Single(run.GetEntities(), entity => !world.Entities.Has<Transform>(entity));
     }
 
     [Fact]
@@ -1435,7 +1434,7 @@ public sealed class WorldTests
 
     // The height of each entity of the world, from the lowest.
     private static ImmutableArray<float> GetHeights(TestRun run) =>
-        [.. run.GetEntities().Select(entity => run.Get<World>().Get<Transform>(entity).Position.Y).Order()];
+        [.. run.GetEntities().Select(entity => run.Get<World>().Entities.Get<Transform>(entity).Position.Y).Order()];
 
     private static Tags CreateTags(Tag tag)
     {
@@ -1633,6 +1632,6 @@ public sealed class WorldTests
     // Makes an entity with a camera at each save.
     private sealed class Planter(World world) : IHookIntoWorldSave
     {
-        public void OnWorldSaving() => world.Create([new Camera()]);
+        public void OnWorldSaving() => world.Entities.Create([new Camera()]);
     }
 }

@@ -58,7 +58,7 @@ public sealed partial class StreamerTests
             stage.Script,
             stage.World.ScriptValueSets.Add([KeyValuePair.Create("step", JsonElement.Parse("9"))])
         );
-        stage.World.Create([saved]);
+        stage.World.Entities.Create([saved]);
 
         stage.RunFrames(2);
 
@@ -132,7 +132,7 @@ public sealed partial class StreamerTests
         Counter counter = new();
         using Stage stage = new(counter);
         Entity entity = stage.Attach();
-        stage.World.Destroy(entity);
+        stage.World.Entities.Destroy(entity);
 
         stage.RunFrames(1);
 
@@ -145,7 +145,7 @@ public sealed partial class StreamerTests
         Counter counter = new();
         using Stage stage = new(counter);
         Entity entity = stage.Attach();
-        stage.World.Mutate<ScriptContainer>(entity).Remove(stage.Script);
+        stage.World.Entities.Mutate<ScriptContainer>(entity).Remove(stage.Script);
 
         stage.RunFrames(1);
 
@@ -370,7 +370,7 @@ public sealed partial class StreamerTests
 
         run.UpdateUntil(() => counter.Stops > 0);
 
-        ScriptContainer scripts = run.Get<World>().Get<ScriptContainer>(Assert.Single(run.GetEntities()));
+        ScriptContainer scripts = run.Get<World>().Entities.Get<ScriptContainer>(Assert.Single(run.GetEntities()));
         Assert.Equal(
             (first, added),
             (scripts.Has(new AssetHandle<Script>(1)), scripts.Has(new AssetHandle<Script>(9)))
@@ -425,11 +425,11 @@ public sealed partial class StreamerTests
         using TestRun run = CreateWorldRun("[]", first, second);
         SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
         Entity sign = first.Owner;
-        run.Get<World>().Mutate<ScriptContainer>(sign).Remove(new AssetHandle<Script>(1));
+        run.Get<World>().Entities.Mutate<ScriptContainer>(sign).Remove(new AssetHandle<Script>(1));
 
         ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
 
-        Assert.True(run.Get<World>().IsAlive(sign));
+        Assert.True(run.Get<World>().Entities.IsAlive(sign));
     }
 
     [Fact]
@@ -439,7 +439,7 @@ public sealed partial class StreamerTests
         Counter second = new();
         using TestRun run = CreateWorldRun("[]", first, second);
         SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
 
         ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
 
@@ -455,7 +455,7 @@ public sealed partial class StreamerTests
         Counter next = new();
         using TestRun run = CreateWorldRun("[]", first, second, next);
         SpawnSign(run, """[{ "id": 1 }, { "id": 8, "step": 3 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
         run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1 }, { "id": 8, "step": 7 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
@@ -470,12 +470,12 @@ public sealed partial class StreamerTests
         Counter second = new();
         using TestRun run = CreateWorldRun("[]", first, second, new Counter());
         SpawnSign(run, """[{ "id": 1 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
+        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
 
         ChangeSign(run, """[{ "id": 1 }, { "id": 8 }, { "id": 9 }]""");
 
         ScriptContainer scripts = run.GetEntities()
-            .Select(entity => run.Get<World>().Get<ScriptContainer>(entity))
+            .Select(entity => run.Get<World>().Entities.Get<ScriptContainer>(entity))
             .Single(static held => held.Has(new AssetHandle<Script>(8)));
         Assert.Equal((9ul, 8ul), (scripts[0].Script.Id, scripts[1].Script.Id));
     }
@@ -570,7 +570,7 @@ public sealed partial class StreamerTests
     {
         Entity second = default;
         Counter next = new();
-        using Stage stage = new(new Counter(), new Counter { OnStart = world => world.Destroy(second) }, next);
+        using Stage stage = new(new Counter(), new Counter { OnStart = world => world.Entities.Destroy(second) }, next);
         stage.Attach();
         stage.Place();
         second = stage.Place();
@@ -600,7 +600,7 @@ public sealed partial class StreamerTests
 
         stage.RunFrames(3);
 
-        Assert.True(stage.World.Get<ScriptContainer>(entity).Has(missing));
+        Assert.True(stage.World.Entities.Get<ScriptContainer>(entity).Has(missing));
     }
 
     [Fact]
@@ -642,7 +642,7 @@ public sealed partial class StreamerTests
 
         stage.Run.Get<Streamer>().OnWorldSaving();
 
-        ScriptSlot slot = stage.World.Get<ScriptContainer>(entity)[0];
+        ScriptSlot slot = stage.World.Entities.Get<ScriptContainer>(entity)[0];
         KeyValuePair<string, JsonElement> kept = stage.World.ScriptValueSets.Get(slot.Values).Single();
         Assert.Equal((true, "step", 9), (slot.IsStarted, kept.Key, kept.Value.GetInt32()));
     }
@@ -656,7 +656,7 @@ public sealed partial class StreamerTests
 
         stage.Run.Get<Streamer>().OnWorldSaving();
 
-        ScriptSlot slot = stage.World.Get<ScriptContainer>(entity)[0];
+        ScriptSlot slot = stage.World.Entities.Get<ScriptContainer>(entity)[0];
         Assert.Equal(7, stage.World.ScriptValueSets.Get(slot.Values).Single().Value.GetInt32());
     }
 
@@ -697,7 +697,7 @@ public sealed partial class StreamerTests
         stage.PlaceFarFromTheCamera(entity, intervalFrames: 10);
         Tags tags = default;
         tags.Add(Tag.Global);
-        stage.World.Set(entity, tags);
+        stage.World.Entities.Set(entity, tags);
         int before = counter.Updates;
 
         stage.RunFrames(10);
@@ -955,7 +955,7 @@ public sealed partial class StreamerTests
             ScriptContainer scripts = default;
             scripts.Add(script, values);
 
-            return World.Create([scripts]);
+            return World.Entities.Create([scripts]);
         }
 
         // Makes an entity with the script, and runs the two frames that find the asset loaded and start the copy.
@@ -971,10 +971,10 @@ public sealed partial class StreamerTests
         {
             ScriptContainer scripts = default;
             scripts.Add(Script, CreateValues(json));
-            World.Set(entity, scripts);
+            World.Entities.Set(entity, scripts);
         }
 
-        public bool HasScript(Entity entity) => World.Get<ScriptContainer>(entity).Has(Script);
+        public bool HasScript(Entity entity) => World.Entities.Get<ScriptContainer>(entity).Has(Script);
 
         public void ChangeScript() => Run.WriteAsset<Script>("Counter.script", Script.Id, "changed");
 
@@ -984,8 +984,8 @@ public sealed partial class StreamerTests
             PacingSettings pacing = Run.Get<PacingSettings>();
             pacing.FullRateMetres = 1;
             pacing.MaxIntervalFrames = intervalFrames;
-            World.Create([new Transform(), new Camera()]);
-            World.Set(entity, new Transform { Position = new Vector3(intervalFrames, 0, 0) });
+            World.Entities.Create([new Transform(), new Camera()]);
+            World.Entities.Set(entity, new Transform { Position = new Vector3(intervalFrames, 0, 0) });
         }
 
         public void RunFrames(int count, double deltaSec = 0)

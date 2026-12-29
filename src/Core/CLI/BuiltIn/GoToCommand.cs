@@ -114,14 +114,14 @@ internal static class GoToCommand
             return Result.Failure("The player was not moved: the position is not a finite number.");
 
         bool isMoved = false;
-        foreach (EcsChunk<Tags, Transform> chunk in world.Query<Tags, Transform>())
+        foreach (EcsChunk<Tags, Transform> chunk in world.Entities.Query<Tags, Transform>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
                 if (!chunk.First[i].Has(Tag.Player))
                     continue;
 
-                ref Transform transform = ref world.Mutate<Transform>(chunk.Entities[i]);
+                ref Transform transform = ref world.Entities.Mutate<Transform>(chunk.Entities[i]);
                 transform.Position = position;
                 transform.Rotation = rotation ?? transform.Rotation;
                 isMoved = true;
@@ -131,7 +131,7 @@ internal static class GoToCommand
         return isMoved
             ? Command.Done
             : Result.Failure(
-                $"The player was not moved: {EntityPaths.FindComponents(world, "player.transform").Error}"
+                $"The player was not moved: {EntityPaths.FindComponents(world.Entities, "player.transform").Error}"
             );
     }
 }

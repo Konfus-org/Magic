@@ -68,7 +68,7 @@ public sealed class DayCycle : IBehavior
         if (Axis != Vector3.Zero)
             return;
 
-        Quaternion rotation = world.Get<Transform>(owner).Rotation;
+        Quaternion rotation = world.Entities.Get<Transform>(owner).Rotation;
 
         // The light shines along the +Z of its entity, so the ground under that is the way the sun goes, and the
         // line across it is the one it turns about.
@@ -85,7 +85,7 @@ public sealed class DayCycle : IBehavior
     public void Update(in Frame frame, Entity owner, World world)
     {
         // The moon goes the path of the sun 12 hours from it, so the hour that the CLI sets is the sun's.
-        bool isMoon = world.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
+        bool isMoon = world.Entities.Get<DirectionalLight>(owner).Mode == DirectionalLightMode.Moon;
         float hoursFromSun = isMoon ? 12 : 0;
         float gone = _day.Hour is { } held
             ? held + hoursFromSun
@@ -98,8 +98,8 @@ public sealed class DayCycle : IBehavior
         Quaternion tilt = Quaternion.CreateFromAxisAngle(West, float.DegreesToRadians(Latitude));
         Quaternion atHour = Turn(Noon, (Hour - 12) * RadiansPerHour);
         Quaternion turned = Quaternion.Normalize(Quaternion.Concatenate(atHour, tilt));
-        if (turned != world.Get<Transform>(owner).Rotation)
-            world.Mutate<Transform>(owner).Rotation = turned;
+        if (turned != world.Entities.Get<Transform>(owner).Rotation)
+            world.Entities.Mutate<Transform>(owner).Rotation = turned;
     }
 
     // The rotation, turned about Axis in the world.

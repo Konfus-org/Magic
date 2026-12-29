@@ -66,7 +66,7 @@ internal sealed class ErrorReportWriter(
     public async Task<Result<ReportContents>> CaptureAsync(CancellationToken cancel)
     {
         string folder = settings.Folder.Length > 0 ? settings.Folder : folders.RelativeToUser("Error Reports");
-        Transform? player = world.FindPlayer();
+        Transform? player = world.Entities.FindPlayer();
         Vector3 position = player?.Position ?? Vector3.Zero;
         string[] domains =
         [
@@ -341,7 +341,7 @@ internal sealed class ErrorReportWriter(
     private JsonArray ReadDirectionalLights()
     {
         JsonArray lights = [];
-        foreach (EcsChunk<DirectionalLight, Transform> chunk in world.Query<DirectionalLight, Transform>())
+        foreach (EcsChunk<DirectionalLight, Transform> chunk in world.Entities.Query<DirectionalLight, Transform>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {

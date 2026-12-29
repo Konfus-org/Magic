@@ -82,7 +82,7 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
             MatchSlots();
 
         _cameras.Clear();
-        foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
+        foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -144,12 +144,15 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
         // The set lets an entry go while a loop reads it.
         foreach ((Entity entity, ScriptSlot slot) in _idle)
         {
-            if (!IsNamed(entity, slot.Script) || GetSlot(world.Get<ScriptContainer>(entity), slot.Script) != slot)
+            if (
+                !IsNamed(entity, slot.Script)
+                || GetSlot(world.Entities.Get<ScriptContainer>(entity), slot.Script) != slot
+            )
                 _idle.Remove((entity, slot));
         }
 
         _matching.Clear();
-        foreach (EcsChunk<ScriptContainer> chunk in world.Query<ScriptContainer>())
+        foreach (EcsChunk<ScriptContainer> chunk in world.Entities.Query<ScriptContainer>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -225,19 +228,21 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
 
     // Whether entity is alive and its ScriptContainer holds script.
     private bool IsNamed(Entity entity, AssetHandle<Script> script) =>
-        world.IsAlive(entity) && world.Has<ScriptContainer>(entity) && world.Get<ScriptContainer>(entity).Has(script);
+        world.Entities.IsAlive(entity)
+        && world.Entities.Has<ScriptContainer>(entity)
+        && world.Entities.Get<ScriptContainer>(entity).Has(script);
 
     // Writes the state of copy into the slot of script on entity, for the copy that comes after it. Values that the
     // copy has not taken up yet are a part of that state, so it takes them up first. A copy that refuses them ends, and
     // the result is false.
     private bool TryKeepState(Entity entity, AssetHandle<Script> script, Copy copy)
     {
-        ScriptSlot slot = GetSlot(world.Get<ScriptContainer>(entity), script);
+        ScriptSlot slot = GetSlot(world.Entities.Get<ScriptContainer>(entity), script);
         if (!IsTakenUp(entity, slot) && !Tune(copy, slot, entity))
             return false;
 
         List<KeyValuePair<string, JsonElement>> state = _state.Read(copy.Script);
-        ref ScriptContainer container = ref world.Mutate<ScriptContainer>(entity);
+        ref ScriptContainer container = ref world.Entities.Mutate<ScriptContainer>(entity);
         container.Keep(script, world.ScriptValueSets.Add(CollectionsMarshal.AsSpan(state)));
 
         // The copy holds what was just read out of it, so the set that the slot now has is no new values.
@@ -251,7 +256,7 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
     {
         log.Error($"Script {assets.GetPath(script) ?? script.ToString()} on {entity} {why}");
         if (IsNamed(entity, script))
-            _idle.Add((entity, GetSlot(world.Get<ScriptContainer>(entity), script)));
+            _idle.Add((entity, GetSlot(world.Entities.Get<ScriptContainer>(entity), script)));
     }
 
     // Stops each copy of script and forgets what loaded of it, so the next MatchSlots starts its copies from the script
@@ -372,12 +377,12 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
         // or one with no place, is due each frame.
         if (hook == Hook.Update)
         {
-            bool isGlobal = world.Has<Tags>(entity) && world.Get<Tags>(entity).Has(Tag.Global);
+            bool isGlobal = world.Entities.Has<Tags>(entity) && world.Entities.Get<Tags>(entity).Has(Tag.Global);
             copy.IntervalFrames =
-                isGlobal || !world.Has<Transform>(entity)
+                isGlobal || !world.Entities.Has<Transform>(entity)
                     ? 1
                     : Pacing.GetIntervalFrames(
-                        world.Get<Transform>(entity).Position,
+                        world.Entities.Get<Transform>(entity).Position,
                         CollectionsMarshal.AsSpan(_cameras),
                         pacing
                     );

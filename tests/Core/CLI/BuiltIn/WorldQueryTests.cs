@@ -15,8 +15,8 @@ public sealed class WorldQueryTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        world.Create([new Transform()]);
-        world.Create([new Transform()]);
+        world.Entities.Create([new Transform()]);
+        world.Entities.Create([new Transform()]);
 
         cli.Enter("query world");
 

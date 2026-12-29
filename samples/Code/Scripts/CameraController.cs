@@ -53,11 +53,11 @@ public sealed class CameraController : IBehavior
         if (move == Vector3.Zero && look == Vector2.Zero)
             return;
 
-        if (world.Get<ScriptContainer>(owner).Has(Spin))
-            world.Mutate<ScriptContainer>(owner).Remove(Spin);
+        if (world.Entities.Get<ScriptContainer>(owner).Has(Spin))
+            world.Entities.Mutate<ScriptContainer>(owner).Remove(Spin);
 
         // Yaw turns about the world's up, and pitch about the camera's own right, so the camera never rolls.
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref world.Entities.Mutate<Transform>(owner);
         float radiansPerPixel = DegreesPerPixel * MathF.PI / 180;
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look.X * radiansPerPixel);
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, look.Y * radiansPerPixel);

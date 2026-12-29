@@ -22,7 +22,7 @@ public sealed class Turn : IBehavior
     public void Update(in Frame frame, Entity owner, World world)
     {
         float angle = float.DegreesToRadians(DegreesPerSec * (float)frame.SimDeltaSec);
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref world.Entities.Mutate<Transform>(owner);
         transform.Rotation = Quaternion.Normalize(
             Quaternion.Concatenate(transform.Rotation, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle))
         );

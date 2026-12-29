@@ -20,7 +20,7 @@ public sealed class SaveCommandsTests
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
         cli.Enter("save First");
-        world.Destroy(cli.Run.GetEntities()[0]);
+        world.Entities.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load First");
 
@@ -33,7 +33,7 @@ public sealed class SaveCommandsTests
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
         cli.Enter("save First");
-        world.Destroy(cli.Run.GetEntities()[0]);
+        world.Entities.Destroy(cli.Run.GetEntities()[0]);
         cli.Enter("save Second");
 
         cli.Enter("load First");
@@ -103,7 +103,7 @@ public sealed class SaveCommandsTests
         cli.Enter("save First");
         byte[] bytes = cli.Run.Files.ReadBytes(SavePath).Value ?? [];
         cli.Run.Files.WriteBytes(SavePath, bytes[..^1]);
-        cli.Run.Get<World>().Destroy(cli.Run.GetEntities()[0]);
+        cli.Run.Get<World>().Entities.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load First");
 
@@ -115,10 +115,10 @@ public sealed class SaveCommandsTests
     {
         using CliRun cli = CreateRun();
         World world = cli.Run.Get<World>();
-        world.Create([new Transform(), new Sound()]);
+        world.Entities.Create([new Transform(), new Sound()]);
         cli.Enter("save First");
         ReplaceInSave(cli, "\"type\":\"Sound\"", "\"type\":\"RemovedType\"");
-        world.Destroy(cli.Run.GetEntities()[0]);
+        world.Entities.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load First");
 
@@ -143,5 +143,5 @@ public sealed class SaveCommandsTests
 
     // Which of the entities of the tree are in the world, by the place that the files of the yard give each.
     private static IEnumerable<int> GetOwnerIndices(TestRun run) =>
-        run.GetEntities().Select(entity => run.Get<World>().Get<Owner>(entity).Index).Order();
+        run.GetEntities().Select(entity => run.Get<World>().Entities.Get<Owner>(entity).Index).Order();
 }

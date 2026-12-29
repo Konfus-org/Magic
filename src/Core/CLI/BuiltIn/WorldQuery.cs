@@ -27,7 +27,7 @@ internal static class WorldQuery
     private static JsonObject Describe(Assets assets, World world)
     {
         int entities = 0;
-        foreach (EcsChunk chunk in world.Query())
+        foreach (EcsChunk chunk in world.Entities.Query())
         {
             entities += chunk.Entities.Length;
         }

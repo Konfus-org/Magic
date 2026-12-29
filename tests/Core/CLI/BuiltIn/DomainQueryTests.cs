@@ -25,7 +25,7 @@ public sealed class DomainQueryTests
     public void QueryDomainPrintsAnEntityThatNoDomainPlacedWithNoName()
     {
         using CliRun cli = CreateRun();
-        cli.Run.Get<World>().Create([new Transform()]);
+        cli.Run.Get<World>().Entities.Create([new Transform()]);
 
         cli.Enter("query domain");
 
@@ -46,7 +46,7 @@ public sealed class DomainQueryTests
     public void ThePlacedOptionLeavesOutAnEntityThatNoDomainPlaced()
     {
         using CliRun cli = CreateRun();
-        cli.Run.Get<World>().Create([new Transform()]);
+        cli.Run.Get<World>().Entities.Create([new Transform()]);
 
         cli.Enter("query domain --placed");
 

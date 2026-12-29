@@ -129,7 +129,7 @@ public sealed class RenderingTests
         using TestRun run = CreateRun(api, painter);
         Entity camera = CreateCamera(run, new Vector3(1, 0, 0));
         Render(run);
-        run.Get<World>().Set(camera, new Transform { Position = new Vector3(5, 0, 0) });
+        run.Get<World>().Entities.Set(camera, new Transform { Position = new Vector3(5, 0, 0) });
 
         Render(run);
 
@@ -145,7 +145,7 @@ public sealed class RenderingTests
         using TestRun run = CreateRun(api, painter);
         Entity camera = CreateCamera(run, new Vector3(1, 0, 0));
         Render(run);
-        run.Get<World>().Set(camera, new Transform { Position = new Vector3(5, 0, 0) });
+        run.Get<World>().Entities.Set(camera, new Transform { Position = new Vector3(5, 0, 0) });
         api.Window = new(80, 40);
 
         Render(run);
@@ -409,7 +409,7 @@ public sealed class RenderingTests
         Entity crate = CreateCrate(world, CreateTinted(0.5f));
         RenderUntil(run, () => HasTint(api, painter, 0.5f));
         uint before = GetMeshVersion(painter);
-        world.Mutate<Renderer>(crate).Materials = world.MaterialSets.Add(CreateTinted(1));
+        world.Entities.Mutate<Renderer>(crate).Materials = world.MaterialSets.Add(CreateTinted(1));
 
         RenderUntil(run, () => HasTint(api, painter, 1));
 
@@ -565,7 +565,7 @@ public sealed class RenderingTests
     }
 
     private static Entity CreateCrate(World world, MaterialInstance material) =>
-        world.Create([
+        world.Entities.Create([
             new Transform(),
             new Renderer { Model = new AssetHandle<Model>(CrateId), Materials = world.MaterialSets.Add(material) },
         ]);
@@ -654,7 +654,7 @@ public sealed class RenderingTests
 
     private static Entity CreateCamera(TestRun run, Vector3 position, ScreenSection section = ScreenSection.Full) =>
         run.Get<World>()
-            .Create([
+            .Entities.Create([
                 new Transform { Position = position },
                 new Camera { Target = new CameraTarget { Section = section } },
             ]);

@@ -275,7 +275,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
         _worldFrames.Back.Fill(_world, _loadCover.Opacity);
         _worldFrames.Publish();
-        _publisher.Publish(_world);
+        _publisher.Publish(_world.Entities);
     }
 
     /// <summary>

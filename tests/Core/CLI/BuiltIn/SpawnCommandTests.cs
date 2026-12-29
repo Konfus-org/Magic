@@ -79,7 +79,7 @@ public sealed class SpawnCommandTests
             [(5f, true), (5f, true)],
             cli.Run.GetEntities()
                 .Remove(player)
-                .Select(spawned => world.Get<Transform>(spawned).Position)
+                .Select(spawned => world.Entities.Get<Transform>(spawned).Position)
                 .Select(static position => (position.X, position.Z > 10))
         );
     }
@@ -87,7 +87,7 @@ public sealed class SpawnCommandTests
     private static List<Vector3> GetPositions(World world)
     {
         List<Vector3> positions = [];
-        foreach (EcsChunk<Transform> chunk in world.Query<Transform>())
+        foreach (EcsChunk<Transform> chunk in world.Entities.Query<Transform>())
         {
             foreach (Transform transform in chunk.First)
             {

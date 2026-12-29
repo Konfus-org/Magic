@@ -22,12 +22,12 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform { Rotation = FacesRight }]);
+        Entity entity = world.Entities.Create([new Transform { Rotation = FacesRight }]);
         Glide glide = new() { MetresPerSec = 2 };
 
         glide.Update(run.CreateNextFrame(deltaSec: 1.5), entity, world);
 
-        Assert.Equal(new Vector3(0, 0, -3), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(0, 0, -3), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -35,12 +35,12 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform { Rotation = FacesRight }]);
+        Entity entity = world.Entities.Create([new Transform { Rotation = FacesRight }]);
         Glide glide = new() { MetresPerSec = 0, ForwardMetresPerSec = 2 };
 
         glide.Update(run.CreateNextFrame(deltaSec: 1.5), entity, world);
 
-        Assert.Equal(new Vector3(3, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(3, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -48,12 +48,12 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform()]);
+        Entity entity = world.Entities.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2 };
 
         glide.Update(run.CreateNextFrame(deltaSec: 1) with { SimDeltaSec = 0 }, entity, world);
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(entity).Position);
+        Assert.Equal(Vector3.Zero, world.Entities.Get<Transform>(entity).Position);
     }
 
     [Fact]
@@ -61,13 +61,13 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform()]);
+        Entity entity = world.Entities.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2, Seconds = 1 };
         glide.Update(run.CreateNextFrame(deltaSec: 1), entity, world);
 
         glide.Update(run.CreateNextFrame(deltaSec: 1), entity, world);
 
-        Assert.Equal(new Vector3(2, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(2, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -75,12 +75,12 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform()]);
+        Entity entity = world.Entities.Create([new Transform()]);
         Glide glide = new() { MetresPerSec = 2, Seconds = 1 };
 
         glide.Update(run.CreateNextFrame(deltaSec: 4), entity, world);
 
-        Assert.Equal(new Vector3(2, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(2, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -88,13 +88,13 @@ public sealed class GlideTests
     {
         using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform()]);
+        Entity entity = world.Entities.Create([new Transform()]);
         Glide saved = new() { MetresPerSec = 2, Seconds = 3 };
         saved.Update(run.CreateNextFrame(deltaSec: 2), entity, world);
         Glide copy = Saves.Copy(run.Get<JsonFormat>(), saved);
 
         copy.Update(run.CreateNextFrame(deltaSec: 2), entity, world);
 
-        Assert.Equal(new Vector3(6, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(6, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 }

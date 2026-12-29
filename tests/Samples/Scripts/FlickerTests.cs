@@ -20,13 +20,13 @@ public sealed class FlickerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new PointLight { Intensity = 100 }]);
+        Entity entity = world.Entities.Create([new PointLight { Intensity = 100 }]);
         Flicker flicker = new() { Depth = 0.5f };
         flicker.Start(entity, world);
 
         flicker.Update(run.CreateNextFrame() with { SimSec = simSec }, entity, world);
 
-        Assert.InRange(world.Get<PointLight>(entity).Intensity, low, high);
+        Assert.InRange(world.Entities.Get<PointLight>(entity).Intensity, low, high);
     }
 
     [Fact]
@@ -34,14 +34,14 @@ public sealed class FlickerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new PointLight { Intensity = 100 }]);
+        Entity entity = world.Entities.Create([new PointLight { Intensity = 100 }]);
         Flicker flicker = new() { Depth = 0 };
         flicker.Start(entity, world);
-        world.Mutate<PointLight>(entity).Intensity = 40;
+        world.Entities.Mutate<PointLight>(entity).Intensity = 40;
 
         flicker.Update(run.CreateNextFrame() with { SimSec = 0.2 }, entity, world);
 
-        Assert.Equal(100, world.Get<PointLight>(entity).Intensity);
+        Assert.Equal(100, world.Entities.Get<PointLight>(entity).Intensity);
     }
 
     [Fact]
@@ -49,15 +49,15 @@ public sealed class FlickerTests
     {
         using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new PointLight { Intensity = 100 }]);
+        Entity entity = world.Entities.Create([new PointLight { Intensity = 100 }]);
         Flicker saved = new() { Depth = 0 };
         saved.Start(entity, world);
-        world.Mutate<PointLight>(entity).Intensity = 40;
+        world.Entities.Mutate<PointLight>(entity).Intensity = 40;
         Flicker copy = Saves.Copy(run.Get<JsonFormat>(), saved);
         copy.Start(entity, world);
 
         copy.Update(run.CreateNextFrame() with { SimSec = 0.2 }, entity, world);
 
-        Assert.Equal(100, world.Get<PointLight>(entity).Intensity);
+        Assert.Equal(100, world.Entities.Get<PointLight>(entity).Intensity);
     }
 }

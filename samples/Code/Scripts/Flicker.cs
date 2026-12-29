@@ -22,13 +22,13 @@ public sealed class Flicker : IBehavior
     [JsonInclude]
     private float? BaseIntensity { get; set; }
 
-    public void Start(Entity owner, World world) => BaseIntensity ??= world.Get<PointLight>(owner).Intensity;
+    public void Start(Entity owner, World world) => BaseIntensity ??= world.Entities.Get<PointLight>(owner).Intensity;
 
     public void Update(in Frame frame, Entity owner, World world)
     {
         // Three sines at rates that do not line up, so the flicker never repeats in a way that shows.
         float timeSec = (float)frame.SimSec;
         float wave = (MathF.Sin(timeSec * 7.1f) + MathF.Sin(timeSec * 13.3f) + MathF.Sin(timeSec * 23.7f)) / 3;
-        world.Mutate<PointLight>(owner).Intensity = BaseIntensity.GetValueOrDefault() * (1 + (Depth * wave));
+        world.Entities.Mutate<PointLight>(owner).Intensity = BaseIntensity.GetValueOrDefault() * (1 + (Depth * wave));
     }
 }

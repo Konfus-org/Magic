@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Collections.Immutable;
+using Magic.Debugging;
 
 namespace Magic.Ecs;
 
@@ -167,4 +169,112 @@ public interface IEcs
     void MutateParallel<TState, T1, T2>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1, T2>> run)
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent;
+}
+
+// For a run with no gem that provides the ECS: it holds no entities, so each query is empty and each change does
+// nothing.
+internal sealed class NoEcs(Log log) : IEcs
+{
+    private readonly Log _log = log;
+
+    private bool _hasWarned;
+
+    public Entity Create(ReadOnlySpan<IComponent> components)
+    {
+        Warn();
+
+        return default;
+    }
+
+    public void CreateMany(ReadOnlySpan<ImmutableArray<IComponent>> entities, Span<Entity> created)
+    {
+        Warn();
+        created.Clear();
+    }
+
+    public void DestroyMany(ReadOnlySpan<Entity> entities) { }
+
+    public void Destroy(Entity entity) { }
+
+    public bool IsAlive(Entity entity) => false;
+
+    public IComponent[] GetComponents(Entity entity) => [];
+
+    public void Set<T>(Entity entity, in T component)
+        where T : unmanaged, IComponent { }
+
+    public void Set(Entity entity, ReadOnlySpan<IComponent> components) { }
+
+    public ref readonly T Get<T>(Entity entity)
+        where T : unmanaged, IComponent => throw new InvalidOperationException(NotAlive(entity));
+
+    public ref T Mutate<T>(Entity entity)
+        where T : unmanaged, IComponent => throw new InvalidOperationException(NotAlive(entity));
+
+    public bool Has<T>(Entity entity)
+        where T : unmanaged, IComponent => false;
+
+    public void Remove<T>(Entity entity)
+        where T : unmanaged, IComponent { }
+
+    public EcsQuery<EcsChunk> Query() => None<EcsChunk>();
+
+    public EcsQuery<EcsChunk<T1>> Query<T1>()
+        where T1 : unmanaged, IComponent => None<EcsChunk<T1>>();
+
+    public EcsQuery<EcsChunk<T1, T2>> Query<T1, T2>()
+        where T1 : unmanaged, IComponent
+        where T2 : unmanaged, IComponent => None<EcsChunk<T1, T2>>();
+
+    public EcsQuery<EcsMutableChunk<T1>> Mutate<T1>()
+        where T1 : unmanaged, IComponent => None<EcsMutableChunk<T1>>();
+
+    public EcsQuery<EcsMutableChunk<T1, T2>> Mutate<T1, T2>()
+        where T1 : unmanaged, IComponent
+        where T2 : unmanaged, IComponent => None<EcsMutableChunk<T1, T2>>();
+
+    public void MutateParallel<TState, T1>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1>> run)
+        where T1 : unmanaged, IComponent { }
+
+    public void MutateParallel<TState, T1, T2>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1, T2>> run)
+        where T1 : unmanaged, IComponent
+        where T2 : unmanaged, IComponent { }
+
+    private static string NotAlive(Entity entity) => $"The entity {entity.Id} is not alive: no gem provides the ECS.";
+
+    private static EcsQuery<TChunk> None<TChunk>()
+        where TChunk : allows ref struct => new(new NoChunks<TChunk>(), 0);
+
+    // One time, at the first entity that is lost, so that a run that makes no entity logs nothing.
+    private void Warn()
+    {
+        if (_hasWarned)
+            return;
+
+        _hasWarned = true;
+        _log.Warn("No gem that the project lists provides the ECS (IEcs), so the world holds no entities.");
+    }
+
+    // A chunk is a ref struct, which no array or list holds, so the empty walk is a type of its own.
+    private sealed class NoChunks<TChunk> : IEnumerable<TChunk>
+        where TChunk : allows ref struct
+    {
+        public IEnumerator<TChunk> GetEnumerator() => new End();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private sealed class End : IEnumerator<TChunk>
+        {
+            public TChunk Current => throw new InvalidOperationException("A walk of no chunks has no current chunk.");
+
+            object IEnumerator.Current =>
+                throw new InvalidOperationException("A walk of no chunks has no current chunk.");
+
+            public void Dispose() { }
+
+            public bool MoveNext() => false;
+
+            public void Reset() { }
+        }
+    }
 }

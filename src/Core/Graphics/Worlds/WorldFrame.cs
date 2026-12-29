@@ -125,7 +125,7 @@ public sealed class WorldFrame
         _ambiances.Clear();
         Sky = null;
         Ambiance = new Ambiance();
-        foreach (EcsChunk<Transform, Camera> chunk in world.Query<Transform, Camera>())
+        foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -133,13 +133,13 @@ public sealed class WorldFrame
             }
         }
 
-        AddPlaced(world, _pointLights);
-        AddPlaced(world, _spotLights);
-        AddPlaced(world, _rectLights);
-        AddPlaced(world, _directionalLights);
-        AddInVolumes(world, _postProcessings);
+        AddPlaced(world.Entities, _pointLights);
+        AddPlaced(world.Entities, _spotLights);
+        AddPlaced(world.Entities, _rectLights);
+        AddPlaced(world.Entities, _directionalLights);
+        AddInVolumes(world.Entities, _postProcessings);
 
-        foreach (EcsChunk<Ambiance> chunk in world.Query<Ambiance>())
+        foreach (EcsChunk<Ambiance> chunk in world.Entities.Query<Ambiance>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -147,7 +147,7 @@ public sealed class WorldFrame
             }
         }
 
-        foreach (EcsChunk<Sky> chunk in world.Query<Sky>())
+        foreach (EcsChunk<Sky> chunk in world.Entities.Query<Sky>())
         {
             if (chunk.First.Length > 0)
                 Sky = chunk.First[0];
@@ -157,7 +157,7 @@ public sealed class WorldFrame
     // The ambiance with no volume is the world's. Each other one holds in its volume, over it.
     private void AddAmbiance(World world, Entity entity, in Ambiance ambiance)
     {
-        if (!world.Has<Volume>(entity))
+        if (!world.Entities.Has<Volume>(entity))
         {
             Ambiance = ambiance;
 
@@ -165,7 +165,11 @@ public sealed class WorldFrame
         }
 
         _ambiances.Add(
-            (ambiance, world.Get<Volume>(entity), world.Has<Transform>(entity) ? world.Get<Transform>(entity) : null)
+            (
+                ambiance,
+                world.Entities.Get<Volume>(entity),
+                world.Entities.Has<Transform>(entity) ? world.Entities.Get<Transform>(entity) : null
+            )
         );
     }
 }

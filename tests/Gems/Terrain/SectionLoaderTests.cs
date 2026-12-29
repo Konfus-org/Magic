@@ -191,7 +191,8 @@ public sealed class SectionLoaderTests
 
     // The terrain of the yard in the world. It draws the whole hill until it gets its section.
     private static Entity CreateGround(TestRun run, int chunks) =>
-        run.Get<World>().Create([.. GetPlaced(chunks), new Renderer { Model = new AssetHandle<Model>(HillId) }]);
+        run.Get<World>()
+            .Entities.Create([.. GetPlaced(chunks), new Renderer { Model = new AssetHandle<Model>(HillId) }]);
 
     private static void Read(TestRun run, params ImmutableArray<ImmutableArray<IComponent>> entities) =>
         run.Wait(run.Get<SectionLoader>().OnDomainReadAsync(entities, CancellationToken.None));
@@ -203,5 +204,5 @@ public sealed class SectionLoaderTests
         run.Get<Assets>().GetGenerated<Model, Model>(new AssetHandle<Model>(HillId), "terrain", name);
 
     private static AssetHandle<Model> GetModel(TestRun run, Entity entity) =>
-        run.Get<World>().Get<Renderer>(entity).Model;
+        run.Get<World>().Entities.Get<Renderer>(entity).Model;
 }

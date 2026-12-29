@@ -35,7 +35,7 @@ public sealed class Spin : IBehavior
             return;
 
         float angle = DegreesPerSec * (float)frame.SimDeltaSec * MathF.PI / 180;
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref world.Entities.Mutate<Transform>(owner);
         Quaternion turn = Quaternion.CreateFromAxisAngle(Axis / length, angle);
         transform.Rotation = Quaternion.Normalize(Quaternion.Concatenate(transform.Rotation, turn));
     }

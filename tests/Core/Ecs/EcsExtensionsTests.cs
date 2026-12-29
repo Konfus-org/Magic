@@ -19,12 +19,12 @@ public sealed class EcsExtensionsTests
         World world = run.Get<World>();
         Tags door = default;
         door.Add(Tag.Create("door"));
-        world.Create([new Transform(), door]);
+        world.Entities.Create([new Transform(), door]);
         Tags player = default;
         player.Add(Tag.Player);
-        world.Create([new Transform { Position = new Vector3(1, 2, 3) }, player]);
+        world.Entities.Create([new Transform { Position = new Vector3(1, 2, 3) }, player]);
 
-        Transform? found = world.FindPlayer();
+        Transform? found = world.Entities.FindPlayer();
 
         Assert.Equal(new Vector3(1, 2, 3), found?.Position);
     }
@@ -34,9 +34,9 @@ public sealed class EcsExtensionsTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        world.Create([new Transform(), new Tags()]);
+        world.Entities.Create([new Transform(), new Tags()]);
 
-        Transform? found = world.FindPlayer();
+        Transform? found = world.Entities.FindPlayer();
 
         Assert.Null(found);
     }

@@ -35,16 +35,13 @@ internal readonly record struct DomainRead(
 /// The game world: what is in it, the one place to load content into it, and the way to its entities.
 /// </summary>
 /// <remarks>
-/// Each entity call goes to the ECS that a gem gives. Content comes and goes one load at a time. Each entity that a
+/// Its entities are in the ECS that a gem gives (<see cref="Entities"/>). Content comes and goes one load at a time. Each entity that a
 /// domain placed has its <see cref="Owner"/>, for saves and for when the domain opens again. An entity that was spawned
 /// from a prefab follows its file in the same way. Make entity calls on the game thread. Make the other calls on any
 /// thread.
 /// </remarks>
-public sealed class World : Disposable, IEcs, IWorldSettings
+public sealed class World : Disposable, IWorldSettings
 {
-    private const string NoEcs =
-        "no gem that the project lists provides the ECS (IEcs), so the world holds no entities.";
-
     private const string NoSaveSerializer =
         "no gem that the project lists provides the save serializer (ISaveSerializer), so nothing is saved and a restart keeps no world state.";
 
@@ -71,8 +68,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     // Each prefab that entities of the world were spawned from, as they took it up last, which a save and a change of
     // its file compare them with. Work that holds the turn adds on any thread, and a save can read at the same time.
     private readonly ConcurrentDictionary<AssetHandle<Prefab>, Prefab> _spawnedFrom = [];
-
-    private readonly IEcs? _ecs;
 
     private readonly ISaveSerializer? _serializer;
 
@@ -102,7 +97,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         MaterialSets materialSets,
         ScriptValueSets scriptValueSets,
         JsonFormat json,
-        IEcs? ecs,
+        IEcs ecs,
         ISaveSerializer? serializer,
         TimeProvider time,
         Log log
@@ -117,11 +112,19 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         MaterialSets = materialSets;
         ScriptValueSets = scriptValueSets;
         _json = json;
-        _ecs = ecs;
+        Entities = ecs;
         _serializer = serializer;
         _time = time;
         _turn = Track(new SemaphoreSlim(1, 1));
     }
+
+    /// <summary>
+    /// The entities of the world.
+    /// </summary>
+    /// <remarks>
+    /// An entity whose <see cref="Tags"/> hold <see cref="Tag.Global"/> outlives each domain that replaces the world.
+    /// </remarks>
+    public IEcs Entities { get; }
 
     /// <summary>
     /// The lists of materials that the renderers of the world name.
@@ -242,23 +245,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
     private bool IsLoadingScreen => IsLoading && Domains.IsEmpty;
 
-    private IEcs Ecs => _ecs ?? throw new InvalidOperationException($"No entity call works: {NoEcs}");
-
-    /// <summary>
-    /// Creates an entity with <paramref name="components"/> now.
-    /// </summary>
-    /// <remarks>
-    /// An entity whose <see cref="Tags"/> hold <see cref="Tag.Global"/> outlives each domain that replaces the world.
-    /// </remarks>
-    public Entity Create(ReadOnlySpan<IComponent> components) => Ecs.Create(components);
-
-    /// <inheritdoc/>
-    public void CreateMany(ReadOnlySpan<ImmutableArray<IComponent>> entities, Span<Entity> created) =>
-        Ecs.CreateMany(entities, created);
-
-    /// <inheritdoc/>
-    public void DestroyMany(ReadOnlySpan<Entity> entities) => Ecs.DestroyMany(entities);
-
     /// <summary>
     /// Returns the game as bytes: the open domains, and how the world differs from them. A save is these bytes in a
     /// file.
@@ -313,9 +299,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         await _threads.Enter(EngineThread.Game);
         try
         {
-            if (_ecs is null)
-                return Result.Failure(NoEcs);
-
             ShowLoading(
                 $"Loading a save of {string.Join(", ", saved.Domains.Select(GetName))}...",
                 "Reading the domains...",
@@ -360,74 +343,11 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         }
     }
 
-    /// <inheritdoc/>
-    public void Destroy(Entity entity) => Ecs.Destroy(entity);
-
-    /// <inheritdoc/>
-    public bool IsAlive(Entity entity) => Ecs.IsAlive(entity);
-
-    /// <inheritdoc/>
-    public void Set<T>(Entity entity, in T component)
-        where T : unmanaged, IComponent => Ecs.Set(entity, in component);
-
-    /// <inheritdoc/>
-    public void Set(Entity entity, ReadOnlySpan<IComponent> components) => Ecs.Set(entity, components);
-
-    /// <inheritdoc/>
-    public ref readonly T Get<T>(Entity entity)
-        where T : unmanaged, IComponent => ref Ecs.Get<T>(entity);
-
-    /// <inheritdoc/>
-    public ref T Mutate<T>(Entity entity)
-        where T : unmanaged, IComponent => ref Ecs.Mutate<T>(entity);
-
-    /// <inheritdoc/>
-    public bool Has<T>(Entity entity)
-        where T : unmanaged, IComponent => Ecs.Has<T>(entity);
-
-    /// <inheritdoc/>
-    public void Remove<T>(Entity entity)
-        where T : unmanaged, IComponent => Ecs.Remove<T>(entity);
-
-    /// <inheritdoc/>
-    public IComponent[] GetComponents(Entity entity) => Ecs.GetComponents(entity);
-
-    /// <inheritdoc/>
-    public EcsQuery<EcsChunk> Query() => Ecs.Query();
-
-    /// <inheritdoc/>
-    public EcsQuery<EcsChunk<T1>> Query<T1>()
-        where T1 : unmanaged, IComponent => Ecs.Query<T1>();
-
-    /// <inheritdoc/>
-    public EcsQuery<EcsChunk<T1, T2>> Query<T1, T2>()
-        where T1 : unmanaged, IComponent
-        where T2 : unmanaged, IComponent => Ecs.Query<T1, T2>();
-
-    /// <inheritdoc/>
-    public EcsQuery<EcsMutableChunk<T1>> Mutate<T1>()
-        where T1 : unmanaged, IComponent => Ecs.Mutate<T1>();
-
-    /// <inheritdoc/>
-    public EcsQuery<EcsMutableChunk<T1, T2>> Mutate<T1, T2>()
-        where T1 : unmanaged, IComponent
-        where T2 : unmanaged, IComponent => Ecs.Mutate<T1, T2>();
-
-    /// <inheritdoc/>
-    public void MutateParallel<TState, T1>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1>> run)
-        where T1 : unmanaged, IComponent => Ecs.MutateParallel(in state, run);
-
-    /// <inheritdoc/>
-    public void MutateParallel<TState, T1, T2>(in TState state, EcsChunkRun<TState, EcsMutableChunk<T1, T2>> run)
-        where T1 : unmanaged, IComponent
-        where T2 : unmanaged, IComponent => Ecs.MutateParallel(in state, run);
-
     /// <summary>
     /// Opens <paramref name="domain"/> in place of what is in the world but the globals, with the player at its spawn.
     /// </summary>
     /// <remarks>
-    /// The loading screen shows until the domain is there. It returns why not when the domain does not load or no gem
-    /// gives the ECS. Then the world stays as it was.
+    /// The loading screen shows until the domain is there. It returns why not when the domain does not load. Then the world stays as it was.
     /// </remarks>
     public async Task<Result> OpenAsync(
         AssetHandle<Domain> domain,
@@ -437,9 +357,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
-            return Result.Failure(NoEcs);
-
         long openStart = _metrics.WorldLoadDurations.Start(_time);
         ShowLoading($"Loading {GetName(domain)}...", "Reading...", progress);
 
@@ -480,7 +397,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     /// The caller destroys the entities. When a domain replaces the world, the entities that are still there go. When
     /// the file of the prefab changes, they take the change, but what the game changed in them stays. An entity whose
     /// scripts change with the file, or that loses a component, is made again as another entity. It returns why not
-    /// when the prefab does not load or no gem gives the ECS. For a single entity, use <see cref="Create"/>.
+    /// when the prefab does not load. For a single entity, use <see cref="IEcs.Create"/>.
     /// </remarks>
     public async Task<Result<ImmutableArray<Entity>>> SpawnAsync(
         AssetHandle<Prefab> prefab,
@@ -489,9 +406,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         CancellationToken cancel
     )
     {
-        if (_ecs is null)
-            return Result.Failure(NoEcs);
-
         Result<Prefab> loaded = await _assets.LoadAsync(prefab, progress, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
             return Result.Failure(loaded.Error);
@@ -565,17 +479,17 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         >();
         foreach (Entity entity in ListEntities())
         {
-            IReadOnlyDictionary<string, IComponent> components = ToByType(GetComponents(entity));
-            if (Has<Owner>(entity))
-                placed[GetKey(Get<Owner>(entity))] = components;
+            IReadOnlyDictionary<string, IComponent> components = ToByType(Entities.GetComponents(entity));
+            if (Entities.Has<Owner>(entity))
+                placed[GetKey(Entities.Get<Owner>(entity))] = components;
             // The game can make a copy of a spawned entity, with its components. It is no part of the spawn, and it can
             // outlive the spawn and its prefab.
             else if (
-                Has<SpawnedPart>(entity)
-                && _spawnedFrom.ContainsKey(Get<SpawnedPart>(entity).Prefab)
-                && placed.TryAdd(GetKey(Get<SpawnedPart>(entity)), components)
+                Entities.Has<SpawnedPart>(entity)
+                && _spawnedFrom.ContainsKey(Entities.Get<SpawnedPart>(entity).Prefab)
+                && placed.TryAdd(GetKey(Entities.Get<SpawnedPart>(entity)), components)
             )
-                spawned.Add(Get<SpawnedPart>(entity) with { Index = 0 });
+                spawned.Add(Entities.Get<SpawnedPart>(entity) with { Index = 0 });
             else
                 made.Add(components);
         }
@@ -632,8 +546,8 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             ReopenAsync(changed, _app.Lifetime).FireAndForget(_log);
 
         // A save that still writes on a worker reads the sets, so none is freed until it ends.
-        if (_ecs is { } ecs && _saving.IsCompleted)
-            MaterialSets.SweepIfDue(ecs);
+        if (_saving.IsCompleted)
+            MaterialSets.SweepIfDue(Entities);
 
         // Let a replace waiting for this frame go on.
         _frame++;
@@ -796,7 +710,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private void DropUnusedSpawnedFrom()
     {
         HashSet<AssetHandle<Prefab>> used = [];
-        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        foreach (EcsChunk<SpawnedPart> chunk in Entities.Query<SpawnedPart>())
         {
             foreach (ref readonly SpawnedPart part in chunk.First)
             {
@@ -884,13 +798,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
                 _log.Warn($"The world goes back to the entry point: it was not saved: {saved.Error}");
         }
 
-        if (_ecs is null)
-        {
-            _log.Warn($"No domain was opened: {NoEcs}");
-
-            return;
-        }
-
         AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
         AssetHandle<Domain> entry = _app.Project?.EntryPoint ?? AssetHandle<Domain>.None;
         AssetHandle<Domain> first = entry == AssetHandle<Domain>.None ? fallback : entry;
@@ -925,7 +832,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private List<Entity> ListEntities()
     {
         List<Entity> entities = [];
-        foreach (EcsChunk chunk in Query())
+        foreach (EcsChunk chunk in Entities.Query())
         {
             entities.AddRange(chunk.Entities);
         }
@@ -936,7 +843,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private ImmutableArray<Entity> CreateEntities(ImmutableArray<ImmutableArray<IComponent>> entities)
     {
         Entity[] created = new Entity[entities.Length];
-        Ecs.CreateMany(entities.AsSpan(), created);
+        Entities.CreateMany(entities.AsSpan(), created);
 
         return ImmutableCollectionsMarshal.AsImmutableArray(created);
     }
@@ -948,7 +855,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             return;
 
         HashSet<ScriptValues> held = [];
-        foreach (EcsChunk<ScriptContainer> chunk in Query<ScriptContainer>())
+        foreach (EcsChunk<ScriptContainer> chunk in Entities.Query<ScriptContainer>())
         {
             foreach (ref readonly ScriptContainer scripts in chunk.First)
             {
@@ -1001,7 +908,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             // A world that shows is hidden first, so that the loading screen takes its place unseen. An empty world
             // shows nothing, so the loading screen takes its place at once.
             bool wasShowing = false;
-            foreach (EcsChunk chunk in Query())
+            foreach (EcsChunk chunk in Entities.Query())
             {
                 wasShowing |= chunk.Entities.Length > 0;
             }
@@ -1018,17 +925,17 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             List<Entity> staying = [];
             foreach (Entity entity in ListEntities())
             {
-                bool isGlobal = Has<Tags>(entity) && Get<Tags>(entity).Has(Tag.Global);
+                bool isGlobal = Entities.Has<Tags>(entity) && Entities.Get<Tags>(entity).Has(Tag.Global);
                 if (isClearingGlobals || !isGlobal)
                     leaving.Add(entity);
                 else
                     staying.Add(entity);
             }
 
-            Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
+            Entities.DestroyMany(CollectionsMarshal.AsSpan(leaving));
             foreach (Entity entity in staying)
             {
-                Remove<Owner>(entity);
+                Entities.Remove<Owner>(entity);
             }
 
             _read.Clear();
@@ -1066,7 +973,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             MarkPhase(ref phaseStart, "fade_out_loading_screen");
 
             await _threads.Enter(EngineThread.Game);
-            Ecs.DestroyMany(loading.AsSpan());
+            Entities.DestroyMany(loading.AsSpan());
             await RunHooksAsync(hooks => hooks.OnDomainUnloadedAsync(cancel), "cleaning up").ConfigureAwait(false);
 
             MarkPhase(ref phaseStart, "unload_loading_screen");
@@ -1210,9 +1117,6 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     {
         using Subscription turn = await EnterTurnAsync(cancel).ConfigureAwait(false);
         await _threads.Enter(EngineThread.Game);
-        if (_ecs is null)
-            return;
-
         DropUnusedSpawnedFrom();
         foreach (AssetHandle<Prefab> prefab in _spawnedFrom.Keys.Where(prefab => changed.Contains(prefab.Id)))
         {
@@ -1261,21 +1165,21 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         // The domain's entities as they are, by their keys.
         List<Entity> leaving = [];
         Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
-        foreach (EcsChunk<Owner> chunk in Query<Owner>())
+        foreach (EcsChunk<Owner> chunk in Entities.Query<Owner>())
         {
             AddOwned(chunk, domain, leaving);
         }
 
         foreach (Entity entity in leaving)
         {
-            now[GetKey(Get<Owner>(entity))] = ToByType(GetComponents(entity));
+            now[GetKey(Entities.Get<Owner>(entity))] = ToByType(Entities.GetComponents(entity));
         }
 
         ImmutableArray<ImmutableArray<IComponent>> kept = WorldChanges
             .Compare(wasPlaced, now)
             .TakeFrom(wasPlaced, filePlaced, _json, ScriptValueSets)
             .ApplyTo(filePlaced);
-        Ecs.DestroyMany(CollectionsMarshal.AsSpan(leaving));
+        Entities.DestroyMany(CollectionsMarshal.AsSpan(leaving));
         ImmutableArray<Entity> made = CreateEntities(kept);
         _read[domain] = read.Value;
         _log.Info($"Opened {GetName(domain)} again: {made.Length} entities, with what changed in them kept.");
@@ -1310,7 +1214,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
 
         HashSet<SpawnedPart> spawns =
         [
-            .. ListSpawned(prefab).Select(entity => Get<SpawnedPart>(entity) with { Index = 0 }),
+            .. ListSpawned(prefab).Select(entity => Entities.Get<SpawnedPart>(entity) with { Index = 0 }),
         ];
 
         // What the files make, on a worker, as when a domain opens again.
@@ -1335,9 +1239,9 @@ public sealed class World : Disposable, IEcs, IWorldSettings
         foreach (Entity entity in ListSpawned(prefab))
         {
             // A copy that the game made of a spawned entity is no part of the spawn, so it stays as it is.
-            string key = GetKey(Get<SpawnedPart>(entity));
+            string key = GetKey(Entities.Get<SpawnedPart>(entity));
             if (entities.TryAdd(key, entity))
-                now[key] = ToByType(GetComponents(entity));
+                now[key] = ToByType(Entities.GetComponents(entity));
         }
 
         // The game can hold the entities that its spawn returned, so each stays the same entity where it can.
@@ -1353,14 +1257,14 @@ public sealed class World : Disposable, IEcs, IWorldSettings
             string key = GetKey(byType[nameof(SpawnedPart)]);
             if (now.TryGetValue(key, out IReadOnlyDictionary<string, IComponent>? held) && CanTake(held, byType))
             {
-                Ecs.Set(entities[key], components.AsSpan());
+                Entities.Set(entities[key], components.AsSpan());
                 entities.Remove(key);
             }
             else
                 coming.Add(components);
         }
 
-        Ecs.DestroyMany([.. entities.Values]);
+        Entities.DestroyMany([.. entities.Values]);
         CreateEntities([.. coming]);
         _spawnedFrom[prefab] = read.Value;
         _log.Info($"The {now.Count} spawned entities follow the change of {_assets.GetPath(prefab)}.");
@@ -1370,7 +1274,7 @@ public sealed class World : Disposable, IEcs, IWorldSettings
     private List<Entity> ListSpawned(AssetHandle<Prefab> prefab)
     {
         List<Entity> spawned = [];
-        foreach (EcsChunk<SpawnedPart> chunk in Query<SpawnedPart>())
+        foreach (EcsChunk<SpawnedPart> chunk in Entities.Query<SpawnedPart>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {

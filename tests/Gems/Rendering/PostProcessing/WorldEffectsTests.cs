@@ -25,7 +25,7 @@ public sealed class WorldEffectsTests
     public void AnEffectWithNoContractIsACameraEffect()
     {
         using StepRun run = CreateRun();
-        run.Get<World>().Create([CreateEffects()]);
+        run.Get<World>().Entities.Create([CreateEffects()]);
 
         WorldEffects effects = Settle(run);
 
@@ -38,7 +38,7 @@ public sealed class WorldEffectsTests
     {
         using StepRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPixelEffect");
-        run.Get<World>().Create([CreateEffects()]);
+        run.Get<World>().Entities.Create([CreateEffects()]);
 
         WorldEffects effects = Settle(run);
 
@@ -50,7 +50,7 @@ public sealed class WorldEffectsTests
     {
         using StepRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPointEffect");
-        run.Get<World>().Create([CreateEffects()]);
+        run.Get<World>().Entities.Create([CreateEffects()]);
 
         WorldEffects effects = Settle(run);
 
@@ -62,7 +62,7 @@ public sealed class WorldEffectsTests
     {
         using StepRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Failure("The module does not parse.");
-        run.Get<World>().Create([CreateEffects()]);
+        run.Get<World>().Entities.Create([CreateEffects()]);
         VolumeEffects part = Create(run);
         RenderFrame frame = default;
 
@@ -85,7 +85,7 @@ public sealed class WorldEffectsTests
         using StepRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPointEffect");
         run.Compiler.Fields[string.Empty] = [new ShaderField("Tint", 0, 80, string.Empty)];
-        run.Get<World>().Create([CreateEffects()]);
+        run.Get<World>().Entities.Create([CreateEffects()]);
         VolumeEffects part = Create(run);
 
         run.UpdateUntil(() =>
@@ -104,9 +104,9 @@ public sealed class WorldEffectsTests
     public void TheVolumeOfTheHighestPriorityIsLast()
     {
         using StepRun run = CreateRun();
-        run.Get<World>().Create([CreateAmbiance(3), new Volume { Priority = 2 }, new Transform()]);
-        run.Get<World>().Create([CreateAmbiance(1), new Volume { Priority = -1 }, new Transform()]);
-        run.Get<World>().Create([CreateAmbiance(2), new Volume { Priority = 1 }, new Transform()]);
+        run.Get<World>().Entities.Create([CreateAmbiance(3), new Volume { Priority = 2 }, new Transform()]);
+        run.Get<World>().Entities.Create([CreateAmbiance(1), new Volume { Priority = -1 }, new Transform()]);
+        run.Get<World>().Entities.Create([CreateAmbiance(2), new Volume { Priority = 1 }, new Transform()]);
 
         WorldEffects effects = RenderWorld(run, Create(run));
 
@@ -117,7 +117,7 @@ public sealed class WorldEffectsTests
     public void AnAmbianceWhoseVolumeHasNoSizeDoesNotApply()
     {
         using StepRun run = CreateRun();
-        run.Get<World>().Create([CreateAmbiance(1), new Volume(), new Transform { Scale = Vector3.Zero }]);
+        run.Get<World>().Entities.Create([CreateAmbiance(1), new Volume(), new Transform { Scale = Vector3.Zero }]);
 
         WorldEffects effects = RenderWorld(run, Create(run));
 

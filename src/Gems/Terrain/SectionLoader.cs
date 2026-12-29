@@ -165,15 +165,15 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     {
         HashSet<AssetHandle<Model>> models = [];
         List<(Entity Entity, Renderer Renderer)> changes = [];
-        foreach (EcsChunk<Terrain, Renderer> chunk in _world.Query<Terrain, Renderer>())
+        foreach (EcsChunk<Terrain, Renderer> chunk in _world.Entities.Query<Terrain, Renderer>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
                 Entity entity = chunk.Entities[i];
-                if (!_world.Has<Owner>(entity))
+                if (!_world.Entities.Has<Owner>(entity))
                     continue;
 
-                Owner owner = _world.Get<Owner>(entity);
+                Owner owner = _world.Entities.Get<Owner>(entity);
                 SectionKey key = new(owner.Domain, owner.Prefab, chunk.First[i]);
                 if (!_sections.TryGetValue(key, out AssetHandle<Model> section))
                     continue;
@@ -188,7 +188,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
 
         foreach ((Entity entity, Renderer renderer) in changes)
         {
-            _world.Set(entity, renderer);
+            _world.Entities.Set(entity, renderer);
         }
 
         return models;

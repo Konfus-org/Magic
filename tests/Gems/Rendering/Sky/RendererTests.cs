@@ -295,7 +295,9 @@ public sealed class RendererTests
     private static GpuWorld CreateWorld(StepRun run, float brightness = 1, ulong material = MaterialId)
     {
         run.Get<World>()
-            .Create([new SkyComponent { Material = new AssetHandle<Material>(material), Brightness = brightness }]);
+            .Entities.Create([
+                new SkyComponent { Material = new AssetHandle<Material>(material), Brightness = brightness },
+            ]);
 
         return run.CreateWorld() with
         {

@@ -27,16 +27,16 @@ public sealed class SlideCycleTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
+        Entity entity = world.Entities.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
         SlideCycle slide = CreateSlide();
         slide.Start(entity, world);
 
         // The update must move the entity back from here.
-        world.Mutate<Transform>(entity).Position = new Vector3(50, 0, 0);
+        world.Entities.Mutate<Transform>(entity).Position = new Vector3(50, 0, 0);
 
         slide.Update(run.CreateNextFrame() with { SimSec = simSec }, entity, world);
 
-        Assert.Equal(new Vector3(expectedX, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(expectedX, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -45,13 +45,13 @@ public sealed class SlideCycleTests
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion facesRight = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
-        Entity entity = world.Create([new Transform { Rotation = facesRight }]);
+        Entity entity = world.Entities.Create([new Transform { Rotation = facesRight }]);
         SlideCycle slide = CreateSlide();
         slide.Start(entity, world);
 
         slide.Update(run.CreateNextFrame() with { SimSec = 8 }, entity, world);
 
-        Assert.Equal(new Vector3(0, 0, -2), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(0, 0, -2), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class SlideCycleTests
     {
         using TestRun run = new(FakeEcs.Register, Code.Registration.Register);
         World world = run.Get<World>();
-        Entity entity = world.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
+        Entity entity = world.Entities.Create([new Transform { Position = new Vector3(10, 0, 0) }]);
         SlideCycle saved = CreateSlide();
         saved.Start(entity, world);
         saved.Update(run.CreateNextFrame() with { SimSec = 8 }, entity, world);
@@ -68,7 +68,7 @@ public sealed class SlideCycleTests
 
         copy.Update(run.CreateNextFrame() with { SimSec = 1 }, entity, world);
 
-        Assert.Equal(new Vector3(10, 0, 0), world.Get<Transform>(entity).Position, Near.Compare);
+        Assert.Equal(new Vector3(10, 0, 0), world.Entities.Get<Transform>(entity).Position, Near.Compare);
     }
 
     private static SlideCycle CreateSlide() =>

@@ -205,7 +205,7 @@ public sealed class ErrorReportWriterTests
     {
         using ReportRun report = new();
         Transform down = new() { Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 6) };
-        report.World.Create([down, new DirectionalLight { Intensity = 4 }]);
+        report.World.Entities.Create([down, new DirectionalLight { Intensity = 4 }]);
 
         ReportContents contents = report.Capture();
 

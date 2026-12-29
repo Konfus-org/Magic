@@ -49,7 +49,7 @@ public sealed class Glide : IBehavior
 
         double step = Seconds > 0 ? Math.Min(frame.SimDeltaSec, Seconds - MovedSec) : frame.SimDeltaSec;
         MovedSec += step;
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref world.Entities.Mutate<Transform>(owner);
         Vector3 right = Vector3.Transform(Vector3.UnitX, transform.Rotation);
         Vector3 forward = Vector3.Transform(Vector3.UnitZ, transform.Rotation);
         transform.Position += ((right * MetresPerSec) + (forward * ForwardMetresPerSec)) * (float)step;

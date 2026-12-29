@@ -23,7 +23,7 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to 1 2 3");
 
-        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
+        Assert.Equal(new Vector3(1, 2, 3), world.Entities.Get<Transform>(player).Position);
     }
 
     [Fact]
@@ -32,11 +32,11 @@ public sealed class GoToCommandTests
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
         Scene.CreatePlayer(world, new Transform());
-        Entity other = world.Create([new Transform()]);
+        Entity other = world.Entities.Create([new Transform()]);
 
         cli.Enter("go-to 1 2 3");
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(other).Position);
+        Assert.Equal(Vector3.Zero, world.Entities.Get<Transform>(other).Position);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to Yard 1 2 3");
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(player).Position);
+        Assert.Equal(Vector3.Zero, world.Entities.Get<Transform>(player).Position);
     }
 
     [Fact]
@@ -112,11 +112,11 @@ public sealed class GoToCommandTests
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
         Entity player = Scene.CreatePlayer(world, new Transform());
-        Entity other = world.Create([new Transform { Position = new Vector3(1, 2, 3) }]);
+        Entity other = world.Entities.Create([new Transform { Position = new Vector3(1, 2, 3) }]);
 
         cli.Enter($"go-to {other.Id}");
 
-        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
+        Assert.Equal(new Vector3(1, 2, 3), world.Entities.Get<Transform>(player).Position);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class GoToCommandTests
         Scene.CreatePlayer(world, new Transform());
         Entity other = Enumerable
             .Range(0, (int)Scene.YardId)
-            .Select(_ => world.Create([new Transform()]))
+            .Select(_ => world.Entities.Create([new Transform()]))
             .Single(static entity => (ulong)entity.Id == Scene.YardId);
 
         cli.Enter($"go-to {other.Id}");
@@ -152,11 +152,11 @@ public sealed class GoToCommandTests
         cli.Enter("open Yard");
         World world = cli.Run.Get<World>();
         Entity crown = cli.Run.GetEntities()[1];
-        world.Mutate<Transform>(crown).Position = new Vector3(1, 2, 3);
+        world.Entities.Mutate<Transform>(crown).Position = new Vector3(1, 2, 3);
         Entity player = Scene.CreatePlayer(world, new Transform());
 
         cli.Enter("go-to Crown");
 
-        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(player).Position);
+        Assert.Equal(new Vector3(1, 2, 3), world.Entities.Get<Transform>(player).Position);
     }
 }

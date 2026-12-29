@@ -253,7 +253,7 @@ public sealed class TestRun : Disposable
     public ImmutableArray<Entity> GetEntities()
     {
         ImmutableArray<Entity>.Builder entities = ImmutableArray.CreateBuilder<Entity>();
-        foreach (EcsChunk chunk in Get<World>().Query())
+        foreach (EcsChunk chunk in Get<World>().Entities.Query())
         {
             entities.AddRange(chunk.Entities);
         }

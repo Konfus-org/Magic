@@ -24,14 +24,14 @@ public sealed class CameraControllerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new();
         input.Press(key);
         CameraController controller = new(input) { MetresPerSec = 4 };
 
         controller.Update(run.CreateNextFrame(deltaSec: 0.5) with { SimDeltaSec = 0 }, camera, world);
 
-        Assert.Equal(new Vector3(x, 0, z), world.Get<Transform>(camera).Position, Near.Compare);
+        Assert.Equal(new Vector3(x, 0, z), world.Entities.Get<Transform>(camera).Position, Near.Compare);
     }
 
     [Fact]
@@ -40,14 +40,14 @@ public sealed class CameraControllerTests
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion facesRight = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
-        Entity camera = world.Create([new Transform { Rotation = facesRight }, default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform { Rotation = facesRight }, default(ScriptContainer)]);
         FakeInput input = new();
         input.Press(Control.KeyW);
         CameraController controller = new(input) { MetresPerSec = 4 };
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.Equal(new Vector3(4, 0, 0), world.Get<Transform>(camera).Position, Near.Compare);
+        Assert.Equal(new Vector3(4, 0, 0), world.Entities.Get<Transform>(camera).Position, Near.Compare);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class CameraControllerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new();
         input.Press(Control.KeyW);
         input.Press(Control.KeyLeftShift);
@@ -63,7 +63,7 @@ public sealed class CameraControllerTests
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.Equal(new Vector3(0, 0, 12), world.Get<Transform>(camera).Position, Near.Compare);
+        Assert.Equal(new Vector3(0, 0, 12), world.Entities.Get<Transform>(camera).Position, Near.Compare);
     }
 
     [Fact]
@@ -71,14 +71,14 @@ public sealed class CameraControllerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new() { [Control.MouseMotionX] = CreateMotion(45) };
         input.Press(Control.MouseRight);
         CameraController controller = new(input) { DegreesPerPixel = 2 };
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Vector3 forward = Vector3.Transform(Vector3.UnitZ, world.Get<Transform>(camera).Rotation);
+        Vector3 forward = Vector3.Transform(Vector3.UnitZ, world.Entities.Get<Transform>(camera).Rotation);
         Assert.Equal(Vector3.UnitX, forward, Near.Compare);
     }
 
@@ -87,13 +87,13 @@ public sealed class CameraControllerTests
     {
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
-        Entity camera = world.Create([new Transform(), default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform(), default(ScriptContainer)]);
         FakeInput input = new() { [Control.MouseMotionX] = CreateMotion(45) };
         CameraController controller = new(input) { DegreesPerPixel = 2 };
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.Equal(Quaternion.Identity, world.Get<Transform>(camera).Rotation);
+        Assert.Equal(Quaternion.Identity, world.Entities.Get<Transform>(camera).Rotation);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class CameraControllerTests
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Quaternion looksDown = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 6);
-        Entity camera = world.Create([new Transform { Rotation = looksDown }, default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([new Transform { Rotation = looksDown }, default(ScriptContainer)]);
         FakeInput input = new()
         {
             [Control.MouseMotionX] = CreateMotion(40),
@@ -114,7 +114,7 @@ public sealed class CameraControllerTests
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
         // Its right stays level: 40 degrees about the way up, and nothing about the way it faces.
-        Vector3 right = Vector3.Transform(Vector3.UnitX, world.Get<Transform>(camera).Rotation);
+        Vector3 right = Vector3.Transform(Vector3.UnitX, world.Entities.Get<Transform>(camera).Rotation);
         Assert.Equal(new Vector3(0.7660444f, 0, -0.6427876f), right, Near.Compare);
     }
 
@@ -126,14 +126,14 @@ public sealed class CameraControllerTests
         AssetHandle<Script> spin = new(7);
         ScriptContainer scripts = default;
         scripts.Add(spin);
-        Entity camera = world.Create([new Transform(), scripts]);
+        Entity camera = world.Entities.Create([new Transform(), scripts]);
         FakeInput input = new();
         input.Press(Control.KeyW);
         CameraController controller = new(input) { Spin = spin };
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.False(world.Get<ScriptContainer>(camera).Has(spin));
+        Assert.False(world.Entities.Get<ScriptContainer>(camera).Has(spin));
     }
 
     [Fact]
@@ -144,12 +144,12 @@ public sealed class CameraControllerTests
         AssetHandle<Script> spin = new(7);
         ScriptContainer scripts = default;
         scripts.Add(spin);
-        Entity camera = world.Create([new Transform(), scripts]);
+        Entity camera = world.Entities.Create([new Transform(), scripts]);
         CameraController controller = new(new FakeInput()) { Spin = spin };
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.True(world.Get<ScriptContainer>(camera).Has(spin));
+        Assert.True(world.Entities.Get<ScriptContainer>(camera).Has(spin));
     }
 
     [Fact]
@@ -158,12 +158,12 @@ public sealed class CameraControllerTests
         using TestRun run = new(FakeEcs.Register);
         World world = run.Get<World>();
         Transform start = new() { Position = new Vector3(1, 2, 3) };
-        Entity camera = world.Create([start, default(ScriptContainer)]);
+        Entity camera = world.Entities.Create([start, default(ScriptContainer)]);
         CameraController controller = new(run.Get<IInput>());
 
         controller.Update(run.CreateNextFrame(deltaSec: 1), camera, world);
 
-        Assert.Equal(start, world.Get<Transform>(camera));
+        Assert.Equal(start, world.Entities.Get<Transform>(camera));
     }
 
     // The mouse, moved by the pixels in this frame.

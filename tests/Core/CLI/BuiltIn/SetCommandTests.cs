@@ -44,11 +44,11 @@ public sealed class SetCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity entity = world.Create([new Transform()]);
+        Entity entity = world.Entities.Create([new Transform()]);
 
         cli.Enter($"set {entity.Id}.Transform.Position 1 2 3");
 
-        Assert.Equal(new Vector3(1, 2, 3), world.Get<Transform>(entity).Position);
+        Assert.Equal(new Vector3(1, 2, 3), world.Entities.Get<Transform>(entity).Position);
     }
 
     [Fact]
@@ -56,12 +56,12 @@ public sealed class SetCommandTests
     {
         using CliRun cli = new();
         World world = cli.Run.Get<World>();
-        Entity named = world.Create([new Transform()]);
-        Entity other = world.Create([new Transform()]);
+        Entity named = world.Entities.Create([new Transform()]);
+        Entity other = world.Entities.Create([new Transform()]);
 
         cli.Enter($"set {named.Id}.Transform.Position 1 2 3");
 
-        Assert.Equal(Vector3.Zero, world.Get<Transform>(other).Position);
+        Assert.Equal(Vector3.Zero, world.Entities.Get<Transform>(other).Position);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class SetCommandTests
 
         cli.Enter("set player.camera.fov 100");
 
-        Assert.Equal(100, world.Get<Camera>(player).FieldOfView);
+        Assert.Equal(100, world.Entities.Get<Camera>(player).FieldOfView);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SetCommandTests
 
         cli.Enter("""set player.camera '{"fieldOfView":70}'""");
 
-        Assert.Equal(70, world.Get<Camera>(player).FieldOfView);
+        Assert.Equal(70, world.Entities.Get<Camera>(player).FieldOfView);
     }
 
     [Theory]

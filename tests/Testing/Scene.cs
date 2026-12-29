@@ -32,7 +32,7 @@ public static class Scene
         Tags tags = default;
         tags.Add(Tag.Player);
 
-        return world.Create([component, tags]);
+        return world.Entities.Create([component, tags]);
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ public interface IParallelSystem<T1> : ISystem
     /// </summary>
     void Run(in Frame frame, EcsMutableChunk<T1> chunk);
 
-    void ISystem.Run(in Frame frame, World world) => world.MutateParallel(new Work(frame, this), _runChunk);
+    void ISystem.Run(in Frame frame, World world) => world.Entities.MutateParallel(new Work(frame, this), _runChunk);
 
     // What each chunk's thread needs: the frame, and the copy whose Run to call.
     private readonly record struct Work(Frame Frame, IParallelSystem<T1> System);
@@ -53,7 +53,7 @@ public interface IParallelSystem<T1, T2> : ISystem
     /// </summary>
     void Run(in Frame frame, EcsMutableChunk<T1, T2> chunk);
 
-    void ISystem.Run(in Frame frame, World world) => world.MutateParallel(new Work(frame, this), _runChunk);
+    void ISystem.Run(in Frame frame, World world) => world.Entities.MutateParallel(new Work(frame, this), _runChunk);
 
     // What each chunk's thread needs: the frame, and the copy whose Run to call.
     private readonly record struct Work(Frame Frame, IParallelSystem<T1, T2> System);

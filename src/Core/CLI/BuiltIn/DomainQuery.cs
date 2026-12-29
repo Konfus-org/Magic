@@ -118,7 +118,7 @@ internal static class DomainQuery
     {
         Dictionary<Owner, PlacedPart> placed = world.GetPlaced();
         List<Entity> alive = [];
-        foreach (EcsChunk chunk in world.Query())
+        foreach (EcsChunk chunk in world.Entities.Query())
         {
             alive.AddRange(chunk.Entities);
         }
@@ -127,7 +127,7 @@ internal static class DomainQuery
         [
             .. alive.Select(entity =>
             {
-                IComponent[] components = world.GetComponents(entity);
+                IComponent[] components = world.Entities.GetComponents(entity);
                 Owner? owner = components.OfType<Owner>().Select(static owner => (Owner?)owner).FirstOrDefault();
 
                 return new Spawned(

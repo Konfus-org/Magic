@@ -33,7 +33,7 @@ public sealed class SlideCycle : IBehavior
     [JsonInclude]
     private Vector3? Closed { get; set; }
 
-    public void Start(Entity owner, World world) => Closed ??= world.Get<Transform>(owner).Position;
+    public void Start(Entity owner, World world) => Closed ??= world.Entities.Get<Transform>(owner).Position;
 
     public void Update(in Frame frame, Entity owner, World world)
     {
@@ -50,7 +50,7 @@ public sealed class SlideCycle : IBehavior
         };
         open = open * open * (3 - (2 * open));
 
-        ref Transform transform = ref world.Mutate<Transform>(owner);
+        ref Transform transform = ref world.Entities.Mutate<Transform>(owner);
         Vector3 right = Vector3.Transform(Vector3.UnitX, transform.Rotation);
         transform.Position = Closed.GetValueOrDefault() + (right * (OpenMetres * open));
     }

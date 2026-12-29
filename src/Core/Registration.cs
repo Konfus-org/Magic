@@ -61,11 +61,12 @@ internal static class Registration
     public static RegisteredGem StandIns { get; } =
         CreateGem(
             "Core",
-            "Core's stand-ins for the parts of a platform gem.",
+            "Core's stand-ins for the parts of a platform gem and for the ECS.",
             static gem =>
                 gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
                     .Provides<IInput>(static _ => new NoInput())
                     .Provides<IClipboard>(static _ => new AppClipboard())
+                    .Provides<IEcs>(static services => new NoEcs(services.Get<Log>()))
         );
 
     // A part is made when another part first takes it, or else in the order of this list. So each part is below
@@ -135,7 +136,7 @@ internal static class Registration
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
                 services.Get<JsonFormat>(),
-                services.Find<IEcs>(),
+                services.Get<IEcs>(),
                 services.Find<ISaveSerializer>(),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()

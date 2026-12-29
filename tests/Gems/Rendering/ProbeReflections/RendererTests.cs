@@ -111,7 +111,7 @@ public sealed class RendererTests
         Entity probe = CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
         RenderFrames(run, renderer, world, FramesToLight);
-        run.Get<World>().Set(probe, new Transform { Position = new Vector3(0, 1, 10) });
+        run.Get<World>().Entities.Set(probe, new Transform { Position = new Vector3(0, 1, 10) });
 
         CaptureView? capture = RenderFrames(run, renderer, world, 2).Capture;
 
@@ -200,7 +200,7 @@ public sealed class RendererTests
         Entity probe = CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
         RenderFrames(run, renderer, world, FramesToLight);
-        run.Get<World>().Destroy(probe);
+        run.Get<World>().Entities.Destroy(probe);
 
         ReflectionProbes? probes = Render(run, renderer, world).Probes;
 
@@ -280,7 +280,10 @@ public sealed class RendererTests
 
     private static Entity CreateProbe(StepRun run, Vector3 position, Reflection? reflection = null) =>
         run.Get<World>()
-            .Create([new Transform { Position = position }, reflection ?? new Reflection { Size = new Vector3(4) }]);
+            .Entities.Create([
+                new Transform { Position = position },
+                reflection ?? new Reflection { Size = new Vector3(4) },
+            ]);
 
     private static Sun CreateSun(float radians) =>
         new(new Vector3(MathF.Sin(radians), MathF.Cos(radians), 0), Vector3.One, 0.01f, DirectionalLightMode.Sun);
