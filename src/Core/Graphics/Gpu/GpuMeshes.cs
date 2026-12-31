@@ -45,9 +45,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     private readonly List<GpuMesh> _meshes = [];
 
-    private readonly List<WorldMesh> _meshList = [];
-
-    private WorldMesh[] _meshArray = [];
+    private WorldMesh[] _meshList = [];
 
     // The rows of the meshes and the ranges of the two pools that are in use.
     private readonly RangeAllocator _rowRanges = new();
@@ -61,9 +59,6 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     // What the models that the pools had no room for need, so that the pools of the next frame hold them.
     private ModelCounts _needed;
-
-    // Whether a model came into the pools or left them since the list of the meshes was made.
-    private bool _isMeshListChanged;
 
     private uint _nextVersion = 1;
 
@@ -105,19 +100,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// <remarks>
     /// An index that holds no mesh has the version 0.
     /// </remarks>
-    public ReadOnlyMemory<WorldMesh> MeshList
-    {
-        get
-        {
-            // One copy of the list for all the models that came or left since the last.
-            if (_isMeshListChanged)
-                _meshArray = [.. _meshList];
-
-            _isMeshListChanged = false;
-
-            return _meshArray;
-        }
-    }
+    public ReadOnlyMemory<WorldMesh> MeshList => _meshList;
 
     /// <summary>
     /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
@@ -127,7 +110,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     /// <summary>
     /// The levels of detail that a mesh in the pools draws at (<see cref="WorldMesh.LevelCount"/>).
     /// </summary>
-    public int GetLevelCount(uint mesh) => _meshList[(int)mesh].LevelCount;
+    public int GetLevelCount(uint mesh) => _meshList[mesh].LevelCount;
 
     /// <summary>
     /// The box of a mesh in the pools, in the mesh's own space.
@@ -159,17 +142,10 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     public void Renew(in GpuModel model)
     {
         uint version = _nextVersion++;
-        foreach (
-            ref WorldMesh mesh in CollectionsMarshal
-                .AsSpan(_meshList)
-                .Slice(model.FirstMesh, model.MaterialSlots.Length)
-        )
-        {
+        foreach (ref WorldMesh mesh in _meshList.AsSpan(model.FirstMesh, model.MaterialSlots.Length))
             mesh = mesh with { Version = version };
-        }
 
         _renewedCount++;
-        _isMeshListChanged = true;
     }
 
     /// <summary>
@@ -394,8 +370,6 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             );
         }
 
-        _isMeshListChanged = true;
-
         return new GpuResource<GpuModel>(GpuState.Ready, ranges);
     }
 
@@ -405,10 +379,9 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     public void Destroy(ulong id, GpuModel value)
     {
         CollectionsMarshal.AsSpan(_meshes).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
-        CollectionsMarshal.AsSpan(_meshList).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
+        _meshList.AsSpan(value.FirstMesh, value.MaterialSlots.Length).Clear();
         FreeRanges(value);
         ResizeRows();
-        _isMeshListChanged = true;
     }
 
     private void FreeRanges(in GpuModel ranges)
@@ -423,13 +396,10 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     {
         int count = _meshes.Count;
         CollectionsMarshal.SetCount(_meshes, _rowRanges.End);
-        CollectionsMarshal.SetCount(_meshList, _rowRanges.End);
-        if (_rowRanges.End <= count)
-            return;
-
-        // A list that grows gives out what was in its array before.
-        CollectionsMarshal.AsSpan(_meshes)[count..].Clear();
-        CollectionsMarshal.AsSpan(_meshList)[count..].Clear();
+        Array.Resize(ref _meshList, _rowRanges.End);
+        // A list that grows gives out what was in its array before. A new part of an array holds no mesh.
+        if (_rowRanges.End > count)
+            CollectionsMarshal.AsSpan(_meshes)[count..].Clear();
     }
 
     // The extra geometry of each mesh of model that a gem gives, or default when no gem gives it or
