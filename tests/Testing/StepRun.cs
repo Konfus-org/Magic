@@ -147,7 +147,9 @@ public sealed class StepRun : Disposable
     /// </summary>
     public IReadOnlyList<GpuPass> Present()
     {
-        _run.Get<GpuResources>().Present(Graph.Finish());
+        GpuResources gpu = _run.Get<GpuResources>();
+        gpu.Present(Graph.Finish());
+        gpu.DestroyUnused();
 
         return Api.Passes;
     }

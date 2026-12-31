@@ -68,6 +68,7 @@ public sealed class GpuTexturesTests
         Settle(run, textures, CreateParam(WallId));
 
         gpu.Present(graph.Finish());
+        gpu.DestroyUnused();
 
         Assert.Equal(Encoding.UTF8.GetBytes(Pixels), api.GetPixels(Assert.Single(api.Textures)));
     }
@@ -145,6 +146,7 @@ public sealed class GpuTexturesTests
         Reload(run, textures, CreateParam(WallId));
 
         gpu.Present(graph.Finish());
+        gpu.DestroyUnused();
 
         Assert.Equal(Encoding.UTF8.GetBytes("ponmlkjihgfedcba"), api.GetPixels(Assert.Single(api.Textures)));
     }

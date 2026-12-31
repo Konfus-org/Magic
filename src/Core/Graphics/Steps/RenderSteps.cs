@@ -20,6 +20,9 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
     // The steps that make the views of the frame, in the order that they run.
     private ImmutableArray<RenderStep> _viewsMakers = [];
 
+    // Whether a step that threw waits to run again.
+    internal bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
+
     /// <summary>
     /// Runs <paramref name="steps"/> each frame, each after the steps that make what it takes, until the subscription
     /// ends.
@@ -38,8 +41,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
         return new Subscription(() => Order([.. _steps.Where(other => !steps.Contains(other))]));
     }
 
-    // True when a step waits to try again after a failure.
-    internal bool Run(in Frame frame, RenderGraph graph, DebugView? debugView)
+    internal void Run(in Frame frame, RenderGraph graph, DebugView? debugView)
     {
         state.BeginFrame();
         RenderFrame once = new(frame, null, debugView, state);
@@ -67,10 +69,8 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             Run(_steps[i], once, graph);
         }
 
-        bool hasPausedStep = false;
         foreach (RenderStep step in _steps)
         {
-            hasPausedStep |= step.RetrySec is not null;
             if (step.Ticks == 0)
                 continue;
 
@@ -81,8 +81,6 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             );
             step.Ticks = 0;
         }
-
-        return hasPausedStep;
     }
 
     [SuppressMessage(

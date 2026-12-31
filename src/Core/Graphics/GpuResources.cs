@@ -611,15 +611,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _viewFlushFrames[view] = Frame;
     }
 
-    /// <summary>
-    /// Presents the frame's passes, and then destroys each named resource that no frame asked for in a few frames.
-    /// </summary>
-    /// <remarks>
-    /// A frame that left out a step that threw does not count. That step runs again after its pause, and so does each
-    /// step that takes what it makes. What they keep across frames, such as the pools of the world, must then hold
-    /// what they sent.
-    /// </remarks>
-    internal void Present(in GpuCommands commands, bool hasPausedStep = false)
+    internal void Present(in GpuCommands commands)
     {
         int passes = commands.Passes.Length;
         if (_leftOut.Length < passes)
@@ -634,10 +626,19 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         Frame++;
         if (Interlocked.Exchange(ref _isFlushAsked, false) || TakeRebuilt())
             Flush();
+    }
 
-        if (hasPausedStep)
-            return;
-
+    /// <summary>
+    /// Counts the frame as one that asked for what it needs, and destroys each named resource that no frame asked for
+    /// in a few frames.
+    /// </summary>
+    /// <remarks>
+    /// Do not call it for a frame that left out a step that threw. That step runs again after its pause, and so does
+    /// each step that takes what it makes. What they keep across frames, such as the pools of the world, must then
+    /// hold what they sent.
+    /// </remarks>
+    internal void DestroyUnused()
+    {
         DestroyUnused(_textures, static (resources, texture) => resources.Destroy(texture));
         DestroyUnused(_buffers, static (resources, buffer) => resources.Destroy(buffer));
         foreach ((ResourceHandle<GpuTexture> handle, History history) in _histories)

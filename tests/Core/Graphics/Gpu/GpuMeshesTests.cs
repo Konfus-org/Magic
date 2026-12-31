@@ -64,6 +64,7 @@ public sealed class GpuMeshesTests
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
         gpu.Present(graph.Finish());
+        gpu.DestroyUnused();
 
         Assert.Equal([2, 0, 1], api.GetRows<uint>(meshes.Indices.Id)[..3]);
     }
@@ -79,6 +80,7 @@ public sealed class GpuMeshesTests
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
         gpu.Present(graph.Finish());
+        gpu.DestroyUnused();
 
         // The box of the crate is 4 x 4 x 6 around (2, 2, 3), so its steps are 1 / 8192.
         Assert.Equal(

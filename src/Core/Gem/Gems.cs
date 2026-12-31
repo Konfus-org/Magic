@@ -166,9 +166,11 @@ internal sealed class Gems : Disposable
     // The render thread schedules the parts that record this frame's GPU work.
     internal void Render(in Frame frame)
     {
-        bool hasPausedStep = _renderSteps.Run(frame, _graph, _debugViews.ShownView);
-        GpuCommands commands = _graph.Finish();
-        _graph.Gpu?.Present(commands, hasPausedStep);
+        _renderSteps.Run(frame, _graph, _debugViews.ShownView);
+        _graph.Gpu?.Present(_graph.Finish());
+        // The frame of a paused step does not ask for what that step needs, so it must not count against it.
+        if (!_renderSteps.HasPausedStep)
+            _graph.Gpu?.DestroyUnused();
     }
 
     // After the gems' late hooks, the world as they left it goes to the render thread.

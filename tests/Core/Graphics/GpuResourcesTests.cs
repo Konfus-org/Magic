@@ -60,6 +60,7 @@ public sealed class GpuResourcesTests
         {
             resources.TryGetBuffer(rows);
             resources.Present(default);
+            resources.DestroyUnused();
         }
 
         Assert.Single(api.Buffers);
@@ -75,6 +76,7 @@ public sealed class GpuResourcesTests
         for (int frame = 0; frame < ManyFrames; frame++)
         {
             resources.Present(default);
+            resources.DestroyUnused();
         }
 
         Assert.Empty(api.Buffers);
@@ -140,6 +142,7 @@ public sealed class GpuResourcesTests
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
+        resources.DestroyUnused();
 
         Kept<GpuTexture> kept = resources.TryGetKept(table, null, madeFrom: 1).Value;
 
@@ -153,6 +156,7 @@ public sealed class GpuResourcesTests
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
+        resources.DestroyUnused();
 
         Kept<GpuTexture> kept = resources.TryGetKept(table, null, madeFrom: 2).Value;
 
@@ -166,6 +170,7 @@ public sealed class GpuResourcesTests
         TextureDescription table = new(new ResourceHandle<GpuTexture>("Table"), 8, 8, GpuFormat.R8Unorm);
         GpuTexture texture = resources.TryGetKept(table, null, madeFrom: 1).Value.Resource;
         resources.Present(Write(texture));
+        resources.DestroyUnused();
 
         resources.Flush();
 
@@ -191,6 +196,7 @@ public sealed class GpuResourcesTests
         resources.TryGetPrevious(color, null);
         GpuTexture written = resources.TryGetFrameTexture(color, null).Value;
         resources.Present(Write(written));
+        resources.DestroyUnused();
 
         GpuTexture previous = resources.TryGetPrevious(color, null).Value;
 
@@ -204,6 +210,7 @@ public sealed class GpuResourcesTests
         TextureDescription color = new(new ResourceHandle<GpuTexture>("Color"), 8, 8, GpuFormat.R8Unorm);
         resources.TryGetPrevious(color, null);
         resources.Present(Write(resources.TryGetFrameTexture(color, null).Value));
+        resources.DestroyUnused();
 
         resources.Flush();
 
@@ -243,6 +250,7 @@ public sealed class GpuResourcesTests
         resources.Reload(ModuleId);
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.False(IsTableStale(resources));
     }
@@ -258,6 +266,7 @@ public sealed class GpuResourcesTests
         api.ShaderStates["Draw"] = GpuState.Ready;
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.True(IsTableStale(resources));
     }
@@ -271,6 +280,7 @@ public sealed class GpuResourcesTests
         resources.Reload(ModuleId);
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.True(IsTableStale(resources));
     }
@@ -286,6 +296,7 @@ public sealed class GpuResourcesTests
         api.ShaderStates["Draw"] = GpuState.Ready;
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.True(IsTableStale(resources));
     }
@@ -301,6 +312,7 @@ public sealed class GpuResourcesTests
         api.ShaderStates["Draw"] = GpuState.Ready;
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.True(IsTableStale(resources));
     }
@@ -318,6 +330,7 @@ public sealed class GpuResourcesTests
         api.ShaderStates["Transform"] = GpuState.Ready;
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.False(IsTableStale(resources));
     }
@@ -332,9 +345,11 @@ public sealed class GpuResourcesTests
         resources.Reload(ModuleId);
         api.ShaderStates["Draw"] = GpuState.Ready;
         resources.Present(default);
+        resources.DestroyUnused();
         WriteTable(resources);
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.False(IsTableStale(resources));
     }
@@ -347,6 +362,7 @@ public sealed class GpuResourcesTests
         resources.Reload(99);
 
         resources.Present(default);
+        resources.DestroyUnused();
 
         Assert.False(IsTableStale(resources));
     }
@@ -372,6 +388,7 @@ public sealed class GpuResourcesTests
             }
         );
         resources.Present(Write(resources.TryGetKept(_table, null, madeFrom: 1).Value.Resource));
+        resources.DestroyUnused();
     }
 
     private static bool IsTableStale(GpuResources resources) =>
