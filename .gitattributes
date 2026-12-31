@@ -21,9 +21,3 @@ samples/Domains/Cabin/*_*_*.chunk -diff
 
 # The Mountain domain's landscape: ten thousand generated tree placements.
 samples/Domains/Mountain/landscape.global -diff
-
-# The Cycles reference pictures, which git keeps with Git LFS: each one is megabytes of HDR pixels that no diff can
-# show (tools/Scripts/UpdateReferences.ps1). A new clone runs `git lfs install` one time, and the checkout step of a
-# CI job needs lfs: true.
-tools/Reference/References/*.exr filter=lfs diff=lfs merge=lfs -text
-tools/Reference/References/*.png filter=lfs diff=lfs merge=lfs -text

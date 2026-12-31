@@ -83,8 +83,8 @@ diff against the merge target, formats, runs the steps of that level, and stamps
 - **When:** run the script one time, in the finish skill, on the branch that merges into the main checkout's branch.
   Run it again only after a later edit or pull. A state that has a stamp at its level returns at once.
 - **The level:** `-Change <level>` asks for a level by hand, only when the user asks for it.
-- **The visual tests** run only when the user asks for them in the chat. No level, skill or script starts them (the
-  rendering skill, The visual tests).
+- **A change to a picture** needs the user's yes to its pictures, before and after, ahead of the finish skill (the
+  rendering skill, The user's check of the picture).
 - **Engine change:** a change to code, shaders or assets that Magic builds or loads. Only an engine change gets a
   run of Magic. A change of Markdown, comments or docstrings alone runs no build, no test and no run of Magic. The
   check of a tool file is that tool on a small input.
@@ -108,7 +108,7 @@ The scripts run under `pwsh` and Windows PowerShell ([Tools](../../../docs/TOOLS
 | Read a value while the app runs | The CLI command `query <setting>` |
 | Measure against the frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>`, in a profiling turn ([Tools](../../../docs/TOOLS.md#framebudgetps1)) |
 | Take or release a profiling turn | `tools/Scripts/Profiling.ps1` (the [profiling skill](profiling/SKILL.md)) |
-| The visual tests and the reference tools | [Rendering commands](#rendering-commands) |
+| Take the pictures of a change, before and after | [Pictures for the user](#pictures-for-the-user) |
 | Make a gem | `dotnet new magic-gem --name <Name> -o src/Gems/<Name>`, from the repository root ([New gem](#new-gem)) |
 | The user's review, QA and the final merge | The [finish skill](finish/SKILL.md) |
 
@@ -146,13 +146,6 @@ turn ([Commands](#commands)) adds its time to the limit.
 | `tools/Scripts/AgentTaskComplete.ps1` or a full `tools/Scripts/Validate.ps1` | 60 minutes |
 | `tools/Scripts/Profiling.ps1 -Minutes <n>`, the wait for the turn | 11 minutes |
 | `tools/Scripts/FrameBudget.ps1` | 6 minutes |
-| `tools/Scripts/JudgeVisualTests.ps1` on the folder of a run | 2 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Quick` for one view and hour | 10 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Quick -Repeat 3` for a control of one view and hour | 20 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Quick` for every view and hour | 45 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Full` for one view and hour | 20 minutes |
-| `tools/Scripts/VisualTests.ps1 -Tier Full` for every view and hour | 3 hours |
-| One Cycles render of the test scene | 8 to 14 minutes |
 | The user's review | 4 hours |
 
 ## New gem
@@ -220,12 +213,11 @@ is the host memory of the blocks. The driver limits `blocks` to a few thousand.
 
 ## Rendering
 
-What the [rendering skill](rendering/SKILL.md) needs. The skill holds the rules. How the tools measure, and how to
-read a row, a picture and a verdict, is in [Reference views](../../../docs/DEBUGGING.md#reference-views).
+What the [rendering skill](rendering/SKILL.md) needs. The skill holds the rules.
 
 ### Aim and frame budget
 
-- **The aim** is the lighting quality of UE5 Lumen and Nanite. The references are Cycles renders.
+- **The aim** is the lighting quality of UE5 Lumen and Nanite. The user judges each picture.
 - **The budget:** in the Cabin domain of the samples at 1920×1080, a Debug build runs at 200 fps or more (5.0 ms
   each frame), and an Optimize build at 400 fps or more (2.5 ms each frame). `tools/Scripts/FrameBudget.ps1` judges
   it. The GPU time row has no limit.
@@ -248,46 +240,62 @@ Each row is true of Magic's renderer. To change one is the user's decision.
 | Shaders | Profile `spirv_1_6`, entry point names kept, warnings as errors | `SlangWorker.cs` |
 | Resources | A pass asks for each texture and buffer by name and description in each frame. The same description gives the same resource. A transient texture keeps no contents between frames | [Change the renderer](../../../docs/RENDERING.md#change-the-renderer) |
 
-### Rendering files
-
-| Role | Where |
-| --- | --- |
-| The views file: each view's project, entity, hours and named points | `tools/Scripts/ReferenceViews.json` |
-| The limits file: the limits, the tolerances, the frame counts, the waits and the values that a run holds still | `tools/Scripts/VisualTests.json` |
-| The folder of a run, with its report page | `Screenshots/Reference/<date>-<time>-<commit>` beside Magic |
-| The references and their previews | `tools/Reference/References` and `tools/Reference/Previews` |
-| Blender | The path in `Get-BlenderPath` of `tools/Scripts/ReferenceLib.ps1`, or the `-Blender` of a script |
-
 ### Views
 
-The test scene is the Cabin domain of `samples/Samples.magic`. A view of another domain names it in the views file. The
-CLI command `go-to <entity>` moves to a view, by the entity that the views file names for it. The hours and the
-points of each view are in the views file.
-To add a view or a point, follow [Reference views](../../../docs/DEBUGGING.md#reference-views).
+The test scene is the Cabin domain of `samples/Samples.magic`. A held view is an entity with only a `Transform` and
+the tag `render-reference`, in the globals of its domain. The CLI command `go-to <entity>` puts the camera there, so
+two runs show the same picture. `query domain --tags render-reference` lists the held views of a domain. To add one,
+add such an entity: a positive pitch turns the camera down.
 
-| Views | Where |
+| Entities, each with `ReferenceView.` before its name | Where |
 | --- | --- |
-| `cabin-wall`, `cabin-room`, `cabin-door`, `cabin-ceiling`, `cabin-fireplace`, `cabin-lantern`, `cabin-walk` | Inside the cabin |
-| `cabin-surfaces`, `cabin-surfaces-close` | Inside, at the table of the test surfaces, from a mirror to a rough one |
-| `cabin-window-glow`, `cabin-outside` | Outside, at the cabin |
-| `cabin-trees`, `mountains`, `tree-under` | The forest and the far geometry |
-| `leak-room` | A sealed room in the open sun, in the LightLeaks domain. Its reference is black |
-| `cave-mouth`, `cave-deep` | A tunnel that turns, so that the sky does not reach its end, in the LightLeaks domain |
-| `volumes-rect-lights` | The light lab of the rect lights, in the Volumes domain |
+| `CabinWall`, `CabinRoom`, `CabinDoor`, `CabinCeiling`, `CabinFireplace`, `CabinLantern`, `CabinWalk` | Inside the cabin |
+| `CabinSurfaces`, `CabinSurfacesClose` | Inside, at the table of the test surfaces, from a mirror to a rough one |
+| `CabinWindowGlow`, `CabinOutside` | Outside, at the cabin |
+| `CabinTrees`, `Mountains`, `TreeUnder` | The forest and the far geometry |
+| `LeakRoom` | A sealed room in the open sun, in the LightLeaks domain. No light of the sun or the sky can be in it |
+| `CaveMouth`, `CaveDeep` | A tunnel that turns, so that the sky does not reach its end, in the LightLeaks domain |
+| `VolumesRectLights` | The light lab of the rect lights, in the Volumes domain |
+
+The hours that show the most are 8, 12, 16 and 22.
 
 ### The look
 
-The scene leans to stylized realism. The sky fill, the fire and the lantern are stronger than the real thing. Magic
-and the Blender script both read their values from the scene's data.
+The scene leans to stylized realism. The sky fill, the fire and the lantern are stronger than the real thing.
 
 | Value | Where |
 | --- | --- |
 | The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Rendering.Sky.Brightness` prints it |
-| The fire and the lantern | The cabin's prefab. A run holds them at `fireIntensity` and `lanternIntensity` of the limits file |
-| The grade of the pictures | `grade` in the limits file. Magic's own window shows no grade |
+| The fire and the lantern | The cabin's prefab |
 
 The fire and the lantern each hold a `Flicker` script, which moves their intensity each frame. Before a still
-picture of your own, take the script off and set each intensity, as the tests do.
+picture, take the script off and set each intensity ([Pictures for the user](#pictures-for-the-user)).
+
+### Pictures for the user
+
+The steps are in "The user's check of the picture" of the rendering skill. One run takes one picture of a held view
+at an hour, and prints its path:
+
+```powershell
+tools/Scripts/Screenshot.ps1 -Size 1600, 900 -Commands `
+  'set player.scriptcontainer ''[{"id":100412}]''', `
+  'set fire.scriptcontainer ''[]''', 'set fire.pointlight.intensity 760', `
+  'set lantern.scriptcontainer ''[]''', 'set lantern.pointlight.intensity 320', `
+  'set Day.Hour <hour>', 'go-to ReferenceView.<Name>', 'wait 120'
+```
+
+- The first line leaves the player only its controller, so the camera does not turn.
+- The fire and the lantern lines hold the two lights still. Only the Cabin domain has them: leave them out in
+  another domain.
+- For a view of another domain, send `open <domain>` and `wait loaded` first.
+- The last line waits for the light and the exposure to settle at the view.
+- **Before:** run it in a worktree that holds the merge target, built there, or in your worktree before the first
+  edit. **After:** run the same line on the change.
+- Copy each picture to a name with its view, its hour and `before` or `after`. A later run can write over a
+  screenshot.
+- **In motion:** `set player.scriptcontainer '[{"id":100411,"degreesPerSec":<speed>},{"id":100412,"spin":{"id":100411}}]'`
+  turns the camera. Take a `screenshot` after each `wait <frames>` of the turn, with the same lines before and after.
+- Show the user each pair in the chat, the before beside the after, at full size.
 
 ### Rendering commands
 
@@ -295,15 +303,11 @@ The options of each script are in its help and in [Tools](../../../docs/TOOLS.md
 
 | Role | Command |
 | --- | --- |
-| The visual tests and the control | `tools/Scripts/VisualTests.ps1` ([The visual tests](#the-visual-tests)) |
-| The judging of a run again, with no run of Magic | `tools/Scripts/JudgeVisualTests.ps1 -Run <the folder of a run>` |
-| The references | `tools/Scripts/UpdateReferences.ps1`, the one script that runs Cycles |
+| A picture of a view, before and after a change | [Pictures for the user](#pictures-for-the-user) |
 | The frame budget | `tools/Scripts/FrameBudget.ps1 -Configuration <configuration>` |
-| A picture of a view | `tools/Scripts/Run.ps1 -Commands 'wait loaded', 'go-to ReferenceView.<Name>', 'wait 120', 'screenshot', 'wait 5s', 'exit'` |
 | Magic's light before the exposure, as a PFM | The CLI command `screenshot --hdr`, in place of `screenshot` |
-| The light at a point of a picture, in nits | `tools/Reference/Probe.py <picture> --point <name> --view <view> --hour <hour>`, with Blender's own `<Blender>/<version>/python/bin/python.exe` |
 | The light at an hour | The CLI commands `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` |
-| A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -View <view> -Hour <hour>`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc>` ([RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture)) |
+| A RenderDoc capture of a view | `tools/Scripts/Capture.ps1 -Commands 'go-to <entity>', 'set Day.Hour <hour>', 'wait 120'`, then `tools/Scripts/ReadCapture.ps1 -Capture <file.rdc>` ([RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture)) |
 
 ### The engine's own commands
 
@@ -339,36 +343,8 @@ The steps are in the Verification loop of the rendering skill.
 - **Validation:** the setting `Rendering.Validation.Sync=true`
   ([Vulkan validation](../../../docs/DEBUGGING.md#vulkan-validation)). The `GPU:` line of the log must end with
   `validating with sync validation`. An error is a `VUID-` or a `SYNC-HAZARD-` line.
-- **The light before the exposure:** `screenshot --hdr` and `tools/Reference/Probe.py`.
+- **The light before the exposure:** `screenshot --hdr`.
 - **A capture:** the recipe for the fault in [RenderDoc capture](../../../docs/DEBUGGING.md#renderdoc-capture).
-
-### The visual tests
-
-```powershell
-# The control: the merge target's code, 3 times. It prints its folder, Screenshots/Reference/<date>-<time>-<commit>.
-tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Repeat 3
-# The change: the same views and hours, one time, against the control.
-tools/Scripts/VisualTests.ps1 -View cabin-room -Hour 12 -Against <the control's folder>
-```
-
-- The control's subagent runs `git checkout --detach <merge target>`. A run compiles each shader from `src/`.
-- The report of a run is `report.html`. The crops of each view and hour are in `suspects/`, `terms/`, `flicker/`
-  and `grain/`. A leak shows in `terms/indirect/`. The pictures to look over are `side.png` and `ratio.png`. The
-  captions of the crops are in `pictures` of each `metrics.json`.
-- The full tier is `-Tier Full`. Only the control uses `-Repeat 3`.
-- The script measures in Optimize by default. The one number from a Debug build is its frame time, for the frame
-  budget.
-- `-Validate` validates in a run of its own. `-Serial` gives the row of the GPU time of a frame.
-- The gaps of the Cycles scene are in [Reference views](../../../docs/DEBUGGING.md#reference-views). Never use Fast
-  GI in a reference.
-
-| Run | Time with 3 run slots (`MAGIC_RUN_SLOTS=3`) |
-| --- | --- |
-| The Quick tier, one view and hour | About 70 s |
-| The Quick tier, 4 views at one hour | About 2 minutes |
-| The Quick tier, every view and hour | About 12.5 minutes |
-| A control of 3 runs of 2 views at one hour | About 2.5 minutes |
-| The Full tier, one view and hour | About 2.5 minutes |
 
 ### Screen-space exceptions
 
@@ -380,38 +356,37 @@ Light and shadow must not read only the screen. The tree holds two exceptions:
 
 ### Faults
 
-For each fault of [FAULTS.md](rendering/FAULTS.md): the row of the visual tests that measures it, with its limit key
-in the limits file, and a debug view, a setting or a gem to look at first. `(Full)` marks what only `-Tier Full`
-gives. "No row" means that no row measures the fault: do the manual check that the cell names.
+For each fault of [FAULTS.md](rendering/FAULTS.md): the picture that shows it, and a debug view, a setting or a gem
+to look at first. A view is a held view of [Views](#views). Look at each picture at full size.
 
-| Fault | Row or limit key | Look first at |
+| Fault | The picture that shows it | Look first at |
 | --- | --- | --- |
-| Light leak | `leak at <point>` and `leak at the brightest pixel` of `leak-room` (`leakNits`). The `terms/indirect/` crops. The inside views at hour 22 | `SkyOcclusion.Visibility`, `CascadedShadows.SunVisibility`, `DeferredRendering.IndirectDiffuse` |
-| Too dark or too bright | `patch ratio 10th, relative` (`patchRelativeLow`), `patch ratio 90th, relative` (`patchRelativeHigh`), `contrast`. `patch ratio median` is information only | `DeferredRendering.LightingOnly`, `DeferredRendering.IndirectDiffuse`, the `indirect` rows |
-| The wrong light for the hour | No row. `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` | The directional lights of the domain, in `query domain` |
-| Light or shadows that do not fit a room | No row. `side.png` and `ratio.png` of the inside views | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Visibility`, the stage settings |
-| Wrong color | `color of <point>` (`pointColor`) | `DeferredRendering.Albedo` and the `albedo color off, median` row, then the light's color in `query Rendering.Sky.Sun` |
-| Black shadows and black corners | No row. `tools/Reference/Probe.py` on Magic's HDR picture, at a point in an open shadow and at a sunlit point | `SkyOcclusion.Visibility`, `AmbientOcclusion.Visibility`, the `Share` of the world's `Ambiance` |
-| Light that changes with the camera | `<point> at three angles` (`pointAcrossAngles`) | The stages that read the screen or follow the camera: `AmbientOcclusion.Visibility`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
-| Soft or lit contact | No row. `side.png` at full size, close up and far | `CascadedShadows.SunVisibility`, which shows the maps' shadow |
-| Texel steps on the edge of a sun patch | No row. A screenshot of the edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `Rendering.Shadows.DirectionalMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
-| A bright rim at a silhouette | No row. `side.png` at full size | `CascadedShadows.SunVisibility` |
-| Shadow acne and peter-panning | No row. `side.png`, close up, with the sun at a grazing angle | `CascadedShadows.SunVisibility`, `CascadedShadows.Cascades` |
-| Streaks and dashes in motion | No row. (Full) The frames of each turn and of the strafe, at full size | `DeferredRendering.Motion`, the TemporalAntiAliasing gem |
-| Shadow swim and flicker | `flicker` (`flickerPart`), `flicker map 99th` (`noiseFlickerHigh`), the `flicker/` crops. (Full) The frames of each turn | `CascadedShadows.Cascades`: the cascades fit the depth of each frame |
-| A shadow cut off | No row. `cabin-trees` and `cabin-outside` at full size | `CascadedShadows.Cascades`, `Rendering.Shadows.MaxDistance` |
-| A missing shadow | No row. `ratio.png` of the inside views shows a missing shadow as a bright shape | `Rendering.Shadows.MaxPointMaps`, `Rendering.Shadows.MaxSpotMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
-| Grain, blotches and fireflies | `fireflies in a million` (`firefliesPerMillion`), `grain excess 99th` (`noiseGrainHigh`), the `grain/` crops | `AmbientOcclusion.Visibility` |
-| Noise at the screen's edges | (Full) `turn<speed> edge noise`, `strafe whole picture noise` (`edgeNoise`) | The TemporalAntiAliasing gem: the count of the frames of its history |
-| Smearing and ghosting | `mean FLIP` (`meanFlip`) and `flip.png`. (Full) The frames of each turn and of the strafe | `DeferredRendering.Motion`: a surface that writes no motion leaves a trail |
-| Slow settle, or light that holds after a change | (Full) `<move> settle frames` and `light change settle frames` (`settleFrames`) | The TemporalAntiAliasing gem, then the filter of the Sky gem, which runs when the sky changes |
-| Reflections that look off | No row. `cabin-surfaces` and `cabin-surfaces-close` in `side.png` and `ratio.png` | The room light fill below, and Core's `Reflection` |
-| Banding, shimmer and aliasing far away | `banding` (`bandingPart`), `flicker` (`flickerPart`). Each view at full size, still and in motion | The TemporalAntiAliasing gem, `Rendering.DetailTolerance` |
-| Impostors and far geometry | No row. `cabin-trees` at full size, still and in motion, and its point `far foliage past the impostor switch` | `Impostors.Renderer`, `Rendering.DetailTolerance` |
-| Faceted or wrong light on a mesh | No row. `side.png` | `DeferredRendering.Normal` |
-| Resource warnings | `warnings and errors in the log` (`logWarnings`) | `magic.log` in the folder of the view and hour |
-| A validation error or sync hazard | No row in a run that measures. A run of its own with sync validation ([Verification runs](#verification-runs)) | The reads and writes that the pass declares |
-| Floating or sunk objects | No row. A picture at ground level at a tree's base, from `cabin-trees` | The place of the entity in `query domain` |
+| Light leak | `LeakRoom` and `CaveDeep` at noon, and the inside views at hour 22: the seams, the corners and the foot of each wall | `SkyOcclusion.Visibility`, `CascadedShadows.SunVisibility`, `DeferredRendering.IndirectDiffuse` |
+| Too dark or too bright | The inside views and the outside views, at hours 12 and 22 | `DeferredRendering.LightingOnly`, `DeferredRendering.IndirectDiffuse` |
+| The wrong light for the hour | No picture. `set Day.Hour <hour>`, then `query Rendering.Sky.Sun` | The directional lights of the domain, in `query domain` |
+| Light or shadows that do not fit a room | The inside views at hours 8, 12 and 16 | `CascadedShadows.SunVisibility`, `AmbientOcclusion.Visibility`, the stage settings |
+| Wrong color | The inside views, by day and by the fire | `DeferredRendering.Albedo`, then the light's color in `query Rendering.Sky.Sun` |
+| Black shadows and black corners | `CabinOutside` and `CabinTrees` at noon: an open shadow beside sunlit ground | `SkyOcclusion.Visibility`, `AmbientOcclusion.Visibility`, the `Share` of the world's `Ambiance` |
+| Light that changes with the camera | The frames of a turn at an inside view | The stages that read the screen or follow the camera: `AmbientOcclusion.Visibility`, `CascadedShadows.Cascades`, `SkyOcclusion.Visibility` |
+| Soft or lit contact | An inside view, close up and far | `CascadedShadows.SunVisibility`, which shows the maps' shadow |
+| Texel steps on the edge of a sun patch | The edge at full size, with the normal sun and with a small sun (`set sun.transform.scale '{"x":0.01,"y":0.01,"z":0.01}'`). Then the same with `Rendering.Shadows.DirectionalMapSize` at two times the value: teeth that get half as long are the texels of the map | `CascadedShadows.SunVisibility`, and `CascadedShadows.Cascades` for the cascade that holds the edge |
+| A bright rim at a silhouette | Each view that the change touches | `CascadedShadows.SunVisibility` |
+| Shadow acne and peter-panning | A view close up, with the sun at a grazing angle | `CascadedShadows.SunVisibility`, `CascadedShadows.Cascades` |
+| Streaks and dashes in motion | The frames of a turn | `DeferredRendering.Motion`, the TemporalAntiAliasing gem |
+| Shadow swim and flicker | Some frames of a still view, one after the other. The frames of a turn | `CascadedShadows.Cascades`: the cascades fit the depth of each frame |
+| A shadow cut off | `CabinTrees` and `CabinOutside` | `CascadedShadows.Cascades`, `Rendering.Shadows.MaxDistance` |
+| A missing shadow | The inside views | `Rendering.Shadows.MaxPointMaps`, `Rendering.Shadows.MaxSpotMaps`, `IsShadowless` of the light or the renderer, the limit of four lights below |
+| Grain, blotches and fireflies | A flat wall of an inside view | `AmbientOcclusion.Visibility` |
+| Noise at the screen's edges | The frames of a turn | The TemporalAntiAliasing gem: the count of the frames of its history |
+| Smearing and ghosting | The frames of a turn past a bright window | `DeferredRendering.Motion`: a surface that writes no motion leaves a trail |
+| Slow settle, or light that holds after a change | The frames after a turn stops, and after `set Day.Hour <hour>` | The TemporalAntiAliasing gem, then the filter of the Sky gem, which runs when the sky changes |
+| Reflections that look off | `CabinSurfaces` and `CabinSurfacesClose` | The room light fill below, and Core's `Reflection` |
+| Banding, shimmer and aliasing far away | Each view, still and in motion | The TemporalAntiAliasing gem, `Rendering.DetailTolerance` |
+| Impostors and far geometry | `CabinTrees`, still and in motion | `Impostors.Renderer`, `Rendering.DetailTolerance` |
+| Faceted or wrong light on a mesh | A view of the mesh, close up | `DeferredRendering.Normal` |
+| Resource warnings | No picture. The log of the run | The first warning or error of the log |
+| A validation error or sync hazard | No picture. A run of its own with sync validation ([Verification runs](#verification-runs)) | The reads and writes that the pass declares |
+| Floating or sunk objects | A picture at ground level at a tree's base, from `CabinTrees` | The place of the entity in `query domain` |
 
 ### Known open limits
 
@@ -426,5 +401,4 @@ gives. "No row" means that no row measures the fault: do the manual check that t
 - Where the sky is hidden, a smooth surface reflects the room light fill, which has no shape of the room
   (DeferredRendering).
 - A transparent surface writes no depth and no motion, so its history can smear (TemporalAntiAliasing).
-- Magic draws a window pane clear where its `Glass` material asks for a frosted pane
-  ([Reference views](../../../docs/DEBUGGING.md#reference-views)).
+- Magic draws a window pane clear where its `Glass` material asks for a frosted pane.

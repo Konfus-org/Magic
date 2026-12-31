@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-Measures the frame time of the cabin sample at held views, and compares it with the frame budget.
+Measures the frame time of the cabin sample at held places, and compares it with the frame budget.
 
 .DESCRIPTION
 One run of Magic with no frame cap, in a 1920x1080 window or full screen (-Mode), on -Display. The run holds the
-camera and the hour, and for each view of -View it goes to the view, waits -Settle seconds and measures -MeasureSeconds
+camera and the hour, and for each entity of -View it goes to the entity, waits -Settle seconds and measures -MeasureSeconds
 seconds with `query metrics all`. For each view the script prints the mean, the 99th percentile and the worst frame, the
 same three for the GPU time of a frame, and the passes that take the most GPU time in a frame. The budget is 5.0 ms in
 Debug and 2.5 ms in the other configurations (the rendering skill, The ranked rules). The script exits 1 when the 99th
@@ -24,7 +24,7 @@ drives has no stalls of the window system (docs/TOOLS.md).
 Windowed opens a 1920x1080 window. Fullscreen fills the display at its own size, without a border.
 
 .PARAMETER View
-The reference views to measure, in the order of the run.
+The entities whose places the camera takes, in the order of the run. Each one is a view to measure.
 
 .PARAMETER Hour
 The time of day that the run holds, from 0 to 24.
@@ -48,7 +48,7 @@ tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 tools/Scripts/FrameBudget.ps1 -Display 0 -Mode Fullscreen
 
 .EXAMPLE
-tools/Scripts/FrameBudget.ps1 -Configuration Debug -View cabin-trees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
+tools/Scripts/FrameBudget.ps1 -Configuration Debug -View ReferenceView.CabinTrees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
 #>
 [CmdletBinding()]
 param(
@@ -58,7 +58,7 @@ param(
     [int] $Display = 1,
     [ValidateSet('Windowed', 'Fullscreen')]
     [string] $Mode = 'Windowed',
-    [string[]] $View = @('cabin-room', 'cabin-outside', 'cabin-trees'),
+    [string[]] $View = @('ReferenceView.CabinRoom', 'ReferenceView.CabinOutside', 'ReferenceView.CabinTrees'),
     [ValidateRange(0, 24)]
     [double] $Hour = 12,
     [ValidateRange(1, 600)]
@@ -80,19 +80,16 @@ if ($Settle -ge $MeasureSeconds) {
     exit 1
 }
 
-$scene = (Get-Content -Raw (Join-Path $PSScriptRoot 'VisualTests.json') | ConvertFrom-Json).scene
+# The id of the script of the samples that turns the player with the mouse (samples/Code/Scripts).
+$controllerScript = 100412
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $budgetMs = 2.5
 if ($Configuration -eq 'Debug') { $budgetMs = 5.0 }
 
 # The player keeps its controller alone, so that the camera does not turn, and the day holds at the hour.
-$commands = @('wait loaded', "set player.scriptcontainer '[{`"id`":$($scene.controllerScript)}]'",
+$commands = @('wait loaded', "set player.scriptcontainer '[{`"id`":$controllerScript}]'",
     "set Day.Hour $($Hour.ToString($invariant))")
-$known = Get-Content -Raw (Join-Path $PSScriptRoot 'ReferenceViews.json') | ConvertFrom-Json
-foreach ($name in $View) {
-    $found = @($known | Where-Object { $_.name -eq $name })
-    if ($found.Count -eq 0) { throw "No view '$name' is in ReferenceViews.json." }
-    $entity = $found[0].entity
+foreach ($entity in $View) {
     # The log of a view starts again at the view, so its one block holds only frames of the view.
     $commands += @("go-to $entity", "wait ${Settle}s", "query metrics all --every $MeasureSeconds",
         "wait $($MeasureSeconds + 1)s")

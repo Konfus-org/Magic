@@ -11,8 +11,8 @@ to nothing Magic builds or loads, such as Markdown, comments, docstrings and the
 refused as Docs, unless every line it changes in a .cs or .slang file is a // comment. Code is any change to what runs, a refactor among them, as a rename can break a lookup by
 name that only a run finds: the tests run too, and the sample project headless. Visual is
 a change to a .slang file or to the rendering code (Get-RenderingChanges), which can alter what is drawn: the samples run with a window through every domain instead, which load and
-render as the headless run does, ending in a screenshot of each to open and look at. The visual tests run only
-when the user asks for them (tools/Agents/skills/rendering/SKILL.md, The visual tests).
+render as the headless run does, ending in a screenshot of each to open and look at. The user judges the pictures of
+a change (tools/Agents/skills/rendering/SKILL.md, The user's check of the picture).
 
 The script first formats the change, so what is validated, stamped and reviewed is the formatted code, then runs those
 steps, and when all pass, stamps the checkout's state: the git tree of every file in it, tracked or new, as git add -A

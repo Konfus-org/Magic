@@ -9,8 +9,7 @@
 #   a test rejected it. The texture is the one of the name "texture", else the target of the last action.
 # - event: what one event reads and writes: its name, its targets and each resource that its shaders reach.
 # An answer goes to "out". When the read fails, the reason goes to "out" with .failed after it, and "out" is not
-# written. It ends the process itself, so the window that qrenderdoc opens closes. No run of it needs a scene of
-# Blender.
+# written. It ends the process itself, so the window that qrenderdoc opens closes.
 import json
 import os
 import traceback

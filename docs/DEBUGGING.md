@@ -57,9 +57,6 @@ that the layer finds, with the message ID in brackets.
 tools/Scripts/Run.ps1 -Headless -Configure 'Rendering.Validation.Sync=true' -Commands 'wait loaded', 'exit'
 ```
 
-To validate the reference views, run the visual tests with `-Validate`, in a run of its own. Do not measure in that
-run.
-
 ## RenderDoc capture
 
 The CLI command `render-doc` writes the next frames to a RenderDoc capture file. It captures only when RenderDoc
@@ -118,87 +115,16 @@ the step of a load of the world. It needs a gem that provides `IDebugUI`.
 - `query Debug.Tools` gives the key, and `set Debug.Tools.IsFrameRateShown` shows or hides the line.
 - The frame rate is that of the frames that the render thread draws.
 
-## Reference views
+## Held views
 
-A reference view is a fixed camera in a domain of the samples, with hours and named points, where Magic's light is
-measured against a render of the same scene in Blender Cycles. The rules for what a right picture is are in the
-[rendering skill](../tools/Agents/skills/rendering/SKILL.md).
+A held view is a fixed place of the camera in a domain of the samples, so that the pictures of two runs show the
+same view. No test judges a picture: the user does, from the pictures before and after a change (the
+[rendering skill](../tools/Agents/skills/rendering/SKILL.md)).
 
-The Blender add-on builds the scene from the files that Magic loads ([its README](../tools/Blender/README.md)). The
-two scenes are thus the same scene, and a difference between the two pictures is a fault in one of them, or one of
-the [gaps of the reference](#gaps-of-the-reference).
-
-- `UpdateReferences.ps1` is the one script that runs Cycles. Run it by hand after a change to the scene: the
-  materials, the models, the lights, the camera of a view, the hours, or the add-on. It finds the stale references.
-- A tool reads the scene from the engine, not from the asset files. Where the add-on holds a copy of a rule of the
-  engine, read the engine's code before you trust the copy.
-
-### Run the visual tests
-
-Run the visual tests only when the user asks for them in the chat.
-
-1. Install Blender 5.3 or later. Give another path than the default with `-Blender`.
-2. Install the packages of `tools/Reference/requirements.txt` into Blender's own Python.
-3. Run `tools/Scripts/VisualTests.ps1`. It prints PASS or FAIL for each row against the limits.
-4. Open the report page that it prints, then look at each picture at full size.
-
-- A run renders no reference. A reference that is not there, or is stale, ends the run before Magic starts.
-- A run holds the day at the hour of the view, and sends `flush` before each view, so no view carries light over
-  from the view before.
-- The window has the size of the references, so a run on any display measures the same picture.
-
-### Read a run
-
-Each run keeps its own folder, and its report page holds the table and the pictures, the failing rows first.
-
-- Before it measures, the comparison divides Magic's light by the median ratio of the view and hour. The rows and
-  the pictures thus judge contrast, not brightness.
-- A leak row is absolute, in nits: a leak is light where there must be none, at any exposure. For the leak rows, a
-  run sets each `Ambiance` to a fixed floor, because the reference has no floor that follows the world's light.
-- Cycles counts the light of the sky as direct light, and Magic counts it with the indirect light. Where a surface
-  sees the sky, Magic's indirect term thus holds more than the reference's.
-- The side-by-side picture gives both pictures one exposure, so you compare their contrast. Look at each part of
-  both: a fault can be anywhere in the view, not only at its points.
-- In the ratio map, gray is the median ratio, red is brighter than the reference against the rest of the picture,
-  and blue is darker. A thin line along an edge comes from the anti-aliasing. It is not a fault.
-- In the FLIP map, the brighter a pixel is, the more a person sees the difference there.
-- A row with no limit fails nothing. A limit marked as a proposal was set by the tools, and only the user makes it
-  final.
-- Rows that pass do not make a picture right. The rules of the rendering skill judge the picture too.
-
-### The verdict against a control
-
-`-Against <the folder of a run>` compares each row with a control: a run of the merge target's code on this machine.
-
-- WORSE means that the row moved away from its limit by more than the larger of its tolerance and the control's
-  spread. BETTER means that it moved towards its limit by that much.
-- `-Repeat <n>` gives the control a spread for each row.
-- The command ends with 0 when each row passes, 2 when rows fail but none is WORSE, and 1 when a row is WORSE or the
-  run broke.
-
-### Gaps of the reference
-
-These cannot be the same in the two pictures, so a difference there can come from the tool:
-
-- The disc of the sun and of the moon, and the color and the brightness of the sky.
-- The light of the sun through the air.
-- A point light near its bulb, and the reach and the shadow of a rect light.
-- The soft edge of a shadow: Magic draws shadow maps, and Cycles traces each shadow.
-- The shadow of a pane of glass.
-- An `Ambiance` and the effects of a `PostProcessing`: the tool builds none of them.
-
-The window glass is not one of these. The reference's frosted pane is what Magic's own glass material asks for.
-
-### Add a view or a point
-
-1. Add an entity with only a `Transform` and the tag `render-reference` to the globals of the domain. A positive
-   pitch turns the camera down.
-2. Add the view to `tools/Scripts/ReferenceViews.json`, as the views there: its name, its project, the name of that
-   entity, its hours and its named points.
-3. Render its references: `tools/Scripts/UpdateReferences.ps1 -View <name>`.
-
-To add a point, add its name and its world position to the view. Keep a point off the glass and off the doorway. A
-point that falls outside the picture ends the run before Magic starts.
+- A held view is an entity with only a `Transform` and the tag `render-reference`, in the globals of its domain. A
+  positive pitch turns the camera down.
+- `go-to <entity>` puts the camera at a held view.
+- `query domain --tags render-reference` lists the held views of the domain.
 
 ## Measuring
 

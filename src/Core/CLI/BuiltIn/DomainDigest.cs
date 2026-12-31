@@ -16,7 +16,7 @@ namespace Magic.CLI.BuiltIn;
 
 /// <summary>
 /// <c>query domain --digest</c>: one short row for each entity that the domain's files place, for a tool that must tell
-/// which entities changed and where they are, as the hash of a reference view does (UpdateReferences.ps1).
+/// which entities changed and where they are.
 /// </summary>
 /// <remarks>
 /// <para>

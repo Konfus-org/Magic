@@ -1,8 +1,8 @@
 {
     "entities": [
         // Two tests of light that must not get in: a sealed room and a cave, far apart on the Cabin domain's terrain,
-        // under the same sky, sun, moon and eye as the Cabin domain. The views leak-room, cave-mouth and cave-deep of
-        // tools/Scripts/ReferenceViews.json stand in them.
+        // under the same sky, sun, moon and eye as the Cabin domain. The held views LeakRoom, CaveMouth and CaveDeep
+        // stand in them.
         {"name": "Spawn", "tags": ["spawn"], "components": {"Transform": {"position": {"x": 20000, "y": 1151.45, "z": 19994}}}},
         {"name": "ReferenceView.LeakRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": 20000.000, "y": 1150.540, "z": 19999.150}, "rotation": {"x": -0.173648, "y": 0.000000, "z": 0.000000, "w": 0.984808}}}},
         {"name": "ReferenceView.CaveMouth", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -20000.000, "y": 1152.0, "z": -19992.000}, "rotation": {"x": 0.000000, "y": 1.000000, "z": 0.000000, "w": 0.000000}}}},

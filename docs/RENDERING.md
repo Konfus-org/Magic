@@ -155,7 +155,6 @@ the finished frame.
 - A step does work for its own views only while one shows.
 - A Data view shows as it is. A Light view goes through the temporal gem and the post effects as the picture does.
 
-To measure the light against a path tracer, use the reference views ([Debugging](DEBUGGING.md#reference-views)).
 `screenshot --hdr` saves the window before the exposure and the tonemap, in nits.
 
 ## Change the renderer

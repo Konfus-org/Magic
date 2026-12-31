@@ -4,7 +4,7 @@ Reads a RenderDoc capture and prints what it holds: its actions, its textures, t
 event reads and writes.
 
 .DESCRIPTION
-Runs tools/Reference/RenderDoc.py inside RenderDoc's own qrenderdoc.exe, which holds RenderDoc's Python module, so no
+Runs tools/Scripts/RenderDoc.py inside RenderDoc's own qrenderdoc.exe, which holds RenderDoc's Python module, so no
 other install is needed. qrenderdoc shows its window for the few seconds that the script runs. Make a capture with
 tools/Scripts/Capture.ps1.
 
@@ -110,7 +110,7 @@ try {
         event = $Event; texture = $Texture }
     [IO.File]::WriteAllText($request, ($asked | ConvertTo-Json))
     $env:MAGIC_RENDERDOC_REQUEST = $request
-    $script = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'Reference') 'RenderDoc.py'
+    $script = Join-Path $PSScriptRoot 'RenderDoc.py'
     # qrenderdoc can crash, at start or in the replay. RenderDoc then opens its crash report in a new qrenderdoc,
     # which waits for a person: the read closes it, with RenderDoc's crash handler, and tries again.
     for ($try = 1; $try -le 3 -and -not (Test-Path $out) -and -not (Test-Path $failed); $try++) {

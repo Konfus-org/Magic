@@ -46,5 +46,5 @@ Cache/
 # Launch profiles Visual Studio writes into a runnable project. Core's is tracked: its F5 opens the sample.
 **/Properties/launchSettings.json
 
-# Python caches of the reference tools.
+# Python caches of the tools.
 __pycache__/

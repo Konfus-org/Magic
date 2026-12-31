@@ -1,9 +1,9 @@
 {
     "entities": [
         {"name": "Spawn", "tags": ["spawn"], "components": {"Transform": {"position": {"x": -3074.1, "y": 1151.45, "z": -217.2}, "rotation": {"x": 0, "y": -0.5373, "z": 0, "w": 0.84339}}}},
-        // One entity for each view of tools/Scripts/ReferenceViews.json: its transform is where the camera
-        // stands and how it is turned, for Magic's capture and for the Blender reference of the same view. The
-        // render-reference tag is what the tools find them by.
+        // One entity for each held view of the domain: its transform is where the camera stands and how it is
+        // turned, so that two screenshots show the same picture (`go-to <name>`). The render-reference tag is what
+        // a tool finds them by.
         {"name": "ReferenceView.CabinWall", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3071.406, "y": 1151.4, "z": -217.574}, "rotation": {"x": 0.000000, "y": -0.793353, "z": 0.000000, "w": 0.608761}}}},
         {"name": "ReferenceView.CabinWindowGlow", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.152, "y": 1151.25, "z": -215.877}, "rotation": {"x": 0.000000, "y": 0.737277, "z": 0.000000, "w": 0.675590}}}},
         {"name": "ReferenceView.CabinRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3076.191, "y": 1151.0, "z": -216.004}, "rotation": {"x": 0.093301, "y": 0.830578, "z": -0.146453, "w": 0.529137}}}},

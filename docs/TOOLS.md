@@ -2,9 +2,6 @@
 
 The scripts in `tools/Scripts/` build and check Magic. Nothing in `tools/` ships.
 
-`tools/Blender/` holds the Blender add-on that reads a domain of a Magic project into Blender and writes it back
-([its README](../tools/Blender/README.md)).
-
 ## Scripts
 
 Each script is one PowerShell file. It runs from any folder, and exits `0` when it passes.
@@ -47,7 +44,7 @@ Builds and runs:
   `src`. After each edit, build in the configuration of the run before the run that checks the edit:
   `tools/Scripts/Validate.ps1 -Only Build -Configuration <configuration>`.
   - `Run.ps1`, `Screenshot.ps1` and `Capture.ps1` run `Debug` when `-Configuration` is not given.
-  - `VisualTests.ps1` and `FrameBudget.ps1` run `Optimize` when `-Configuration` is not given.
+  - `FrameBudget.ps1` runs `Optimize` when `-Configuration` is not given.
 - Magic compiles the shaders from the source when it runs. Thus a run after a C# edit and no build uses the new
   shaders with the old C#.
 - The build does not compile `.slang` files. To check a shader edit, run Magic:
@@ -69,8 +66,6 @@ What the help of a script does not give:
   and on a file that CSharpier would change.
 - **AgentTaskComplete.ps1.** The levels, and when to run it, are in
   [Validation](../tools/Agents/skills/PROJECT.md#validation).
-- **UpdateReferences.ps1.** It is the one script that runs Cycles. Each view must name an entity with the tag
-  `render-reference`, and each entity with the tag must have a view.
 
 ### Screenshot.ps1
 
@@ -80,15 +75,6 @@ the whole component, so it also names the camera's own script:
 ```powershell
 tools/Scripts/Screenshot.ps1 -Commands 'set player.scriptcontainer ''[{"id":100411,"degreesPerSec":0},{"id":100412,"spin":{"id":100411}}]''', 'set player.transform.rotation 0.2164 0 0 0.9763'
 ```
-
-### VisualTests.ps1
-
-How to read each picture and verdict is in [Reference views](DEBUGGING.md#reference-views).
-
-- Run the visual tests only when the user asks for them.
-- The loads of a run go at the same time, as many as `MAGIC_RUN_SLOTS` lets. Such a run has no row of the GPU time
-  of a frame. `-Serial` runs one load at a time.
-- `JudgeVisualTests.ps1` judges the rows of a run again, with no run of Magic, after a change to a limit.
 
 ### FrameBudget.ps1
 
@@ -131,10 +117,8 @@ rule checks. The id of a rule is `MG` and a number. To add a rule:
 
 ## Git hooks
 
-Git runs the hooks in `.githooks/` when `core.hooksPath` names that folder. Do these steps one time for each clone:
-
-1. Run `git config core.hooksPath .githooks`.
-2. Install `git-lfs` and run `git lfs install`. Git LFS keeps the reference pictures, and the hooks call it.
+Git runs the hooks in `.githooks/` when `core.hooksPath` names that folder. Run `git config core.hooksPath .githooks`
+one time for each clone.
 
 The hooks apply the rules of [Commits](../tools/Agents/skills/PROJECT.md#commits),
 [Worktrees](../tools/Agents/skills/PROJECT.md#worktrees) and

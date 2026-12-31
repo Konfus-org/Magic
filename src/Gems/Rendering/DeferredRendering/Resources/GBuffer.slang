@@ -31,7 +31,7 @@ public enum DebugView : uint
     Roughness = 3,
     Metalness = 4,
     Occlusion = 5,
-    // What a white diffuse surface reflects of the light that reaches it indirectly, as Cycles' Diffuse Indirect pass.
+    // What a white diffuse surface reflects of the light that reaches it indirectly.
     IndirectDiffuse = 6,
     Emissive = 7,
     // All the light that a white, rough, non-metal surface reflects.
