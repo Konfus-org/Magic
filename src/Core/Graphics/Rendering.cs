@@ -186,12 +186,13 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _frameIndex++;
         bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
         _domains = worldFrame.Domains;
-        // What the renderers keep from the frames before shows the world that is gone.
-        if (isNew)
+        bool isUnload = _gpu.TakeUnloadAsk();
+        // What the renderers keep from the frames before shows the world that is gone, and an unload frees it.
+        if (isNew || isUnload)
             _gpu.Flush();
 
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
-        double keepSinceSec = _gpu.TakeUnloadAsk() ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
+        double keepSinceSec = isUnload ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
         _lastSec = frame.AppSec;
         // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
         while (_changed.Reader.TryRead(out ulong changed))

@@ -94,9 +94,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Whether a shader is built again since the last flush for it.
     private bool _isRebuilt;
 
-    // Set by a flush that another thread asked for. The render thread flushes before the next frame records.
-    private bool _isFlushAsked;
-
     // Set by an unload on any thread. The render thread takes it at the next frame of the world.
     private bool _isUnloadAsked;
 
@@ -430,17 +427,13 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
 
     /// <summary>
-    /// Forgets what the passes of the frames before drew, and asks the next frame of the world to unload each asset
-    /// that the last frame did not ask for.
+    /// Asks the next frame of the world to forget what the passes of the frames before drew, and to unload each
+    /// asset that the last frame did not ask for.
     /// </summary>
     /// <remarks>
     /// Any thread.
     /// </remarks>
-    internal void Unload()
-    {
-        Flush();
-        Volatile.Write(ref _isUnloadAsked, true);
-    }
+    internal void Unload() => Volatile.Write(ref _isUnloadAsked, true);
 
     /// <summary>
     /// Whether an unload was asked for since the last call.
@@ -471,18 +464,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// texture gives none until a frame writes it again.
     /// </summary>
     /// <remarks>
-    /// Any thread. On the render thread it holds for the asks that come after it in the frame that records. From
-    /// another thread it holds from the next frame that records.
+    /// Render thread. It holds for the asks that come after it in the frame that records.
     /// </remarks>
     internal void Flush()
     {
-        if (!threads.IsCurrent(EngineThread.Render))
-        {
-            Volatile.Write(ref _isFlushAsked, true);
-
-            return;
-        }
-
         _flushFrame = Frame;
         metrics.GpuFlushes.Add(1);
     }
@@ -516,7 +501,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         Volatile.Write(ref _isBuildingShaders, _asksBuildingShader || IsBuildingLeftOut(commands, isLeftOut));
         _asksBuildingShader = false;
         Frame++;
-        if (Interlocked.Exchange(ref _isFlushAsked, false) || TakeRebuilt())
+        if (TakeRebuilt())
             Flush();
     }
 
