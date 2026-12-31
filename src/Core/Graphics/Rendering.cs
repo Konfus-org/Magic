@@ -32,7 +32,7 @@ namespace Magic.Graphics;
 /// <c>Gems.Render</c> schedules these steps with the gems' steps on the render thread; they record into the shared
 /// graph.
 /// </remarks>
-internal sealed class Rendering : Disposable, IHookIntoDomainLoading
+internal sealed class Rendering : IHookIntoDomainLoading
 {
     // The frames that a new world draws with all it needs before it counts as settled.
     private const int SettleFrames = 30;
@@ -84,9 +84,6 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     private ImmutableArray<AssetHandle<Domain>> _domains = [];
 
     private uint _frameIndex;
-
-    // The row of the world's constants that the buffer holds.
-    private WorldConstants _sentRow;
 
     // The RenderFrame.AppSec of the last frame of the world: the time of its asks for assets.
     private double _lastSec;
@@ -283,7 +280,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     /// </summary>
     internal RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
     {
-        (Size window, float renderScale) = GetPictureSize(_upscaling);
+        (Size window, float renderScale) = GetPictureSize();
         FindViews(input.World.Frame, window);
         if (input.Captures is { } captures)
             AddCaptureViews(captures.Views.Span);
@@ -705,15 +702,9 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             Failures = _failures.Table.Id,
         };
 
-        // The row changes only when a table is made again. A buffer that was made again holds no row.
-        bool isRowSent = row == _sentRow && _gpu.IsUploaded(constants);
-        bool isSent =
-            _instances.Update(frame, _gpu, instances, batches, draws)
-            && (isRowSent || _gpu.Upload(frame, constants, [row]));
-        if (!isSent)
+        if (!_instances.Update(frame, _gpu, instances, batches, draws) || !_gpu.Upload(frame, constants, [row]))
             return false;
 
-        _sentRow = row;
         world = new GpuWorld
         {
             Constants = constants,
@@ -746,14 +737,14 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
 
     // The size of the picture of the window's views, and the part of it that the world draws at
     // (UpscalingSettings.GetPictureSize).
-    private (Size Picture, float RenderScale) GetPictureSize(UpscalingSettings upscaling)
+    private (Size Picture, float RenderScale) GetPictureSize()
     {
         if (_gpu.WindowTarget.IsNone)
-            return upscaling.GetPictureSize(_settings, null);
+            return _upscaling.GetPictureSize(_settings, null);
 
         TextureDescription window = _gpu.GetDescription(_gpu.WindowTarget);
 
-        return upscaling.GetPictureSize(_settings, new Size(window.Width, window.Height));
+        return _upscaling.GetPictureSize(_settings, new Size(window.Width, window.Height));
     }
 
     // Finds the views of the frame: each camera that draws into a render texture, then each that draws into the
@@ -767,20 +758,13 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             if (camera.Target.IsWindow)
                 continue;
 
-            (GpuTexture texture, TextureDescription description) = _textures.GetRenderTarget(camera.Target.Texture);
-            if (!texture.IsNone)
-            {
-                _views.Add(
-                    new ViewTarget(
-                        entity,
-                        transform,
-                        camera,
-                        new Size(description.Width, description.Height),
-                        texture,
-                        default
-                    )
-                );
-            }
+            GpuTexture texture = _textures.GetRenderTarget(camera.Target.Texture);
+            if (texture.IsNone)
+                continue;
+
+            TextureDescription description = _gpu.GetDescription(texture);
+            Size size = new(description.Width, description.Height);
+            _views.Add(new ViewTarget(entity, transform, camera, size, texture, default));
         }
 
         int windowViews = 0;

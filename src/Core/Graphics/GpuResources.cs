@@ -285,10 +285,36 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// <remarks>
     /// Write them before the frame is presented. Zero rows record nothing. When the ring has no room, it gives an empty
     /// span and tells the frame (<see cref="RenderFrame.LacksResource"/>), and the caller keeps the rows as not sent.
-    /// A buffer that was not made gets nothing: its ask told the frame.
+    /// A buffer that was not made gets nothing: its ask told the frame. With <paramref name="isAlone"/>, which a stream
+    /// of the world chooses, a dropped upload is told and does not stop the step that runs: the world's textures and
+    /// meshes keep what was not sent and send it in a later frame, so the rest of the world is drawn without them.
     /// </remarks>
-    public Span<T> Upload<T>(scoped in RenderFrame frame, GpuBuffer to, int rows, ulong offset = 0)
-        where T : unmanaged => Upload<T>(frame, to, rows, offset, false);
+    public Span<T> Upload<T>(
+        scoped in RenderFrame frame,
+        GpuBuffer to,
+        int rows,
+        ulong offset = 0,
+        bool isAlone = false
+    )
+        where T : unmanaged
+    {
+        if (rows == 0 || to.IsNone)
+            return [];
+
+        int bytes = rows * Unsafe.SizeOf<T>();
+        GpuUpload upload = Stage(_madeBuffers, to.Id, bytes);
+        if (upload.Buffer.IsNone)
+        {
+            frame.FailUpload(isAlone);
+
+            return [];
+        }
+
+        graph.Copy(upload, to, offset, bytes);
+        KeepUpload(_bufferFills, to.Id);
+
+        return MemoryMarshal.Cast<byte, T>(upload.Bytes[..bytes]);
+    }
 
     /// <summary>
     /// Copies <paramref name="pixels"/>, a whole level of the first layer tightly packed, into <paramref name="to"/>'s
@@ -300,18 +326,28 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// <returns>
     /// False when the ring has no room. Then nothing is copied, and the caller keeps the pixels as not sent.
     /// </returns>
-    public bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level = 0) =>
-        Upload(frame, to, pixels, level, false);
+    public bool Upload(
+        in RenderFrame frame,
+        GpuTexture to,
+        ReadOnlySpan<byte> pixels,
+        int level = 0,
+        bool isAlone = false
+    )
+    {
+        GpuUpload upload = Stage(_madeTextures, to.Id, pixels.Length);
+        if (upload.Buffer.IsNone)
+        {
+            frame.FailUpload(isAlone);
 
-    /// <summary>
-    /// Whether an upload went into <paramref name="buffer"/> since it was made.
-    /// </summary>
-    /// <remarks>
-    /// A buffer that was made again, after frames that did not ask for it, has none, so its owner uploads its contents
-    /// again. A buffer that only changed its size keeps its contents and its uploads
-    /// (<see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>).
-    /// </remarks>
-    public bool IsUploaded(GpuBuffer buffer) => _madeBuffers.TryGetValue(buffer.Id, out Made made) && made.IsUploaded;
+            return false;
+        }
+
+        pixels.CopyTo(upload.Bytes);
+        graph.Copy(upload, to, level);
+        KeepUpload(_fills, to.Id);
+
+        return true;
+    }
 
     /// <summary>
     /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query metrics</c>.
@@ -495,47 +531,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy, or tells the
     // failure when there is no room.
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
-
-    // The uploads, with the choice that a stream of the world makes: with isAlone, a dropped upload is told and does
-    // not stop the step that runs. The world's textures and meshes keep what was not sent and send it in a later frame,
-    // so the rest of the world is drawn without them.
-    internal Span<T> Upload<T>(scoped in RenderFrame frame, GpuBuffer to, int rows, ulong offset, bool isAlone)
-        where T : unmanaged
-    {
-        if (rows == 0 || to.IsNone)
-            return [];
-
-        int bytes = rows * Unsafe.SizeOf<T>();
-        GpuUpload upload = Stage(_madeBuffers, to.Id, bytes);
-        if (upload.Buffer.IsNone)
-        {
-            frame.FailUpload(isAlone);
-
-            return [];
-        }
-
-        graph.Copy(upload, to, offset, bytes);
-        KeepUpload(_bufferFills, to.Id);
-
-        return MemoryMarshal.Cast<byte, T>(upload.Bytes[..bytes]);
-    }
-
-    internal bool Upload(in RenderFrame frame, GpuTexture to, ReadOnlySpan<byte> pixels, int level, bool isAlone)
-    {
-        GpuUpload upload = Stage(_madeTextures, to.Id, pixels.Length);
-        if (upload.Buffer.IsNone)
-        {
-            frame.FailUpload(isAlone);
-
-            return false;
-        }
-
-        pixels.CopyTo(upload.Bytes);
-        graph.Copy(upload, to, level);
-        KeepUpload(_fills, to.Id);
-
-        return true;
-    }
 
     /// <summary>
     /// Forgets what the passes of the frames before drew, and asks the next frame of the world to unload each asset
@@ -733,11 +728,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         where T : struct
         where TFrom : struct, IEquatable<TFrom>
     {
-        if (!fills.ContainsKey(id))
-            fills[id] = new Fill(handle.Name, view);
+        ref Fill fill = ref CollectionsMarshal.GetValueRefOrAddDefault(fills, id, out bool exists);
+        if (!exists)
+            fill = new Fill(handle.Name, view);
 
         // The holder is made one time for each resource, so a frame that changes madeFrom allocates nothing.
-        ref Fill fill = ref CollectionsMarshal.GetValueRefOrNullRef(fills, id);
         if (fill.From is not MadeFrom<TFrom> from)
         {
             fill = fill with
@@ -1000,14 +995,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (upload.Buffer.IsNone)
             return upload;
 
-        string name = "Transient";
-        ref Made into = ref CollectionsMarshal.GetValueRefOrNullRef(made, id);
-        if (!Unsafe.IsNullRef(ref into))
-        {
-            into = into with { IsUploaded = true };
-            name = into.Name;
-        }
-
+        string name = made.TryGetValue(id, out Made into) ? into.Name : "Transient";
         metrics.GpuUploadSizes.Add(bytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, name));
 
         return upload;
@@ -1042,7 +1030,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         ulong Asked
     );
 
-    private readonly record struct Made(string Name, bool IsUploaded = false);
+    private readonly record struct Made(string Name);
 
     // Holds what a kept resource is made from, so that the value is compared and set with no boxing.
     private sealed class MadeFrom<T>

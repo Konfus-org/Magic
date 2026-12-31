@@ -26,7 +26,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 
     private readonly GpuResourceCache<Texture, HeldTexture> _textures;
 
-    private readonly GpuResourceCache<RenderTexture, HeldRenderTexture> _renderTextures;
+    private readonly GpuResourceCache<RenderTexture, GpuTexture> _renderTextures;
 
     // The texture of each asset whose levels wait for room in the staging ring.
     private readonly Dictionary<ulong, GpuTexture> _waiting = [];
@@ -37,7 +37,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         _gpu = gpu;
         _settings = settings;
         _textures = new GpuResourceCache<Texture, HeldTexture>(this, log);
-        _renderTextures = new GpuResourceCache<RenderTexture, HeldRenderTexture>(
+        _renderTextures = new GpuResourceCache<RenderTexture, GpuTexture>(
             new RenderTextureUpload(assets, gpu, log),
             log
         );
@@ -94,8 +94,8 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         sampler = 0;
         if (param.RenderTexture != AssetHandle<RenderTexture>.None)
         {
-            GpuResource<HeldRenderTexture> target = _renderTextures.Get(param.RenderTexture.Id);
-            texture = target.Value.Texture.Id;
+            GpuResource<GpuTexture> target = _renderTextures.Get(param.RenderTexture.Id);
+            texture = target.Value.Id;
             sampler = GetSampler(TextureFilter.Linear, TextureWrap.Clamp).Id;
 
             return target.State;
@@ -109,16 +109,10 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     }
 
     /// <summary>
-    /// The texture that a camera draws into for <paramref name="renderTexture"/>, and its size, or none while it loads.
+    /// The texture that a camera draws into for <paramref name="renderTexture"/>, or none while it loads.
     /// </summary>
-    public (GpuTexture Texture, TextureDescription Description) GetRenderTarget(
-        AssetHandle<RenderTexture> renderTexture
-    )
-    {
-        HeldRenderTexture held = _renderTextures.Get(renderTexture.Id).Value;
-
-        return (held.Texture, held.Description);
-    }
+    public GpuTexture GetRenderTarget(AssetHandle<RenderTexture> renderTexture) =>
+        _renderTextures.Get(renderTexture.Id).Value;
 
     public Task<Result<Texture>> LoadAsync(ulong id, CancellationToken cancel) =>
         _assets.LoadAsync(new AssetHandle<Texture>(id), null, cancel);
@@ -205,12 +199,9 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     /// </summary>
     internal readonly record struct HeldTexture(GpuTexture Texture, GpuSampler Sampler);
 
-    // A render texture on the GPU: how its texture is made, and the texture.
-    private readonly record struct HeldRenderTexture(TextureDescription Description, GpuTexture Texture);
-
     // The upload of a render texture: a texture that a camera draws into and materials sample.
     private sealed class RenderTextureUpload(Assets assets, GpuResources gpu, Log log)
-        : IGpuUpload<RenderTexture, HeldRenderTexture>
+        : IGpuUpload<RenderTexture, GpuTexture>
     {
         // The texture of each render texture that is on the GPU, by its id.
         private readonly Dictionary<ulong, GpuTexture> _held = [];
@@ -233,7 +224,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             return Result.Success(new RenderTexture());
         }
 
-        public GpuResource<HeldRenderTexture> Upload(in RenderFrame frame, ulong id, RenderTexture source)
+        public GpuResource<GpuTexture> Upload(in RenderFrame frame, ulong id, RenderTexture source)
         {
             TextureDescription description = new(
                 new ResourceHandle<GpuTexture>($"Render texture {id}"),
@@ -245,22 +236,19 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 
             Result<GpuTexture> created = gpu.Create(description);
             if (!created.Ok)
-                return new GpuResource<HeldRenderTexture>(GpuState.Failed, default);
+                return new GpuResource<GpuTexture>(GpuState.Failed, default);
 
             _held[id] = created.Value;
 
-            return new GpuResource<HeldRenderTexture>(
-                GpuState.Ready,
-                new HeldRenderTexture(description, created.Value)
-            );
+            return new GpuResource<GpuTexture>(GpuState.Ready, created.Value);
         }
 
-        public void Destroy(ulong id, HeldRenderTexture value)
+        public void Destroy(ulong id, GpuTexture value)
         {
-            gpu.Destroy(value.Texture);
+            gpu.Destroy(value);
 
             // A new texture is made before the one that it replaces is destroyed.
-            if (_held[id] == value.Texture)
+            if (_held[id] == value)
                 _held.Remove(id);
         }
     }

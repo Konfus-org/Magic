@@ -29,7 +29,6 @@ public sealed class DebugViews
     public const string Final = "Final";
 
     // Each change puts a new array here in one step, so a reader on any thread sees a whole one.
-    private ImmutableArray<Registered> _registered = [];
 
     // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
@@ -41,7 +40,7 @@ public sealed class DebugViews
     /// <summary>
     /// Each registered view, in the order of registration.
     /// </summary>
-    public ImmutableArray<DebugView> All => [.. _registered.Select(static registered => registered.View)];
+    public ImmutableArray<DebugView> All { get; private set; } = [];
 
     /// <summary>
     /// The key of the view that shows, or <see cref="Final"/> while none does.
@@ -63,7 +62,7 @@ public sealed class DebugViews
 
             if (Find(value) is { } found)
             {
-                _shown = found.View;
+                _shown = found;
 
                 return;
             }
@@ -81,43 +80,39 @@ public sealed class DebugViews
     internal DebugView? ShownView => _shown;
 
     /// <summary>
-    /// Adds the debug views that <paramref name="gem"/> gives, until the subscription is disposed when the gem ends.
+    /// Adds the debug views that a gem gives, until the subscription is disposed when the gem ends.
     /// </summary>
     /// <remarks>
     /// The first view of a key keeps it, and another one is an error. When a view ends while it shows, the finished
     /// picture shows again. Call it on the game thread.
     /// </remarks>
-    internal Subscription Register(string gem, IEnumerable<DebugView> views)
+    internal Subscription Register(IEnumerable<DebugView> views)
     {
-        List<Registered> added = [];
+        List<DebugView> added = [];
         foreach (DebugView view in views)
         {
             if (Find(view.Key) is { } first)
             {
                 _log.Error(
-                    $"The debug view {view.Key} of {gem} was not added: more than one debug view is named {view.Key}: they are of {first.Gem} and {gem}."
+                    $"The debug view {view.Key} of {view.Gem} was not added: more than one debug view is named {view.Key}: they are of {first.Gem} and {view.Gem}."
                 );
 
                 continue;
             }
 
-            Registered registered = new(gem, view);
-            _registered = _registered.Add(registered);
-            added.Add(registered);
+            All = All.Add(view);
+            added.Add(view);
         }
 
         return new Subscription(() =>
         {
-            _registered = _registered.RemoveRange(added);
-            foreach (Registered registered in added)
+            All = All.RemoveRange(added);
+            foreach (DebugView view in added)
             {
-                Interlocked.CompareExchange(ref _shown, null, registered.View);
+                Interlocked.CompareExchange(ref _shown, null, view);
             }
         });
     }
 
-    private Registered? Find(string key) => _registered.FirstOrDefault(registered => registered.View.Key == key);
-
-    // A view, and the gem that gave it.
-    private sealed record Registered(string Gem, DebugView View);
+    private DebugView? Find(string key) => All.FirstOrDefault(view => view.Key == key);
 }

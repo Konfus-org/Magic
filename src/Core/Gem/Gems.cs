@@ -339,7 +339,7 @@ internal sealed class Gems : Disposable
             gem.Steps = [.. given.Steps.Select(step => step(_services))];
             DebugView[] views = [.. given.DebugViews.Select(create => create(_services))];
             Command[] commands = [.. given.Commands.Select(create => create(_services))];
-            Track(_debugViews.Register(gem.Name, views));
+            Track(_debugViews.Register(views));
             Track(_services.Get<Commands>().Register(gem.Name, commands));
         }
         catch (Exception ex)
