@@ -4,7 +4,6 @@ using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
-using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Media;

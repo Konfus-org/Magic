@@ -6,7 +6,7 @@ using Xunit;
 using Log = Magic.Debugging.Log;
 using Metrics = Magic.Debugging.Metrics;
 
-namespace Magic.Tests.Graphics.Graph;
+namespace Magic.Tests.Graphics.Steps;
 
 /// <summary>
 /// The gems' parts that render: how they are ordered, refused and run by the render scheduler.

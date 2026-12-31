@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Linq;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Graph;
 
-namespace Magic.Graphics.Graph;
+namespace Magic.Graphics.Steps;
 
 /// <summary>
 /// One render form of a part of a gem, as the gem's registration gives it: what it takes, what it makes, and how it

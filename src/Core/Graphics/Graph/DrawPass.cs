@@ -48,14 +48,14 @@ public readonly ref struct DrawPass
     public void DrawIndexed(GpuBuffer indices, scoped ReadOnlySpan<IndexedDraw> draws)
     {
         _graph.Use(indices, GpuAccess.Index);
-        _graph.Record(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
+        _graph.Add(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
         foreach (IndexedDraw draw in draws)
         {
             if (!SetScissor(draw.Scissor))
                 continue;
 
-            _graph.Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = draw.Constants });
-            _graph.Record(
+            _graph.Add(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = draw.Constants });
+            _graph.Add(
                 new GpuCommand
                 {
                     Kind = GpuCommandKind.DrawIndexed,
@@ -65,7 +65,7 @@ public readonly ref struct DrawPass
             );
         }
 
-        _graph.Record(null, endPass: true);
+        _graph.EndPass();
     }
 
     /// <summary>
@@ -78,9 +78,9 @@ public readonly ref struct DrawPass
     public void DrawTriangle(Rectangle scissor)
     {
         if (SetScissor(scissor))
-            _graph.Record(new GpuCommand { Kind = GpuCommandKind.Draw, X = 3 });
+            _graph.Add(new GpuCommand { Kind = GpuCommandKind.Draw, X = 3 });
 
-        _graph.Record(null, endPass: true);
+        _graph.EndPass();
     }
 
     /// <summary>
@@ -91,27 +91,8 @@ public readonly ref struct DrawPass
     /// The arguments of a range start at its arguments offset in <paramref name="arguments"/>, 16 bytes apart. Each is
     /// four unsigned integers: vertices, instances, first vertex, first instance.
     /// </remarks>
-    public void DrawIndirectCount(GpuBuffer arguments, GpuBuffer count, scoped ReadOnlySpan<IndirectRange> ranges)
-    {
-        UseIndirect(arguments, count);
-        foreach (IndirectRange range in ranges)
-        {
-            _graph.Record(
-                new GpuCommand
-                {
-                    Kind = GpuCommandKind.DrawIndirectCount,
-                    Id = arguments.Id,
-                    Offset = range.ArgumentsOffset,
-                    Id2 = count.Id,
-                    Offset2 = range.CountOffset,
-                    X = range.MaxDraws,
-                    Y = DrawArgumentsBytes,
-                }
-            );
-        }
-
-        _graph.Record(null, endPass: true);
-    }
+    public void DrawIndirectCount(GpuBuffer arguments, GpuBuffer count, scoped ReadOnlySpan<IndirectRange> ranges) =>
+        DrawRanges(GpuCommandKind.DrawIndirectCount, DrawArgumentsBytes, arguments, count, ranges);
 
     /// <summary>
     /// Draws each range of <paramref name="ranges"/> with 32-bit indices from <paramref name="indices"/>, as many times
@@ -129,25 +110,8 @@ public readonly ref struct DrawPass
     )
     {
         _graph.Use(indices, GpuAccess.Index);
-        UseIndirect(arguments, count);
-        _graph.Record(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
-        foreach (IndirectRange range in ranges)
-        {
-            _graph.Record(
-                new GpuCommand
-                {
-                    Kind = GpuCommandKind.DrawIndexedIndirectCount,
-                    Id = arguments.Id,
-                    Offset = range.ArgumentsOffset,
-                    Id2 = count.Id,
-                    Offset2 = range.CountOffset,
-                    X = range.MaxDraws,
-                    Y = IndexedDrawArgumentsBytes,
-                }
-            );
-        }
-
-        _graph.Record(null, endPass: true);
+        _graph.Add(new GpuCommand { Kind = GpuCommandKind.BindIndexBuffer, Id = indices.Id });
+        DrawRanges(GpuCommandKind.DrawIndexedIndirectCount, IndexedDrawArgumentsBytes, arguments, count, ranges);
     }
 
     // Clips the draws after it to scissor. False for a scissor with no pixels: its draw is left
@@ -157,7 +121,7 @@ public readonly ref struct DrawPass
         if (scissor.Width <= 0 || scissor.Height <= 0)
             return false;
 
-        _graph.Record(
+        _graph.Add(
             new GpuCommand
             {
                 Kind = GpuCommandKind.SetScissor,
@@ -171,10 +135,34 @@ public readonly ref struct DrawPass
         return true;
     }
 
-    private void UseIndirect(GpuBuffer arguments, GpuBuffer count)
+    // Draws each range with the arguments that are stride bytes apart, and ends the pass.
+    private void DrawRanges(
+        GpuCommandKind kind,
+        uint stride,
+        GpuBuffer arguments,
+        GpuBuffer count,
+        scoped ReadOnlySpan<IndirectRange> ranges
+    )
     {
         _graph.Use(arguments, GpuAccess.Indirect);
         _graph.Use(count, GpuAccess.Indirect);
+        foreach (IndirectRange range in ranges)
+        {
+            _graph.Add(
+                new GpuCommand
+                {
+                    Kind = kind,
+                    Id = arguments.Id,
+                    Offset = range.ArgumentsOffset,
+                    Id2 = count.Id,
+                    Offset2 = range.CountOffset,
+                    X = range.MaxDraws,
+                    Y = stride,
+                }
+            );
+        }
+
+        _graph.EndPass();
     }
 
     private DrawPass Use(scoped ReadOnlySpan<Resource> resources, GpuAccess access)

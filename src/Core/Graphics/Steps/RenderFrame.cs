@@ -119,14 +119,11 @@ internal sealed class RenderState(Log log)
 
     internal bool LacksResource { get; private set; }
 
-    internal bool HasPausedStep { get; set; }
-
     internal void BeginFrame()
     {
         (_failedBefore, _failures) = (_failures, _failedBefore);
         _failures.Clear();
         LacksResource = false;
-        HasPausedStep = false;
     }
 
     internal void BeginStep(string lacksResource, string lacksShader)

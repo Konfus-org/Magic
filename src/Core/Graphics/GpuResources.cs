@@ -619,7 +619,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     /// step that takes what it makes. What they keep across frames, such as the pools of the world, must then hold
     /// what they sent.
     /// </remarks>
-    internal void Present(in GpuCommands commands)
+    internal void Present(in GpuCommands commands, bool hasPausedStep = false)
     {
         int passes = commands.Passes.Length;
         if (_leftOut.Length < passes)
@@ -635,7 +635,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (Interlocked.Exchange(ref _isFlushAsked, false) || TakeRebuilt())
             Flush();
 
-        if (graph.State.HasPausedStep)
+        if (hasPausedStep)
             return;
 
         DestroyUnused(_textures, static (resources, texture) => resources.Destroy(texture));

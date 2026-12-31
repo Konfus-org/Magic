@@ -2,12 +2,12 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Magic.Debugging;
+using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Utils;
 using Magic.Worlds;
 
-namespace Magic.Graphics.Graph;
+namespace Magic.Graphics.Steps;
 
 internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvider time)
 {
@@ -38,7 +38,8 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
         return new Subscription(() => Order([.. _steps.Where(other => !steps.Contains(other))]));
     }
 
-    internal void Run(in Frame frame, RenderGraph graph, DebugView? debugView)
+    // True when a step waits to try again after a failure.
+    internal bool Run(in Frame frame, RenderGraph graph, DebugView? debugView)
     {
         state.BeginFrame();
         RenderFrame once = new(frame, null, debugView, state);
@@ -80,7 +81,8 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             );
             step.Ticks = 0;
         }
-        state.HasPausedStep = hasPausedStep;
+
+        return hasPausedStep;
     }
 
     [SuppressMessage(

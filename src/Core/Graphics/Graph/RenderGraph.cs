@@ -144,7 +144,7 @@ public sealed class RenderGraph
                 Shader = shader,
             }
         );
-        Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
+        Add(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
         return new ComputePass(this);
     }
@@ -181,7 +181,7 @@ public sealed class RenderGraph
         if (targets.Depth is { } depth)
             Use(depth.Texture, GpuAccess.DepthTarget, 0);
 
-        Record(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
+        Add(new GpuCommand { Kind = GpuCommandKind.PushConstants, Constants = constants });
 
         return new DrawPass(this);
     }
@@ -711,12 +711,18 @@ public sealed class RenderGraph
         );
     }
 
-    internal void Record(in GpuCommand? command, bool endPass = false)
+    internal void Add(in GpuCommand command)
     {
-        if (command is { } value)
-            Add(value);
-        if (endPass)
-            EndPass();
+        ThrowIfNotInPass();
+        _commands.Add(command);
+    }
+
+    internal void EndPass()
+    {
+        ThrowIfNotInPass();
+        WarnIfWritesNothing(_pass);
+        _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
+        InsertPass(_passes.Count);
     }
 
     // A shader read of a buffer also reads what Link said that its rows name. A use that the pass holds already
@@ -808,20 +814,6 @@ public sealed class RenderGraph
             Access = access,
             Level = level,
         };
-
-    private void Add(in GpuCommand command)
-    {
-        ThrowIfNotInPass();
-        _commands.Add(command);
-    }
-
-    private void EndPass()
-    {
-        ThrowIfNotInPass();
-        WarnIfWritesNothing(_pass);
-        _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
-        InsertPass(_passes.Count);
-    }
 
     // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
     private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out GpuResources? gpu)
@@ -1126,22 +1118,6 @@ public sealed class RenderGraph
     private void WarnIfWritesNothing(in GpuPass pass)
     {
         if (pass.Kind == GpuPassKind.Transfer)
-            return;
-
-        bool isWorking = false;
-        foreach (GpuCommand command in _commands.GetFrom(_openCommands).Span)
-        {
-            isWorking |=
-                command.Kind
-                    is GpuCommandKind.Dispatch
-                        or GpuCommandKind.DispatchThreads
-                        or GpuCommandKind.DispatchIndirect
-                        or GpuCommandKind.DrawIndexed
-                        or GpuCommandKind.DrawIndirectCount
-                        or GpuCommandKind.DrawIndexedIndirectCount;
-        }
-
-        if (!isWorking)
             return;
 
         foreach (GpuUse use in _uses.GetFrom(_openUses).Span)
