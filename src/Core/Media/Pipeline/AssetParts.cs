@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Linq;
-using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
@@ -14,21 +13,9 @@ namespace Magic.Media.Pipeline;
 internal delegate Task AssetGenerateRun(ulong id, ulong version, object asset, CancellationToken cancel);
 
 /// <summary>
-/// Loads asset <paramref name="id"/> as its type and writes it to <paramref name="file"/>, a path on the machine, or
-/// tells why it could not, with each value that holds its default when <paramref name="includesDefaults"/> says so.
+/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read.
 /// </summary>
-internal delegate Task<Result> AssetExportRun(
-    ulong id,
-    string file,
-    bool includesDefaults,
-    IProgress<LoadProgress>? progress,
-    CancellationToken cancel
-);
-
-/// <summary>
-/// An asset type, as a <c>.meta</c>'s <c>"type"</c> names it: the type, and how its files are read and written.
-/// </summary>
-internal sealed record AssetType(Type Type, AssetImportRun Import, AssetExportRun Export);
+internal sealed record AssetType(Type Type, AssetImportRun Import);
 
 /// <summary>
 /// A part that reads the files of <paramref name="Type"/> that end in one of <paramref name="Extensions"/>, or writes

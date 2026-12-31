@@ -15,6 +15,16 @@ public interface IAssetExporter
     /// Makes it write the files of its type, until the subscription is disposed.
     /// </summary>
     internal Subscription RegisterWith(Assets assets);
+
+    /// <summary>
+    /// Makes the file that holds <paramref name="asset"/>, which is of the type that it writes.
+    /// </summary>
+    internal Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
+        object asset,
+        bool includesDefaults,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    );
 }
 
 /// <summary>
@@ -49,4 +59,11 @@ public interface IAssetExporter<T> : IAssetExporter
     );
 
     Subscription IAssetExporter.RegisterWith(Assets assets) => assets.RegisterExporter(this);
+
+    Task<Result<ReadOnlyMemory<byte>>> IAssetExporter.ExportAsync(
+        object asset,
+        bool includesDefaults,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    ) => ExportAsync((T)asset, includesDefaults, progress, cancel);
 }

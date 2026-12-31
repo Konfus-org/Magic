@@ -377,17 +377,7 @@ public sealed class Assets : Disposable
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentNullException.ThrowIfNull(file);
 
-        AssetParts parts = Parts;
-        if (parts.FindExporter(typeof(T), file) is not IAssetExporter<T> exporter)
-            return Result.Failure(parts.DescribeMissingPart(typeof(T), file, isExporter: true));
-
-        Result<ReadOnlyMemory<byte>> bytes = await exporter
-            .ExportAsync(asset, includesDefaults, progress, cancel)
-            .ConfigureAwait(false);
-        if (!bytes.Ok)
-            return Result.Failure(bytes.Error);
-
-        return await _files.WriteBytesAsync(file, bytes.Value, cancel).ConfigureAwait(false);
+        return await ExportAsync(asset, typeof(T), file, includesDefaults, progress, cancel).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -503,10 +493,15 @@ public sealed class Assets : Disposable
     )
     {
         Result<AssetType> type = FindType(id);
+        if (!type.Ok)
+            return Result.Failure(type.Error);
 
-        return type.Ok
-            ? await type.Value.Export(id, file, includesDefaults, progress, cancel).ConfigureAwait(false)
-            : Result.Failure(type.Error);
+        Result<object> loaded = await LoadAsync(id, progress, cancel).ConfigureAwait(false);
+        if (!loaded.Ok)
+            return Result.Failure(loaded.Error);
+
+        return await ExportAsync(loaded.Value, type.Value.Type, file, includesDefaults, progress, cancel)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -664,10 +659,10 @@ public sealed class Assets : Disposable
         _declared.Register(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
 
     /// <summary>
-    /// Asset type <typeparamref name="T"/>, with how these assets read and write its files.
+    /// Asset type <typeparamref name="T"/>, with how these assets read its files.
     /// </summary>
     internal AssetType CreateType<T>()
-        where T : class, IAsset<T> => new(typeof(T), RunImportAsync<T>, ExportLoadedAsync<T>);
+        where T : class, IAsset<T> => new(typeof(T), RunImportAsync<T>);
 
     /// <summary>
     /// Makes a load of an asset type that no part reads yet wait until the subscription is disposed, as a part that is
@@ -1165,20 +1160,27 @@ public sealed class Assets : Disposable
         return type.Ok ? type : Result.Failure($"{indexed.Path} is a {indexed.Type}: {type.Error}");
     }
 
-    private async Task<Result> ExportLoadedAsync<T>(
-        ulong id,
+    // Writes asset, which is a type, to file with the exporter of that type and of the extension of the file.
+    private async Task<Result> ExportAsync(
+        object asset,
+        Type type,
         string file,
         bool includesDefaults,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
-        where T : IAsset<T>
     {
-        Result<T> loaded = await LoadAsync(new AssetHandle<T>(id), progress, cancel).ConfigureAwait(false);
+        AssetParts parts = Parts;
+        if (parts.FindExporter(type, file) is not IAssetExporter exporter)
+            return Result.Failure(parts.DescribeMissingPart(type, file, isExporter: true));
 
-        return loaded.Ok
-            ? await ExportAsync(loaded.Value, file, includesDefaults, progress, cancel).ConfigureAwait(false)
-            : Result.Failure(loaded.Error);
+        Result<ReadOnlyMemory<byte>> bytes = await exporter
+            .ExportAsync(asset, includesDefaults, progress, cancel)
+            .ConfigureAwait(false);
+        if (!bytes.Ok)
+            return Result.Failure(bytes.Error);
+
+        return await _files.WriteBytesAsync(file, bytes.Value, cancel).ConfigureAwait(false);
     }
 
     // What the cache holds of asset id at version in format; else what create gives, which goes to the cache as the
