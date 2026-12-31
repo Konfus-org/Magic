@@ -48,9 +48,6 @@ public sealed class Settings
 
     private readonly Folders _folders;
 
-    // Core's format: the store outlives a run, and its file holds only text and JSON. A value of a gem is read and
-    // written with the format of the run that made the gem.
-
     // Whether a new value of a setting that requires a restart restarts the run.
     private readonly bool _canRestart;
 
@@ -92,11 +89,12 @@ public sealed class Settings
     /// </remarks>
     public async Task<Result> SaveAsync(CancellationToken cancel)
     {
+        const string NoProject = "no project is open, and settings are saved per project.";
         if (_app.Project is not { } project)
         {
-            _log.Error("The settings were not saved: no project is open, and settings are saved per project.");
+            _log.Error($"The settings were not saved: {NoProject}");
 
-            return Result.Failure("no project is open, and settings are saved per project.");
+            return Result.Failure(NoProject);
         }
 
         // Taken on the game thread, before the write leaves it.
@@ -112,16 +110,18 @@ public sealed class Settings
                 saved[key] = value;
         }
 
+        // The file is in Core's format, as the store outlives the run: the table holds each value of a gem as JSON
+        // already, written with the format of the run that made the gem.
         string file = GetFile(project);
-        Result written;
+        Result written = Result.Success();
         if (saved.Count > 0)
         {
-            written = await _files
-                .WriteBytesAsync(file, JsonSerializer.SerializeToUtf8Bytes(saved, JsonFormat.Core.Indented), cancel)
-                .ConfigureAwait(false);
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(saved, JsonFormat.Core.Indented);
+            written = await _files.WriteBytesAsync(file, json, cancel).ConfigureAwait(false);
         }
-        else
-            written = _files.FileExists(file) ? _files.Delete(file) : Result.Success();
+        else if (_files.FileExists(file))
+            written = _files.Delete(file);
+
         if (written.Ok)
             _log.Info($"Saved the settings to {file}.");
         else
@@ -182,37 +182,6 @@ public sealed class Settings
 
     private static bool IsKey(SettingProperty property, string key) =>
         property.Key.Equals(key, StringComparison.OrdinalIgnoreCase);
-
-    private string GetFile(Project project) => _folders.RelativeToUser(project.Name, "Settings.json");
-
-    // For settings that the store made, it keeps only each value that differs from its default.
-    private void Capture(Registered registered)
-    {
-        foreach (SettingProperty property in registered.Properties)
-        {
-            if (property.IsReadOnly)
-                continue;
-
-            Result<JsonElement> value = registered.Json.Write(property.Value, property.Type);
-            if (!value.Ok)
-            {
-                _log.Warn($"{property.Key} is not kept: {value.Error}");
-
-                continue;
-            }
-
-            if (
-                property.HasDefault
-                && registered.Json.Write(property.Default, property.Type) is { Ok: true } fallback
-                && JsonElement.DeepEquals(value.Value, fallback.Value)
-            )
-            {
-                registered.Overrides.Remove(property.Key);
-            }
-            else
-                registered.Overrides[property.Key] = value.Value;
-        }
-    }
 
     // Lists the members of the JSON type that can be read, each under its key, and gives them their values.
     private Subscription Register(
@@ -330,6 +299,37 @@ public sealed class Settings
 
         return overrides;
     }
+
+    // For settings that the store made, it keeps only each value that differs from its default.
+    private void Capture(Registered registered)
+    {
+        foreach (SettingProperty property in registered.Properties)
+        {
+            if (property.IsReadOnly)
+                continue;
+
+            Result<JsonElement> value = registered.Json.Write(property.Value, property.Type);
+            if (!value.Ok)
+            {
+                _log.Warn($"{property.Key} is not kept: {value.Error}");
+
+                continue;
+            }
+
+            if (
+                property.HasDefault
+                && registered.Json.Write(property.Default, property.Type) is { Ok: true } fallback
+                && JsonElement.DeepEquals(value.Value, fallback.Value)
+            )
+            {
+                registered.Overrides.Remove(property.Key);
+            }
+            else
+                registered.Overrides[property.Key] = value.Value;
+        }
+    }
+
+    private string GetFile(Project project) => _folders.RelativeToUser(project.Name, "Settings.json");
 
     private sealed record Registered(
         Type Part,

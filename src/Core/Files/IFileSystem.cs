@@ -22,6 +22,7 @@ public interface IFileSystem
     static string GetParent(string path) => Path.GetDirectoryName(path) ?? string.Empty;
 
     bool FileExists(string path);
+
     bool DirectoryExists(string path);
 
     /// <summary>
@@ -33,8 +34,11 @@ public interface IFileSystem
     Result Touch(string path);
 
     Result CreateDirectory(string path);
+
     Result<string[]> EnumerateFiles(string path, string searchPattern, bool recursive);
+
     Result<string[]> EnumerateDirectories(string path);
+
     Result<string[]> ReadLines(string path);
 
     Result<byte[]> ReadBytes(string path);
