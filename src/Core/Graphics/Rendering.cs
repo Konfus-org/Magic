@@ -982,11 +982,10 @@ internal sealed class Rendering : IHookIntoDomainLoading
         public ViewMatrices GetMatrices(Size size, Vector2 jitter)
         {
             // The camera looks along its +Z, without scale.
-            Matrix4x4 worldFromCamera =
+            Matrix4x4 worldFromView =
                 Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(Transform.Rotation))
                 * Matrix4x4.CreateTranslation(Transform.Position);
-            Matrix4x4.Invert(worldFromCamera, out Matrix4x4 viewFromWorld);
-            Matrix4x4.Invert(viewFromWorld, out Matrix4x4 worldFromView);
+            Matrix4x4.Invert(worldFromView, out Matrix4x4 viewFromWorld);
 
             float fieldOfViewRadians = Camera.FieldOfView * (MathF.PI / 180);
             Matrix4x4 clipFromView = ViewMatrices.CreatePerspectiveInfiniteReverse(
