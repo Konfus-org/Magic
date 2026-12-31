@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Magic.Debugging;
 using Magic.Ecs;
@@ -19,7 +18,6 @@ using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Threading;
-using Magic.Utils;
 using Magic.Worlds;
 using RendererComponent = Magic.Ecs.Components.Renderer;
 
@@ -55,10 +53,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     private readonly Assets _assets;
 
-    private readonly IFileSystem _files;
-
-    private readonly EventCoordinator _events;
-
     private readonly World _world;
 
     private readonly FrameHandoff _frames;
@@ -74,6 +68,8 @@ internal sealed class Rendering : IHookIntoDomainLoading
     private readonly Log _log;
 
     private readonly FailureBanner _banner;
+
+    private readonly Screenshots _screenshots;
 
     private readonly RendererPublisher _publisher = new();
 
@@ -103,28 +99,10 @@ internal sealed class Rendering : IHookIntoDomainLoading
     // The shaders that encode the picture of a view into its output.
     private readonly DrawShaders _output;
 
-    private readonly List<string> _screenshots = [];
-
-    // The screenshots asked for on the game thread, which no frame may lose.
-    private readonly Channel<string> _asked = Channel.CreateUnbounded<string>(
-        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
-    );
-
     // The ids of the assets whose files changed, told on the game thread, which the GPU loads again.
     private readonly Channel<ulong> _changed = Channel.CreateUnbounded<ulong>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
-
-    // What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
-    // the window, for the screenshots. The light is the picture after a gem that resolves it, before the post effects:
-    // what the viewer sees. Without a gem that resolves it, it is the lit picture.
-    private readonly List<(GpuTexture Light, GpuTexture Output, Rectangle Section)> _windowViews = [];
-
-    // The size of the picture that the sections of _windowViews are parts of.
-    private Size _windowSize;
-
-    // What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
-    private float _exposure;
 
     private float _coverOpacity;
 
@@ -152,8 +130,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
     )
     {
         _assets = assets;
-        _files = files;
-        _events = events;
         _world = world;
         _frames = frames;
         _loadCover = cover;
@@ -171,6 +147,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
+        _screenshots = new Screenshots(files, events, gpu, _cover, log);
     }
 
     /// <summary>
@@ -239,19 +216,30 @@ internal sealed class Rendering : IHookIntoDomainLoading
     public void RenderStart(in RenderFrame _, RenderGraph graph, in GpuWorld world)
     {
         _sun = world.Sun;
-        while (_asked.Reader.TryRead(out string? path))
-        {
-            _screenshots.Add(path);
-        }
-
+        _screenshots.Start();
         _coverOpacity = world.Frame.CoverOpacity;
-        _windowViews.Clear();
         _window = _gpu.WindowTarget;
         if (_window.IsNone)
             return;
 
-        FillBlack(graph, _window, RenderStage.Prepare);
+        FillBlack(graph, _cover, _window, RenderStage.Prepare);
     }
+
+    // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
+    // clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
+    internal static void FillBlack(RenderGraph graph, DrawShaders cover, GpuTexture texture, RenderStage stage) =>
+        graph
+            .Draw(
+                "Clear window",
+                cover,
+                new GpuRenderTargets
+                {
+                    Color = new GpuTarget { Texture = texture, Load = TargetLoad.Clear },
+                },
+                default,
+                stage
+            )
+            .DrawTriangle(Rectangle.Empty);
 
     /// <summary>
     /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
@@ -263,7 +251,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            _asked.Writer.TryWrite(asked.Path);
+            _screenshots.Ask(asked.Path);
         }
 
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
@@ -473,16 +461,14 @@ internal sealed class Rendering : IHookIntoDomainLoading
             .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
         if (view.RenderTexture.IsNone)
         {
-            _windowViews.Add((light, into, view.Section));
-            _windowSize = input.Views.Window;
-            _exposure = view.Exposure;
+            _screenshots.Add(light, into, view.Section, input.Views.Window, view.Exposure);
             if (!_window.IsNone)
             {
                 TextureDescription window = _gpu.GetDescription(_window);
                 graph.Blit(
                     into,
                     _window,
-                    FitInWindow(view.Section, _windowSize, new Size(window.Width, window.Height)),
+                    FitInWindow(view.Section, input.Views.Window, new Size(window.Width, window.Height)),
                     input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
                     RenderStage.Output
                 );
@@ -495,11 +481,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// </summary>
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
-        SaveScreenshots(frame, graph);
-
-        // The pictures of this frame may be transient textures, which no later frame can read, also when a later
-        // frame does not prepare.
-        _windowViews.Clear();
+        _screenshots.Save(frame, graph, _window);
         if (!_window.IsNone && _coverOpacity > 0)
         {
             // The cover is an off-white while the light that lights the world is a sun or a light alone above the
@@ -546,30 +528,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
         return array.AsMemory(0, list.Count);
     }
 
-    // The half floats of pixels as a PFM: its header, then each row's red, green and blue as
-    // 32-bit floats, from the bottom row up.
-    private static byte[] ToPfm(ReadOnlyMemory<byte> pixels, int width, int height, float exposure)
-    {
-        byte[] header = System.Text.Encoding.ASCII.GetBytes($"PF\n{width} {height}\n-1.0\n");
-        byte[] file = new byte[header.Length + (width * height * 12)];
-        header.CopyTo(file, 0);
-        ReadOnlySpan<Half> halves = MemoryMarshal.Cast<byte, Half>(pixels.Span);
-        Span<float> floats = MemoryMarshal.Cast<byte, float>(file.AsSpan(header.Length));
-        for (int y = 0; y < height; y++)
-        {
-            ReadOnlySpan<Half> from = halves.Slice((height - 1 - y) * width * 4, width * 4);
-            Span<float> into = floats.Slice(y * width * 3, width * 3);
-            for (int x = 0; x < width; x++)
-            {
-                into[x * 3] = (float)from[x * 4] / exposure;
-                into[(x * 3) + 1] = (float)from[(x * 4) + 1] / exposure;
-                into[(x * 3) + 2] = (float)from[(x * 4) + 2] / exposure;
-            }
-        }
-
-        return file;
-    }
-
     // Where section of a picture of the size picture shows in a window of the
     // size window: the picture is as large as fits with its shape, in the middle of the window.
     private static Rectangle FitInWindow(Rectangle section, Size picture, Size window)
@@ -587,22 +545,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
             (int)MathF.Round(left + (section.Right * scale)),
             (int)MathF.Round(top + (section.Bottom * scale))
         );
-    }
-
-    // The texels of pixels, which are in format, as opaque RGBA.
-    private static byte[] ToOpaqueRgba(ReadOnlyMemory<byte> pixels, GpuFormat format)
-    {
-        bool isBgra = format is GpuFormat.B8G8R8A8Srgb or GpuFormat.B8G8R8A8Unorm;
-        byte[] rgba = pixels.ToArray();
-        for (int i = 0; i < rgba.Length; i += 4)
-        {
-            if (isBgra)
-                (rgba[i], rgba[i + 2]) = (rgba[i + 2], rgba[i]);
-
-            rgba[i + 3] = byte.MaxValue;
-        }
-
-        return rgba;
     }
 
     // A buffer of rows, which holds at least one row.
@@ -844,127 +786,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
             _histories[i] = default;
             _gpu.Flush(i);
         }
-    }
-
-    // Copies the window for each screenshot asked for, and writes it once the GPU is done. An HDR screenshot, and one
-    // without a window, puts the views of the window together itself. A screenshot that the frame cannot take goes
-    // behind the others, so a later frame tries it again and it holds none of them up.
-    private void SaveScreenshots(in RenderFrame frame, RenderGraph graph)
-    {
-        if (_screenshots.Count == 0)
-            return;
-
-        string path = _screenshots[0];
-        _screenshots.RemoveAt(0);
-        bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
-        GpuTexture shot = isHdr || _window.IsNone ? ComposeWindow(frame, graph, isHdr) : _window;
-        if (shot.IsNone)
-        {
-            _screenshots.Add(path);
-
-            return;
-        }
-
-        TextureDescription description = _gpu.GetDescription(shot);
-        int texelBytes = isHdr ? 8 : 4;
-        GpuBuffer readback = graph.GetBuffer(
-            frame,
-            new BufferDescription(
-                isHdr ? CoreResources.HdrScreenshot : CoreResources.Screenshot,
-                (long)description.Width * description.Height * texelBytes,
-                BufferUsages.Readback
-            )
-        );
-        if (frame.LacksResource)
-        {
-            _screenshots.Add(path);
-
-            return;
-        }
-
-        graph.ReadBack(shot, readback, RenderStage.Cover);
-        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget(_log);
-    }
-
-    // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
-    // clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
-    private void FillBlack(RenderGraph graph, GpuTexture texture, RenderStage stage) =>
-        graph
-            .Draw(
-                "Clear window",
-                _cover,
-                new GpuRenderTargets
-                {
-                    Color = new GpuTarget { Texture = texture, Load = TargetLoad.Clear },
-                },
-                default,
-                stage
-            )
-            .DrawTriangle(Rectangle.Empty);
-
-    // Puts the light of each view of the window, or its output, in its section of one picture, as the window shows
-    // them. A section that no view draws is black.
-    // Returns: The picture, or none when no view draws into the window or it was not made.
-    private GpuTexture ComposeWindow(in RenderFrame frame, RenderGraph graph, bool isHdr)
-    {
-        if (_windowViews.Count == 0)
-            return GpuTexture.None;
-
-        GpuTexture composed = graph.GetTransientTexture(
-            frame,
-            new TextureDescription(
-                isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,
-                _windowSize.Width,
-                _windowSize.Height,
-                isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,
-                TextureUsages.ColorTarget | TextureUsages.CopySource | TextureUsages.CopyDestination
-            )
-        );
-        if (frame.LacksResource)
-            return GpuTexture.None;
-
-        FillBlack(graph, composed, RenderStage.Cover);
-        foreach ((GpuTexture light, GpuTexture output, Rectangle section) in _windowViews)
-        {
-            graph.Blit(isHdr ? light : output, composed, section, TextureFilter.Linear, RenderStage.Cover);
-        }
-
-        return composed;
-    }
-
-    // Writes what was read back to path once the GPU is done with it. An HDR screenshot is a PFM
-    // of the light before the exposure. Another is a PNG of the picture, opaque as the window shows it.
-    private async Task SaveAsync(GpuBuffer readback, string path, TextureDescription shot, bool isHdr, float exposure)
-    {
-        Result<ReadOnlyMemory<byte>> pixels = await _gpu.ReadBackAsync(
-                readback,
-                0,
-                shot.Width * shot.Height * (isHdr ? 8 : 4),
-                CancellationToken.None
-            )
-            .ConfigureAwait(false);
-        if (!pixels.Ok)
-        {
-            FailScreenshot(path, pixels.Error);
-
-            return;
-        }
-
-        byte[] file = isHdr
-            ? ToPfm(pixels.Value, shot.Width, shot.Height, exposure)
-            : Png.Encode(ToOpaqueRgba(pixels.Value, shot.Format), shot.Width, shot.Height);
-        Result written = await _files.WriteBytesAsync(path, file, CancellationToken.None).ConfigureAwait(false);
-        if (written.Ok)
-            _events.Publish(new ScreenshotSaved(path));
-        else
-            FailScreenshot(path, written.Error);
-    }
-
-    // Says in the log and to the part that asked why the screenshot at path is not there. Any thread.
-    private void FailScreenshot(string path, string error)
-    {
-        _log.Error($"The screenshot {path} was not saved: {error}");
-        _events.Publish(new ScreenshotFailed(path, error));
     }
 
     // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
