@@ -17,7 +17,7 @@ namespace Magic.Graphics.Output;
 /// Saves the screenshots that were asked for: the window as a PNG, or the light of its views as a PFM.
 /// </summary>
 /// <remarks>
-/// Each frame saves one screenshot at most. Render thread, but for <see cref="Ask"/>.
+/// Each frame saves one screenshot at most. Render thread, but for <see cref="Capture"/>.
 /// </remarks>
 internal sealed class Screenshots
 {
@@ -32,13 +32,11 @@ internal sealed class Screenshots
 
     private readonly Log _log;
 
-    // The screenshots asked for on the game thread, which no frame may lose.
+    // The paths of the screenshots that wait for a frame to take them, the oldest first. Another thread asks, and
+    // no frame may lose an ask.
     private readonly Channel<string> _asked = Channel.CreateUnbounded<string>(
-        new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
+        new UnboundedChannelOptions { SingleReader = true }
     );
-
-    // The paths of the screenshots that wait for a frame to take them, the oldest first.
-    private readonly List<string> _waiting = [];
 
     // What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
     // the window. The light is the picture after a gem that resolves it, before the post effects: what the viewer
@@ -50,6 +48,9 @@ internal sealed class Screenshots
 
     // What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
     private float _exposure;
+
+    // The frame that _views are of, as GpuResources.Frame counts it.
+    private ulong _frame;
 
     internal Screenshots(IFileSystem files, EventCoordinator events, GpuResources gpu, DrawShaders black, Log log)
     {
@@ -64,29 +65,27 @@ internal sealed class Screenshots
     /// Asks for a screenshot at <paramref name="path"/>, which a later frame saves.
     /// </summary>
     /// <remarks>
-    /// Game thread.
+    /// Any thread.
     /// </remarks>
-    internal void Ask(string path) => _asked.Writer.TryWrite(path);
-
-    /// <summary>
-    /// The start of the frame: takes the screenshots that were asked for, and forgets the views of the frame before.
-    /// </summary>
-    internal void Start()
-    {
-        while (_asked.Reader.TryRead(out string? path))
-        {
-            _waiting.Add(path);
-        }
-
-        _views.Clear();
-    }
+    internal void Capture(string path) => _asked.Writer.TryWrite(path);
 
     /// <summary>
     /// Adds a view that this frame shows in the window: its light, its output, and its section of a picture of the
     /// size <paramref name="windowSize"/>.
     /// </summary>
-    internal void Add(GpuTexture light, GpuTexture output, Rectangle section, Size windowSize, float exposure)
+    internal void AppendToCapture(
+        GpuTexture light,
+        GpuTexture output,
+        Rectangle section,
+        Size windowSize,
+        float exposure
+    )
     {
+        // The views of a frame that did not end are gone with it: its pictures may be transient textures.
+        if (_frame != _gpu.Frame)
+            _views.Clear();
+
+        _frame = _gpu.Frame;
         _views.Add((light, output, section));
         _windowSize = windowSize;
         _exposure = exposure;
@@ -100,18 +99,12 @@ internal sealed class Screenshots
     /// An HDR screenshot, and one without a window, puts the views of the window together itself. A screenshot that
     /// the frame cannot take goes behind the others, so a later frame tries it again and it holds none of them up.
     /// </remarks>
-    internal void Save(in RenderFrame frame, RenderGraph graph, GpuTexture window)
+    internal void FinalizeCapture(in RenderFrame frame, RenderGraph graph, GpuTexture window)
     {
-        if (_waiting.Count > 0)
-        {
-            string path = _waiting[0];
-            _waiting.RemoveAt(0);
-            if (!TrySave(frame, graph, window, path))
-                _waiting.Add(path);
-        }
+        if (_asked.Reader.TryRead(out string? path) && !TrySave(frame, graph, window, path))
+            _asked.Writer.TryWrite(path);
 
-        // The pictures of this frame may be transient textures, which no later frame can read, also when a later
-        // frame does not prepare.
+        // The pictures of this frame may be transient textures, which no later frame can read.
         _views.Clear();
     }
 

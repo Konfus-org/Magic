@@ -211,12 +211,11 @@ internal sealed class Rendering : IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// The start of the frame: takes the screenshots and the cover, and fills the window with black.
+    /// The start of the frame: takes the cover, and fills the window with black.
     /// </summary>
     public void RenderStart(in RenderFrame _, RenderGraph graph, in GpuWorld world)
     {
         _sun = world.Sun;
-        _screenshots.Start();
         _coverOpacity = world.Frame.CoverOpacity;
         _window = _gpu.WindowTarget;
         if (_window.IsNone)
@@ -251,7 +250,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            _screenshots.Ask(asked.Path);
+            _screenshots.Capture(asked.Path);
         }
 
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
@@ -461,7 +460,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
             .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
         if (view.RenderTexture.IsNone)
         {
-            _screenshots.Add(light, into, view.Section, input.Views.Window, view.Exposure);
+            _screenshots.AppendToCapture(light, into, view.Section, input.Views.Window, view.Exposure);
             if (!_window.IsNone)
             {
                 TextureDescription window = _gpu.GetDescription(_window);
@@ -481,7 +480,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// </summary>
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
-        _screenshots.Save(frame, graph, _window);
+        _screenshots.FinalizeCapture(frame, graph, _window);
         if (!_window.IsNone && _coverOpacity > 0)
         {
             // The cover is an off-white while the light that lights the world is a sun or a light alone above the
