@@ -123,6 +123,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         GpuTextures textures,
         GpuMaterials materials,
         GpuFailures failures,
+        DebugViews debugViews,
         ViewSettings settings,
         UpscalingSettings upscaling,
         OutputSettings output,
@@ -147,7 +148,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
-        _screenshots = new Screenshots(files, events, gpu, _cover, log);
+        _screenshots = new Screenshots(files, events, gpu, debugViews, _cover, log);
     }
 
     /// <summary>
@@ -250,7 +251,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            _screenshots.Capture(asked.Path);
+            _screenshots.Capture(asked.Path, asked.View);
         }
 
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())

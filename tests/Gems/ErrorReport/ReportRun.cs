@@ -29,9 +29,6 @@ internal sealed class ReportRun : Disposable
 
     private readonly CliRun _cli;
 
-    // The view that showed in the frame before, which the renderer still draws: null before the first frame.
-    private string? _drawnView;
-
     public ReportRun(ImmutableArray<TestAsset> assets = default, bool hasUI = true, string? logPath = null)
     {
         _cli = new CliRun(assets.IsDefault ? [] : assets, Scene.Register, Register);
@@ -71,7 +68,6 @@ internal sealed class ReportRun : Disposable
                     Input,
                     services.Get<Log>()
                 ))
-                .Update(static services => services.Get<ErrorReportWriter>().Update)
                 .Update(static services => services.Get<ReportWindow>().Update)
                 .Update(_ => Draw)
                 .Command(static services => services.Get<ReportWindow>().CreateCommand());
@@ -170,10 +166,8 @@ internal sealed class ReportRun : Disposable
 
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            Run.Files.WriteText(asked.Path, _drawnView ?? DebugViews.Shown);
+            Run.Files.WriteText(asked.Path, asked.View ?? DebugViews.Shown);
         }
-
-        _drawnView = DebugViews.Shown;
 
         if (Run.Time.HasTimer)
             Run.Time.Advance(TimeSpan.FromMilliseconds(50));

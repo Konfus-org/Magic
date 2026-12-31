@@ -72,12 +72,21 @@ public sealed class DebugViews
     }
 
     /// <summary>
-    /// The view that shows, for the frame that starts; null for the finished picture.
+    /// The key of the view that a screenshot asked for, which the frames draw in place of the view that shows; null
+    /// while no screenshot asks for a view.
     /// </summary>
     /// <remarks>
     /// Render thread.
     /// </remarks>
-    internal DebugView? ShownView => _shown;
+    internal string? Captured { get; set; }
+
+    /// <summary>
+    /// The view that the frame that starts draws; null for the finished picture.
+    /// </summary>
+    /// <remarks>
+    /// Render thread.
+    /// </remarks>
+    internal DebugView? DrawnView => Captured is { } key ? Find(key) : _shown;
 
     /// <summary>
     /// Adds the debug views that a gem gives, until the subscription is disposed when the gem ends.

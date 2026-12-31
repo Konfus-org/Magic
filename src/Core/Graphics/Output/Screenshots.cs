@@ -17,7 +17,8 @@ namespace Magic.Graphics.Output;
 /// Saves the screenshots that were asked for: the window as a PNG, or the light of its views as a PFM.
 /// </summary>
 /// <remarks>
-/// Each frame saves one screenshot at most. Render thread, but for <see cref="Capture"/>.
+/// Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
+/// that view. Render thread, but for <see cref="Capture"/>.
 /// </remarks>
 internal sealed class Screenshots
 {
@@ -27,6 +28,8 @@ internal sealed class Screenshots
 
     private readonly GpuResources _gpu;
 
+    private readonly DebugViews _debugViews;
+
     // The shaders that fill a picture with black, behind its views.
     private readonly DrawShaders _black;
 
@@ -34,7 +37,7 @@ internal sealed class Screenshots
 
     // The paths of the screenshots that wait for a frame to take them, the oldest first. Another thread asks, and
     // no frame may lose an ask.
-    private readonly Channel<string> _asked = Channel.CreateUnbounded<string>(
+    private readonly Channel<(string Path, string? View)> _asked = Channel.CreateUnbounded<(string, string?)>(
         new UnboundedChannelOptions { SingleReader = true }
     );
 
@@ -52,22 +55,31 @@ internal sealed class Screenshots
     // The frame that _views are of, as GpuResources.Frame counts it.
     private ulong _frame;
 
-    internal Screenshots(IFileSystem files, EventCoordinator events, GpuResources gpu, DrawShaders black, Log log)
+    internal Screenshots(
+        IFileSystem files,
+        EventCoordinator events,
+        GpuResources gpu,
+        DebugViews debugViews,
+        DrawShaders black,
+        Log log
+    )
     {
         _files = files;
         _events = events;
         _gpu = gpu;
+        _debugViews = debugViews;
         _black = black;
         _log = log;
     }
 
     /// <summary>
-    /// Asks for a screenshot at <paramref name="path"/>, which a later frame saves.
+    /// Asks for a screenshot at <paramref name="path"/>, which a later frame saves. That frame draws the debug view
+    /// with the key <paramref name="view"/>, or the view that shows when there is none.
     /// </summary>
     /// <remarks>
     /// Any thread.
     /// </remarks>
-    internal void Capture(string path) => _asked.Writer.TryWrite(path);
+    internal void Capture(string path, string? view = null) => _asked.Writer.TryWrite((path, view));
 
     /// <summary>
     /// Adds a view that this frame shows in the window: its light, its output, and its section of a picture of the
@@ -101,8 +113,13 @@ internal sealed class Screenshots
     /// </remarks>
     internal void FinalizeCapture(in RenderFrame frame, RenderGraph graph, GpuTexture window)
     {
-        if (_asked.Reader.TryRead(out string? path) && !TrySave(frame, graph, window, path))
-            _asked.Writer.TryWrite(path);
+        // The frame drew the view of the oldest screenshot when the frame before said so.
+        bool isDrawn =
+            _asked.Reader.TryPeek(out (string Path, string? View) asked) && asked.View == _debugViews.Captured;
+        if (isDrawn && _asked.Reader.TryRead(out asked) && !TrySave(frame, graph, window, asked.Path))
+            _asked.Writer.TryWrite(asked);
+
+        _debugViews.Captured = _asked.Reader.TryPeek(out (string Path, string? View) next) ? next.View : null;
 
         // The pictures of this frame may be transient textures, which no later frame can read.
         _views.Clear();

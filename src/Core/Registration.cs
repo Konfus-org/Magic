@@ -277,6 +277,7 @@ internal static class Registration
                 services.Get<GpuTextures>(),
                 services.Get<GpuMaterials>(),
                 services.Get<GpuFailures>(),
+                services.Get<DebugViews>(),
                 services.Get<ViewSettings>(),
                 services.Get<UpscalingSettings>(),
                 services.Get<OutputSettings>(),
