@@ -68,8 +68,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     private readonly FailureBanner _banner;
 
-    private readonly Screenshots _screenshots;
-
     private readonly RendererPublisher _publisher = new();
 
     private DrawBatch[] _batchArray = [];
@@ -107,6 +105,9 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     private GpuTexture _window;
 
+    // Whether this frame shows the picture that the window keeps, and not its views.
+    private bool _isWindowHeld;
+
     // The light that lights the world in this frame, as Core's world step picked it, for the color of the cover.
     private Sun? _sun;
 
@@ -120,7 +121,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
         GpuTextures textures,
         GpuMaterials materials,
         GpuFailures failures,
-        Screenshots screenshots,
         ViewSettings settings,
         UpscalingSettings upscaling,
         OutputSettings output,
@@ -145,7 +145,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
-        _screenshots = screenshots;
     }
 
     /// <summary>
@@ -209,17 +208,21 @@ internal sealed class Rendering : IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// The start of the frame: takes the cover, and fills the window with black.
+    /// The start of the frame: takes the cover, and fills the window with black, or with the picture that it keeps.
     /// </summary>
-    public void RenderStart(in RenderFrame _, RenderGraph graph, in GpuWorld world)
+    public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _sun = world.Sun;
         _coverOpacity = world.Frame.CoverOpacity;
         _window = _gpu.WindowTarget;
+        _isWindowHeld = graph.IsWindowHeld;
         if (_window.IsNone)
             return;
 
-        FillBlack(graph, _cover, _window, RenderStage.Prepare);
+        if (_isWindowHeld && GetHeldWindow(frame, graph) is { IsNone: false } held)
+            graph.Blit(held, _window, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Prepare);
+        else
+            FillBlack(graph, _cover, _window, RenderStage.Prepare);
     }
 
     // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
@@ -246,11 +249,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// </remarks>
     internal void Publish(in Frame frame)
     {
-        foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
-        {
-            _screenshots.Capture(asked.Path, asked.View);
-        }
-
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
         {
             _changed.Writer.TryWrite(changed.Id);
@@ -386,12 +384,15 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
     /// shows the view's depth.
     /// </remarks>
-    internal void RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
+    /// <returns>
+    /// What the view shows in the window, or null for a view that the window does not show.
+    /// </returns>
+    internal ShownView? RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
         // The gem that asked for a capture view takes its picture: nothing shows it.
         if (view.CaptureOf is not null)
-            return;
+            return null;
 
         // The light of the picture before the post effects, which an HDR screenshot saves.
         GpuTexture light = input.Picture.Hdr;
@@ -441,7 +442,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
         GpuBuffer constants = graph.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
         if (frame.LacksResource)
-            return;
+            return null;
 
         graph
             .Draw(
@@ -456,29 +457,34 @@ internal sealed class Rendering : IHookIntoDomainLoading
             )
             .Reads(picture, constants)
             .DrawTriangle(new Rectangle(Point.Empty, view.OutputSize));
-        if (view.RenderTexture.IsNone)
+        if (!view.RenderTexture.IsNone)
+            return null;
+
+        if (!_window.IsNone && !_isWindowHeld)
         {
-            _screenshots.AppendToCapture(light, into, view.Section, input.Views.Window, view.Exposure);
-            if (!_window.IsNone && !_screenshots.HoldsWindow)
-            {
-                TextureDescription window = _gpu.GetDescription(_window);
-                graph.Blit(
-                    into,
-                    _window,
-                    FitInWindow(view.Section, input.Views.Window, new Size(window.Width, window.Height)),
-                    input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
-                    RenderStage.Output
-                );
-            }
+            TextureDescription window = _gpu.GetDescription(_window);
+            graph.Blit(
+                into,
+                _window,
+                FitInWindow(view.Section, input.Views.Window, new Size(window.Width, window.Height)),
+                input.Views.Filter == UpscalingFilter.Nearest ? TextureFilter.Nearest : TextureFilter.Linear,
+                RenderStage.Output
+            );
         }
+
+        return new ShownView(light, into, view.Section, input.Views.Window, view.Exposure);
     }
 
     /// <summary>
-    /// The end of the frame: the screenshots, the cover of a load and the frame's failures, over the window.
+    /// The end of the frame: the cover of a load and the frame's failures, over the window.
     /// </summary>
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
-        _screenshots.FinalizeCapture(frame, _window);
+        // The last frame before a hold keeps its views, before the cover and the overlays draw over them.
+        bool isHoldStart = graph.IsWindowHeld && !_isWindowHeld && !_window.IsNone;
+        if (isHoldStart && GetHeldWindow(frame, graph) is { IsNone: false } held)
+            graph.Blit(_window, held, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Output);
+
         if (!_window.IsNone && _coverOpacity > 0)
         {
             // The cover is an off-white while the light that lights the world is a sun or a light alone above the
@@ -556,6 +562,25 @@ internal sealed class Rendering : IHookIntoDomainLoading
             frame,
             BufferDescription.CreateGrowing(handle, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
         );
+
+    // The picture that a held window keeps: a copy of the window, of its size.
+    private GpuTexture GetHeldWindow(in RenderFrame frame, RenderGraph graph)
+    {
+        TextureDescription window = _gpu.GetDescription(_window);
+
+        return graph
+            .GetKept(
+                frame,
+                new TextureDescription(
+                    CoreResources.HeldWindow,
+                    window.Width,
+                    window.Height,
+                    window.Format,
+                    TextureUsages.CopySource | TextureUsages.CopyDestination
+                )
+            )
+            .Resource;
+    }
 
     async Task IHookIntoDomainLoading.OnDomainLoadingAsync(
         ImmutableArray<ImmutableArray<IComponent>> entities,
@@ -854,3 +879,19 @@ internal readonly record struct ViewInputs(RenderViews Views, GpuWorld World, Te
 /// What the output's show takes for one view: the frame's views, the view and its picture.
 /// </summary>
 internal readonly record struct ShowInputs(RenderViews Views, RenderView View, Picture Picture);
+
+/// <summary>
+/// What one view shows in the window: its light, its output, and its section of a picture of the size
+/// <paramref name="WindowSize"/>.
+/// </summary>
+/// <remarks>
+/// The light is the picture after a gem that resolves it, before the post effects: what the viewer sees. Without a
+/// gem that resolves it, it is the lit picture. It is multiplied by <paramref name="Exposure"/>.
+/// </remarks>
+internal readonly record struct ShownView(
+    GpuTexture Light,
+    GpuTexture Output,
+    Rectangle Section,
+    Size WindowSize,
+    float Exposure
+);

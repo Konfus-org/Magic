@@ -283,7 +283,6 @@ internal static class Registration
                 services.Get<GpuTextures>(),
                 services.Get<GpuMaterials>(),
                 services.Get<GpuFailures>(),
-                services.Get<Screenshots>(),
                 services.Get<ViewSettings>(),
                 services.Get<UpscalingSettings>(),
                 services.Get<OutputSettings>(),
@@ -291,6 +290,10 @@ internal static class Registration
             ))
             // The world goes to the render thread after the late hooks of the gems, which are made before this one.
             .LateUpdate(static services => services.Get<Rendering>().Publish)
+            // The screenshots come before the end of the frame, which starts the hold of the window that they ask for.
+            .LateUpdate(static services => services.Get<Screenshots>().CaptureAsked)
+            .Render<Screenshots, ShownView>(static part => part.AppendToCapture)
+            .Render<Screenshots>(static part => part.FinalizeCapture)
             .Render<Rendering>(static part => part.RenderEnd)
             .Render<Rendering, GpuWorld>(static part => part.RenderWorld)
             .Render<Rendering, ViewsInputs, RenderViews>(
@@ -302,7 +305,7 @@ internal static class Registration
                 static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
             )
             .Render<Rendering, GpuWorld>(static part => part.RenderStart)
-            .Render<Rendering, ShowInputs>(
+            .Render<Rendering, ShowInputs, ShownView>(
                 static part => part.RenderShow,
                 static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )

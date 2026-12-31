@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Magic.Debugging;
@@ -10,6 +9,7 @@ using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
+using Magic.Worlds;
 
 namespace Magic.Graphics.Output;
 
@@ -18,8 +18,8 @@ namespace Magic.Graphics.Output;
 /// </summary>
 /// <remarks>
 /// Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
-/// that view. The window does not show that frame: it holds the picture of the frame before. Render thread, but for
-/// <see cref="Capture"/>.
+/// that view. The window is held for that frame, so it keeps the picture of the frame before. Render thread, but for
+/// <see cref="Capture"/> and <see cref="CaptureAsked"/>.
 /// </remarks>
 internal sealed class Screenshots
 {
@@ -42,16 +42,8 @@ internal sealed class Screenshots
         new UnboundedChannelOptions { SingleReader = true }
     );
 
-    // What this frame shows in the window, in the order that it draws: each view's light, its output and its part of
-    // the window. The light is the picture after a gem that resolves it, before the post effects: what the viewer
-    // sees. Without a gem that resolves it, it is the lit picture.
-    private readonly List<(GpuTexture Light, GpuTexture Output, Rectangle Section)> _views = [];
-
-    // The size of the picture that the sections of _views are parts of.
-    private Size _windowSize;
-
-    // What the light of each view of the window is multiplied by, which an HDR screenshot takes out again.
-    private float _exposure;
+    // What this frame shows in the window, in the order that it draws.
+    private readonly List<ShownView> _views = [];
 
     // The frame that _views are of, as GpuResources.Frame counts it.
     private ulong _frame;
@@ -78,11 +70,6 @@ internal sealed class Screenshots
     }
 
     /// <summary>
-    /// Whether the frame that records draws a debug view for a screenshot, so that the window does not show its views.
-    /// </summary>
-    internal bool HoldsWindow => _viewKey is not null;
-
-    /// <summary>
     /// The debug view that the frame that starts draws: the one that the oldest screenshot asks for, else the one
     /// that shows. Null for the finished picture.
     /// </summary>
@@ -98,49 +85,53 @@ internal sealed class Screenshots
     internal void Capture(string path, string? view = null) => _asked.Writer.TryWrite((path, view));
 
     /// <summary>
-    /// Adds a view that this frame shows in the window: its light, its output, and its section of a picture of the
-    /// size <paramref name="windowSize"/>.
+    /// Asks for each screenshot that an event of <paramref name="frame"/> requests.
     /// </summary>
-    internal void AppendToCapture(
-        GpuTexture light,
-        GpuTexture output,
-        Rectangle section,
-        Size windowSize,
-        float exposure
-    )
+    /// <remarks>
+    /// Game thread.
+    /// </remarks>
+    internal void CaptureAsked(in Frame frame)
+    {
+        foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
+        {
+            Capture(asked.Path, asked.View);
+        }
+    }
+
+    /// <summary>
+    /// Adds a view that this frame shows in the window.
+    /// </summary>
+    internal void AppendToCapture(in RenderFrame _, RenderGraph graph, in ShownView view)
     {
         // The views of a frame that did not end are gone with it: its pictures may be transient textures.
-        ulong frame = _graph.Gpu?.Frame ?? 0;
+        ulong frame = graph.Gpu?.Frame ?? 0;
         if (_frame != frame)
             _views.Clear();
 
         _frame = frame;
-        _views.Add((light, output, section));
-        _windowSize = windowSize;
-        _exposure = exposure;
+        _views.Add(view);
     }
 
     /// <summary>
-    /// The end of the frame: copies <paramref name="window"/> for the screenshot that waits the longest, and writes it
-    /// once the GPU is done.
+    /// The end of the frame: copies the window for the screenshot that waits the longest, and writes it once the GPU
+    /// is done.
     /// </summary>
     /// <remarks>
     /// An HDR screenshot, and one without a window, puts the views of the window together itself. A screenshot that
     /// the frame cannot take goes behind the others, so a later frame tries it again and it holds none of them up.
     /// </remarks>
-    internal void FinalizeCapture(in RenderFrame frame, GpuTexture window)
+    internal void FinalizeCapture(in RenderFrame frame, RenderGraph _)
     {
-        // The frame drew the view of the oldest screenshot when the frame before said so. The window does not show
-        // such a frame, so its screenshot is put together from the views.
-        bool isHeld = HoldsWindow;
-        GpuTexture shown = isHeld ? GpuTexture.None : window;
+        // The frame drew the view of the oldest screenshot when the frame before said so. A held window does not
+        // show the frame, so its screenshot is put together from the views.
+        GpuTexture window = _graph.IsWindowHeld ? GpuTexture.None : _graph.WindowTarget;
         bool isDrawn = _asked.Reader.TryPeek(out (string Path, string? View) asked) && asked.View == _viewKey;
-        if (isDrawn && _asked.Reader.TryRead(out asked) && !TrySave(frame, shown, asked.Path))
+        if (isDrawn && _asked.Reader.TryRead(out asked) && !TrySave(frame, window, asked.Path))
             _asked.Writer.TryWrite(asked);
 
+        // The window keeps its picture while the frame that comes draws a view that does not show.
         _viewKey = _asked.Reader.TryPeek(out (string Path, string? View) next) ? next.View : null;
-        if (!window.IsNone && (isHeld || HoldsWindow))
-            HoldWindow(frame, window, isHeld);
+        _graph.IsWindowHeld = _viewKey is not null;
 
         // The pictures of this frame may be transient textures, which no later frame can read.
         _views.Clear();
@@ -186,30 +177,6 @@ internal sealed class Screenshots
         return rgba;
     }
 
-    // Keeps the picture of the window across the frames that draw a view for a screenshot. The frame before them
-    // copies its window, and each of them shows that copy.
-    private void HoldWindow(in RenderFrame frame, GpuTexture window, bool isHeld)
-    {
-        TextureDescription description = _graph.GetDescription(window);
-        GpuTexture copy = _graph
-            .GetKept(
-                frame,
-                new TextureDescription(
-                    CoreResources.HeldWindow,
-                    description.Width,
-                    description.Height,
-                    description.Format,
-                    TextureUsages.CopySource | TextureUsages.CopyDestination
-                )
-            )
-            .Resource;
-        if (copy.IsNone)
-            return;
-
-        (GpuTexture from, GpuTexture to) = isHeld ? (copy, window) : (window, copy);
-        _graph.Blit(from, to, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Cover);
-    }
-
     private bool TrySave(in RenderFrame frame, GpuTexture window, string path)
     {
         bool isHdr = path.EndsWith(".pfm", StringComparison.OrdinalIgnoreCase);
@@ -231,7 +198,8 @@ internal sealed class Screenshots
             return false;
 
         _graph.ReadBack(shot, readback, RenderStage.Cover);
-        SaveAsync(readback, path, description, isHdr, _exposure).FireAndForget(_log);
+        // An HDR screenshot takes the exposure out of the light again.
+        SaveAsync(readback, path, description, isHdr, isHdr ? _views[^1].Exposure : 1).FireAndForget(_log);
 
         return true;
     }
@@ -248,8 +216,8 @@ internal sealed class Screenshots
             frame,
             new TextureDescription(
                 isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,
-                _windowSize.Width,
-                _windowSize.Height,
+                _views[0].WindowSize.Width,
+                _views[0].WindowSize.Height,
                 isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,
                 TextureUsages.ColorTarget | TextureUsages.CopySource | TextureUsages.CopyDestination
             )
@@ -258,9 +226,15 @@ internal sealed class Screenshots
             return GpuTexture.None;
 
         Rendering.FillBlack(_graph, _black, composed, RenderStage.Cover);
-        foreach ((GpuTexture light, GpuTexture output, Rectangle section) in _views)
+        foreach (ShownView view in _views)
         {
-            _graph.Blit(isHdr ? light : output, composed, section, TextureFilter.Linear, RenderStage.Cover);
+            _graph.Blit(
+                isHdr ? view.Light : view.Output,
+                composed,
+                view.Section,
+                TextureFilter.Linear,
+                RenderStage.Cover
+            );
         }
 
         return composed;

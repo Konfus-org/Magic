@@ -119,6 +119,10 @@ public sealed class RenderGraph
     /// </summary>
     public GpuTexture WindowTarget => Gpu?.WindowTarget ?? default;
 
+    // Whether the window keeps the picture that it shows, in place of the views of the frames that come. The frame
+    // that starts reads it, so a part sets it at the end of the frame before.
+    internal bool IsWindowHeld { get; set; }
+
     // The resources of the GPU, which the asks of the gems go to. Null while no gem provides the GPU.
     // It is set after the graph is made, as the two need each other: the asks go from here to the resources, and the
     // resources record their uploads here. The graph is there in each run, and is made before any gem.
