@@ -95,7 +95,7 @@ public sealed class Assets : Disposable
     private readonly TimeProvider _time;
 
     /// <summary>
-    /// Makes the assets with Magic's built-in folder and the asset types that Core registers; add the rest with
+    /// Makes the assets with Magic's built-in folder and the asset types that Core's registration gives; add the rest with
     /// <see cref="AddDirectory"/> and <see cref="RegisterTypes"/>.
     /// </summary>
     /// <remarks>
@@ -110,6 +110,7 @@ public sealed class Assets : Disposable
         EventCoordinator events,
         Metrics metrics,
         App app,
+        IEnumerable<Func<Assets, AssetType>> coreTypes,
         TimeProvider time,
         Log log
     )
@@ -126,7 +127,7 @@ public sealed class Assets : Disposable
         _log = log;
         _versions = Track(new SourceVersions(files, assetCache, time, log));
         AddDirectory(folders.Resources, BuiltInRoot);
-        Track(RegisterTypes(Registration.Core.Name, Registration.Core.Given.AssetTypes));
+        Track(RegisterTypes(Registration.CoreName, coreTypes));
     }
 
     /// <summary>

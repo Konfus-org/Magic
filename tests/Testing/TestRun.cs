@@ -93,12 +93,13 @@ public sealed class TestRun : Disposable
 
         foreach (string gem in project.Assets.Select(static asset => asset.Gem).OfType<string>().Distinct())
         {
-            _context.Gems.Add(CreateGem(gem, static _ => { }, gem));
+            _context.Gems.Add(() => CreateGem(gem, static _ => { }, gem));
         }
 
         foreach (Action<GemDescription> register in gems)
         {
-            _context.Gems.Add(CreateGem($"Gem{_context.Gems.Count + 1}", register));
+            string name = $"Gem{_context.Gems.Count + 1}";
+            _context.Gems.Add(() => CreateGem(name, register));
         }
 
         Project opened = new()
@@ -118,9 +119,9 @@ public sealed class TestRun : Disposable
         Track(_app.Services.Get<Debugging.Log>().Register(Logged));
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
-        _gems = _app.Start(_context.Gems);
+        _gems = _app.Start([.. _context.Gems.Select(static create => create())]);
         Track(_gems);
-        _hooks = new FrameHooks(_gems.Gems, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
+        _hooks = new FrameHooks(_gems.Started, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
         _renderSteps = Get<RenderSteps>();
         _graph = Get<RenderGraph>();
         _screenshots = Get<Screenshots>();
@@ -360,7 +361,7 @@ public sealed class TestRun : Disposable
     }
 
     // A gem as a run takes it. Its parts are what register gives, and resources is its folder of assets.
-    internal static RegisteredGem CreateGem(string name, Action<GemDescription> register, string? resources = null) =>
+    internal static LoadedGem CreateGem(string name, Action<GemDescription> register, string? resources = null) =>
         new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], resources);
 
     // Hands the frame to the thread that draws, which this thread is too. With no GPU, nothing is drawn.

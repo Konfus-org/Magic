@@ -125,7 +125,7 @@ public sealed class ScriptContainerJsonConverterTests
         return (
             sets,
             new JsonFormat(
-                Registration.Core.Given.Contexts,
+                Registration.CreateCore().Given.Contexts,
                 new HandleRecords(),
                 new ScriptContainerJsonConverter(sets)
             )

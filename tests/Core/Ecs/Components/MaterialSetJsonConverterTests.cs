@@ -92,7 +92,11 @@ public sealed class MaterialSetJsonConverterTests
 
         return (
             sets,
-            new JsonFormat(Registration.Core.Given.Contexts, new HandleRecords(), new MaterialSetJsonConverter(sets))
+            new JsonFormat(
+                Registration.CreateCore().Given.Contexts,
+                new HandleRecords(),
+                new MaterialSetJsonConverter(sets)
+            )
         );
     }
 }

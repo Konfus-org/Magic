@@ -110,7 +110,7 @@ public sealed class App : Disposable
 
         // The command line that the process starts with runs as the CLI runs a line: open and a project, with the
         // options that say how the process runs.
-        Track(_commands.Register(Registration.Core.Name, BuiltInCommands.CreateForApp(this)));
+        Track(_commands.Register(Registration.CoreName, BuiltInCommands.CreateForApp(this)));
         _log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         Result<string> answer = _commands.Run(commandLine);
         if (!answer.Ok)
@@ -340,7 +340,7 @@ public sealed class App : Disposable
 
     // Starts the gems of a run. Their registrations join the services first. Then each part is made, with the parts
     // of Core that the registrations of a gem go to.
-    internal StartedGems Start(IReadOnlyList<RegisteredGem> gems)
+    internal StartedGems Start(IReadOnlyList<LoadedGem> gems)
     {
         GemServices provided = new(gems, Services, _settings, this, _log);
         StartedGems started = new(
@@ -384,7 +384,7 @@ public sealed class App : Disposable
         EventCoordinator events = Services.Get<EventCoordinator>();
         FrameHandoff frames = Services.Get<FrameHandoff>();
         Metrics metrics = Services.Get<Metrics>();
-        FrameHooks gems = new(started.Gems, metrics, _time, _log);
+        FrameHooks gems = new(started.Started, metrics, _time, _log);
         RenderSteps steps = Services.Get<RenderSteps>();
         RenderGraph graph = Services.Get<RenderGraph>();
         Screenshots screenshots = Services.Get<Screenshots>();

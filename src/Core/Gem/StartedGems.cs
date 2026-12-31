@@ -39,7 +39,7 @@ internal sealed class StartedGems : IDisposable
     private readonly Log _log;
 
     // In the order that they were made.
-    private readonly List<StartedGem> _started = [];
+    private readonly List<LoadedGem> _started = [];
 
     // The gems are made in the order of the project. A part that another part takes is made before it.
     internal StartedGems(
@@ -75,9 +75,9 @@ internal sealed class StartedGems : IDisposable
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
         // constructor finds them. Core's own are there from the start.
-        foreach (StartedGem gem in provided.Gems)
+        foreach (LoadedGem gem in provided.Gems)
         {
-            if (gem.Registered.Resources is { } resources)
+            if (gem.Resources is { } resources)
                 assets.AddDirectory(resources, gem.Name);
 
             provided.EndWithRun(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
@@ -89,7 +89,7 @@ internal sealed class StartedGems : IDisposable
         using (assets.ExpectImporters())
         {
             CreateParts(provided.Core);
-            foreach (StartedGem gem in provided.Gems)
+            foreach (LoadedGem gem in provided.Gems)
             {
                 CreateParts(gem);
             }
@@ -122,10 +122,7 @@ internal sealed class StartedGems : IDisposable
     }
 
     // Each gem that the run started, in the order that the gems were made.
-    internal IEnumerable<RegisteredGem> Started => _started.Select(static gem => gem.Registered);
-
-    // The same gems with what each runs in a frame, for the frame hooks.
-    internal IReadOnlyList<StartedGem> Gems => _started;
+    internal IReadOnlyList<LoadedGem> Started => _started;
 
     internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; }
 
@@ -139,7 +136,7 @@ internal sealed class StartedGems : IDisposable
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
     )]
-    private void CreateParts(StartedGem gem)
+    private void CreateParts(LoadedGem gem)
     {
         GemDescription given = gem.Given;
         try
@@ -193,8 +190,7 @@ internal sealed class StartedGems : IDisposable
 
         _started.Add(gem);
 
-        RegisteredGem registered = gem.Registered;
-        string what = registered.Description.Length > 0 ? $": {registered.Description}" : ".";
-        _log.Info($"Started {gem.Name} {registered.Version.ToString(3)} by {registered.Author}{what}");
+        string what = gem.Description.Length > 0 ? $": {gem.Description}" : ".";
+        _log.Info($"Started {gem.Name} {gem.Version.ToString(3)} by {gem.Author}{what}");
     }
 }

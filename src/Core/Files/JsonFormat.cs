@@ -118,7 +118,7 @@ public sealed class JsonFormat
     /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the format that the
     /// services give.
     /// </remarks>
-    internal static JsonFormat Core { get; } = new(Registration.Core.Given.Contexts, new HandleRecords());
+    internal static JsonFormat Core { get; } = new(Registration.CreateCore().Given.Contexts, new HandleRecords());
 
     /// <summary>
     /// Reads <paramref name="utf8"/> in the format.

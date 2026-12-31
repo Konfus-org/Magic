@@ -31,7 +31,7 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Ordered",
             gem => gem.Provides(_ => new Lender(made)).Provides(_ => new Keeper(made))
         );
@@ -46,7 +46,7 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Taking",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made)).Provides(_ => new Lender(made))
         );
@@ -61,11 +61,11 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem borrowing = TestRun.CreateGem(
+        LoadedGem borrowing = TestRun.CreateGem(
             "Borrowing",
             gem => gem.Provides(services => new Borrower(services.Get<Lender>(), made))
         );
-        RegisteredGem lending = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
+        LoadedGem lending = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
 
         using StartedGems gems = Start(app, [borrowing, lending]);
 
@@ -91,7 +91,7 @@ public sealed partial class GemsTests
         Lines lines = new();
         using App app = CreateApp();
         Log log = app.Services.Get<Log>();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Logging",
             gem => gem.Provides(_ => lines).Provides<ILogSink>(services => services.Get<Lines>())
         );
@@ -107,7 +107,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Hooked",
             gem => gem.Update(_ => () => calls.Add("first")).Update(_ => () => calls.Add("second"))
         );
@@ -123,8 +123,8 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem early = TestRun.CreateGem("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
-        RegisteredGem late = TestRun.CreateGem("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
+        LoadedGem early = TestRun.CreateGem("Early", gem => gem.LateUpdate(_ => () => calls.Add("Early")));
+        LoadedGem late = TestRun.CreateGem("Late", gem => gem.LateUpdate(_ => () => calls.Add("Late")));
         using StartedGems gems = Start(app, [early, late]);
 
         Hooks(app, gems).LateUpdate(TestRun.CreateFrame());
@@ -137,10 +137,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
-            "Stepped",
-            gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step"))
-        );
+        LoadedGem gem = TestRun.CreateGem("Stepped", gem => gem.FixedUpdate(_ => (in Frame _) => calls.Add("step")));
         using StartedGems gems = Start(app, [gem]);
 
         Hooks(app, gems).Update(TestRun.CreateFrame());
@@ -153,8 +150,8 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem first = TestRun.CreateGem("First", gem => gem.Provides(_ => new Lender([])));
-        RegisteredGem second = TestRun.CreateGem(
+        LoadedGem first = TestRun.CreateGem("First", gem => gem.Provides(_ => new Lender([])));
+        LoadedGem second = TestRun.CreateGem(
             "Second",
             gem => gem.Provides(_ => new Lender([])).Update(_ => () => calls.Add("Second"))
         );
@@ -170,7 +167,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Clashing",
             gem => gem.Provides(_ => new ScriptTypes()).Update(_ => () => calls.Add("Clashing"))
         );
@@ -186,7 +183,7 @@ public sealed partial class GemsTests
     {
         List<string> ended = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("first", ended)).Provides(_ => new LastEnder("second", ended))
         );
@@ -202,7 +199,7 @@ public sealed partial class GemsTests
     {
         List<string> ended = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Ending",
             gem => gem.Provides(_ => new Ender("part", ended)).Provides(_ => new EndingSink(ended))
         );
@@ -217,7 +214,7 @@ public sealed partial class GemsTests
     public void AComponentOfAGemIsFoundByItsNameWhileTheRunLives()
     {
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        LoadedGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
 
         using StartedGems gems = app.Start([gem]);
@@ -229,7 +226,7 @@ public sealed partial class GemsTests
     public void AComponentOfAGemGoesWhenTheRunEnds()
     {
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
+        LoadedGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
         Services services = CreateServices(app);
         StartedGems gems = app.Start([gem]);
 
@@ -257,7 +254,7 @@ public sealed partial class GemsTests
     {
         using App app = CreateApp();
         Services services = CreateServices(app);
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Scripted",
             gem => gem.Provides(_ => new Lender([])).Script(services => new Debtor(services.Get<Lender>()))
         );
@@ -289,7 +286,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Broken",
             gem => gem.Provides<Lender>(_ => throw new FormatException()).Update(_ => () => calls.Add("Broken"))
         );
@@ -305,11 +302,8 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem broken = TestRun.CreateGem(
-            "Broken",
-            gem => gem.Provides<Lender>(_ => throw new FormatException())
-        );
-        RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
+        LoadedGem broken = TestRun.CreateGem("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
+        LoadedGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using StartedGems gems = Start(app, [broken, sound]);
 
         Hooks(app, gems).Update(TestRun.CreateFrame());
@@ -322,11 +316,8 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem broken = TestRun.CreateGem(
-            "Broken",
-            gem => gem.Provides<Lender>(_ => throw new FormatException())
-        );
-        RegisteredGem needing = TestRun.CreateGem(
+        LoadedGem broken = TestRun.CreateGem("Broken", gem => gem.Provides<Lender>(_ => throw new FormatException()));
+        LoadedGem needing = TestRun.CreateGem(
             "Needing",
             gem =>
                 gem.Provides(services => new Borrower(services.Get<Lender>(), []))
@@ -344,7 +335,7 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem(
+        LoadedGem gem = TestRun.CreateGem(
             "Throwing",
             gem =>
                 gem.Update(_ =>
@@ -369,11 +360,8 @@ public sealed partial class GemsTests
     {
         List<string> calls = [];
         using App app = CreateApp();
-        RegisteredGem throwing = TestRun.CreateGem(
-            "Throwing",
-            gem => gem.Update(_ => () => throw new FormatException())
-        );
-        RegisteredGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
+        LoadedGem throwing = TestRun.CreateGem("Throwing", gem => gem.Update(_ => () => throw new FormatException()));
+        LoadedGem sound = TestRun.CreateGem("Sound", gem => gem.Update(_ => () => calls.Add("Sound")));
         using StartedGems gems = Start(app, [throwing, sound]);
 
         Hooks(app, gems).Update(TestRun.CreateFrame());
@@ -386,11 +374,11 @@ public sealed partial class GemsTests
     {
         List<string> made = [];
         using App app = CreateApp();
-        RegisteredGem gem = TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
-        StartedGems first = Start(app, [gem]);
+        LoadedGem CreateLending() => TestRun.CreateGem("Lending", gem => gem.Provides(_ => new Lender(made)));
+        StartedGems first = Start(app, [CreateLending()]);
         first.Dispose();
 
-        using StartedGems second = Start(app, [gem]);
+        using StartedGems second = Start(app, [CreateLending()]);
 
         Assert.Equal(["Lender", "Lender"], made);
     }
@@ -401,10 +389,7 @@ public sealed partial class GemsTests
         using App app = CreateApp();
         Services services = CreateServices(app);
         Settings settings = services.Get<Settings>();
-        RegisteredGem gem = TestRun.CreateGem(
-            "Lighting",
-            gem => gem.Settings(GemsTestsJson.Default.Lantern, "Lantern")
-        );
+        LoadedGem gem = TestRun.CreateGem("Lighting", gem => gem.Settings(GemsTestsJson.Default.Lantern, "Lantern"));
         StartedGems first = app.Start([gem]);
         first.Dispose();
 
@@ -456,7 +441,7 @@ public sealed partial class GemsTests
     private static App CreateApp() => new FakeContext().CreateApp();
 
     // A run of the app over the gems, as the app starts it for a project.
-    private static StartedGems Start(App app, IReadOnlyList<RegisteredGem> gems)
+    private static StartedGems Start(App app, IReadOnlyList<LoadedGem> gems)
     {
         _ = CreateServices(app);
 
@@ -465,7 +450,7 @@ public sealed partial class GemsTests
 
     private static FrameHooks Hooks(App app, StartedGems gems) =>
         new(
-            gems.Gems,
+            gems.Started,
             app.Services.Get<Magic.Debugging.Metrics>(),
             app.Services.Get<TimeProvider>(),
             app.Services.Get<Log>()

@@ -14,8 +14,8 @@ namespace Magic;
 /// a restart restarts the run.
 /// </para>
 /// <para>
-/// <c>Gems</c> are the gems that are linked into the program. With null, each run loads the gems of its project from
-/// disk. <c>Terminal</c> is null for the console.
+/// <c>Gems</c> make the gems that are linked into the program, new for each run. With null, each run loads the gems
+/// of its project from disk. <c>Terminal</c> is null for the console.
 /// </para>
 /// </remarks>
 internal sealed record AppContext(
@@ -23,7 +23,7 @@ internal sealed record AppContext(
     IFileSystem Files,
     Folders Folders,
     bool IsDebug,
-    IReadOnlyList<RegisteredGem>? Gems = null,
+    IReadOnlyList<Func<LoadedGem>>? Gems = null,
     ITerminal? Terminal = null
 )
 {

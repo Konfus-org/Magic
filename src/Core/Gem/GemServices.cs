@@ -33,13 +33,7 @@ internal sealed class GemServices : Disposable
 
     private readonly List<(ILogSink Sink, Subscription Registered)> _logSinks = [];
 
-    internal GemServices(
-        IReadOnlyList<RegisteredGem> registeredGems,
-        Services services,
-        Settings settings,
-        App app,
-        Log log
-    )
+    internal GemServices(IReadOnlyList<LoadedGem> loaded, Services services, Settings settings, App app, Log log)
     {
         _services = services;
         _settings = settings;
@@ -50,23 +44,23 @@ internal sealed class GemServices : Disposable
         Track(EndLogSinks);
 
         // Core's come first, so they end last.
-        Core = Provide(Registration.Core);
-        Cli = Provide(Registration.CLI);
-        Rendering = Provide(Registration.Rendering);
+        Core = Provide(Registration.CreateCore());
+        Cli = Provide(Registration.CreateCli());
+        Rendering = Provide(Registration.CreateRendering());
 
-        List<StartedGem> gems = [];
-        foreach (RegisteredGem registered in registeredGems)
+        List<LoadedGem> gems = [];
+        foreach (LoadedGem gem in loaded)
         {
-            if (FindClash(registered) is { } clash)
+            if (FindClash(gem) is { } clash)
                 _log.Error(clash);
             else
-                gems.Add(Provide(registered));
+                gems.Add(Provide(gem));
         }
 
         Gems = gems;
 
         // A part that no gem provides gets the stand-in of Core, which is made when a part first takes it.
-        StartedGem standIns = new(Registration.StandIns);
+        LoadedGem standIns = Registration.CreateStandIns();
         foreach (ProvidedPart part in standIns.Given.Parts.Where(part => services.FindOwner(part.Type) is null))
         {
             Track(services.Add(part.Type, standIns.Name, parts => CreatePart(standIns, part, parts)));
@@ -81,14 +75,14 @@ internal sealed class GemServices : Disposable
         );
     }
 
-    internal StartedGem Core { get; }
+    internal LoadedGem Core { get; }
 
-    internal StartedGem Cli { get; }
+    internal LoadedGem Cli { get; }
 
-    internal StartedGem Rendering { get; }
+    internal LoadedGem Rendering { get; }
 
     // The gems of the project that have no clash, in the order that the project lists them.
-    internal IReadOnlyList<StartedGem> Gems { get; }
+    internal IReadOnlyList<LoadedGem> Gems { get; }
 
     // Whether a part took the GPU that a gem provides.
     internal bool HasGpu => _taken.Any(static part => part is IGraphicsApi);
@@ -98,7 +92,7 @@ internal sealed class GemServices : Disposable
 
     // A missing part, a gem it needs that was not started, or a part that can't start says why in the message;
     // anything else is a bug in the gem, and its stack says where.
-    internal void Fail(StartedGem gem, Exception ex)
+    internal void Fail(LoadedGem gem, Exception ex)
     {
         if (gem.HasFailed)
             return;
@@ -110,7 +104,7 @@ internal sealed class GemServices : Disposable
     }
 
     // Why the gem is refused when Core or another gem already provides one of its types, or null.
-    private string? FindClash(RegisteredGem gem)
+    private string? FindClash(LoadedGem gem)
     {
         IEnumerable<Type> types = gem
             .Given.Parts.Select(part => part.Type)
@@ -131,9 +125,8 @@ internal sealed class GemServices : Disposable
     }
 
     // Adds what the gem makes to the services: each part, and its settings with their defaults and overrides.
-    private StartedGem Provide(RegisteredGem registered)
+    private LoadedGem Provide(LoadedGem gem)
     {
-        StartedGem gem = new(registered);
         foreach (ProvidedPart part in gem.Given.Parts)
         {
             Track(_services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
@@ -162,7 +155,7 @@ internal sealed class GemServices : Disposable
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a part's constructor throws is logged, and its gem does not start; the others go on."
     )]
-    private object CreatePart(StartedGem gem, ProvidedPart part, Services parts)
+    private object CreatePart(LoadedGem gem, ProvidedPart part, Services parts)
     {
         string notStarted = $"it needs {gem.Name}, which was not started.";
         if (gem.HasFailed)
@@ -187,7 +180,7 @@ internal sealed class GemServices : Disposable
 
     // What Core does with a part, by what the part is. It ends in reverse order when the run ends: what Core took
     // of the part, then the part.
-    private void Take(StartedGem gem, object part)
+    private void Take(LoadedGem gem, object part)
     {
         if (!_taken.Add(part))
             return;

@@ -24,13 +24,13 @@ internal static class GemOrder
     /// <param name="add">Makes the code of a gem known, or of the project's code when the second value is true; or
     /// returns why there is none. Each listed name is added before any gem loads.</param>
     /// <param name="load">Loads the code that was added under a name. It adds each gem that the code needs and that was
-    /// not added, and names it in <see cref="RegisteredGem.References"/>.</param>
+    /// not added, and names it in <see cref="LoadedGem.References"/>.</param>
     /// <param name="log">Gets why a gem is left out.</param>
-    public static List<RegisteredGem> Resolve(
+    public static List<LoadedGem> Resolve(
         ImmutableArray<string> listed,
         string? project,
         Func<string, bool, Result> add,
-        Func<string, Result<RegisteredGem>> load,
+        Func<string, Result<LoadedGem>> load,
         Log log
     )
     {
@@ -68,11 +68,11 @@ internal static class GemOrder
 
         // A gem that a gem needs and the project does not list joins the end of the list, and the sort puts it before
         // the gems that need it.
-        List<RegisteredGem> registered = [];
+        List<LoadedGem> registered = [];
         for (int i = 0; i < named.Count; i++)
         {
             (string name, string wanted) = named[i];
-            Result<RegisteredGem> loaded = load(name);
+            Result<LoadedGem> loaded = load(name);
             if (!loaded.Ok)
             {
                 log.Error(loaded.Error);
@@ -80,7 +80,7 @@ internal static class GemOrder
                 continue;
             }
 
-            RegisteredGem gem = loaded.Value;
+            LoadedGem gem = loaded.Value;
             foreach (string need in gem.References)
             {
                 if (!names.Add(need))
@@ -105,24 +105,24 @@ internal static class GemOrder
 
     // Each gem goes after the gems that its code references, and a gem in a cycle, or one that needs it, is left out.
     // The gems whose parts a gem takes need no order here, because they are made before it when it is made.
-    private static List<RegisteredGem> Sort(List<RegisteredGem> registered, Log log)
+    private static List<LoadedGem> Sort(List<LoadedGem> registered, Log log)
     {
-        Dictionary<string, RegisteredGem> byName = registered.ToDictionary(
+        Dictionary<string, LoadedGem> byName = registered.ToDictionary(
             gem => gem.Name,
             StringComparer.OrdinalIgnoreCase
         );
-        List<RegisteredGem> sorted = [];
-        HashSet<RegisteredGem> placed = [];
-        HashSet<RegisteredGem> refused = [];
-        HashSet<RegisteredGem> visiting = [];
-        foreach (RegisteredGem gem in registered)
+        List<LoadedGem> sorted = [];
+        HashSet<LoadedGem> placed = [];
+        HashSet<LoadedGem> refused = [];
+        HashSet<LoadedGem> visiting = [];
+        foreach (LoadedGem gem in registered)
         {
             Place(gem);
         }
 
         return sorted;
 
-        bool Place(RegisteredGem gem)
+        bool Place(LoadedGem gem)
         {
             if (placed.Contains(gem))
                 return true;
@@ -133,7 +133,7 @@ internal static class GemOrder
 
             foreach (string name in gem.References)
             {
-                RegisteredGem? need = byName.GetValueOrDefault(name);
+                LoadedGem? need = byName.GetValueOrDefault(name);
                 if (need == gem || (need is not null && Place(need)))
                     continue;
 

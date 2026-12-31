@@ -21,9 +21,9 @@ internal sealed class FakeContext(MemoryFileSystem files)
     public FakeTerminal Terminal { get; } = new();
 
     /// <summary>
-    /// The gems of each run, in the order that the run makes them.
+    /// What makes the gems of each run, in the order that the run makes them.
     /// </summary>
-    public List<RegisteredGem> Gems { get; } = [];
+    public List<Func<LoadedGem>> Gems { get; } = [];
 
     /// <summary>
     /// An app that runs here, started with <paramref name="commandLine"/>.

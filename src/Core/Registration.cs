@@ -29,38 +29,35 @@ namespace Magic;
 /// and its settings.
 /// </summary>
 /// <remarks>
-/// A run makes them in this order: <see cref="Core"/>, the gems of the project, <see cref="CLI"/>, then
-/// <see cref="Rendering"/>. Each ends in the reverse order, so Core ends after the gems.
+/// A run makes them in this order: <see cref="CreateCore"/>, the gems of the project, <see cref="CreateCli"/>,
+/// then <see cref="CreateRendering"/>. Each ends in the reverse order, so Core ends after the gems. Each run
+/// describes them new, as it loads its gems new, so no gem carries what the run before left.
 /// </remarks>
 internal static class Registration
 {
+    public const string CoreName = "Core";
+
+    public const string CliName = "CLI";
+
     private static readonly Version _version = typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0);
 
-    /// <summary>
-    /// Core as the first gem of each run: what each gem can take.
-    /// </summary>
-    public static RegisteredGem Core { get; } = CreateGem("Core", "The engine itself.", Register);
+    // Core as the first gem of each run: what each gem can take.
+    public static LoadedGem CreateCore() => CreateGem(CoreName, "The engine itself.", Register);
 
-    /// <summary>
-    /// The CLI and the commands of Core's features. It comes after the gems, so that the commands run after the
-    /// updates of the gems, and the commands of the gems come first.
-    /// </summary>
-    public static RegisteredGem CLI { get; } =
-        CreateGem("CLI", "The commands of Core's features, and what runs each typed line.", BuiltInCommands.Register);
+    // The CLI and the commands of Core's features. It comes after the gems, so that the commands run after the
+    // updates of the gems, and the commands of the gems come first.
+    public static LoadedGem CreateCli() =>
+        CreateGem(CliName, "The commands of Core's features, and what runs each typed line.", BuiltInCommands.Register);
 
-    /// <summary>
-    /// Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
-    /// run does not make it.
-    /// </summary>
-    public static RegisteredGem Rendering { get; } =
+    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
+    // run does not make it.
+    public static LoadedGem CreateRendering() =>
         CreateGem("Rendering", "Core's renderer of the world.", RegisterRendering);
 
-    /// <summary>
-    /// What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
-    /// </summary>
-    public static RegisteredGem StandIns { get; } =
+    // What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
+    public static LoadedGem CreateStandIns() =>
         CreateGem(
-            "Core",
+            CoreName,
             "Core's stand-ins for the parts of a platform gem and for the ECS.",
             static gem =>
                 gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
@@ -94,7 +91,8 @@ internal static class Registration
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
             // The types and values that a file can name, then the JSON format that reads them.
             .Provides(static _ => new HandleRecords())
-            .Provides(static _ => new ComponentTypes())
+            // Core's own components and asset types are in this description, so their tables take them from it.
+            .Provides(_ => new ComponentTypes(gem.ComponentTypes))
             .Provides(static _ => new ScriptTypes())
             .Provides(static _ => new TagNames())
             .Provides(static services => new MaterialSets(services.Get<TimeProvider>()))
@@ -113,7 +111,7 @@ internal static class Registration
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
-            .Provides(static services => new Assets(
+            .Provides(services => new Assets(
                 services.Get<IFileSystem>(),
                 services.Get<Folders>(),
                 services.Get<JsonFormat>(),
@@ -122,6 +120,7 @@ internal static class Registration
                 services.Get<EventCoordinator>(),
                 services.Get<Metrics>(),
                 services.Get<App>(),
+                gem.AssetTypes,
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
@@ -226,7 +225,7 @@ internal static class Registration
         };
     }
 
-    private static RegisteredGem CreateGem(string name, string description, Action<GemDescription> register) =>
+    private static LoadedGem CreateGem(string name, string description, Action<GemDescription> register) =>
         new(name, "Magic", description, _version, GemDescription.Describe(name, register), [], null);
 
     private static void RegisterRendering(GemDescription gem) =>

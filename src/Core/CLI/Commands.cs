@@ -22,7 +22,7 @@ internal sealed class Commands(IFileSystem files, Log log)
     // The word that the commands which a tool reads are under. It is there from the start, so it is first in the help.
     private const string Query = "query";
 
-    private readonly List<Registered> _commands = [new(Registration.CLI.Name, new(Query, string.Empty))];
+    private readonly List<Registered> _commands = [new(Registration.CliName, new(Query, string.Empty))];
 
     // Made at the first line after a command came or went, because the gems register their commands one after another.
     private RootCommand? _root;

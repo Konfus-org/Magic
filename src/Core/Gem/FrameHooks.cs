@@ -7,7 +7,7 @@ namespace Magic.Gem;
 
 // Runs the frame hooks of the started gems on the game thread: each kind over the gems in the order that they were
 // made. A gem that throws in a hook is logged, and runs no hook from then on.
-internal sealed class FrameHooks(IReadOnlyList<StartedGem> gems, Metrics metrics, TimeProvider time, Log log)
+internal sealed class FrameHooks(IReadOnlyList<LoadedGem> gems, Metrics metrics, TimeProvider time, Log log)
 {
     internal void Update(in Frame frame) => Run(Metrics.Hook.Update, frame);
 
@@ -22,7 +22,7 @@ internal sealed class FrameHooks(IReadOnlyList<StartedGem> gems, Metrics metrics
     )]
     private void Run(Metrics.Hook hook, in Frame frame)
     {
-        foreach (StartedGem gem in gems)
+        foreach (LoadedGem gem in gems)
         {
             if (gem.HasFailed || !gem.Hooks.TryGetValue(hook, out ImmutableArray<FrameHook> hooks))
                 continue;

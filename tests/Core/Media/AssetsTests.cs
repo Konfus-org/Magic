@@ -856,12 +856,13 @@ public sealed class AssetsTests
             Assets = new Assets(
                 files,
                 folders,
-                new JsonFormat(Registration.Core.Given.Contexts, Handles),
+                new JsonFormat(Registration.CreateCore().Given.Contexts, Handles),
                 Handles,
                 new AssetCache(files, folders, _app, time, log),
                 Events,
                 Metrics,
                 _app,
+                Registration.CreateCore().Given.AssetTypes,
                 time,
                 log
             );

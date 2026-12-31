@@ -1,0 +1,277 @@
+# Plan: make Magic simpler
+
+This file holds the plan, the state and the queue of the effort on the root branch `refactor/simplify-magic`. It is
+here so that a session on another machine can go on with the work. Delete it in the finish step.
+
+## Goal
+
+The owner finds the code hard to read line by line: it reads as hacked together, not as written with care. Each
+area gets a line by line rewrite. The behaviour stays. The code and the architecture can go.
+
+Behaviour is what a user, a game or a tool sees: the picture, the commands and their output, the settings, the file
+formats, hot reload and `restart`, and the speed.
+
+## The owner's rules
+
+- No wasted line. Each line has an obvious purpose. A line that can be simpler is made simpler.
+- Things are in an obvious order, in purposeful chunks, with a linear flow that is easy to debug.
+- Fluent first. Initialization and setup are grouped in the constructor: the constructor is the whole init.
+- MG0001 sets the order of the kinds of members. Inside a kind, the order is for the reader.
+- XML docs only on public API. For other members, keep the reason as a short `//` comment and delete the rest.
+- One `App`, the root. The registrations (`Register(GemDescription)` with `Provides`) and the services stay.
+- A seam stays a gem behind a Core interface. The ECS is a gem. `World.Entities` is the ECS of the world.
+- Three threads. The rendering gems stay separate. `DeferredRendering` keeps its name.
+- A context holds only things, not behaviour. No flags or callbacks that are passed around.
+- A part takes what it needs by name. No hidden dependencies.
+- No static state. A gem of a run carries nothing from the run before.
+- A part has few entry points. Screenshot logic does not leak into other parts.
+- A recorded value is a meter. A command computes on demand. `query` works for any data.
+- One class for each command, in one central registry.
+- The engine only consumes assets. It does not export them.
+- No edge case until a case needs it. A new package needs the owner's yes.
+- Clarity before fewer lines.
+- Consistency is very important: the same pattern has the same names in the entire codebase.
+
+## How the work goes
+
+1. Read all of an area. Write a short note: what it does, how it reads, what has no user.
+2. Rewrite what does not read well. Ask the owner only for a changed behaviour, a removed feature, a public API or
+   a new package.
+3. Run `tools/Scripts/Format.ps1`, `tools/Scripts/Validate.ps1 -Only Build`, the test projects of the area, and a
+   headless run of the samples. A rendering area also needs before and after pictures for the owner.
+4. Commit on the root branch.
+5. Open `plannotator review --diff-type last-commit --json`. `approved` means go on. `annotated` means: give a
+   verdict for each note with evidence, and change no code until the owner answers.
+
+The owner pushes. One merge comes at the end, with the finish skill, when the owner says "finish".
+
+## State
+
+Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line) is at slice 17.
+
+| Commit | What |
+| --- | --- |
+| `04e9d05a` | Seven small folders of Core, from `Utils` to `Scripting` |
+| `dec8b56b` | `Setting` and `Files` |
+| `2c1a2810` | `Debugging` and `Gem`, and `Subscription.None` |
+| `dc26f433` | `Gems` is `GemServices`, `StartedGems` and `FrameHooks`, with `App.Render` and `TypeRegistry<T>` |
+| next | One `LoadedGem`, no static registration (see "In work") |
+
+### In work: one `LoadedGem`
+
+The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class should flow through each step.
+
+- `RegisteredGem` and `StartedGem` are one class, `LoadedGem`: what the gem is, what its registration gave, and
+  what it runs in this run.
+- `Registration` has no static gems. `CreateCore`, `CreateCli`, `CreateRendering` and `CreateStandIns` describe
+  Core new for each run.
+- `AppContext.Gems` makes the linked gems new for each run.
+- `ComponentTypes` and `Assets` take Core's own types from Core's description of their run.
+- Not done: `JsonFormat.Core` is still a static (see the queue).
+
+To check before its review: the build, `Core.Tests`, `ErrorReport.Tests`, `DebugTools.Tests`,
+`DeferredRendering.Tests`, a headless run with `query gems`, a screenshot and a `restart`, and a window run with a
+bug report.
+
+### Tests that fail on `dev` too
+
+All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsItsAssetsFrom`, three of
+`ScreenshotCommandTests`, two of `ImportCommandTests`, three of `GemRegistryTests`, and
+`CodeLoadContextTests.ADamagedAssemblyOfMagicIsLoggedWithItsPath`.
+
+## Queue, in order
+
+1. **Finish one `LoadedGem`:** the checks above, the commit and its review.
+2. **`JsonFormat.Core` is not a static.** `App` makes Core's format one time and holds it. 22 places read the
+   static, 17 of them tests.
+3. **Type ids through the asset system** (the owner's decision). A file names a component type, a script type and
+   an asset type by a stable id, not by the name of the class. A component is an asset with a `.meta`, as a script
+   is, and the `.meta` holds the id. `TypeRegistry<T>` can go if nothing else needs it.
+   - Open: where the `.meta` of a component of Core or of a gem is, because its struct is in code and not in an
+     asset folder.
+   - Each sample file changes one time. It goes in with slices 18 and 19.
+4. **Slice 18:** `src/Core/Ecs` and `src/Core/Worlds`, with `ArchEcs` and `SaveFiles` (6,000 lines).
+5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
+6. **Slice 20:** `src/Core/CLI` (3,900 lines).
+7. **Slice 21:** `src/Core/Graphics` (11,500 lines).
+8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).
+9. **Slice 23:** `DeferredRendering` (5,300 lines).
+10. **Slice 24:** the ten rendering feature gems and `RenderDoc` (8,000 lines).
+11. **Slice 25:** `SdlPlatform`, `ImGuiDebugUI`, `DebugTools`, `ErrorReport`, `Bridge`, the scripting gems, the
+    samples' code (6,000 lines).
+12. **Slice 26:** `tests/`, area by area in the same order (38,400 lines).
+13. **The naming pass** (see below).
+14. **The pragmatic SOLID pass** (see below).
+
+### The naming pass
+
+The owner's rule: the same pattern has the same names in the entire codebase.
+
+- A registry is named `...Registry`.
+- Opposite operations are a pair with the same root: `Register` and `Unregister`, `Load` and `Unload`.
+- The same holds for each other pattern: one verb for a factory, one for a lookup, one suffix for one role.
+
+Known cases from the work so far:
+
+- The registries have many names and many add methods: `TypeRegistry<T>`, `ComponentTypes`, `ScriptTypes`,
+  `DebugViews`, `Commands`, `RenderSteps`, `Services`, `GemRegistry`, `TagNames`, `MaterialSets`,
+  `ScriptValueSets`, `HandleRecords`. Their add methods are `Register`, `RegisterTypes`, `RegisterWith`, `Add` and
+  `Provide`. Most return a `Subscription` and have no `Unregister`.
+- `LoadedGems` is loaded by `GemLoader.Load`, and its `Dispose` unloads the code.
+- `StartedGems` starts, and its `Dispose` ends.
+
+The section "Survey" at the end of this file has the counts. First give the owner one table of each pattern with
+the one name that it gets, for a yes, before any rename.
+
+### The pragmatic SOLID pass
+
+The owner's rules for this pass. Do not use them to make many small files, pass-through wrappers or interfaces
+with one use.
+
+- **Single responsibility:** split coordination, pure logic and I/O. No class that is a dumping ground. A method
+  whose description needs "and" is split.
+- **Open/closed:** no property with a public setter that other classes use to bolt on behaviour. Tell, do not ask.
+  Extend with composition or data, not with more `if` flags.
+- **Liskov:** composition before inheritance. No base class only for shared helpers. No partial implementation.
+- **Interface segregation:** small interfaces. No interface with one implementation, unless it is a real edge
+  that a test must fake.
+- **Dependency inversion:** abstract only the volatile edges. No hidden dependency: no static singleton, no
+  `DateTime.Now`, no `Guid.NewGuid()`, no `Environment`, no service locator inside logic.
+- **State:** `private set`, `init` or `readonly` by default. One `enum` in place of three or more `bool` flags. No
+  field for what can be computed. Few private fields.
+- **Data flow:** pass the values that a method needs, not the whole object. Pure `static` functions for
+  calculations. Return new state in place of a `void` mutation. No `bool` flag parameter.
+- **Flat:** no middleman that only forwards. Guard clauses first, at most two levels of nesting. A linear pipeline
+  in place of mutations across classes.
+
+Points where these rules meet a standing decision, for the owner to decide before the pass:
+
+- The seams (`IEcs`, `IWindow`, `IGraphicsApi`, `IFileSystem`, `IDebugUI`) are large interfaces by design. The
+  rule of 1 to 3 methods does not fit them.
+- `Services.Get<T>()` in a registration is the composition root, not a service locator in logic. `GemServices.Take`
+  asks for `Assets` when a part needs them, because `Assets` is a part itself.
+- `LoadedGem` has properties with setters that `GemServices`, `StartedGems` and `FrameHooks` write.
+- `World.SaveHooks` and `World.LoadingHooks` are set from `App.Start`.
+
+## Findings that still need the owner's yes
+
+From the reviews of part 2: GRAPHICS-1 (delete `query resources`), GRAPHICS-2, GRAPHICS-7; GRAPH-1, 8, 9, 11, 12,
+13; WORLDS-1, 3, 5, 6, 7, 8, 9, 11, 13; CLI-8 to CLI-16; MEDIA-1, MEDIA-9. The reviews are in `Build/Reviews/` on
+the owner's machine, which does not travel: ask the owner for them, or check each area again.
+
+## Open notes
+
+- The window hold during a capture is not proven by a picture. The owner was asked to look one time at the window
+  while `report` runs in the samples.
+- `FrameBudget.ps1` reads Info lines that the terminal no longer shows.
+- `new asset` with a relative path fails.
+- The docs can still say that a bug report switches the shown debug view.
+
+## Behaviour changes to name at "finish"
+
+- The export of assets is removed. The references, the visual tests, the Blender plugin and LFS are gone.
+- `Capture.ps1 -Commands`, and viewpoints (`Viewpoint.*`).
+- The world constants row uploads each frame.
+- The error for a duplicate debug view names the gem.
+- A CLI `flush` lands in the next world step.
+- `ScreenshotRequested` has an optional `View`. A bug report no longer changes `Debug.Views.Shown`, and each debug
+  view gets one frame. The window holds its picture during a capture. A canceled capture leaves its asks in the
+  queue of the renderer.
+- `Subscription.None` is new public API.
+
+Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
+`ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,
+`ComponentJsonConverterTests`, `AssetsTests`. No test checks less.
+
+## Survey
+
+A script scan of the 591 `.cs` files of `src` and `samples`, not a compiler analysis. It ran while `LoadedGem` was
+in work, so lines in `src/Core/Gem` can be off. Check each case again before a change.
+
+### Naming
+
+**Registries.** No method named `Unregister` exists: a registration is taken back by the `Dispose` of a
+`Subscription`.
+
+| Add verb | Returns | Where |
+| --- | --- | --- |
+| `Register` | `Subscription` | `TypeRegistry<T>`, `ComponentTypes`, `ScriptTypes`, `Commands`, `DebugViews`, `RenderSteps`, `Settings`, `Log` |
+| `RegisterTypes`, `RegisterGenerator`, `RegisterImporter` | `Subscription` | `Assets` |
+| `RegisterWith(Assets)` | `Subscription` | `IAssetImporter`, `IAssetGenerator` (the other direction) |
+| `Add` | `Subscription` | `Services` |
+| `Add`, `AddFromFile` | the added thing | `TagNames`, `MaterialSets`, `ScriptValueSets` |
+| `AddDirectory` | nothing, no remove | `Assets` |
+| `GetOrLoad` | a handle, never freed | `NativeLibraries` |
+
+- Only `TypeRegistry` and `GemRegistry` have the suffix, and `GemRegistry` is a static loader, not a registry.
+- A duplicate name has three answers: an error at the lookup (`TypeRegistry`), a logged refusal (`Commands`,
+  `DebugViews`, `Settings`, `Assets`), or a throw (`RenderSteps`).
+
+**Opposite pairs.** Counts of declarations: `Create` 140, `Add` 68, `Register` 50, `Load` 31, `Destroy` 24,
+`Start` 21, `Free` 21, `Take` 19, `Begin` 15, `End` 15, `Remove` 13, `Open` 11, `Publish` 7, `Close` 6, `Stop` 3,
+`Unload` 2. None: `Unregister`, `Subscribe`, `Enable`.
+
+- The life of a gem: `Load`, `Start`, "ends" in comments, `Dispose`, `EndWithRun`. The error texts say "was not
+  started" (7), "was not loaded" (4) and "was not registered" (1).
+- `Start` with `Stop` (`IScript`, `Threads`, `MetricsSampler`) but `Start` with `End` (`App.StartCritical`,
+  `OwnerOutput.StartLog`, the `Streamer` of `CSharpScripting`).
+- GPU objects: `Create` and `Destroy` in `IGraphicsApi`, `Create` and `Free` in the Vulkan layer.
+- "Drop what is unused" has seven names: `UnloadUnused`, `DestroyUnused`, `FreeUnheld`, `Sweep`,
+  `DropUnusedSpawnedFrom`, `ForgetOld`, `ForgetOtherCameras`.
+- `RenderGraph`: `Begin` a pass, `EndOpenPass` and `EndPass`, `Finish` the graph, `EndView`.
+- Between threads: `Publish` and `Take`, `Publish` and `TakeNewest`, `Publish` and `Return`.
+- One half only: `RenderState.BeginFrame`, `IGraphicsApi.BeginUpload`, `VulkanSwapchain.Acquire`,
+  `World.EnterTurnAsync`, `Threads.Enter`. `IEcs` adds with `Set` and removes with `Remove`.
+
+**Factory verbs.** `Create` is the rule (140). `Make`, `New` and `Build` are not used for a factory. The cases
+that differ: `GpuFrustum.FromClipFromWorld`, `GpuVertex.Pack`, `PositionGrid.Fit`, `GemDescription.Describe` (each
+other `Describe` returns JSON or text), `TagNames.Add` beside `Tag.Create`, and `RenderGraph.GetTexture`,
+`GetKept`, `GetConstants` and `GetRows`, which make or fetch.
+
+**Lookup verbs.** `Services` has a rule: `Find` returns null, `Get` throws. The rest does not keep it.
+
+- `Find` (70): 31 return null, 13 a `Result`, 21 a plain value, 5 nothing. `DebugViews.Find` returns null, and
+  `ComponentTypes.Find` a `Result`.
+- `Get` that returns null: `Assets.GetPath`, `GpuResourceCache.GetError`, `GpuLookupTable.Get`,
+  `VulkanShaders.Get`, `SectionLoader.GetTerrain`. `StepInputs.Get` returns a default and marks the input missing.
+- `TryGet` (22): 9 are `bool` with `out`, 13 return a `Result`, most in `GpuResources`.
+
+**Suffixes.**
+
+- One role, many suffixes. A registry: `Registry`, `Types`, `Views`, `Steps`, `Commands`, `Services`, `Settings`,
+  `Names`, `Sets`, `Libraries`, or none (`Log`, `Assets`).
+- One suffix, two roles: `JsonTypes` and `ComponentTypes`; `RenderViews` (data) and `DebugViews`; 22 `*Settings`
+  data classes and `Settings`; `GpuCommands` and `Commands`.
+- The CLI: 14 `*Command`, 9 `*Query` that are commands too, `SaveCommands`, `BuiltInCommands`.
+- Between threads: `FrameHandoff`, `WindowHandoff`, `Mailbox`, `EventCoordinator`, `RendererChanges`.
+
+### SOLID candidates
+
+- **Interfaces with one implementation:** 18 of 38. Twelve have a test fake. Six do not: `IExtraGeometry`,
+  `IWorldSettings`, `IEventQueue`, `IAssetHandle`, and the non-generic `IAssetImporter` and `IAssetGenerator`.
+- **Interfaces with more than 5 members:** `IEcs` 19, `IFileSystem` 19, `IDebugUI` 18, `IGraphicsApi` 15,
+  `IInput` 6, `IWindow` 6, `IHookIntoDomainLoading` 6.
+- **Setters that another class writes,** about 20 in Core: `LoadedGem` (4), `RenderStep.RetrySec`, `Failure`,
+  `Ticks` and `Last`, `World.IsPaused`, `SaveHooks` and `LoadingHooks`, `RenderGraph.Gpu` and `IsWindowHeld`,
+  `App.Window` and `Owner`, `Log.MinLevel` and `IsErrorFatal`, `IInput.IsKeyboardTaken` and `IsBlocked`,
+  `IClipboard.Text`, `Critical.StartedTimestamp`.
+- **Flag parameters:** 73 `bool` parameters, not all flags. Clear ones: `World.HideAsync(isAtOnce)`,
+  `World.ReplaceAsync(isClearingGlobals)`, `Log.Info(onScreen)`, `IFileSystem.EnumerateFiles(recursive)` and
+  `Delete(recursive)`, `JsonFormat.Write(includesDefaults)`, `GpuResources.KeepWrite(isLeftOut, isUpload)`,
+  `RenderGraph.Use(isWrite)`, `GemRegistry.Load(isProject)`, `CasterDepth.Draw` (2), `VulkanDevice.CreateInstance`
+  (4).
+- **Three or more `bool` as state:** `GpuResources` (4), `VulkanShaders.Asked` (4), `ProbeCube`, the `Input` of
+  `SdlPlatform`, `DebugUI`.
+- **Pass-through:** 28 members that only forward. `ScriptTypes` only forwards to `TypeRegistry`, and
+  `ComponentTypes` adds one method. Others: `RenderFrame.Fail*` (4), `GpuResources.GetDescription`,
+  `ReadBackAsync` and `IsLeftOut`, `Assets.GetDependencies` and `FindFile`.
+- **Static and hidden:** no mutable static field. `JsonFormat.Core` is a static that holds a `HandleRecords`, and
+  `HandleRecords` uses `AsyncLocal`. `DateTime.UtcNow` and `Guid.NewGuid` are each used one time, in `FileSystem`.
+  `Environment` is read in `Assert`, `FileLogger`, `ProcessMemory`, `Slang`, `VulkanDevice` and two registrations.
+- **"And" in a name:** `ReportWindow.CaptureAndWriteAsync`, `VulkanTransients.WaitAndUnplace`.
+- **`Services.Get` outside a registration:** 31. `App` 17, `OpenCommand` 4, `OptionsCommand` 2, the gem start 7,
+  `Program` 1.
+- **Size:** `Assets` 1,432 lines, `World` 1,337, `RenderGraph` 1,160, `GpuResources` 898, `VulkanDevice` 872,
+  `Rendering` 835, `GpuMaterials` 817. 46 methods have more than 80 lines. The longest: `RenderDrawLists` 364 (the
+  culling of `DeferredRendering`), `RenderOcclusion` 231 (`SkyOcclusion`), `RenderEffects` 230 (`PostProcessing`),
+  `VulkanRecorder.Run` 219, the constructor of `VulkanDevice` 172.

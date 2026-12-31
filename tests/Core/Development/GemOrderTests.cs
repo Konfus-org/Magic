@@ -203,7 +203,7 @@ public sealed class GemOrderTests
         Assert.Equal(["add Rain", "add Fog", "load Rain", "load Fog"], shelf.Steps);
     }
 
-    private static RegisteredGem CreateGem(string name, params ImmutableArray<string> needs) =>
+    private static LoadedGem CreateGem(string name, params ImmutableArray<string> needs) =>
         new(
             name,
             "Tests",
@@ -215,7 +215,7 @@ public sealed class GemOrderTests
         );
 
     // The gems that a run can find. The code of the gem that Broken names does not load.
-    private sealed class Shelf(params ImmutableArray<RegisteredGem> gems)
+    private sealed class Shelf(params ImmutableArray<LoadedGem> gems)
     {
         private readonly Lines _lines = new();
 
@@ -240,7 +240,7 @@ public sealed class GemOrderTests
             return gems.Any(gem => gem.Name == name) ? Result.Success() : Result.Failure("it has no code.");
         }
 
-        private Result<RegisteredGem> Load(string name)
+        private Result<LoadedGem> Load(string name)
         {
             Steps.Add($"load {name}");
 

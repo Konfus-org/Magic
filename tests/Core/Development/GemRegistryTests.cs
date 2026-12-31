@@ -31,7 +31,7 @@ public sealed class GemRegistryTests
         Disk disk = new();
         disk.Write(new GemSource("Lamp") { PartText = "\"bright\"" });
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Equal("bright", GetPartText(gems, "Lamp"));
     }
@@ -44,7 +44,7 @@ public sealed class GemRegistryTests
         disk.Load(["Lamp"]);
         disk.Write(new GemSource("Lamp") { PartText = "\"repaired\"" });
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Equal("repaired", GetPartText(gems, "Lamp"));
     }
@@ -57,7 +57,7 @@ public sealed class GemRegistryTests
         disk.Load(["Lamp"]);
         disk.Write(new GemSource("Lamp") { PartText = "\"repaired\"" });
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Equal("repaired", GetPartText(gems, "Lamp"));
     }
@@ -71,7 +71,7 @@ public sealed class GemRegistryTests
         GetPartText(disk.Load(["Borrower", "Lender"]), "Borrower");
         disk.Write(new GemSource("Lender") { PartText = "\"new\"" });
 
-        List<RegisteredGem> gems = disk.Load(["Borrower", "Lender"]);
+        List<LoadedGem> gems = disk.Load(["Borrower", "Lender"]);
 
         Assert.Equal("new", GetPartText(gems, "Borrower"));
     }
@@ -88,7 +88,7 @@ public sealed class GemRegistryTests
             },
             lender
         );
-        List<RegisteredGem> gems = disk.Load(["Borrower", "Lender"]);
+        List<LoadedGem> gems = disk.Load(["Borrower", "Lender"]);
         Services services = new();
         object lent = GetPart(gems, "Lender").Create(services);
         services.Add(GetPart(gems, "Lender").Type, "Lender", _ => lent);
@@ -116,7 +116,7 @@ public sealed class GemRegistryTests
         byte[] lender = disk.Write(new GemSource("Lender"));
         disk.Write(_borrower, lender);
 
-        List<RegisteredGem> gems = disk.Load(["Borrower"]);
+        List<LoadedGem> gems = disk.Load(["Borrower"]);
 
         Assert.Equal(["Lender", "Borrower"], GetNames(gems));
     }
@@ -128,7 +128,7 @@ public sealed class GemRegistryTests
         disk.Write(new GemSource("Lamp") { Needs = ["Power"] });
         disk.Write(new GemSource("Power"));
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Equal(["Power", "Lamp"], GetNames(gems));
     }
@@ -140,7 +140,7 @@ public sealed class GemRegistryTests
         disk.WriteHalf(new GemSource("Lamp"));
         disk.Write(new GemSource("Power"));
 
-        List<RegisteredGem> gems = disk.Load(["Lamp", "Power"]);
+        List<LoadedGem> gems = disk.Load(["Lamp", "Power"]);
 
         Assert.Equal(["Power"], GetNames(gems));
     }
@@ -163,7 +163,7 @@ public sealed class GemRegistryTests
         disk.Write(new GemSource("Lamp"));
         disk.Write(new GemSource("Power"));
 
-        List<RegisteredGem> gems = disk.Load(["Lamp", "Power"]);
+        List<LoadedGem> gems = disk.Load(["Lamp", "Power"]);
 
         Assert.Equal(["Power"], GetNames(gems));
     }
@@ -196,7 +196,7 @@ public sealed class GemRegistryTests
         Disk disk = new();
         disk.Write(new GemSource("Lamp") { HasEntry = false });
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Empty(gems);
     }
@@ -222,7 +222,7 @@ public sealed class GemRegistryTests
         disk.Files.CreateDirectory("Magic/Gems/Lamp/Resources");
         disk.Files.CreateDirectory("Sources/Lamp/Resources");
 
-        List<RegisteredGem> gems = disk.Load(["Lamp"]);
+        List<LoadedGem> gems = disk.Load(["Lamp"]);
 
         Assert.Equal(folder, Assert.Single(gems).Resources);
     }
@@ -235,7 +235,7 @@ public sealed class GemRegistryTests
         disk.Load([], GardenPath);
         disk.Files.WriteBytes(GardenPath, new GemSource("Garden") { PartText = "\"new\"" }.Compile());
 
-        List<RegisteredGem> gems = disk.Load([], GardenPath);
+        List<LoadedGem> gems = disk.Load([], GardenPath);
 
         Assert.Equal("new", GetPartText(gems, "Garden"));
     }
@@ -246,17 +246,17 @@ public sealed class GemRegistryTests
         Disk disk = new();
         disk.Files.WriteBytes(GardenPath, new GemSource("Garden") { HasEntry = false }.Compile());
 
-        List<RegisteredGem> gems = disk.Load([], GardenPath);
+        List<LoadedGem> gems = disk.Load([], GardenPath);
 
         Assert.Equal(["Garden"], GetNames(gems));
     }
 
-    private static List<string> GetNames(List<RegisteredGem> gems) => gems.ConvertAll(static gem => gem.Name);
+    private static List<string> GetNames(List<LoadedGem> gems) => gems.ConvertAll(static gem => gem.Name);
 
-    private static ProvidedPart GetPart(List<RegisteredGem> gems, string name) =>
+    private static ProvidedPart GetPart(List<LoadedGem> gems, string name) =>
         gems.Single(gem => gem.Name == name).Given.Parts.Single();
 
-    private static string? GetPartText(List<RegisteredGem> gems, string name) =>
+    private static string? GetPartText(List<LoadedGem> gems, string name) =>
         GetPart(gems, name).Create(new Services()).ToString();
 
     // A whole run with the gem Lamp, as the host plays it with no frame: it makes the gems, ends them and unloads their
@@ -271,7 +271,7 @@ public sealed class GemRegistryTests
             Gems = ["Lamp"],
             Path = "Tests/Tests.magic",
         };
-        (List<RegisteredGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(
+        (List<LoadedGem> registered, Dictionary<string, CodeLoadContext> code) = disk.LoadCode(
             ["Lamp"],
             null,
             app.Services.Get<Log>()
@@ -312,7 +312,7 @@ public sealed class GemRegistryTests
         }
 
         // As one run does.
-        public List<RegisteredGem> Load(ImmutableArray<string> listed, string? projectCode = null)
+        public List<LoadedGem> Load(ImmutableArray<string> listed, string? projectCode = null)
         {
             Log log = new(new FakeTime());
             using Subscription logged = log.Register(_lines);
@@ -320,7 +320,7 @@ public sealed class GemRegistryTests
             return LoadCode(listed, projectCode, log).Gems;
         }
 
-        public (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) LoadCode(
+        public (List<LoadedGem> Gems, Dictionary<string, CodeLoadContext> Code) LoadCode(
             ImmutableArray<string> listed,
             string? projectCode,
             Log log

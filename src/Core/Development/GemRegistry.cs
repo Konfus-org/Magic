@@ -21,7 +21,7 @@ internal static class GemRegistry
 {
     // The project's code is a gem too. The caller unloads each code after the gems end, and a build of the code changes
     // nothing until the next run.
-    public static (List<RegisteredGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
+    public static (List<LoadedGem> Gems, Dictionary<string, CodeLoadContext> Code) Load(
         IFileSystem files,
         Folders folders,
         NativeLibraries natives,
@@ -38,7 +38,7 @@ internal static class GemRegistry
         if (listed.Any())
             log.Info($"Loading {string.Join(", ", listed)}.");
 
-        List<RegisteredGem> gems = GemOrder.Resolve(
+        List<LoadedGem> gems = GemOrder.Resolve(
             listed,
             projectCode is null ? null : System.IO.Path.GetFileNameWithoutExtension(projectCode),
             Add,
@@ -77,7 +77,7 @@ internal static class GemRegistry
         "RS0030:Do not use banned APIs",
         Justification = "The development loader is the one place that loads code and reads an attribute."
     )]
-    private static Result<RegisteredGem> Load(
+    private static Result<LoadedGem> Load(
         Dictionary<string, CodeLoadContext> code,
         IFileSystem files,
         Func<string, bool> addNeed,
@@ -138,7 +138,7 @@ internal static class GemRegistry
         bool hasResources = !isProject && files.DirectoryExists(resources);
 
         return Result.Success(
-            new RegisteredGem(name, author, description, version, given, references, hasResources ? resources : null)
+            new LoadedGem(name, author, description, version, given, references, hasResources ? resources : null)
         );
     }
 }

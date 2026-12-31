@@ -323,7 +323,7 @@ public sealed partial class SettingsTests
 
     // The format of the run whose gem has the settings: the store writes their values with it.
     private static JsonFormat CreateFormat() =>
-        new([.. Registration.Core.Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
+        new([.. Registration.CreateCore().Given.Contexts, SettingsTestsJson.Default], new HandleRecords());
 
     private static Settings CreateSettings(App app, Log log, MemoryFileSystem files) =>
         new(app, files, TestFolders.Create(), canRestart: true, log);

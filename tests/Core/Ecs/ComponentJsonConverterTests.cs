@@ -53,5 +53,9 @@ public sealed class ComponentJsonConverterTests
 
     // As a run makes it, over Core's own components.
     private static JsonFormat CreateFormat() =>
-        new(Registration.Core.Given.Contexts, new HandleRecords(), new ComponentJsonConverter(new ComponentTypes()));
+        new(
+            Registration.CreateCore().Given.Contexts,
+            new HandleRecords(),
+            new ComponentJsonConverter(new ComponentTypes(Registration.CreateCore().Given.ComponentTypes))
+        );
 }
