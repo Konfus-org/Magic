@@ -122,91 +122,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     public TextureDescription GetDescription(GpuTexture texture) => api.GetDescription(texture);
 
     /// <summary>
-    /// Gets the transient texture of the frame's view under the description's name: a texture that lives inside the
-    /// frame.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A failure is told as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
-    /// </para>
-    /// <para>
-    /// Its contents do not carry from frame to frame, so each frame's first pass that uses it writes it, or draws into
-    /// it with <see cref="TargetLoad.Clear"/> or <see cref="TargetLoad.Discard"/>. Its memory is shared with other
-    /// transient textures whose passes do not overlap with its own, so a texture that a later frame reads, such as a
-    /// history, is one that stays (<see cref="RenderGraph.GetPrevious"/>).
-    /// </para>
-    /// <para>
-    /// The heap id is known at once, to write into constants. It can differ from frame to frame, so ask in each frame
-    /// that uses it. Each pass that reads or writes it must declare the use, as its lifetime comes from those uses.
-    /// </para>
-    /// </remarks>
-    public GpuTexture GetTransientTexture(in RenderFrame frame, in TextureDescription description) =>
-        Take(frame, TryGetTransientTexture(description, frame.View));
-
-    /// <summary>
-    /// Gets the buffer of the frame's view under the description's name, made on the first ask.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// While the description stays the same, each ask gives the same buffer, so its contents carry from frame to frame.
-    /// A changed description makes a new buffer and destroys the old one. When only the size changes, the new buffer
-    /// gets as much of the old contents as fits, before the frame's passes. A buffer that no frame asked for in a few
-    /// frames is destroyed. Ask in each frame that uses it. The heap id is known at once, to write into constants. Each
-    /// view of the frame has its own buffer under the name (<see cref="RenderFrame.ForAllViews"/>).
-    /// </para>
-    /// <para>
-    /// When the buffer was not made, the ask gives no buffer and tells <paramref name="frame"/> that the gem of the
-    /// step lacks a resource. A later ask of the step still keeps what it asks for. So a step makes its asks, reads
-    /// <see cref="RenderFrame.LacksResource"/> one time, and returns when it is true.
-    /// </para>
-    /// </remarks>
-    public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
-        Take(frame, TryGetBuffer(description, frame.View));
-
-    /// <summary>
-    /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
-    /// each view.
-    /// </summary>
-    /// <remarks>
-    /// It lives until the GPU provider shuts down. A failure is told, as
-    /// <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/> tells it.
-    /// </remarks>
-    public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
-        Take(frame, TryGetSampler(description));
-
-    /// <summary>
-    /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="constants"/> in it: the
-    /// constants of a pass.
-    /// </summary>
-    /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
-    public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, in T constants)
-        where T : unmanaged
-    {
-        GpuBuffer buffer = GetBuffer(frame, new BufferDescription(handle, Unsafe.SizeOf<T>()));
-
-        return Upload(frame, buffer, new ReadOnlySpan<T>(in constants)) ? buffer : default;
-    }
-
-    /// <summary>
-    /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="rows"/> in it.
-    /// </summary>
-    /// <remarks>
-    /// The buffer grows to hold them. No rows give no buffer.
-    /// </remarks>
-    /// <returns>No buffer on a failure, as <see cref="GetBuffer(in RenderFrame, in BufferDescription)"/>.</returns>
-    public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, ReadOnlySpan<T> rows)
-        where T : unmanaged
-    {
-        if (rows.IsEmpty)
-            return default;
-
-        long bytes = (long)rows.Length * Unsafe.SizeOf<T>();
-        GpuBuffer buffer = GetBuffer(frame, BufferDescription.CreateGrowing(handle, bytes));
-
-        return Upload(frame, buffer, rows) ? buffer : default;
-    }
-
-    /// <summary>
     /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
     /// reloading while any is built again, else ready.
     /// </summary>
@@ -231,24 +146,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _asksBuildingShader |= all == GpuState.Loading;
 
         return all;
-    }
-
-    /// <summary>
-    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them.
-    /// </summary>
-    /// <remarks>
-    /// When one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader. A step asks it first,
-    /// and returns for this frame when the answer is false. The first ask starts the builds. While a shader builds, it
-    /// tells nothing. A step that must tell a shader that builds from one that failed asks
-    /// <see cref="GetState(ReadOnlySpan{ShaderEntry})"/>.
-    /// </remarks>
-    public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders)
-    {
-        GpuState state = GetState(shaders);
-        if (state == GpuState.Failed)
-            frame.FailShader();
-
-        return state.IsUsable;
     }
 
     /// <inheritdoc cref="IGraphicsApi.ReadBackAsync"/>

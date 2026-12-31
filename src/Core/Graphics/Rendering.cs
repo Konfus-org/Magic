@@ -215,7 +215,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         }
 
         _instances.Prepare();
-        if (!TryUpload(frame, out GpuWorld gpuWorld, worldFrame))
+        if (!TryUpload(frame, graph, out GpuWorld gpuWorld, worldFrame))
             return null;
 
         // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
@@ -293,7 +293,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// <summary>
     /// The view step: the depth and the row of one view.
     /// </summary>
-    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph _, in ViewInputs input)
+    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
         uint frameIndex = input.World.FrameIndex;
@@ -307,7 +307,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         );
         Vector2 jitter = jitterInput?.Offset ?? Vector2.Zero;
         float mipBias = jitterInput?.MipBias ?? 0;
-        GpuTexture depth = _gpu.GetTransientTexture(
+        GpuTexture depth = graph.GetTransientTexture(
             frame,
             new TextureDescription(
                 CoreResources.Depth,
@@ -372,7 +372,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer viewRow = _gpu.GetConstants(frame, CoreResources.GpuView, row);
+        GpuBuffer viewRow = graph.GetConstants(frame, CoreResources.GpuView, row);
         if (frame.LacksResource)
             return null;
 
@@ -419,7 +419,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         GpuTexture into = view.RenderTexture;
         if (into.IsNone)
         {
-            into = _gpu.GetTransientTexture(
+            into = graph.GetTransientTexture(
                 frame,
                 new TextureDescription(
                     CoreResources.Output,
@@ -436,7 +436,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         EncodeOutputConstants row = new()
         {
             Source = picture.Id,
-            Sampler = _gpu.GetSampler(frame, Samplers.TrilinearClamp).Id,
+            Sampler = graph.GetSampler(frame, Samplers.TrilinearClamp).Id,
             Mode = (uint)mode,
             Near = view.Matrices.Near,
             ColorBits = isStyled ? (uint)_outputSettings.ColorBits : 8,
@@ -453,7 +453,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
             }
         }
 
-        GpuBuffer constants = _gpu.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
         if (frame.LacksResource)
             return;
 
@@ -506,7 +506,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
             bool isDay =
                 _sun is not { } light || (light.Mode != DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
             Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
-            GpuBuffer cover = _gpu.GetConstants(
+            GpuBuffer cover = graph.GetConstants(
                 frame,
                 CoreResources.DrawCoverConstants,
                 new DrawCoverConstants { Color = new Vector4(color * _coverOpacity, _coverOpacity) }
@@ -604,6 +604,19 @@ internal sealed class Rendering : IHookIntoDomainLoading
         return rgba;
     }
 
+    // A buffer of rows, which holds at least one row.
+    private static GpuBuffer GetRows<T>(
+        in RenderFrame frame,
+        RenderGraph graph,
+        ResourceHandle<GpuBuffer> handle,
+        List<T> rows
+    )
+        where T : struct =>
+        graph.GetBuffer(
+            frame,
+            BufferDescription.CreateGrowing(handle, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
+        );
+
     async Task IHookIntoDomainLoading.OnDomainLoadingAsync(
         ImmutableArray<ImmutableArray<IComponent>> entities,
         CancellationToken cancel
@@ -643,14 +656,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
         await settled.Task.ConfigureAwait(false);
     }
 
-    // A buffer of rows, which holds at least one row.
-    private GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, List<T> rows)
-        where T : struct =>
-        _gpu.GetBuffer(
-            frame,
-            BufferDescription.CreateGrowing(handle, (long)Math.Max(rows.Count, 1) * Unsafe.SizeOf<T>())
-        );
-
     private void CheckSettled()
     {
         if (Volatile.Read(ref _settled) is not { } settled)
@@ -679,13 +684,13 @@ internal sealed class Rendering : IHookIntoDomainLoading
             settled.TrySetResult();
     }
 
-    private bool TryUpload(in RenderFrame frame, out GpuWorld world, WorldFrame worldFrame)
+    private bool TryUpload(in RenderFrame frame, RenderGraph graph, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRows(frame, CoreResources.Instances, _instances.Rows);
-        GpuBuffer batches = GetRows(frame, CoreResources.Batches, _instances.BatchRows);
-        GpuBuffer draws = GetRows(frame, CoreResources.Draws, _instances.Draws);
-        GpuBuffer constants = _gpu.GetBuffer(
+        GpuBuffer instances = GetRows(frame, graph, CoreResources.Instances, _instances.Rows);
+        GpuBuffer batches = GetRows(frame, graph, CoreResources.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRows(frame, graph, CoreResources.Draws, _instances.Draws);
+        GpuBuffer constants = graph.GetBuffer(
             frame,
             new BufferDescription(CoreResources.WorldConstants, Unsafe.SizeOf<WorldConstants>())
         );
@@ -861,7 +866,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
         TextureDescription description = _gpu.GetDescription(shot);
         int texelBytes = isHdr ? 8 : 4;
-        GpuBuffer readback = _gpu.GetBuffer(
+        GpuBuffer readback = graph.GetBuffer(
             frame,
             new BufferDescription(
                 isHdr ? CoreResources.HdrScreenshot : CoreResources.Screenshot,
@@ -904,7 +909,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         if (_windowViews.Count == 0)
             return GpuTexture.None;
 
-        GpuTexture composed = _gpu.GetTransientTexture(
+        GpuTexture composed = graph.GetTransientTexture(
             frame,
             new TextureDescription(
                 isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,

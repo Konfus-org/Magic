@@ -233,6 +233,7 @@ internal static class Registration
             .Provides(static services => new GpuMeshes(
                 services.Get<Assets>(),
                 services.Get<GpuResources>(),
+                services.Get<RenderGraph>(),
                 services.Find<IExtraGeometry>(),
                 services.Get<Log>()
             ))
@@ -242,7 +243,11 @@ internal static class Registration
                 services.Get<TextureSettings>(),
                 services.Get<Log>()
             ))
-            .Provides(static services => new GpuFailures(services.Get<GpuResources>(), services.Get<Log>()))
+            .Provides(static services => new GpuFailures(
+                services.Get<GpuResources>(),
+                services.Get<RenderGraph>(),
+                services.Get<Log>()
+            ))
             .Provides(static services => new GpuMaterials(
                 services.Get<Assets>(),
                 services.Get<GpuResources>(),

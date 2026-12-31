@@ -330,7 +330,9 @@ public sealed class RenderGraph
     /// No buffer when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuBuffer GetBuffer(in RenderFrame frame, in BufferDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetBuffer(frame, description) : default;
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.TryGetBuffer(description, frame.View))
+            : default;
 
     /// <summary>
     /// Gets the sampler for <paramref name="description"/>: the same one for each ask with the same description, in
@@ -343,7 +345,7 @@ public sealed class RenderGraph
     /// No sampler when it was not made, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuSampler GetSampler(in RenderFrame frame, in SamplerDescription description) =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetSampler(frame, description) : default;
+        TryGetGpu(frame, out GpuResources? gpu) ? GpuResources.Take(frame, gpu.TryGetSampler(description)) : default;
 
     /// <summary>
     /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="constants"/> in it: the
@@ -353,8 +355,12 @@ public sealed class RenderGraph
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuBuffer GetConstants<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, in T constants)
-        where T : unmanaged =>
-        TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetConstants(frame, handle, constants) : default;
+        where T : unmanaged
+    {
+        GpuBuffer buffer = GetBuffer(frame, new BufferDescription(handle, Unsafe.SizeOf<T>()));
+
+        return Upload(frame, buffer, new ReadOnlySpan<T>(in constants)) ? buffer : default;
+    }
 
     /// <summary>
     /// Gets the buffer <paramref name="handle"/> of the frame's view with <paramref name="rows"/> in it.
@@ -366,7 +372,16 @@ public sealed class RenderGraph
     /// No buffer on a failure, which it tells the frame (<see cref="RenderFrame.LacksResource"/>).
     /// </returns>
     public GpuBuffer GetRows<T>(in RenderFrame frame, ResourceHandle<GpuBuffer> handle, ReadOnlySpan<T> rows)
-        where T : unmanaged => TryGetGpu(frame, out GpuResources? gpu) ? gpu.GetRows(frame, handle, rows) : default;
+        where T : unmanaged
+    {
+        if (!TryGetGpu(frame, out _) || rows.IsEmpty)
+            return default;
+
+        long bytes = (long)rows.Length * Unsafe.SizeOf<T>();
+        GpuBuffer buffer = GetBuffer(frame, BufferDescription.CreateGrowing(handle, bytes));
+
+        return Upload(frame, buffer, rows) ? buffer : default;
+    }
 
     /// <summary>
     /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
@@ -385,8 +400,17 @@ public sealed class RenderGraph
     /// and returns for this frame when the answer is false. The first ask starts the builds. While a shader builds, it
     /// tells nothing. A step that must tell a shader that builds from one that failed asks <see cref="GetState"/>.
     /// </remarks>
-    public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders) =>
-        TryGetGpu(frame, out GpuResources? gpu) && gpu.IsReady(frame, shaders);
+    public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders)
+    {
+        if (!TryGetGpu(frame, out GpuResources? gpu))
+            return false;
+
+        GpuState state = gpu.GetState(shaders);
+        if (state == GpuState.Failed)
+            frame.FailShader();
+
+        return state.IsUsable;
+    }
 
     /// <summary>
     /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, before the
@@ -724,6 +748,13 @@ public sealed class RenderGraph
         _passKeys.Add(((long)_pass.Stage.Order << 32) | (uint)_passes.Count);
         InsertPass(_passes.Count);
     }
+
+    // The texture of the frame's view that lives inside the frame, for a handle of Core. Its memory is shared with
+    // the other transient textures, so no frame reads what the frame before wrote there.
+    internal GpuTexture GetTransientTexture(in RenderFrame frame, in TextureDescription description) =>
+        TryGetGpu(frame, out GpuResources? gpu)
+            ? GpuResources.Take(frame, gpu.TryGetTransientTexture(description, frame.View))
+            : default;
 
     // A shader read of a buffer also reads what Link said that its rows name. A use that the pass holds already
     // brought them in before.

@@ -60,7 +60,8 @@ public sealed class GpuMeshesTests
         using TestRun run = CreateRun();
         RenderGraph graph = CreateGraph(run);
         GpuResources gpu = new(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
-        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        graph.Gpu = gpu;
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, graph, null, run.Get<Log>());
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
         gpu.Present(graph.Finish());
@@ -76,7 +77,8 @@ public sealed class GpuMeshesTests
         using TestRun run = CreateRun();
         RenderGraph graph = CreateGraph(run);
         GpuResources gpu = new(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
-        GpuMeshes meshes = new(run.Get<Assets>(), gpu, null, run.Get<Log>());
+        graph.Gpu = gpu;
+        GpuMeshes meshes = new(run.Get<Assets>(), gpu, graph, null, run.Get<Log>());
         Settle(run, meshes, new AssetHandle<Model>(CrateId));
 
         gpu.Present(graph.Finish());
@@ -232,13 +234,13 @@ public sealed class GpuMeshesTests
     }
 
     // The models of the assets of the run, over the GPU in memory.
-    private static GpuMeshes Create(TestRun run, FakeGraphicsApi api) =>
-        new(
-            run.Get<Assets>(),
-            new GpuResources(api, run.Get<Threads>(), CreateGraph(run), run.Get<Magic.Debugging.Metrics>()),
-            null,
-            run.Get<Log>()
-        );
+    private static GpuMeshes Create(TestRun run, FakeGraphicsApi api)
+    {
+        RenderGraph graph = CreateGraph(run);
+        graph.Gpu = new GpuResources(api, run.Get<Threads>(), graph, run.Get<Magic.Debugging.Metrics>());
+
+        return new GpuMeshes(run.Get<Assets>(), graph.Gpu, graph, null, run.Get<Log>());
+    }
 
     private static RenderGraph CreateGraph(TestRun run)
     {

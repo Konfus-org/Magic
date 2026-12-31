@@ -206,7 +206,7 @@ public sealed class GpuMaterials
                 pending++;
         }
 
-        Rows = _gpu.GetBuffer(
+        Rows = _graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(CoreResources.Materials, _pool.Count, minBytes: MinPoolBytes)
         );

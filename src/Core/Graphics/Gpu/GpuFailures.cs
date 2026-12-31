@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Media;
 
@@ -31,7 +32,7 @@ internal enum AssetFailureKind : byte
 /// An instance names its row, and row 0 is no failure. A row is made the first time that its failure is asked for, and
 /// the log gets one error for it then. Render thread.
 /// </remarks>
-internal sealed class GpuFailures(GpuResources gpu, Log log)
+internal sealed class GpuFailures(GpuResources gpu, RenderGraph graph, Log log)
 {
     // The bytes of a row, FailureRowBytes in the shader.
     private const int RowBytes = 64;
@@ -89,7 +90,7 @@ internal sealed class GpuFailures(GpuResources gpu, Log log)
     /// </remarks>
     public void Update(in RenderFrame frame)
     {
-        GpuBuffer table = gpu.GetBuffer(
+        GpuBuffer table = graph.GetBuffer(
             frame,
             BufferDescription.CreateGrowing(CoreResources.FailureTable, _rows.Count, minBytes: 1024)
         );

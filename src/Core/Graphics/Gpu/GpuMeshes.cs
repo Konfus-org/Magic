@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Graph;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -33,6 +34,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     private readonly Assets _assets;
 
     private readonly GpuResources _gpu;
+
+    private readonly RenderGraph _graph;
 
     private readonly IExtraGeometry? _extraGeometry;
 
@@ -67,10 +70,11 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     // Counts the calls of Renew.
     private int _renewedCount;
 
-    public GpuMeshes(Assets assets, GpuResources gpu, IExtraGeometry? extraGeometry, Log log)
+    public GpuMeshes(Assets assets, GpuResources gpu, RenderGraph graph, IExtraGeometry? extraGeometry, Log log)
     {
         _assets = assets;
         _gpu = gpu;
+        _graph = graph;
         _extraGeometry = extraGeometry;
         _log = log;
         _models = new GpuResourceCache<LoadedModel, GpuModel>(this, log);
@@ -195,9 +199,9 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             (long)(_rowRanges.End + _needed.Meshes) * Unsafe.SizeOf<GpuMesh>(),
             minBytes: MinPoolBytes
         );
-        Vertices = _gpu.GetBuffer(frame, vertices);
-        Indices = _gpu.GetBuffer(frame, indices);
-        Meshes = _gpu.GetBuffer(frame, meshes);
+        Vertices = _graph.GetBuffer(frame, vertices);
+        Indices = _graph.GetBuffer(frame, indices);
+        Meshes = _graph.GetBuffer(frame, meshes);
         if (frame.LacksResource)
             return;
 

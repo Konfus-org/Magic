@@ -1,6 +1,7 @@
+using Magic.Graphics;
 using Magic.Graphics.Gpu;
+using Magic.Graphics.Graph;
 using Magic.Testing;
-using Magic.Threading;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
@@ -45,8 +46,8 @@ public sealed class GpuFailuresTests
 
     private static GpuFailures Create()
     {
-        Log log = new(new FakeTime());
+        RenderGraph graph = TestGpu.CreateGraph(new FakeGraphicsApi());
 
-        return new(TestGpu.CreateResources(new FakeGraphicsApi(), new Threads(log), log), log);
+        return new(Assert.IsType<GpuResources>(graph.Gpu), graph, new Log(new FakeTime()));
     }
 }
