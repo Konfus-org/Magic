@@ -65,9 +65,7 @@ public sealed class Log
     /// </summary>
     public int WarningCount => Volatile.Read(ref _warningCount);
 
-    /// <summary>
-    /// Whether an error was logged while <see cref="IsErrorFatal"/> is set, which ends the process.
-    /// </summary>
+    // An error was logged while IsErrorFatal is set, which ends the process.
     internal bool HasFatalError => IsErrorFatal && ErrorCount > 0;
 
     /// <summary>
@@ -166,7 +164,7 @@ public sealed class Log
                 {
                     Error($"The log sink {sink.GetType().FullName} threw and was not added: {failed}");
 
-                    return new Subscription(() => { });
+                    return Subscription.None;
                 }
             }
 

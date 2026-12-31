@@ -134,13 +134,8 @@ public sealed class Metrics : Disposable
     /// </summary>
     public bool Has(Instrument instrument) => instrument.Meter.Scope == this;
 
-    /// <summary>
-    /// Writes <paramref name="value"/> in <paramref name="unit"/> as text: seconds as milliseconds and bytes as
-    /// megabytes.
-    /// </summary>
-    /// <remarks>
-    /// A count, whose unit is in braces, has no unit in the text.
-    /// </remarks>
+    // Seconds read better as milliseconds, and bytes as megabytes. A count, whose unit is in braces, has no unit in
+    // the text.
     internal static string Format(double value, string unit) =>
         unit switch
         {

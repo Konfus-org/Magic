@@ -47,12 +47,7 @@ public sealed class Services
         return $"{name}<{string.Join(", ", Array.ConvertAll(type.GetGenericArguments(), FormatName))}>";
     }
 
-    /// <summary>
-    /// What provides <paramref name="type"/>, or null when nothing does.
-    /// </summary>
-    /// <remarks>
-    /// For code that has only a type, such as the stored settings of a gem.
-    /// </remarks>
+    // For code that has only a type, such as the stored settings of a gem. Null when nothing provides the type.
     internal object? Find(Type type)
     {
         if (!_entries.TryGetValue(type, out Entry? entry))

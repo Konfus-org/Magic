@@ -675,7 +675,7 @@ public sealed class Assets : Disposable
                     + $"\"{generator.Tag}\", which {GemName.Get(other.Generator.GetType())} makes already, so it does not."
             );
 
-            return new Subscription(static () => { });
+            return Subscription.None;
         }
 
         return new Subscription(() =>
@@ -1045,7 +1045,7 @@ public sealed class Assets : Disposable
                     + "already, so it does not."
             );
 
-            return new Subscription(static () => { });
+            return Subscription.None;
         }
 
         return new Subscription(() =>

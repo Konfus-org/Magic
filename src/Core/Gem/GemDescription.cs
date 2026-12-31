@@ -60,9 +60,7 @@ public sealed class GemDescription
 
     internal List<Func<Services, ScriptType>> ScriptTypes { get; } = [];
 
-    /// <summary>
-    /// The frame hooks, each with its kind, in the order of the calls.
-    /// </summary>
+    // In the order of the calls, which is the order that each kind runs in.
     internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Create)> Hooks { get; } = [];
 
     internal List<Func<Services, RenderStep>> Steps { get; } = [];
@@ -373,9 +371,6 @@ public sealed class GemDescription
         return this;
     }
 
-    /// <summary>
-    /// What <paramref name="register"/> gives for the gem named <paramref name="name"/>.
-    /// </summary>
     internal static GemDescription Describe(string name, Action<GemDescription> register)
     {
         GemDescription gem = new(name);
@@ -397,15 +392,10 @@ public sealed class GemDescription
     }
 }
 
-/// <summary>
-/// A part that a gem makes and provides as <paramref name="Type"/>.
-/// </summary>
+// A part that a gem makes and provides as Type.
 internal sealed record ProvidedPart(Type Type, Func<Services, object> Create);
 
-/// <summary>
-/// Settings that the store makes with their defaults and overrides when they are first asked for, provided as
-/// <paramref name="Type"/>.
-/// </summary>
+// Settings that the store makes with their defaults and overrides when they are first asked for, provided as Type.
 internal sealed record StoredSettings(
     Type Type,
     Func<Settings, JsonFormat, (object Settings, Subscription Registered)> Register

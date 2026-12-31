@@ -34,7 +34,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
     internal Subscription Register(ImmutableArray<RenderStep> steps)
     {
         if (steps.IsEmpty)
-            return new Subscription(static () => { });
+            return Subscription.None;
 
         Order([.. _steps, .. steps]);
 

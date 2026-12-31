@@ -5,27 +5,19 @@ using Magic.Utils;
 
 namespace Magic.Gem;
 
-/// <summary>
-/// What Core and the gems registered by name, such as the component types or the script types, each until its gem ends.
-/// </summary>
-/// <remarks>
-/// A name that two gems registered is an error when it is asked for, and the error names both gems. It is replaced
-/// whole on the game thread, and read whole on any thread.
-/// </remarks>
-/// <param name="what">What one of them is called in an error, such as <c>component type</c>.</param>
+// What Core and the gems registered by name, such as the component types or the script types, each until its gem
+// ends. An error calls one of them what, such as "component type".
+//
+// A name that two gems registered is an error when it is asked for, and the error names both gems. It is replaced
+// whole on the game thread, and read whole on any thread.
 internal sealed class Named<T>(string what)
     where T : class
 {
     private Index _index = Index.Create([]);
 
-    /// <summary>
-    /// Each one that is registered now, in the order of the names.
-    /// </summary>
+    // In the order of the names.
     public ImmutableArray<T> All => Volatile.Read(ref _index).All;
 
-    /// <summary>
-    /// The one named <paramref name="name"/>, or why there is not exactly one.
-    /// </summary>
     public Result<T> Find(string name)
     {
         ImmutableArray<Entry> named = Volatile.Read(ref _index).ByName.GetValueOrDefault(name, []);
@@ -40,18 +32,12 @@ internal sealed class Named<T>(string what)
         };
     }
 
-    /// <summary>
-    /// Registers <paramref name="added"/>, each by its name, for <paramref name="gem"/>, until the subscription is
-    /// disposed when the gem ends.
-    /// </summary>
-    /// <remarks>
-    /// Call it on the game thread.
-    /// </remarks>
+    // Game thread. The subscription is disposed when the gem ends.
     public Subscription Register(string gem, IEnumerable<(string Name, T Value)> added)
     {
         ImmutableArray<Entry> entries = [.. added.Select(one => new Entry(one.Name, one.Value, gem))];
         if (entries.IsEmpty)
-            return new Subscription(static () => { });
+            return Subscription.None;
 
         Volatile.Write(ref _index, Index.Create([.. _index.Entries, .. entries]));
 

@@ -19,13 +19,10 @@ using Magic.Worlds;
 
 namespace Magic.Gem;
 
-/// <summary>
-/// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
-/// </summary>
-/// <remarks>
-/// A gem that cannot be started is logged, and the others go on without it. A gem that throws in a hook leaves the
-/// frame. Core is made as the first gem, and the run does not start without it.
-/// </remarks>
+// The gems of a run: it makes them in their order, runs their hooks each frame, and ends them when it is disposed.
+//
+// A gem that cannot be started is logged, and the others go on without it. A gem that throws in a hook leaves the
+// frame. Core is made as the first gem, and the run does not start without it.
 internal sealed class Gems : Disposable
 {
     private readonly Services _services;
@@ -38,8 +35,6 @@ internal sealed class Gems : Disposable
 
     private readonly DebugViews _debugViews;
 
-    private readonly Screenshots _screenshots;
-
     private readonly Metrics _metrics;
 
     private readonly TimeProvider _time;
@@ -47,6 +42,8 @@ internal sealed class Gems : Disposable
     private readonly RenderSteps _renderSteps;
 
     private readonly ScriptTypes _scriptTypes;
+
+    private readonly Screenshots _screenshots;
 
     // In the order that they were made.
     private readonly List<StartedGem> _started = [];
@@ -76,7 +73,6 @@ internal sealed class Gems : Disposable
         _metrics = services.Get<Metrics>();
         _time = services.Get<TimeProvider>();
         _renderSteps = new(services.Get<RenderState>(), _metrics, _time);
-        ComponentTypes componentTypes = services.Get<ComponentTypes>();
         _scriptTypes = services.Get<ScriptTypes>();
 
         // For the query that names the gems of the run.
@@ -106,15 +102,18 @@ internal sealed class Gems : Disposable
             )
         );
 
+        // The screenshots load a shader, which needs the JSON format.
+        _screenshots = services.Get<Screenshots>();
+
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.
         Assets assets = services.Get<Assets>();
-        _screenshots = services.Get<Screenshots>();
         if (services.Get<App>().Project is { } project)
             assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
         // constructor finds them. Core's own are there from the start.
+        ComponentTypes componentTypes = services.Get<ComponentTypes>();
         foreach (StartedGem gem in gems)
         {
             if (gem.Registered.Resources is { } resources)
@@ -166,18 +165,18 @@ internal sealed class Gems : Disposable
 
     internal void FixedUpdate(in Frame frame) => RunHook(Metrics.Hook.FixedUpdate, frame);
 
+    internal void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
+
     // The render thread schedules the parts that record this frame's GPU work.
     internal void Render(in Frame frame)
     {
         _renderSteps.Run(frame, _graph, _screenshots.DrawnView);
         _graph.Gpu?.Present(_graph.Finish());
+
         // The frame of a paused step does not ask for what that step needs, so it must not count against it.
         if (!_renderSteps.HasPausedStep)
             _graph.Gpu?.DestroyUnused();
     }
-
-    // After the gems' late hooks, the world as they left it goes to the render thread.
-    internal void LateUpdate(in Frame frame) => RunHook(Metrics.Hook.LateUpdate, frame);
 
     // A log sink ends after each other part, so that it gets each line of its run. In the same step, the log starts
     // to keep the lines for the sinks of the next run.
@@ -245,8 +244,9 @@ internal sealed class Gems : Disposable
     )]
     private object CreatePart(StartedGem gem, ProvidedPart part, Services parts)
     {
+        string notStarted = $"it needs {gem.Name}, which was not started.";
         if (gem.HasFailed)
-            throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
+            throw new InvalidOperationException(notStarted);
 
         object made;
         try
@@ -257,7 +257,7 @@ internal sealed class Gems : Disposable
         {
             Fail(gem, ex);
 
-            throw new InvalidOperationException($"it needs {gem.Name}, which was not started.");
+            throw new InvalidOperationException(notStarted);
         }
 
         Take(gem, made);
@@ -433,7 +433,7 @@ internal sealed class Gems : Disposable
         public List<IHookIntoWorldSave> SaveHooks { get; } = [];
 
         // Its components stay registered until it ends, or until it fails to start. Core's own are never removed.
-        public Subscription Components { get; set; } = new(static () => { });
+        public Subscription Components { get; set; } = Subscription.None;
 
         // A part of it was not made, or it threw in a hook and no longer runs. Its made parts still end with the
         // others.

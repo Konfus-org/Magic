@@ -8,30 +8,17 @@ using Magic.Utils;
 
 namespace Magic.Debugging;
 
-/// <summary>
-/// Sums up what the meters of its run and .NET's <c>System.Runtime</c> measure over a time, one time or at an interval.
-/// </summary>
-/// <remarks>
-/// <para>
-/// It takes each instrument with the category as a part of its name, such as gpu in
-/// <c>magic.gems.&lt;gem&gt;.gpu.pass.duration</c>, or each instrument for <c>all</c>. It writes a line for each set
-/// of tags.
-/// </para>
-/// <para>
-/// A histogram shows its mean, its count a second, its 99th percentile and its maximum. A counter shows its rise and
-/// its rise a second. Other instruments show their latest value, each as <see cref="Metrics.Format"/> writes it. It
-/// listens only while it measures.
-/// </para>
-/// <para>
-/// The run holds it, so its log at an interval ends with the run. It listens to the loads from its start, so the run
-/// makes it before anything loads. Game thread.
-/// </para>
-/// </remarks>
+// Sums up what the meters of its run and .NET's System.Runtime measure over a time, one time or at an interval.
+//
+// A category is a part of the name of an instrument, such as gpu in magic.gems.<gem>.gpu.pass.duration. Each set of
+// tags gets a line: a histogram shows its mean, its count a second, its 99th percentile and its maximum, a counter
+// shows its rise and its rise a second, and any other instrument shows its latest value.
+//
+// It listens only while it measures, but to the loads from its start, so the run makes it before anything loads. The
+// run holds it, so its log at an interval ends with the run. Game thread.
 internal sealed class MetricsSampler : Disposable
 {
-    /// <summary>
-    /// The category that has each instrument.
-    /// </summary>
+    // The category that has each instrument.
     public const string All = "all";
 
     // Unlike other categories, it measures from the start of the run: a load ends before a command can ask.
@@ -62,10 +49,7 @@ internal sealed class MetricsSampler : Disposable
         Track(Stop);
     }
 
-    /// <summary>
-    /// Logs what comes in <paramref name="category"/> each <paramref name="everySec"/> seconds, in place of the log
-    /// that runs. An interval of 0 stops it.
-    /// </summary>
+    // Logs the category at the interval, in place of the log that runs. An interval of 0 only stops that log.
     public void Start(string category, double everySec)
     {
         Stop();
@@ -100,16 +84,10 @@ internal sealed class MetricsSampler : Disposable
         }
     }
 
-    /// <summary>
-    /// Measures <paramref name="category"/> for the time <paramref name="over"/>, and gives one line for each
-    /// instrument and set of tags, as a log prints it.
-    /// </summary>
-    /// <remarks>
-    /// The category <c>load</c> does not wait: it gives what the loads measured since the start of the run.
-    /// </remarks>
+    // Measures the category for the time, and gives the lines that a log prints.
     public async Task<List<string>> SampleAsync(string category, TimeSpan over, CancellationToken cancel)
     {
-        // What the loads of the run so far measured, which a print does not clear.
+        // The loads do not wait: they are what the run measured since its start, which a print does not clear.
         if (category == Load)
             return _loads.Read(isCleared: false).Lines;
 
@@ -183,9 +161,13 @@ internal sealed class MetricsSampler : Disposable
     private sealed class Sampler : Disposable
     {
         private readonly MeterListener _listener;
+
         private readonly TimeProvider _time;
+
         private readonly Lock _lock = new();
+
         private Dictionary<string, Sum> _sums = [];
+
         private long _sinceTimestamp;
 
         public Sampler(string category, Metrics metrics, TimeProvider time)

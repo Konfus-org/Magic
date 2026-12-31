@@ -5,5 +5,10 @@ namespace Magic.Utils;
 /// </summary>
 public readonly record struct Subscription(Action Unregister) : IDisposable
 {
+    /// <summary>
+    /// What a <c>Register</c> returns when it registered nothing: its <see cref="Dispose"/> does nothing.
+    /// </summary>
+    public static Subscription None { get; } = new(static () => { });
+
     public void Dispose() => Unregister();
 }

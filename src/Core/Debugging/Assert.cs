@@ -98,9 +98,10 @@ public sealed class Assert
 
         _log.Critical(message, member, file, line);
 
-        // Skips Now, so the stack starts where the crash was called.
-        StringBuilder text = new();
-        text.Append("Crash: ")
+        // The stack skips Now, so it starts where the crash was called. The id of the process finds the log of
+        // the run.
+        StringBuilder text = new StringBuilder()
+            .Append("Crash: ")
             .Append(message)
             .Append(" (")
             .Append(Path.GetFileName(file))
@@ -109,11 +110,11 @@ public sealed class Assert
             .Append(" in ")
             .Append(member)
             .Append(")\n")
-            .Append(new StackTrace(1, true).ToString());
+            .Append(new StackTrace(1, true).ToString())
+            .Append("\nProcess: ")
+            .Append(Environment.ProcessId)
+            .Append('\n');
 
-        text.Append("\nProcess: ").Append(Environment.ProcessId).Append('\n');
-
-        // The log has already written the message to the terminal.
         string path = IFileSystem.Combine(
             _folders.Crashes,
             _time.GetLocalNow().ToString(TimeFormat, CultureInfo.InvariantCulture) + ".crash"
@@ -122,6 +123,8 @@ public sealed class Assert
         {
             Directory.CreateDirectory(_folders.Crashes);
             File.WriteAllText(path, text.ToString().ReplaceLineEndings("\n"));
+
+            // The log has already written the message to the terminal, so only the path follows.
             Console.Error.WriteLine($"Crash file: {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

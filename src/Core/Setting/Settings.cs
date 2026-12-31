@@ -207,7 +207,7 @@ public sealed class Settings
                     $"{GemName.Get(other.Part)} and {GemName.Get(type)} both have the setting {clash.Key}, so {type.Name} cannot be reached."
                 );
 
-                return new Subscription(() => { });
+                return Subscription.None;
             }
         }
 
