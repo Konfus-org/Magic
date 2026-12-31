@@ -80,9 +80,9 @@ command and the log text of each step are in [Verification runs](../PROJECT.md#v
 Each change that can change a picture gets this check, also a refactor that must change nothing. The commands are in
 [Pictures for the user](../PROJECT.md#pictures-for-the-user).
 
-1. Choose the views: each held view that the change can touch, at each hour where it can show. Include a view
+1. Choose the views: each viewpoint that the change can touch, at each hour where it can show. Include a view
    indoors and a view outdoors when the change is in the light. When you cannot tell what a change touches, take
-   every held view.
+   every viewpoint.
 2. Take the picture **before**: on the code before the change, at each view and hour. Take it before the first edit,
    or from a worktree of the merge target.
 3. Take the picture **after**: on the code with the change, with the same view, hour, window size and settle time.

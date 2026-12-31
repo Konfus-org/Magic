@@ -115,16 +115,16 @@ the step of a load of the world. It needs a gem that provides `IDebugUI`.
 - `query Debug.Tools` gives the key, and `set Debug.Tools.IsFrameRateShown` shows or hides the line.
 - The frame rate is that of the frames that the render thread draws.
 
-## Held views
+## Viewpoints
 
-A held view is a fixed place of the camera in a domain of the samples, so that the pictures of two runs show the
+A viewpoint is a fixed place of the camera in a domain of the samples, so that the pictures of two runs show the
 same view. No test judges a picture: the user does, from the pictures before and after a change (the
 [rendering skill](../tools/Agents/skills/rendering/SKILL.md)).
 
-- A held view is an entity with only a `Transform` and the tag `render-reference`, in the globals of its domain. A
+- A viewpoint is an entity with only a `Transform` and the tag `viewpoint`, in the globals of its domain. A
   positive pitch turns the camera down.
-- `go-to <entity>` puts the camera at a held view.
-- `query domain --tags render-reference` lists the held views of the domain.
+- `go-to <entity>` puts the camera at a viewpoint.
+- `query domain --tags viewpoint` lists the viewpoints of the domain.
 
 ## Measuring
 

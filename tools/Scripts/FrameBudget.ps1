@@ -48,7 +48,7 @@ tools/Scripts/FrameBudget.ps1 -Configuration Optimize
 tools/Scripts/FrameBudget.ps1 -Display 0 -Mode Fullscreen
 
 .EXAMPLE
-tools/Scripts/FrameBudget.ps1 -Configuration Debug -View ReferenceView.CabinTrees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
+tools/Scripts/FrameBudget.ps1 -Configuration Debug -View Viewpoint.CabinTrees -Configure 'Rendering.Shadows.MaxSpotMaps=0'
 #>
 [CmdletBinding()]
 param(
@@ -58,7 +58,7 @@ param(
     [int] $Display = 1,
     [ValidateSet('Windowed', 'Fullscreen')]
     [string] $Mode = 'Windowed',
-    [string[]] $View = @('ReferenceView.CabinRoom', 'ReferenceView.CabinOutside', 'ReferenceView.CabinTrees'),
+    [string[]] $View = @('Viewpoint.CabinRoom', 'Viewpoint.CabinOutside', 'Viewpoint.CabinTrees'),
     [ValidateRange(0, 24)]
     [double] $Hour = 12,
     [ValidateRange(1, 600)]

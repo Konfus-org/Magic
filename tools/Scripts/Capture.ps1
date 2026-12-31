@@ -28,7 +28,7 @@ The path of renderdoccmd.exe. The default install folder of RenderDoc when not g
 The build configuration whose Magic runs: Debug, Optimize or Release.
 
 .EXAMPLE
-tools/Scripts/Capture.ps1 -Commands 'go-to ReferenceView.CabinWall', 'set Day.Hour 12', 'wait 3s'
+tools/Scripts/Capture.ps1 -Commands 'go-to Viewpoint.CabinWall', 'set Day.Hour 12', 'wait 3s'
 #>
 [CmdletBinding()]
 param(

@@ -41,12 +41,12 @@ internal static class DomainQuery
     {
         Parameter<string[]> names = new(
             "--names",
-            "Only the entities whose name starts with one of these, as --names ReferenceView Cabin",
+            "Only the entities whose name starts with one of these, as --names Viewpoint Cabin",
             []
         );
         Parameter<string[]> tags = new(
             "--tags",
-            "Only the entities that hold one of these tags, as --tags render-reference spawn",
+            "Only the entities that hold one of these tags, as --tags viewpoint spawn",
             []
         );
         Parameter<bool> placed = new(

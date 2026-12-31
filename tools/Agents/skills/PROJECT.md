@@ -242,12 +242,12 @@ Each row is true of Magic's renderer. To change one is the user's decision.
 
 ### Views
 
-The test scene is the Cabin domain of `samples/Samples.magic`. A held view is an entity with only a `Transform` and
-the tag `render-reference`, in the globals of its domain. The CLI command `go-to <entity>` puts the camera there, so
-two runs show the same picture. `query domain --tags render-reference` lists the held views of a domain. To add one,
+The test scene is the Cabin domain of `samples/Samples.magic`. A viewpoint is an entity with only a `Transform` and
+the tag `viewpoint`, in the globals of its domain. The CLI command `go-to <entity>` puts the camera there, so
+two runs show the same picture. `query domain --tags viewpoint` lists the viewpoints of a domain. To add one,
 add such an entity: a positive pitch turns the camera down.
 
-| Entities, each with `ReferenceView.` before its name | Where |
+| Entities, each with `Viewpoint.` before its name | Where |
 | --- | --- |
 | `CabinWall`, `CabinRoom`, `CabinDoor`, `CabinCeiling`, `CabinFireplace`, `CabinLantern`, `CabinWalk` | Inside the cabin |
 | `CabinSurfaces`, `CabinSurfacesClose` | Inside, at the table of the test surfaces, from a mirror to a rough one |
@@ -273,7 +273,7 @@ picture, take the script off and set each intensity ([Pictures for the user](#pi
 
 ### Pictures for the user
 
-The steps are in "The user's check of the picture" of the rendering skill. One run takes one picture of a held view
+The steps are in "The user's check of the picture" of the rendering skill. One run takes one picture of a viewpoint
 at an hour, and prints its path:
 
 ```powershell
@@ -281,7 +281,7 @@ tools/Scripts/Screenshot.ps1 -Size 1600, 900 -Commands `
   'set player.scriptcontainer ''[{"id":100412}]''', `
   'set fire.scriptcontainer ''[]''', 'set fire.pointlight.intensity 760', `
   'set lantern.scriptcontainer ''[]''', 'set lantern.pointlight.intensity 320', `
-  'set Day.Hour <hour>', 'go-to ReferenceView.<Name>', 'wait 120'
+  'set Day.Hour <hour>', 'go-to Viewpoint.<Name>', 'wait 120'
 ```
 
 - The first line leaves the player only its controller, so the camera does not turn.
@@ -316,7 +316,7 @@ A tool asks the engine with `query domain`, `query components`, `query asset`, `
 [Queries](../../../docs/CLI.md#queries). Each `query` takes `--out <file>`. Get the JSON from a headless run:
 
 ```powershell
-tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait loaded', 'query domain --tags render-reference --out views.json', 'exit'
+tools/Scripts/Run.ps1 -Headless -Project samples/Samples.magic -Commands 'wait loaded', 'query domain --tags viewpoint --out views.json', 'exit'
 ```
 
 ### Debug views and stage settings
@@ -357,7 +357,7 @@ Light and shadow must not read only the screen. The tree holds two exceptions:
 ### Faults
 
 For each fault of [FAULTS.md](rendering/FAULTS.md): the picture that shows it, and a debug view, a setting or a gem
-to look at first. A view is a held view of [Views](#views). Look at each picture at full size.
+to look at first. A view is a viewpoint of [Views](#views). Look at each picture at full size.
 
 | Fault | The picture that shows it | Look first at |
 | --- | --- | --- |

@@ -1,25 +1,25 @@
 {
     "entities": [
         {"name": "Spawn", "tags": ["spawn"], "components": {"Transform": {"position": {"x": -3074.1, "y": 1151.45, "z": -217.2}, "rotation": {"x": 0, "y": -0.5373, "z": 0, "w": 0.84339}}}},
-        // One entity for each held view of the domain: its transform is where the camera stands and how it is
-        // turned, so that two screenshots show the same picture (`go-to <name>`). The render-reference tag is what
+        // One entity for each viewpoint of the domain: its transform is where the camera stands and how it is
+        // turned, so that two screenshots show the same picture (`go-to <name>`). The viewpoint tag is what
         // a tool finds them by.
-        {"name": "ReferenceView.CabinWall", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3071.406, "y": 1151.4, "z": -217.574}, "rotation": {"x": 0.000000, "y": -0.793353, "z": 0.000000, "w": 0.608761}}}},
-        {"name": "ReferenceView.CabinWindowGlow", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.152, "y": 1151.25, "z": -215.877}, "rotation": {"x": 0.000000, "y": 0.737277, "z": 0.000000, "w": 0.675590}}}},
-        {"name": "ReferenceView.CabinRoom", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3076.191, "y": 1151.0, "z": -216.004}, "rotation": {"x": 0.093301, "y": 0.830578, "z": -0.146453, "w": 0.529137}}}},
-        {"name": "ReferenceView.CabinOutside", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3067.484, "y": 1151.02, "z": -220.285}, "rotation": {"x": 0.000000, "y": -0.537300, "z": 0.000000, "w": 0.843391}}}},
-        {"name": "ReferenceView.CabinTrees", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3046.100, "y": 1150.333, "z": -210.200}, "rotation": {"x": -0.018756, "y": -0.932301, "z": -0.048860, "w": 0.357877}}}},
-        {"name": "ReferenceView.CabinSurfaces", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.876, "y": 1150.650, "z": -217.445}, "rotation": {"x": 0.032443, "y": -0.965266, "z": 0.146340, "w": 0.213994}}}},
-        {"name": "ReferenceView.CabinSurfacesClose", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3075.130, "y": 1150.550, "z": -217.989}, "rotation": {"x": 0.046846, "y": -0.953161, "z": 0.211310, "w": 0.211310}}}},
-        {"name": "ReferenceView.CabinLantern", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.212, "y": 1150.650, "z": -216.124}, "rotation": {"x": 0.023406, "y": -0.447606, "z": 0.011721, "w": 0.893843}}}},
+        {"name": "Viewpoint.CabinWall", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3071.406, "y": 1151.4, "z": -217.574}, "rotation": {"x": 0.000000, "y": -0.793353, "z": 0.000000, "w": 0.608761}}}},
+        {"name": "Viewpoint.CabinWindowGlow", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3073.152, "y": 1151.25, "z": -215.877}, "rotation": {"x": 0.000000, "y": 0.737277, "z": 0.000000, "w": 0.675590}}}},
+        {"name": "Viewpoint.CabinRoom", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3076.191, "y": 1151.0, "z": -216.004}, "rotation": {"x": 0.093301, "y": 0.830578, "z": -0.146453, "w": 0.529137}}}},
+        {"name": "Viewpoint.CabinOutside", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3067.484, "y": 1151.02, "z": -220.285}, "rotation": {"x": 0.000000, "y": -0.537300, "z": 0.000000, "w": 0.843391}}}},
+        {"name": "Viewpoint.CabinTrees", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3046.100, "y": 1150.333, "z": -210.200}, "rotation": {"x": -0.018756, "y": -0.932301, "z": -0.048860, "w": 0.357877}}}},
+        {"name": "Viewpoint.CabinSurfaces", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3074.876, "y": 1150.650, "z": -217.445}, "rotation": {"x": 0.032443, "y": -0.965266, "z": 0.146340, "w": 0.213994}}}},
+        {"name": "Viewpoint.CabinSurfacesClose", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3075.130, "y": 1150.550, "z": -217.989}, "rotation": {"x": 0.046846, "y": -0.953161, "z": 0.211310, "w": 0.211310}}}},
+        {"name": "Viewpoint.CabinLantern", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3073.212, "y": 1150.650, "z": -216.124}, "rotation": {"x": 0.023406, "y": -0.447606, "z": 0.011721, "w": 0.893843}}}},
         // The hearth from above the table, looking down on it: the seams of the chimney and the log wall, where light from outside has
         // shown as a pale strip that the other views do not see.
-        {"name": "ReferenceView.CabinFireplace", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3073.889, "y": 1151.700, "z": -216.747}, "rotation": {"x": 0.169532, "y": 0.213150, "z": -0.037584, "w": 0.961463}}}},
-        {"name": "ReferenceView.CabinCeiling", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.100, "y": 1151.450, "z": -217.200}, "rotation": {"x": -0.112932, "y": -0.832885, "z": -0.509363, "w": 0.184661}}}},
-        {"name": "ReferenceView.CabinDoor", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3075.731, "y": 1151.450, "z": -216.439}, "rotation": {"x": 0.037480, "y": 0.841336, "z": -0.058832, "w": 0.535991}}}},
-        {"name": "ReferenceView.CabinWalk", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3074.553, "y": 1151.450, "z": -216.989}, "rotation": {"x": 0.000000, "y": -0.537300, "z": 0.000000, "w": 0.843391}}}},
-        {"name": "ReferenceView.Mountains", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3046.100, "y": 1150.333, "z": -210.200}, "rotation": {"x": -0.008989, "y": -0.857037, "z": -0.014960, "w": 0.514960}}}},
-        {"name": "ReferenceView.TreeUnder", "tags": ["render-reference"], "components": {"Transform": {"position": {"x": -3043.838, "y": 1154.394, "z": -225.265}, "rotation": {"x": -0.031467, "y": 0.903792, "z": 0.421445, "w": 0.067481}}}},
+        {"name": "Viewpoint.CabinFireplace", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3073.889, "y": 1151.700, "z": -216.747}, "rotation": {"x": 0.169532, "y": 0.213150, "z": -0.037584, "w": 0.961463}}}},
+        {"name": "Viewpoint.CabinCeiling", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3074.100, "y": 1151.450, "z": -217.200}, "rotation": {"x": -0.112932, "y": -0.832885, "z": -0.509363, "w": 0.184661}}}},
+        {"name": "Viewpoint.CabinDoor", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3075.731, "y": 1151.450, "z": -216.439}, "rotation": {"x": 0.037480, "y": 0.841336, "z": -0.058832, "w": 0.535991}}}},
+        {"name": "Viewpoint.CabinWalk", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3074.553, "y": 1151.450, "z": -216.989}, "rotation": {"x": 0.000000, "y": -0.537300, "z": 0.000000, "w": 0.843391}}}},
+        {"name": "Viewpoint.Mountains", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3046.100, "y": 1150.333, "z": -210.200}, "rotation": {"x": -0.008989, "y": -0.857037, "z": -0.014960, "w": 0.514960}}}},
+        {"name": "Viewpoint.TreeUnder", "tags": ["viewpoint"], "components": {"Transform": {"position": {"x": -3043.838, "y": 1154.394, "z": -225.265}, "rotation": {"x": -0.031467, "y": 0.903792, "z": 0.421445, "w": 0.067481}}}},
         // The look: the sky gives 1.6 times the light of the air itself, which lifts the shadows and the room, and
         // the sun and the moon keep their own light.
         {"name": "Sky", "tags": ["sky"], "components": {"Sky": {"material": {"id": 4569236087865836549}, "brightness": 1.6}}},
