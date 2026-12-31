@@ -7,12 +7,12 @@ namespace Magic.Tests.Gem;
 /// <summary>
 /// What the gems of a run declare by name, such as a component type or a script type.
 /// </summary>
-public sealed class NamedTests
+public sealed class TypeRegistryTests
 {
     [Fact]
     public void FindGivesTheValueOfAName()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         using Subscription registered = named.Register("Shed", [("Saw", "a saw")]);
 
         Result<string> found = named.Find("Saw");
@@ -23,7 +23,7 @@ public sealed class NamedTests
     [Fact]
     public void FindFailsForANameThatNoGemDeclares()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         using Subscription registered = named.Register("Shed", [("Saw", "a saw")]);
 
         Result<string> found = named.Find("Axe");
@@ -34,7 +34,7 @@ public sealed class NamedTests
     [Fact]
     public void FindFailsForANameThatTwoGemsDeclare()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         using Subscription shed = named.Register("Shed", [("Saw", "the saw of the shed")]);
         using Subscription barn = named.Register("Barn", [("Saw", "the saw of the barn")]);
 
@@ -46,7 +46,7 @@ public sealed class NamedTests
     [Fact]
     public void AllGivesTheValuesInTheOrderOfTheirNames()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         using Subscription shed = named.Register("Shed", [("Saw", "a saw"), ("Axe", "an axe")]);
         using Subscription barn = named.Register("Barn", [("Hoe", "a hoe")]);
 
@@ -58,7 +58,7 @@ public sealed class NamedTests
     [Fact]
     public void TheEndOfARegistrationRemovesItsNames()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         Subscription registered = named.Register("Shed", [("Saw", "a saw")]);
 
         registered.Dispose();
@@ -69,7 +69,7 @@ public sealed class NamedTests
     [Fact]
     public void TheEndOfARegistrationKeepsTheNamesOfTheOtherGems()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         Subscription shed = named.Register("Shed", [("Saw", "a saw")]);
         using Subscription barn = named.Register("Barn", [("Hoe", "a hoe")]);
 
@@ -81,7 +81,7 @@ public sealed class NamedTests
     [Fact]
     public void ANameOfTwoGemsIsFoundWhenOneOfThemEnds()
     {
-        Named<string> named = new("tool");
+        TypeRegistry<string> named = new("tool");
         Subscription shed = named.Register("Shed", [("Saw", "the saw of the shed")]);
         using Subscription barn = named.Register("Barn", [("Saw", "the saw of the barn")]);
 

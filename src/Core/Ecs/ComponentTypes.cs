@@ -14,7 +14,7 @@ namespace Magic.Ecs;
 /// </remarks>
 public sealed class ComponentTypes
 {
-    private readonly Named<ComponentType> _named = new("component type");
+    private readonly TypeRegistry<ComponentType> _named = new("component type");
 
     /// <summary>
     /// Makes the table with Core's own components. The run adds those of each gem with <see cref="Register"/>.

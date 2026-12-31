@@ -5,12 +5,17 @@ using Magic.CLI;
 using Magic.CLI.BuiltIn;
 using Magic.Debugging;
 using Magic.Development;
+using Magic.Ecs;
 using Magic.Events;
 using Magic.Gem;
 using Magic.Graphics;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
+using Magic.Scripting;
 using Magic.Setting;
 using Magic.Threading;
 using Magic.Utils;
@@ -253,6 +258,17 @@ public sealed class App : Disposable
         Environment.Exit(0);
     }
 
+    // One frame of the render thread: the render steps record the GPU work of the frame, and the GPU gets it.
+    internal static void Render(in Frame frame, RenderSteps steps, RenderGraph graph, Screenshots screenshots)
+    {
+        steps.Run(frame, graph, screenshots.DrawnView);
+        graph.Gpu?.Present(graph.Finish());
+
+        // The frame of a paused step does not ask for what that step needs, so it must not count against it.
+        if (!steps.HasPausedStep)
+            graph.Gpu?.DestroyUnused();
+    }
+
     // A Critical starts: an exit waits for it, up to its limit from now.
     internal void StartCritical(Critical critical)
     {
@@ -303,8 +319,8 @@ public sealed class App : Disposable
 
             // The code is loaded first, so it unloads last: after the gems that use it.
             using LoadedGems loaded = _gemLoader.Load(project, _log);
-            using Gems gems = new(loaded, Services);
-            Play(worldBytes);
+            using StartedGems started = Start(loaded);
+            Play(started, worldBytes);
 
             // A reload is the same project again: its next run takes up the world of this run, which is copied
             // while the gems are still whole. An exit, another project or an error that ends the process keeps
@@ -322,30 +338,60 @@ public sealed class App : Disposable
         }
     }
 
+    // Starts the gems of a run. Their registrations join the services first. Then each part is made, with the parts
+    // of Core that the registrations of a gem go to.
+    internal StartedGems Start(IReadOnlyList<RegisteredGem> gems)
+    {
+        GemServices provided = new(gems, Services, _settings, this, _log);
+        StartedGems started = new(
+            provided,
+            Services,
+            _settings,
+            _commands,
+            Services.Get<Assets>(),
+            Services.Get<ComponentTypes>(),
+            Services.Get<ScriptTypes>(),
+            Services.Get<DebugViews>(),
+            Services.Get<RenderSteps>(),
+            Project,
+            _log
+        );
+
+        // The world is made with the gems, as it takes the ECS of one of them, so it gets their hooks here.
+        World world = Services.Get<World>();
+        world.SaveHooks = started.SaveHooks;
+        world.LoadingHooks = started.LoadingHooks;
+
+        return started;
+    }
+
     // One run, until its lifetime ends. The world starts from the bytes of the run before a reload, or from the entry
     // point of the project.
-    private void Play(Task<Result<byte[]>>? worldBytes)
+    private void Play(StartedGems started, Task<Result<byte[]>>? worldBytes)
     {
         Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(_log);
         ExitIfNoWindow();
 
-        PumpThreads(worldBytes);
+        PumpThreads(started, worldBytes);
     }
 
     // The calling thread is the game thread while the world starts, then the platform thread. It is the game thread
     // again for what ends, after the last frame of the game thread.
-    private void PumpThreads(Task<Result<byte[]>>? worldBytes)
+    private void PumpThreads(StartedGems started, Task<Result<byte[]>>? worldBytes)
     {
-        Gems gems = Services.Get<Gems>();
         Threads threads = Services.Get<Threads>();
         World world = Services.Get<World>();
         EventCoordinator events = Services.Get<EventCoordinator>();
         FrameHandoff frames = Services.Get<FrameHandoff>();
         Metrics metrics = Services.Get<Metrics>();
+        FrameHooks gems = new(started.Gems, metrics, _time, _log);
+        RenderSteps steps = Services.Get<RenderSteps>();
+        RenderGraph graph = Services.Get<RenderGraph>();
+        Screenshots screenshots = Services.Get<Screenshots>();
 
         using Subscription renderThread = threads.Start(
             EngineThread.Render,
-            () => PumpRenderThread(gems, threads, frames, metrics)
+            () => PumpRenderThread(steps, graph, screenshots, threads, frames, metrics)
         );
         world.Start(worldBytes?.WaitAsync(Lifetime), _terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(
@@ -369,7 +415,7 @@ public sealed class App : Disposable
     // Each frame waits until the render thread has taken it. So the next frame is worked out while this one draws,
     // and the game thread never runs more than one frame ahead.
     private void PumpGameThread(
-        Gems gems,
+        FrameHooks gems,
         Threads threads,
         World world,
         EventCoordinator events,
@@ -449,7 +495,14 @@ public sealed class App : Disposable
     }
 
     // The render thread never waits for the game thread: each frame draws the newest frame that was published.
-    private void PumpRenderThread(Gems gems, Threads threads, FrameHandoff frames, Metrics metrics)
+    private void PumpRenderThread(
+        RenderSteps steps,
+        RenderGraph graph,
+        Screenshots screenshots,
+        Threads threads,
+        FrameHandoff frames,
+        Metrics metrics
+    )
     {
         Frame frame = default;
         while (threads.IsRunning(EngineThread.Render))
@@ -461,7 +514,7 @@ public sealed class App : Disposable
             if (frame.Index > 0)
                 metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
-            gems.Render(frame);
+            Render(frame, steps, graph, screenshots);
             frames.MarkDrawn();
         }
     }

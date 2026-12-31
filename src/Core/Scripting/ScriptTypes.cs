@@ -13,7 +13,7 @@ namespace Magic.Scripting;
 /// </remarks>
 public sealed class ScriptTypes
 {
-    private readonly Named<ScriptType> _named = new("script type");
+    private readonly TypeRegistry<ScriptType> _named = new("script type");
 
     /// <summary>
     /// Finds the one script type named <paramref name="name"/>, or says why there is none.

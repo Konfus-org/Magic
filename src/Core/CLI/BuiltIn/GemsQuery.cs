@@ -10,7 +10,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class GemsQuery
 {
-    public static Command CreateCommand(Gems gems) =>
+    public static Command CreateCommand(StartedGems gems) =>
         new(
             "query gems",
             "Prints each gem that the run started, with its version, its author and what it provides",

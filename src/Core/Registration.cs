@@ -144,6 +144,11 @@ internal static class Registration
             // What a gem records its drawing into, also in a run with no GPU.
             .Provides(static services => new RenderState(services.Get<Log>()))
             .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
+            .Provides(static services => new RenderSteps(
+                services.Get<RenderState>(),
+                services.Get<Metrics>(),
+                services.Get<TimeProvider>()
+            ))
             .Provides(static services => new DebugViews(services.Get<Log>()))
             .Provides(static services => new Screenshots(
                 services.Get<IFileSystem>(),

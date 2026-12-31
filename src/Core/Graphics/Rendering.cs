@@ -26,7 +26,7 @@ namespace Magic.Graphics;
 /// Core's render steps, each render form after each form whose output it takes.
 /// </summary>
 /// <remarks>
-/// <c>Gems.Render</c> schedules these steps with the gems' steps on the render thread; they record into the shared
+/// <c>RenderSteps</c> schedules these steps with the gems' steps on the render thread; they record into the shared
 /// graph.
 /// </remarks>
 internal sealed class Rendering : IHookIntoDomainLoading

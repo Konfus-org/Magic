@@ -5,12 +5,12 @@ using Magic.Utils;
 
 namespace Magic.Gem;
 
-// What Core and the gems registered by name, such as the component types or the script types, each until its gem
-// ends. An error calls one of them what, such as "component type".
+// The types of one kind that Core and the gems declared, such as the component types or the script types, each until
+// its gem ends. A file finds a type by its name. An error calls one of them what, such as "component type".
 //
 // A name that two gems registered is an error when it is asked for, and the error names both gems. It is replaced
 // whole on the game thread, and read whole on any thread.
-internal sealed class Named<T>(string what)
+internal sealed class TypeRegistry<T>(string what)
     where T : class
 {
     private Index _index = Index.Create([]);

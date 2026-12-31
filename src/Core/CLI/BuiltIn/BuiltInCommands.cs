@@ -118,7 +118,7 @@ internal static class BuiltInCommands
             )
             .Command(static services => CreateExitCommand(services.Get<App>(), services.Get<Log>()))
             .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
-            .Command(static services => GemsQuery.CreateCommand(services.Get<Gems>()))
+            .Command(static services => GemsQuery.CreateCommand(services.Get<StartedGems>()))
             .Command(static services =>
                 DomainQuery.CreateCommand(
                     GetProject(services),

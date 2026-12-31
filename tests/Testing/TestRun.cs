@@ -6,6 +6,9 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
+using Magic.Graphics.Graph;
+using Magic.Graphics.Output;
+using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -36,7 +39,16 @@ public sealed class TestRun : Disposable
 
     private readonly App _app;
 
-    private readonly Gems _gems;
+    private readonly StartedGems _gems;
+
+    private readonly FrameHooks _hooks;
+
+    // What the render thread of the app holds for the whole run, so a test can render a frame after the run ended.
+    private readonly RenderSteps _renderSteps;
+
+    private readonly RenderGraph _graph;
+
+    private readonly Screenshots _screenshots;
 
     private readonly FakeContext _context;
 
@@ -106,8 +118,12 @@ public sealed class TestRun : Disposable
         Track(_app.Services.Get<Debugging.Log>().Register(Logged));
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
-        _gems = new Gems(_context.Gems, _app.Services);
+        _gems = _app.Start(_context.Gems);
         Track(_gems);
+        _hooks = new FrameHooks(_gems.Gems, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
+        _renderSteps = Get<RenderSteps>();
+        _graph = Get<RenderGraph>();
+        _screenshots = Get<Screenshots>();
     }
 
     /// <summary>
@@ -217,7 +233,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the update hooks of the gems.
     /// </summary>
-    public void Update(in Frame frame) => _gems.Update(frame);
+    public void Update(in Frame frame) => _hooks.Update(frame);
 
     /// <summary>
     /// Runs frames of the update hooks, and what is posted to the engine threads between them, until
@@ -264,12 +280,12 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Runs the hooks of the fixed step of the gems.
     /// </summary>
-    public void FixedUpdate(in Frame frame) => _gems.FixedUpdate(frame);
+    public void FixedUpdate(in Frame frame) => _hooks.FixedUpdate(frame);
 
     /// <summary>
     /// Runs the late update hooks of the gems.
     /// </summary>
-    public void LateUpdate(in Frame frame) => _gems.LateUpdate(frame);
+    public void LateUpdate(in Frame frame) => _hooks.LateUpdate(frame);
 
     /// <summary>
     /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
@@ -277,7 +293,7 @@ public sealed class TestRun : Disposable
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => _gems.Render(frame);
+    public void Render(in Frame frame) => App.Render(frame, _renderSteps, _graph, _screenshots);
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.
