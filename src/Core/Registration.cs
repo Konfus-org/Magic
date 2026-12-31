@@ -145,6 +145,14 @@ internal static class Registration
             .Provides(static services => new RenderState(services.Get<Log>()))
             .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
             .Provides(static services => new DebugViews(services.Get<Log>()))
+            .Provides(static services => new Screenshots(
+                services.Get<IFileSystem>(),
+                services.Get<EventCoordinator>(),
+                services.Get<RenderGraph>(),
+                services.Get<DebugViews>(),
+                services.Get<Assets>(),
+                services.Get<Log>()
+            ))
             .Component(JsonTypes.Default.Ambiance)
             .Component(JsonTypes.Default.Camera)
             .Component(JsonTypes.Default.Contacts)
@@ -267,8 +275,6 @@ internal static class Registration
             ))
             .Provides(static services => new Rendering(
                 services.Get<Assets>(),
-                services.Get<IFileSystem>(),
-                services.Get<EventCoordinator>(),
                 services.Get<World>(),
                 services.Get<FrameHandoff>(),
                 services.Get<Cover>(),
@@ -277,7 +283,7 @@ internal static class Registration
                 services.Get<GpuTextures>(),
                 services.Get<GpuMaterials>(),
                 services.Get<GpuFailures>(),
-                services.Get<DebugViews>(),
+                services.Get<Screenshots>(),
                 services.Get<ViewSettings>(),
                 services.Get<UpscalingSettings>(),
                 services.Get<OutputSettings>(),

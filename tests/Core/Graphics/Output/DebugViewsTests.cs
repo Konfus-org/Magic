@@ -21,7 +21,7 @@ public sealed class DebugViewsTests
 
         views.Shown = depth.Key;
 
-        Assert.Equal(depth, views.DrawnView);
+        Assert.Equal(depth, views.ShownView);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class DebugViewsTests
 
         views.Shown = DebugViews.Final;
 
-        Assert.Null(views.DrawnView);
+        Assert.Null(views.ShownView);
     }
 
     [Fact]

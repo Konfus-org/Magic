@@ -8,7 +8,6 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
-using Magic.Files;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
@@ -113,8 +112,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     internal Rendering(
         Assets assets,
-        IFileSystem files,
-        EventCoordinator events,
         World world,
         FrameHandoff frames,
         Cover cover,
@@ -123,7 +120,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         GpuTextures textures,
         GpuMaterials materials,
         GpuFailures failures,
-        DebugViews debugViews,
+        Screenshots screenshots,
         ViewSettings settings,
         UpscalingSettings upscaling,
         OutputSettings output,
@@ -148,7 +145,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
         _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
         _banner = new FailureBanner(assets, gpu);
-        _screenshots = new Screenshots(files, events, gpu, debugViews, _cover, log);
+        _screenshots = screenshots;
     }
 
     /// <summary>
@@ -462,7 +459,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         if (view.RenderTexture.IsNone)
         {
             _screenshots.AppendToCapture(light, into, view.Section, input.Views.Window, view.Exposure);
-            if (!_window.IsNone)
+            if (!_window.IsNone && !_screenshots.HoldsWindow)
             {
                 TextureDescription window = _gpu.GetDescription(_window);
                 graph.Blit(
@@ -481,7 +478,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
     /// </summary>
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
-        _screenshots.FinalizeCapture(frame, graph, _window);
+        _screenshots.FinalizeCapture(frame, _window);
         if (!_window.IsNone && _coverOpacity > 0)
         {
             // The cover is an off-white while the light that lights the world is a sun or a light alone above the

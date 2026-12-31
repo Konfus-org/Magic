@@ -55,4 +55,6 @@ internal static class CoreResources
     public static readonly ResourceHandle<GpuTexture> ComposedWindow = new("Composed window");
 
     public static readonly ResourceHandle<GpuTexture> HdrWindow = new("HDR window");
+
+    public static readonly ResourceHandle<GpuTexture> HeldWindow = new("Held window");
 }

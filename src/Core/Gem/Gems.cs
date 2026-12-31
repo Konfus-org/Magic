@@ -38,6 +38,8 @@ internal sealed class Gems : Disposable
 
     private readonly DebugViews _debugViews;
 
+    private readonly Screenshots _screenshots;
+
     private readonly Metrics _metrics;
 
     private readonly TimeProvider _time;
@@ -107,6 +109,7 @@ internal sealed class Gems : Disposable
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.
         Assets assets = services.Get<Assets>();
+        _screenshots = services.Get<Screenshots>();
         if (services.Get<App>().Project is { } project)
             assets.AddDirectory(IFileSystem.GetParent(project.Path), project.Name);
 
@@ -166,7 +169,7 @@ internal sealed class Gems : Disposable
     // The render thread schedules the parts that record this frame's GPU work.
     internal void Render(in Frame frame)
     {
-        _renderSteps.Run(frame, _graph, _debugViews.DrawnView);
+        _renderSteps.Run(frame, _graph, _screenshots.DrawnView);
         _graph.Gpu?.Present(_graph.Finish());
         // The frame of a paused step does not ask for what that step needs, so it must not count against it.
         if (!_renderSteps.HasPausedStep)
