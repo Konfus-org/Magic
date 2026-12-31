@@ -8,21 +8,12 @@ using Magic.Utils;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>new asset</c>: makes a new asset file with the values of Magic's default asset of its type, gives it a
+/// <c>new asset</c>: makes a new asset file as a copy of the file of Magic's default asset of its type, gives it a
 /// <c>.meta</c>, and prints the id, the path and the type that it has as an asset.
 /// </summary>
-/// <remarks>
-/// A tool that makes an asset of its own, as the Blender add-on makes a material, makes it here, then writes its
-/// values with <c>set</c> and <c>export</c>: the type and the format stay Magic's.
-/// </remarks>
 internal static class AssetCommand
 {
-    public static Command CreateCommand(
-        IFileSystem files,
-        Assets assets,
-        Threads threads,
-        IProgress<LoadProgress> progress
-    )
+    public static Command CreateCommand(IFileSystem files, Assets assets, Threads threads)
     {
         Parameter<string> file = new(
             "file",
@@ -40,7 +31,7 @@ internal static class AssetCommand
 
         async Task<Result<JsonObject?>> CreateAssetAsync(string file, CancellationToken cancel)
         {
-            // The export writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
+            // The copy writes over a file, and CreateSidecar keeps the .meta beside one, so a new asset over an asset
             // that exists would take every value of it away.
             if (files.FileExists(file))
             {
@@ -54,9 +45,10 @@ internal static class AssetCommand
             if (!standard.Ok)
                 return Result.Failure($"{file} was not made: {standard.Error}");
 
-            Result written = await assets
-                .ExportAsync(standard.Value.Id, file, includesDefaults: false, progress, cancel)
-                .ConfigureAwait(false);
+            Result<byte[]> values = await files.ReadBytesAsync(standard.Value.File, cancel).ConfigureAwait(false);
+            Result written = values.Ok
+                ? await files.WriteBytesAsync(file, values.Value, cancel).ConfigureAwait(false)
+                : Result.Failure(values.Error);
             await threads.Enter(EngineThread.Game);
 
             // The .meta is written on the game thread, where the asset directories are read again.

@@ -357,30 +357,6 @@ public sealed class Assets : Disposable
     }
 
     /// <summary>
-    /// Writes <paramref name="asset"/> to <paramref name="file"/>, a path on the machine, with no sidecar, or tells why
-    /// it could not.
-    /// </summary>
-    /// <remarks>
-    /// With no sidecar, the file is not an asset. The <see cref="IAssetExporter{T}"/> of the type whose extensions the
-    /// path ends in writes it. A value that holds the default of its type is left out, unless
-    /// <paramref name="includesDefaults"/> asks for every value. Any thread.
-    /// </remarks>
-    public async Task<Result> ExportAsync<T>(
-        T asset,
-        string file,
-        bool includesDefaults,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
-        where T : IAsset<T>
-    {
-        ArgumentNullException.ThrowIfNull(asset);
-        ArgumentNullException.ThrowIfNull(file);
-
-        return await ExportAsync(asset, typeof(T), file, includesDefaults, progress, cancel).ConfigureAwait(false);
-    }
-
-    /// <summary>
     /// Loads every asset of a type that Magic or a gem reads, so the cache holds what each caching importer and each
     /// <see cref="IAssetGenerator{T, TMade}"/> with no tag makes.
     /// </summary>
@@ -479,30 +455,6 @@ public sealed class Assets : Disposable
     /// on nothing here.
     /// </remarks>
     public IReadOnlySet<ulong> GetDependencies(ulong id) => Loads.GetDependencies(id);
-
-    /// <summary>
-    /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, and writes it to <paramref name="file"/>
-    /// as <see cref="ExportAsync{T}"/> does.
-    /// </summary>
-    public async Task<Result> ExportAsync(
-        ulong id,
-        string file,
-        bool includesDefaults,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
-    {
-        Result<AssetType> type = FindType(id);
-        if (!type.Ok)
-            return Result.Failure(type.Error);
-
-        Result<object> loaded = await LoadAsync(id, progress, cancel).ConfigureAwait(false);
-        if (!loaded.Ok)
-            return Result.Failure(loaded.Error);
-
-        return await ExportAsync(loaded.Value, type.Value.Type, file, includesDefaults, progress, cancel)
-            .ConfigureAwait(false);
-    }
 
     /// <summary>
     /// Loads asset <paramref name="id"/> as the type its <c>.meta</c> names, or tells why it could not.
@@ -744,22 +696,13 @@ public sealed class Assets : Disposable
     /// asset asked for as the type, before anything read its file, starts now.
     /// </remarks>
     internal Subscription RegisterImporter<T>(IAssetImporter<T> importer)
-        where T : IAsset<T> =>
-        RegisterPart(new AssetFilePart(typeof(T), importer.Extensions, importer, IsExporter: false));
-
-    /// <summary>
-    /// Makes <paramref name="exporter"/> write the files of <typeparamref name="T"/> that end in its extensions, until
-    /// the subscription is disposed when its gem ends.
-    /// </summary>
-    internal Subscription RegisterExporter<T>(IAssetExporter<T> exporter)
-        where T : IAsset<T> =>
-        RegisterPart(new AssetFilePart(typeof(T), exporter.Extensions, exporter, IsExporter: true));
+        where T : IAsset<T> => RegisterPart(new AssetFilePart(typeof(T), importer.Extensions, importer));
 
     /// <summary>
     /// Whether a part that is made reads <typeparamref name="T"/>'s files.
     /// </summary>
     internal bool CanImport<T>()
-        where T : IAsset<T> => Parts.FileParts.Any(static part => part.Type == typeof(T) && !part.IsExporter);
+        where T : IAsset<T> => Parts.FileParts.Any(static part => part.Type == typeof(T));
 
     /// <summary>
     /// Cancels each load that is still awaited or asked for later.
@@ -874,7 +817,7 @@ public sealed class Assets : Disposable
     {
         string notAsset = $"{file.Path} is not a {typeof(T).Name}: ";
         if (importer is not IAssetImporter<T> reader)
-            return Fail(notAsset + Parts.DescribeMissingPart(typeof(T), file.Path, isExporter: false));
+            return Fail(notAsset + Parts.DescribeMissingPart(typeof(T), file.Path));
 
         string typeName = typeof(T).Name;
         int importerVersion = reader.Version;
@@ -1096,10 +1039,9 @@ public sealed class Assets : Disposable
 
         if (other is not null)
         {
-            string verb = part.IsExporter ? "writes" : "reads";
             _log.Error(
-                $"{GemName.Get(part.Part.GetType())} {verb} {part.Type.Name}s that end in "
-                    + $"{string.Join(", ", part.Extensions)}, and {GemName.Get(other.Part.GetType())} {verb} one of them "
+                $"{GemName.Get(part.Part.GetType())} reads {part.Type.Name}s that end in "
+                    + $"{string.Join(", ", part.Extensions)}, and {GemName.Get(other.Part.GetType())} reads one of them "
                     + "already, so it does not."
             );
 
@@ -1158,29 +1100,6 @@ public sealed class Assets : Disposable
         Result<AssetType> type = _declared.Find(indexed.Type);
 
         return type.Ok ? type : Result.Failure($"{indexed.Path} is a {indexed.Type}: {type.Error}");
-    }
-
-    // Writes asset, which is a type, to file with the exporter of that type and of the extension of the file.
-    private async Task<Result> ExportAsync(
-        object asset,
-        Type type,
-        string file,
-        bool includesDefaults,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    )
-    {
-        AssetParts parts = Parts;
-        if (parts.FindExporter(type, file) is not IAssetExporter exporter)
-            return Result.Failure(parts.DescribeMissingPart(type, file, isExporter: true));
-
-        Result<ReadOnlyMemory<byte>> bytes = await exporter
-            .ExportAsync(asset, includesDefaults, progress, cancel)
-            .ConfigureAwait(false);
-        if (!bytes.Ok)
-            return Result.Failure(bytes.Error);
-
-        return await _files.WriteBytesAsync(file, bytes.Value, cancel).ConfigureAwait(false);
     }
 
     // What the cache holds of asset id at version in format; else what create gives, which goes to the cache as the

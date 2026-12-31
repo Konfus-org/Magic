@@ -600,33 +600,6 @@ public sealed class AssetsTests
     }
 
     [Fact]
-    public void AnExportOfAnAssetWritesItWithNoSidecar()
-    {
-        using TestRun run = new();
-        Curve ramp = new() { Keys = [new CurveKey(1, 2)] };
-
-        run.Wait(
-            run.Get<Assets>().ExportAsync(ramp, "Out/Ramp.curve", includesDefaults: false, null, CancellationToken.None)
-        );
-
-        string[] written = run.Files.EnumerateFiles("Out", "*", recursive: true).Value ?? [];
-        Assert.Equal(["Out/Ramp.curve"], written);
-    }
-
-    [Fact]
-    public void AnExportToAnExtensionThatNothingWritesFailsWithThePath()
-    {
-        using TestRun run = new();
-
-        Result written = run.Wait(
-            run.Get<Assets>()
-                .ExportAsync(new Curve(), "Out/Ramp.blob", includesDefaults: false, null, CancellationToken.None)
-        );
-
-        Assert.Contains("Out/Ramp.blob", written.Error, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ABakeGivesTheIdsOfTheAssetsThatItLoaded()
     {
         using TestRun run = new();

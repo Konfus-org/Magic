@@ -17,10 +17,5 @@ public static class Registration
                 services.Get<ComponentTypes>(),
                 services.Get<TagNames>(),
                 services.Get<Log>()
-            ))
-            .Provides(static services => new Exporter(
-                services.Get<Assets>(),
-                services.Get<JsonFormat>(),
-                services.Get<TagNames>()
             ));
 }

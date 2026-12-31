@@ -59,7 +59,7 @@ counts of errors go on after a restart. A part that is an `ILogSink` gets each l
 was made.
 
 A tag is only the hash of its name. A part that reads tags from a file, or tags entities in code, makes each one with
-`Add` of the run's `TagNames`, so that an export and `query domain` can write the name.
+`Add` of the run's `TagNames`, so that `query domain` can write the name.
 
 A `Renderer` holds only the number of its materials, and a `ScriptContainer` the numbers of the values of its
 scripts. The run holds the materials and the values, in `world.MaterialSets` and `world.ScriptValueSets`. So only the
@@ -278,8 +278,7 @@ Reads `.domain` files into domains. Provides `IAssetImporter<Domain>`.
 
 ### PrefabImporter
 
-Reads and writes `.prefab`, `.chunk` and `.global` files. Provides `IAssetImporter<Prefab>` and
-`IAssetExporter<Prefab>`.
+Reads `.prefab`, `.chunk` and `.global` files. Provides `IAssetImporter<Prefab>`.
 
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
   can name a prefab. The parts of the prefab then go under it.
@@ -336,8 +335,7 @@ gem that needs SDL references the SDL bindings project.
 
 ### SdlTextureImporter
 
-Reads PNG, JPEG, TGA, BMP, SVG and ICO files into textures, and writes a PNG. Provides `IAssetImporter<Texture>` and
-`IAssetExporter<Texture>`.
+Reads PNG, JPEG, TGA, BMP, SVG and ICO files into textures. Provides `IAssetImporter<Texture>`.
 
 - The usage in the `.meta` file sets sRGB for color, or linear for a normal map or a mask.
 - A `.meta` file with `isCompressed` off keeps plain pixels, for an image that the CPU reads. The image of a window

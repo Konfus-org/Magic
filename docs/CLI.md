@@ -20,8 +20,8 @@ the command line, such as `--headless`, apply to the process: a run does not tak
 - A path that ends at a component sets the whole component from JSON, as in
   `set player.camera '{"fieldOfView":70}'`. Put the JSON in single quotes, which keep its double quotes.
 - The path of an asset starts with the name of its project, its gem or Magic, or it is the id of the asset, as in
-  `set Samples/Materials/Carpet.mat.transparency masked`. `query` with the same path reads the value.
-  `export <asset>` then writes the change into the file of the asset.
+  `set Samples/Materials/Carpet.mat.transparency masked`. `query` with the same path reads the value. The
+  change lasts until the run ends or the file of the asset changes.
 - A param of a material is an entry of its `params`, as in
   `set Samples/Materials/Carpet.mat.params.color '{"r":1,"a":1}'`. The name is case sensitive, and the
   command refuses a new name that the shader of the material does not have. The value of a param is set whole.
@@ -51,7 +51,7 @@ JSON to the file. `query settings` lists each setting, and `help` lists the subj
 `query domain` prints the open domain as the engine resolves it. A tool that draws the same scene reads this JSON,
 not the asset files.
 
-- The JSON omits a field that holds what a new value of its type holds, as an exported file does.
+- The JSON omits a field that holds what a new value of its type holds.
 - `base` holds what the prefab of the entity has, where the live world has a different value.
 - `--placed` prints each entity as the files of the domain place it, so a gem that changes an entity as it runs
   changes nothing that it prints.

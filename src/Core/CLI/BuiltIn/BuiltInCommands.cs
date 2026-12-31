@@ -71,12 +71,7 @@ internal static class BuiltInCommands
             )
             .Command(static _ => new Command("new", "Makes the file of an asset"))
             .Command(static services =>
-                AssetCommand.CreateCommand(
-                    services.Get<IFileSystem>(),
-                    services.Get<Assets>(),
-                    services.Get<Threads>(),
-                    GetProgress(services)
-                )
+                AssetCommand.CreateCommand(services.Get<IFileSystem>(), services.Get<Assets>(), services.Get<Threads>())
             )
             .Command(static services => services.Get<ScreenshotCommand>().CreateCommand())
             // A gem can give save an argument, for the saves of the game.
@@ -94,9 +89,6 @@ internal static class BuiltInCommands
                     GetProgress(services),
                     services.Get<Log>()
                 )
-            )
-            .Command(static services =>
-                ExportCommand.CreateCommand(services.Get<Assets>(), GetProgress(services), services.Get<Log>())
             )
             .Command(static services => services.Get<SetCommand>().CreateCommand())
             .Command(static services =>

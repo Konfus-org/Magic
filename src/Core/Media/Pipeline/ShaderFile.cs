@@ -5,9 +5,9 @@ using Magic.Utils;
 namespace Magic.Media.Pipeline;
 
 /// <summary>
-/// Reads and writes a <c>.slang</c> file, whose text is the shader.
+/// Reads a <c>.slang</c> file, whose text is the shader.
 /// </summary>
-internal sealed class ShaderFile : IAssetImporter<Shader>, IAssetExporter<Shader>
+internal sealed class ShaderFile : IAssetImporter<Shader>
 {
     public int Version => 0;
 
@@ -21,11 +21,4 @@ internal sealed class ShaderFile : IAssetImporter<Shader>, IAssetExporter<Shader
 
         return Task.FromResult(Result.Success(new Shader { Text = Encoding.UTF8.GetString(text) }));
     }
-
-    public Task<Result<ReadOnlyMemory<byte>>> ExportAsync(
-        Shader asset,
-        bool includesDefaults,
-        IProgress<LoadProgress>? progress,
-        CancellationToken cancel
-    ) => Task.FromResult(Result.Success<ReadOnlyMemory<byte>>(Encoding.UTF8.GetBytes(asset.Text)));
 }

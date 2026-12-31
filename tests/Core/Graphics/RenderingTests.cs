@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
@@ -198,26 +197,6 @@ public sealed class RenderingTests
                 .ToArray()
                 .Select(static value => MathF.Round(value))
         );
-    }
-
-    [Fact]
-    public void AScreenshotThatNoGemWritesTellsWhy()
-    {
-        using TestRun run = CreateRun(new FakeGraphicsApi { Window = new(1, 2) }, new FakeRenderer());
-        run.Get<EventCoordinator>().Publish(new ScreenshotRequested("Shot.png"));
-        ImmutableArray<ScreenshotFailed> failed = [];
-
-        Render(run);
-
-        run.UpdateUntil(() =>
-        {
-            failed = [.. failed, .. run.CreateNextFrame().Events.Get<ScreenshotFailed>()];
-
-            return !failed.IsEmpty;
-        });
-        ScreenshotFailed only = Assert.Single(failed);
-        Assert.Equal("Shot.png", only.Path);
-        Assert.Contains("writes Textures", only.Error, StringComparison.Ordinal);
     }
 
     [Fact]

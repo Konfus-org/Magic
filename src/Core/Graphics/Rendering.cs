@@ -591,10 +591,10 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
         );
     }
 
-    // The texels of pixels as an opaque RGBA texture.
-    private static Texture ToTexture(ReadOnlyMemory<byte> pixels, TextureDescription shot)
+    // The texels of pixels, which are in format, as opaque RGBA.
+    private static byte[] ToOpaqueRgba(ReadOnlyMemory<byte> pixels, GpuFormat format)
     {
-        bool isBgra = shot.Format is GpuFormat.B8G8R8A8Srgb or GpuFormat.B8G8R8A8Unorm;
+        bool isBgra = format is GpuFormat.B8G8R8A8Srgb or GpuFormat.B8G8R8A8Unorm;
         byte[] rgba = pixels.ToArray();
         for (int i = 0; i < rgba.Length; i += 4)
         {
@@ -604,15 +604,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             rgba[i + 3] = byte.MaxValue;
         }
 
-        return new Texture
-        {
-            Width = shot.Width,
-            Height = shot.Height,
-            Format = TextureFormat.Rgba8Srgb,
-            Pixels = rgba,
-            Levels = [new TextureLevel(shot.Width, shot.Height, 0, rgba.Length)],
-            Import = new TextureImport { HasMipmaps = false, IsCompressed = false },
-        };
+        return rgba;
     }
 
     async Task IHookIntoDomainLoading.OnDomainLoadingAsync(
@@ -951,8 +943,7 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
     }
 
     // Writes what was read back to path once the GPU is done with it. An HDR screenshot is a PFM
-    // of the light before the exposure. Another is the picture, opaque as the window shows it, through the gem that
-    // writes textures.
+    // of the light before the exposure. Another is a PNG of the picture, opaque as the window shows it.
     private async Task SaveAsync(GpuBuffer readback, string path, TextureDescription shot, bool isHdr, float exposure)
     {
         Result<ReadOnlyMemory<byte>> pixels = await _gpu.ReadBackAsync(
@@ -969,19 +960,10 @@ internal sealed class Rendering : Disposable, IHookIntoDomainLoading
             return;
         }
 
-        Result written;
-        if (isHdr)
-        {
-            written = await _files
-                .WriteBytesAsync(path, ToPfm(pixels.Value, shot.Width, shot.Height, exposure), CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-        else
-        {
-            written = await _assets
-                .ExportAsync(ToTexture(pixels.Value, shot), path, includesDefaults: false, null, CancellationToken.None)
-                .ConfigureAwait(false);
-        }
+        byte[] file = isHdr
+            ? ToPfm(pixels.Value, shot.Width, shot.Height, exposure)
+            : Png.Encode(ToOpaqueRgba(pixels.Value, shot.Format), shot.Width, shot.Height);
+        Result written = await _files.WriteBytesAsync(path, file, CancellationToken.None).ConfigureAwait(false);
         if (written.Ok)
             _events.Publish(new ScreenshotSaved(path));
         else

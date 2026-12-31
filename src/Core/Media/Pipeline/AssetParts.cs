@@ -18,30 +18,25 @@ internal delegate Task AssetGenerateRun(ulong id, ulong version, object asset, C
 internal sealed record AssetType(Type Type, AssetImportRun Import);
 
 /// <summary>
-/// A part that reads the files of <paramref name="Type"/> that end in one of <paramref name="Extensions"/>, or writes
-/// them when <paramref name="IsExporter"/> says so.
+/// A part that reads the files of <paramref name="Type"/> that end in one of <paramref name="Extensions"/>.
 /// </summary>
-internal sealed record AssetFilePart(Type Type, ImmutableArray<string> Extensions, object Part, bool IsExporter)
+internal sealed record AssetFilePart(Type Type, ImmutableArray<string> Extensions, object Part)
 {
     /// <summary>
-    /// Whether it reads, or writes, a file of <paramref name="type"/> at <paramref name="path"/>.
+    /// Whether it reads a file of <paramref name="type"/> at <paramref name="path"/>.
     /// </summary>
     /// <remarks>
     /// The extension is matched without case against the end of the path, so <c>.png</c> also matches
     /// <c>.normal.png</c>.
     /// </remarks>
-    public bool CanTake(Type type, string path, bool isExporter) =>
-        Type == type
-        && IsExporter == isExporter
-        && Extensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+    public bool CanTake(Type type, string path) =>
+        Type == type && Extensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Whether <paramref name="other"/> does the same with a file that this one takes.
+    /// Whether <paramref name="other"/> reads a file that this one reads.
     /// </summary>
     public bool HasClashWith(AssetFilePart other) =>
-        Type == other.Type
-        && IsExporter == other.IsExporter
-        && Extensions.Intersect(other.Extensions, StringComparer.OrdinalIgnoreCase).Any();
+        Type == other.Type && Extensions.Intersect(other.Extensions, StringComparer.OrdinalIgnoreCase).Any();
 }
 
 /// <summary>
@@ -57,7 +52,7 @@ internal sealed record AssetGenerator(string Tag, Type Source, Type Made, object
 }
 
 /// <summary>
-/// The parts of Core and the gems that read and write the files of assets, and that generate assets from others.
+/// The parts of Core and the gems that read the files of assets, and that generate assets from others.
 /// </summary>
 /// <remarks>
 /// It is a value: it is replaced whole under the assets' lock, and any thread can read it.
@@ -67,7 +62,7 @@ internal sealed record AssetParts
     public static AssetParts Empty { get; } = new();
 
     /// <summary>
-    /// The importers and the exporters, each for the files of its type that end in its extensions.
+    /// The importers, each for the files of its type that end in its extensions.
     /// </summary>
     public ImmutableArray<AssetFilePart> FileParts { get; init; } = [];
 
@@ -86,30 +81,18 @@ internal sealed record AssetParts
     /// does.
     /// </summary>
     public object? FindImporter(Type type, string path) =>
-        FileParts.FirstOrDefault(part => part.CanTake(type, path, isExporter: false))?.Part;
+        FileParts.FirstOrDefault(part => part.CanTake(type, path))?.Part;
 
     /// <summary>
-    /// The exporter that writes a <paramref name="type"/> to the file at <paramref name="path"/>, or null when none
-    /// does.
+    /// Why no part reads <paramref name="file"/> as a <paramref name="type"/>: it does not end in an extension that
+    /// a part of the type takes, or the type has no part.
     /// </summary>
-    public object? FindExporter(Type type, string path) =>
-        FileParts.FirstOrDefault(part => part.CanTake(type, path, isExporter: true))?.Part;
-
-    /// <summary>
-    /// Why no part reads, or writes, <paramref name="file"/> as a <paramref name="type"/>: it does not end in an
-    /// extension that a part of the type takes, or the type has no part.
-    /// </summary>
-    public string DescribeMissingPart(Type type, string file, bool isExporter)
+    public string DescribeMissingPart(Type type, string file)
     {
-        string[] extensions =
-        [
-            .. FileParts
-                .Where(part => part.Type == type && part.IsExporter == isExporter)
-                .SelectMany(part => part.Extensions),
-        ];
+        string[] extensions = [.. FileParts.Where(part => part.Type == type).SelectMany(part => part.Extensions)];
 
         return extensions.Length == 0
-            ? $"no gem that the project lists {(isExporter ? "writes" : "reads")} {type.Name}s."
+            ? $"no gem that the project lists reads {type.Name}s."
             : $"a {type.Name}'s file ends in one of {string.Join(", ", extensions)}, not {file}.";
     }
 }

@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Numerics;
-using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Output;
@@ -113,19 +112,6 @@ public sealed class SetCommandTests
     }
 
     [Fact]
-    public void AChangedAssetIsHeldUntilAnExportWritesIt()
-    {
-        using CliRun cli = new();
-        LoadCarpet(cli.Run);
-        cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
-
-        cli.Enter("export Tests/Carpet.mat");
-
-        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Tests/Carpet.mat").Value);
-        Assert.Equal(0.5f, (float?)file?["params"]?["color"]?["r"]);
-    }
-
-    [Fact]
     public void SetReplacesAllParamsOfAMaterial()
     {
         using CliRun cli = new();
@@ -199,12 +185,15 @@ public sealed class SetCommandTests
         using CliRun cli = new();
         LoadCarpet(cli.Run);
         cli.Enter("""set Tests/Carpet.mat.params.color '{"r":0.5}'""");
-        cli.Run.WriteAsset<Material>("Carpet.mat", 7, """{"shader":{"id":9},"params":{"color":{"r":0.25}}}""");
+        AssetHandle<Material> changed = cli.Run.WriteAsset<Material>(
+            "Carpet.mat",
+            7,
+            """{"shader":{"id":9},"params":{"color":{"r":0.25}}}"""
+        );
 
-        cli.Enter("export Tests/Carpet.mat Out/Carpet.mat");
+        Material? carpet = cli.Run.Wait(cli.Run.Get<Assets>().LoadAsync(changed, null, CancellationToken.None)).Value;
 
-        JsonNode? file = JsonNode.Parse(cli.Run.Files.ReadBytes("Out/Carpet.mat").Value);
-        Assert.Equal(0.25f, (float?)file?["params"]?["color"]?["r"]);
+        Assert.Equal(0.25f, carpet?.Params["color"].R);
     }
 
     // The material of a file that sets the color of its shader. No file holds the shader.

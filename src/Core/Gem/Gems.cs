@@ -282,9 +282,6 @@ internal sealed class Gems : Disposable
         if (part is IAssetImporter importer)
             Track(importer.RegisterWith(_services.Get<Assets>()));
 
-        if (part is IAssetExporter exporter)
-            Track(exporter.RegisterWith(_services.Get<Assets>()));
-
         if (part is IAssetGenerator generator)
             Track(generator.RegisterWith(_services.Get<Assets>()));
 
