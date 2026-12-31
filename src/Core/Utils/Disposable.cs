@@ -17,24 +17,21 @@ namespace Magic.Utils;
 )]
 public abstract class Disposable : IDisposable
 {
-    private int _disposed; // 0 = active, 1 = disposed
+    // What the class tracked, in the order that it made them.
+    private readonly List<IDisposable> _tracked = [];
 
-    private List<IDisposable>? _disposables;
+    // 1 after the first Dispose: an int, as Interlocked takes no bool.
+    private int _isDisposed;
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        if (Interlocked.Exchange(ref _isDisposed, 1) == 1)
             return;
 
         OnDispose();
-        if (_disposables is not null)
+        for (int i = _tracked.Count - 1; i >= 0; i--)
         {
-            for (int i = _disposables.Count - 1; i >= 0; i--)
-            {
-                _disposables[i].Dispose();
-            }
-
-            _disposables = null;
+            _tracked[i].Dispose();
         }
 
         GC.SuppressFinalize(this);
@@ -54,21 +51,20 @@ public abstract class Disposable : IDisposable
     protected T Track<T>(T disposable)
         where T : IDisposable
     {
-        if (Volatile.Read(ref _disposed) == 1)
+        if (Volatile.Read(ref _isDisposed) == 1)
         {
             disposable.Dispose();
 
             throw new ObjectDisposedException(GetType().Name);
         }
 
-        _disposables ??= [];
-        _disposables.Add(disposable);
+        _tracked.Add(disposable);
 
         return disposable;
     }
 
     /// <summary>
-    /// Runs <paramref name="disposeAction"/> when this instance is disposed.
+    /// Runs <paramref name="cleanup"/> when this instance is disposed.
     /// </summary>
-    protected void Track(Action disposeAction) => Track(new Subscription(disposeAction));
+    protected void Track(Action cleanup) => Track(new Subscription(cleanup));
 }

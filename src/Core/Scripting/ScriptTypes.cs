@@ -20,13 +20,7 @@ public sealed class ScriptTypes
     /// </summary>
     public Result<ScriptType> Find(string name) => _named.Find(name);
 
-    /// <summary>
-    /// Adds the script types that <paramref name="gem"/> declares, until the subscription is disposed when the gem
-    /// ends.
-    /// </summary>
-    /// <remarks>
-    /// Call it on the game thread.
-    /// </remarks>
+    // The script types of the gem stay until the gem ends. Game thread.
     internal Subscription Register(string gem, IEnumerable<ScriptType> types) =>
         _named.Register(gem, types.Select(type => (type.Name, type)));
 }

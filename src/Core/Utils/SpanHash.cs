@@ -2,9 +2,7 @@ namespace Magic.Utils;
 
 internal static class SpanHash
 {
-    /// <summary>
-    /// Computes one hash code from each of <paramref name="values"/>, in order.
-    /// </summary>
+    // HashCode adds one value at a time, so a list of values needs this loop.
     public static int Compute<T>(ReadOnlySpan<T> values)
     {
         HashCode hash = default;

@@ -15,6 +15,7 @@ namespace Magic.Events;
 public sealed class EventCoordinator
 {
     private readonly ConcurrentDictionary<Type, IEventQueue> _queues = new();
+
     private readonly Lock _adding = new();
 
     // The queues as an array, replaced when a queue is added, so that a take does not allocate.
