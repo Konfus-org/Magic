@@ -20,8 +20,8 @@ namespace Magic.Landscape;
 // The root of the tree, the whole section, is always split, so the meshes of a section share their borders. The
 // levels of detail keep a border that two meshes of a model share (meshopt_SimplifyLockBorder), so two sections at
 // different levels do not crack apart. A section that is one mesh keeps no border, and the log says so.
-// Core packs the positions of each mesh on a grid of its own, whose step along an axis is a power of two (<see
-// cref="Mesh.GetPositionStep"/>). Two meshes draw a vertex that they share at one place only when it is on the coarser
+// Core packs the positions of each mesh on a grid of its own, whose step along an axis is a power of two
+// (Mesh.GetPositionStep). Two meshes draw a vertex that they share at one place only when it is on the coarser
 // grid of the two. So each vertex on the border of a tile goes to the nearest point of a grid that the grid of each
 // mesh holds: its step is the step of a mesh as wide as half the section, or as high as the model when that is more. A
 // vertex inside a tile stays where the model has it. The corner of a section must be on that grid, which it is when

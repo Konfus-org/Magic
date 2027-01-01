@@ -37,8 +37,6 @@ internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheForm
     // It is made once, with the tables that the encoder needs before its first block.
     private static readonly bc7enc_compress_block_params _blockOptions = CreateBlockOptions();
 
-    internal Importer() { }
-
     public ImmutableArray<string> Extensions { get; } = [".png", ".jpg", ".jpeg", ".tga", ".bmp", ".svg", ".ico"];
 
     // Raised when the bytes written change shape, or the levels are encoded otherwise.

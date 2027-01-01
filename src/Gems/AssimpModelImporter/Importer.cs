@@ -38,8 +38,6 @@ internal sealed unsafe class Importer : IAssetImporter<Model>
     // Process-wide, as the text of the library that it guards is.
     private static readonly Lock _reads = new();
 
-    internal Importer() { }
-
     public ImmutableArray<string> Extensions { get; } = [".fbx", ".glb", ".gltf", ".obj"];
 
     public int Version => 1;

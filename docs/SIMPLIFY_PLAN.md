@@ -143,8 +143,10 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      run, not the whole `App`. `Assets.cs` and `AssetLoads.cs` are read line by line.
    - Done, in review: the files of `Media/Pipeline`, `AssetCache` and the `AssetWatcher` gem are read line by line.
      They stay as they are.
-   - Next: read `Material`, `MaterialParamDictionary`, `Texture`, `MeshParts`, `Model`, `Font`, and the gems
-     `Landscape`, `DomainImporter`, `AssimpModelImporter` and `SdlTextureImporter`.
+   - Done, in review: the data types (`Material`, `MaterialParamDictionary`, `Texture`, `MeshParts`, `Model`, `Font`)
+     and the gems `Landscape`, `DomainImporter`, `AssimpModelImporter` and `SdlTextureImporter` are read line by line.
+     Two empty constructors went. The rest stays as it is.
+   - Slice 19 is complete. Next: slice 20.
    - Done, in review: the default domain is `Domains/Default.domain`, and the index has no rule for a default in a
      folder of its own. The test case `Built/Notes/Default/Default.note` of
      `AssetIndexTests.ABuiltInFileNamedDefaultIsTheDefaultOfItsType` went with the rule.
