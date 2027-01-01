@@ -106,8 +106,7 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    of Core or of its gem, with a `.meta`. The build and all tests pass in the cloud. The run checks of item 1 cover it.
    - A save names each component by its id too: the world holds the components of an entity by type.
    - The rule MG0004 fails the build for a component or a script in a file with another name.
-   - Open for the owner: a Release build copies `Resources/**`, so it now copies the `.cs` file of each component.
-     The index needs the file beside its `.meta`.
+   - A Release build ships the `.meta` of a component with no `.cs` file: the index reads that `.meta` alone.
    - Not done, by the plan that the owner agreed to: a `.meta` still names its asset type by the name of the class,
      and a script links to its class by the name of its file. `TypeRegistry<T>` stays for both.
 4. **Slice 18:** `src/Core/Ecs` and `src/Core/Worlds`, with `ArchEcs` and `SaveFiles` (6,000 lines).

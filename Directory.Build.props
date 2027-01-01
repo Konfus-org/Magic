@@ -63,7 +63,8 @@
   </PropertyGroup>
 
   <!-- Assets: a part's own are its Resources/ folder (MagicResources). A release copies them beside its assembly, their
-       Markdown files and any project file left behind; any other build copies nothing and records the folder in the
+       Markdown files, any project file and the code files left behind: a code file is a component, which is compiled
+       into the part, and the run reads only its .meta; any other build copies nothing and records the folder in the
        code (MagicResourcesPath: BuildInfo.Resources for Core, the gem entry for a gem), so assets are read where they
        are written, and an edit reaches a running engine without a build. -->
   <PropertyGroup>
@@ -81,7 +82,7 @@
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <Content
       Include="$(MagicResources)/**"
-      Exclude="$(MagicResources)/**/*.md;$(MagicResources)/**/*.csproj"
+      Exclude="$(MagicResources)/**/*.md;$(MagicResources)/**/*.csproj;$(MagicResources)/**/*.cs"
       LinkBase="Resources"
       CopyToOutputDirectory="PreserveNewest"
     />
@@ -125,7 +126,6 @@
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Visible="false" />
   </ItemGroup>
-
 
   <!-- The house rules (tools/Analyzers) run in every other project, as an analyzer rather than a reference. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Magic.Analyzers'">

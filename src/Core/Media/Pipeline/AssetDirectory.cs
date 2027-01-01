@@ -158,14 +158,17 @@ internal sealed record AssetDirectory(string Folder, string Root)
     {
         string file = sidecar[..^IndexedFile.Sidecar.Length];
         string path = GetPath(file);
-        if (!files.FileExists(file))
+        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, json, sidecar, path, file);
+
+        // A component is compiled into its gem, and only its id is read. So a published game has its sidecar alone.
+        bool needsFile = read is not { Ok: true, Value.Type: nameof(Component) };
+        if (needsFile && !files.FileExists(file))
         {
             log.Warn($"{path}{IndexedFile.Sidecar} has no {path} beside it.");
 
             return null;
         }
 
-        Result<IndexedFile> read = AssetIndex.ReadSidecar(files, json, sidecar, path, file);
         if (!read.Ok)
         {
             log.Error($"{path}{IndexedFile.Sidecar} is not a sidecar, so {path} is not an asset: {read.Error}");
