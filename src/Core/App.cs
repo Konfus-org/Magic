@@ -555,6 +555,8 @@ public sealed class App : Disposable
                 services.Get<JsonContexts>().All,
                 services.Get<HandleRecords>(),
                 new ComponentJsonConverter(services.Get<ComponentTypes>()),
+                new ComponentsByTypeJsonConverter(),
+                new ComponentTypeListJsonConverter(services.Get<ComponentTypes>()),
                 new MaterialSetJsonConverter(services.Get<MaterialSets>()),
                 new ScriptContainerJsonConverter(services.Get<ScriptValueSets>())
             ))

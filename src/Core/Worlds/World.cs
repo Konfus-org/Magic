@@ -474,13 +474,13 @@ public sealed class World : Disposable, IWorldSettings
 
         // A copy of each entity's components: the placed and the spawned by their keys, the others as made.
         HashSet<SpawnedPart> spawned = [];
-        Dictionary<string, IReadOnlyDictionary<string, IComponent>> placed = [];
-        ImmutableArray<IReadOnlyDictionary<string, IComponent>>.Builder made = ImmutableArray.CreateBuilder<
-            IReadOnlyDictionary<string, IComponent>
+        Dictionary<string, IReadOnlyDictionary<Type, IComponent>> placed = [];
+        ImmutableArray<IReadOnlyDictionary<Type, IComponent>>.Builder made = ImmutableArray.CreateBuilder<
+            IReadOnlyDictionary<Type, IComponent>
         >();
         foreach (Entity entity in ListEntities())
         {
-            IReadOnlyDictionary<string, IComponent> components = ToByType(Entities.GetComponents(entity));
+            IReadOnlyDictionary<Type, IComponent> components = ToByType(Entities.GetComponents(entity));
             if (Entities.Has<Owner>(entity))
                 placed[GetKey(Entities.Get<Owner>(entity))] = components;
             // The game can make a copy of a spawned entity, with its components. It is no part of the spawn, and it can
@@ -499,13 +499,13 @@ public sealed class World : Disposable, IWorldSettings
         [
             .. spawned.Select(spawn => (spawn, _spawnedFrom[spawn.Prefab])),
         ];
-        ImmutableArray<IReadOnlyDictionary<string, IComponent>> unowned = made.ToImmutable();
+        ImmutableArray<IReadOnlyDictionary<Type, IComponent>> unowned = made.ToImmutable();
         bool isPaused = IsPaused;
         float timeScale = TimeScale;
         Task<Result<byte[]>> saving = Task.Run(() =>
         {
-            Dictionary<string, IReadOnlyDictionary<string, IComponent>> files = GetPlacedByKey(domains, []);
-            foreach ((string key, IReadOnlyDictionary<string, IComponent> components) in GetPlacedByKey([], spawns))
+            Dictionary<string, IReadOnlyDictionary<Type, IComponent>> files = GetPlacedByKey(domains, []);
+            foreach ((string key, IReadOnlyDictionary<Type, IComponent> components) in GetPlacedByKey([], spawns))
             {
                 // Without its SpawnedPart, so that the save holds the part of each: no file says what the game spawned.
                 files.Add(key, ToByType(components.Values.Where(static component => component is not SpawnedPart)));
@@ -571,7 +571,7 @@ public sealed class World : Disposable, IWorldSettings
     }
 
     // The entities that the files of the domains and of the spawned prefabs make, by their keys.
-    private static Dictionary<string, IReadOnlyDictionary<string, IComponent>> GetPlacedByKey(
+    private static Dictionary<string, IReadOnlyDictionary<Type, IComponent>> GetPlacedByKey(
         ImmutableArray<DomainRead> domains,
         ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns
     )
@@ -581,9 +581,9 @@ public sealed class World : Disposable, IWorldSettings
             .. domains.SelectMany(domain => GetEntities(domain)),
             .. spawns.SelectMany(static spawned => GetEntities(spawned.Prefab, spawned.Spawn)),
         ];
-        KeyValuePair<string, IReadOnlyDictionary<string, IComponent>>[] placed = new KeyValuePair<
+        KeyValuePair<string, IReadOnlyDictionary<Type, IComponent>>[] placed = new KeyValuePair<
             string,
-            IReadOnlyDictionary<string, IComponent>
+            IReadOnlyDictionary<Type, IComponent>
         >[entities.Length];
 
         // GetEntities puts the owner or the spawned part of each entity last.
@@ -592,8 +592,8 @@ public sealed class World : Disposable, IWorldSettings
         return [with(placed)];
     }
 
-    private static Dictionary<string, IComponent> ToByType(IEnumerable<IComponent> components) =>
-        components.ToDictionary(component => component.GetType().Name);
+    private static Dictionary<Type, IComponent> ToByType(IEnumerable<IComponent> components) =>
+        components.ToDictionary(component => component.GetType());
 
     // The key of a placed or a spawned entity by its Owner or its SpawnedPart, the same in each run.
     private static string GetKey(IComponent source) =>
@@ -636,11 +636,11 @@ public sealed class World : Disposable, IWorldSettings
 
     // Whether an entity with the components now can take the components coming and stay the same entity. Only a new
     // entity starts its scripts over, and Set takes no component off.
-    private static bool CanTake(IReadOnlyDictionary<string, IComponent> now, Dictionary<string, IComponent> coming) =>
+    private static bool CanTake(IReadOnlyDictionary<Type, IComponent> now, Dictionary<Type, IComponent> coming) =>
         now.Keys.All(coming.ContainsKey)
         && (
-            !now.TryGetValue(nameof(ScriptContainer), out IComponent? scripts)
-            || scripts.Equals(coming[nameof(ScriptContainer)])
+            !now.TryGetValue(typeof(ScriptContainer), out IComponent? scripts)
+            || scripts.Equals(coming[typeof(ScriptContainer)])
         );
 
     // The components of the entity of a placed part: those of the part, with its transform where it is placed.
@@ -735,7 +735,7 @@ public sealed class World : Disposable, IWorldSettings
         HashSet<SpawnedPart> spawns = [];
         foreach (EntityChange change in changes.Changed.Values)
         {
-            if (change.Set.TryGetValue(nameof(SpawnedPart), out IComponent? part))
+            if (change.Set.TryGetValue(typeof(SpawnedPart), out IComponent? part))
                 spawns.Add((SpawnedPart)part with { Index = 0 });
         }
 
@@ -1145,8 +1145,8 @@ public sealed class World : Disposable, IWorldSettings
         // What the files make, on a worker. Nothing of the game's entities is read here, as frames run while it works.
         DomainRead was = _read[domain];
         (
-            Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasPlaced,
-            Dictionary<string, IReadOnlyDictionary<string, IComponent>> filePlaced
+            Dictionary<string, IReadOnlyDictionary<Type, IComponent>> wasPlaced,
+            Dictionary<string, IReadOnlyDictionary<Type, IComponent>> filePlaced
         ) = await Task.Run(() => (GetPlacedByKey([was], []), GetPlacedByKey([read.Value], [])), cancel)
             .ConfigureAwait(false);
 
@@ -1160,7 +1160,7 @@ public sealed class World : Disposable, IWorldSettings
 
         // The domain's entities as they are, by their keys.
         List<Entity> leaving = [];
-        Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
+        Dictionary<string, IReadOnlyDictionary<Type, IComponent>> now = [];
         foreach (EcsChunk<Owner> chunk in Entities.Query<Owner>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
@@ -1210,8 +1210,8 @@ public sealed class World : Disposable, IWorldSettings
 
         // What the files make, on a worker, as when a domain opens again.
         (
-            Dictionary<string, IReadOnlyDictionary<string, IComponent>> wasMade,
-            Dictionary<string, IReadOnlyDictionary<string, IComponent>> fileMakes
+            Dictionary<string, IReadOnlyDictionary<Type, IComponent>> wasMade,
+            Dictionary<string, IReadOnlyDictionary<Type, IComponent>> fileMakes
         ) = await Task.Run(
                 () =>
                     (
@@ -1226,7 +1226,7 @@ public sealed class World : Disposable, IWorldSettings
         await _threads.Enter(EngineThread.Game);
         RunSaveHooks();
         Dictionary<string, Entity> entities = [];
-        Dictionary<string, IReadOnlyDictionary<string, IComponent>> now = [];
+        Dictionary<string, IReadOnlyDictionary<Type, IComponent>> now = [];
         foreach (Entity entity in ListSpawned(prefab))
         {
             // A copy that the game made of a spawned entity is no part of the spawn, so it stays as it is.
@@ -1244,9 +1244,9 @@ public sealed class World : Disposable, IWorldSettings
                 .ApplyTo(fileMakes)
         )
         {
-            Dictionary<string, IComponent> byType = ToByType(components);
-            string key = GetKey(byType[nameof(SpawnedPart)]);
-            if (now.TryGetValue(key, out IReadOnlyDictionary<string, IComponent>? held) && CanTake(held, byType))
+            Dictionary<Type, IComponent> byType = ToByType(components);
+            string key = GetKey(byType[typeof(SpawnedPart)]);
+            if (now.TryGetValue(key, out IReadOnlyDictionary<Type, IComponent>? held) && CanTake(held, byType))
             {
                 Entities.Set(entities[key], components.AsSpan());
                 entities.Remove(key);

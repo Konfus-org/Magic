@@ -21,7 +21,7 @@ namespace Magic.SaveFiles.Tests;
 public sealed class SaveSerializerTests
 {
     // A component that fits, in the JSON of an entity.
-    private const string Tagged = """ "Tags": { "id": 7017, "values": [] } """;
+    private const string Tagged = """ { "id": 7017, "values": [] } """;
 
     [Fact]
     public void ReadGivesTheDomainsThatWereWritten()
@@ -57,12 +57,12 @@ public sealed class SaveSerializerTests
         Transform lamp = new() { Position = new Vector3(1, 2, 3) };
         byte[] bytes = Write(
             serializer,
-            Create([], isPaused: false, new Dictionary<string, IComponent> { [nameof(Transform)] = lamp })
+            Create([], isPaused: false, new Dictionary<Type, IComponent> { [typeof(Transform)] = lamp })
         );
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(lamp, read.Value?.Changes.Made.Single()[nameof(Transform)]);
+        Assert.Equal(lamp, read.Value?.Changes.Made.Single()[typeof(Transform)]);
     }
 
     [Fact]
@@ -118,11 +118,11 @@ public sealed class SaveSerializerTests
     {
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
-        byte[] bytes = CreateBytes(made: """{ "PointLight": { "id": 7007, "values": { "range": 3 } } }""");
+        byte[] bytes = CreateBytes(made: """[ { "id": 7007, "values": { "range": 3 } } ]""");
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(new PointLight { Range = 3 }, read.Value?.Changes.Made.Single()[nameof(PointLight)]);
+        Assert.Equal(new PointLight { Range = 3 }, read.Value?.Changes.Made.Single()[typeof(PointLight)]);
     }
 
     [Theory]
@@ -133,11 +133,11 @@ public sealed class SaveSerializerTests
     {
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
-        byte[] bytes = CreateBytes(made: $$"""{ {{CreateMisfit(type, values)}}, {{Tagged}} }""");
+        byte[] bytes = CreateBytes(made: $$"""[ {{CreateMisfit(type, values)}}, {{Tagged}} ]""");
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([nameof(Tags)], read.Value?.Changes.Made.Single().Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Made.Single().Keys ?? []);
     }
 
     [Theory]
@@ -149,12 +149,12 @@ public sealed class SaveSerializerTests
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         byte[] bytes = CreateBytes(
-            made: $$"""{ {{CreateMisfit(type, values)}} }, { "PointLight": { "id": 7007, "values": { "range": 7 } } }"""
+            made: $$"""[ {{CreateMisfit(type, values)}} ], [ { "id": 7007, "values": { "range": 7 } } ]"""
         );
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(new PointLight { Range = 7 }, read.Value?.Changes.Made.Last()[nameof(PointLight)]);
+        Assert.Equal(new PointLight { Range = 7 }, read.Value?.Changes.Made.Last()[typeof(PointLight)]);
     }
 
     [Theory]
@@ -166,11 +166,13 @@ public sealed class SaveSerializerTests
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         string misfit = CreateMisfit(type, values);
-        byte[] bytes = CreateBytes(made: $$"""{ {{misfit}} }, { {{misfit}} }""");
+        byte[] bytes = CreateBytes(made: $$"""[ {{misfit}} ], [ {{misfit}} ]""");
 
         serializer.Read(bytes);
 
-        Assert.Contains(type, Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
+        // A type that no gem declares has no name any more, so the error has its id.
+        string named = type == nameof(PointLight) ? type : "component 1";
+        Assert.Contains(named, Assert.Single(run.Logged.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -180,13 +182,13 @@ public sealed class SaveSerializerTests
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         byte[] bytes = CreateBytes(
             changed: $$"""
-            "Lamp": { "set": { {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} }, "removed": ["Sound"] }
+            "Lamp": { "set": [ {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} ], "removed": [7014] }
             """
         );
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([nameof(Tags)], read.Value?.Changes.Changed["Lamp"].Set.Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Changed["Lamp"].Set.Keys ?? []);
     }
 
     [Fact]
@@ -194,15 +196,15 @@ public sealed class SaveSerializerTests
     {
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
-        byte[] bytes = CreateBytes(added: $$""" "Lamp": { {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} } """);
+        byte[] bytes = CreateBytes(added: $$""" "Lamp": [ {{CreateMisfit("RemovedType", "{}")}}, {{Tagged}} ] """);
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([nameof(Tags)], read.Value?.Changes.Added["Lamp"].Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Added["Lamp"].Keys ?? []);
     }
 
     private static string CreateMisfit(string type, string values) =>
-        $$""" "{{type}}": { "id": {{(type == nameof(PointLight) ? 7007 : 1)}}, "values": {{values}} } """;
+        $$""" { "id": {{(type == nameof(PointLight) ? 7007 : 1)}}, "values": {{values}} } """;
 
     // A save of format version 2 with the JSON of its entities: those with no owner, and the changed and the added by
     // their keys.
@@ -229,13 +231,13 @@ public sealed class SaveSerializerTests
     private static SaveData Create(
         ImmutableArray<AssetHandle<Domain>> domains,
         bool isPaused = false,
-        params ImmutableArray<IReadOnlyDictionary<string, IComponent>> made
+        params ImmutableArray<IReadOnlyDictionary<Type, IComponent>> made
     ) =>
         new(
             domains,
             new WorldChanges(
                 new Dictionary<string, EntityChange>(),
-                new Dictionary<string, IReadOnlyDictionary<string, IComponent>>(),
+                new Dictionary<string, IReadOnlyDictionary<Type, IComponent>>(),
                 [],
                 made,
                 isPaused,

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using Magic.Debugging;
+using Magic.Ecs;
 using Magic.Files;
 using Magic.Utils;
 using Magic.Worlds;
@@ -16,7 +17,7 @@ namespace Magic.SaveFiles;
 /// prefabs make. A file whose header does not say the version that this class reads is refused with the reason. A
 /// component that does not fit its type is left out, and the rest is read.
 /// </remarks>
-internal sealed class SaveSerializer(JsonFormat json, Log log) : ISaveSerializer
+internal sealed class SaveSerializer(JsonFormat json, ComponentTypes types, Log log) : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.
@@ -61,10 +62,10 @@ internal sealed class SaveSerializer(JsonFormat json, Log log) : ISaveSerializer
         }
 
         // The options are new for each read, as their converter keeps which types this save has an error for.
-        JsonSerializerOptions options = new(json.Options)
-        {
-            Converters = { new SavedComponentsJsonConverter(json, log) },
-        };
+        JsonSerializerOptions options = new(json.Options);
+
+        // First, so that it reads the components in place of the converter of the format, which fails on a misfit.
+        options.Converters.Insert(0, new SavedComponentsJsonConverter(json, types, log));
         try
         {
             return JsonSerializer.Deserialize(bytes[_headerSize..], options.GetTypeInfo<SaveData>()) is { } data

@@ -1,5 +1,6 @@
 using Magic.CLI;
 using Magic.Debugging;
+using Magic.Ecs;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Projects;
@@ -10,7 +11,11 @@ namespace Magic.SaveFiles;
 public static class Registration
 {
     public static void Register(GemRegistration gem) =>
-        gem.Provides(static services => new SaveSerializer(services.Get<JsonFormat>(), services.Get<Log>()))
+        gem.Provides(static services => new SaveSerializer(
+                services.Get<JsonFormat>(),
+                services.Get<ComponentTypes>(),
+                services.Get<Log>()
+            ))
             .Provides<ISaveSerializer>(static services => services.Get<SaveSerializer>())
             .Command(static services =>
                 SaveCommands.CreateSaveCommand(

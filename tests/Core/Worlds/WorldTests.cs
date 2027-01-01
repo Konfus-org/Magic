@@ -1143,7 +1143,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Set.Keys);
+        Assert.Equal([typeof(Transform)], Assert.Single(kept.Last.Changes.Changed).Value.Set.Keys);
     }
 
     [Fact]
@@ -1156,7 +1156,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal(["Transform"], Assert.Single(kept.Last.Changes.Changed).Value.Removed);
+        Assert.Equal([typeof(Transform)], Assert.Single(kept.Last.Changes.Changed).Value.Removed);
     }
 
     [Fact]
@@ -1202,7 +1202,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal(new Camera(), Assert.Single(kept.Last.Changes.Made)["Camera"]);
+        Assert.Equal(new Camera(), Assert.Single(kept.Last.Changes.Made)[typeof(Camera)]);
     }
 
     [Fact]

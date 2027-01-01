@@ -15,31 +15,30 @@ namespace Magic.SaveFiles;
 /// component type any more. One such component must not cost the player the rest of the world, so the entity goes
 /// without it, as an entity of a prefab file does. The log gets one error for each type, not one for each entity.
 /// </remarks>
-internal sealed class SavedComponentsJsonConverter(JsonFormat json, Log log)
-    : JsonConverter<IReadOnlyDictionary<string, IComponent>>
+internal sealed class SavedComponentsJsonConverter(JsonFormat json, ComponentTypes types, Log log)
+    : JsonConverter<IReadOnlyDictionary<Type, IComponent>>
 {
-    // The types with an error in the log.
-    private readonly HashSet<string> _logged = [with(StringComparer.Ordinal)];
+    // The ids of the types with an error in the log.
+    private readonly HashSet<ulong> _logged = [];
 
-    public override IReadOnlyDictionary<string, IComponent> Read(
+    public override IReadOnlyDictionary<Type, IComponent> Read(
         ref Utf8JsonReader reader,
         Type typeToConvert,
         JsonSerializerOptions options
     )
     {
-        if (reader.TokenType != JsonTokenType.StartObject)
-            throw new JsonException("The components of an entity are an object, each by the name of its type.");
+        if (reader.TokenType != JsonTokenType.StartArray)
+            throw new JsonException("The components of an entity are a list.");
 
-        Dictionary<string, IComponent> components = [];
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        Dictionary<Type, IComponent> components = [];
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            string type = reader.GetString() ?? string.Empty;
-            reader.Read();
-            Result<object> component = json.Read(JsonElement.ParseValue(ref reader), typeof(IComponent));
+            JsonElement saved = JsonElement.ParseValue(ref reader);
+            Result<object> component = json.Read(saved, typeof(IComponent));
             if (component.Ok)
-                components[component.Value.GetType().Name] = (IComponent)component.Value;
-            else if (_logged.Add(type))
-                log.Error($"Each {type} that does not fit its type is left out of the save: {component.Error}");
+                components[component.Value.GetType()] = (IComponent)component.Value;
+            else
+                LogMisfit(saved, component.Error);
         }
 
         return components;
@@ -47,7 +46,23 @@ internal sealed class SavedComponentsJsonConverter(JsonFormat json, Log log)
 
     public override void Write(
         Utf8JsonWriter writer,
-        IReadOnlyDictionary<string, IComponent> value,
+        IReadOnlyDictionary<Type, IComponent> value,
         JsonSerializerOptions options
     ) => throw new NotSupportedException("A save is written with the format alone.");
+
+    // One error for each type: by its name when a gem still declares it, else by its id.
+    private void LogMisfit(JsonElement saved, string error)
+    {
+        ulong id =
+            saved.ValueKind == JsonValueKind.Object
+            && saved.TryGetProperty("id", out JsonElement named)
+            && named.TryGetUInt64(out ulong read)
+                ? read
+                : 0;
+        if (!_logged.Add(id))
+            return;
+
+        string type = types.Find(id) is { Ok: true, Value: { } declared } ? declared.Name : $"component {id}";
+        log.Error($"Each {type} that does not fit its type is left out of the save: {error}");
+    }
 }
