@@ -93,7 +93,7 @@ solution, so a template that does not compile fails the build. To install the te
 - **A project:** outside `samples/`, run `dotnet new magic-project --name Foo -o <folder>/Foo`. The new `.magic` file lists no
   gems.
 - **A sample:** the samples are one project. To add a sample, add a domain folder to it with a `.domain` file that
-  holds `{}`, `import` each file of it in a run of the samples, and `open` it.
+  holds `{ "entities": [] }`, `import` each file of it in a run of the samples, and `open` it.
 
 ### A gem that calls a C library
 

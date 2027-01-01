@@ -296,6 +296,20 @@ use, and adds the CLI commands `save` and `load`.
   a change of the code does not cost the rest of the world.
 - A change of the format is a new version. Old saves do not load.
 
+### WorldStreaming
+
+Loads the domains near the player, and unloads the ones that are far from the player.
+
+- A `Chunk` component names a domain, a size and a distance. Its entity also has a `Transform`.
+- The chunk is a cube of the size. The transform has its corner with the lowest numbers, and the positions of the
+  domain start there.
+- The domain loads when the entity with the tag `player` is nearer to the cube than the distance. It unloads at
+  1.25 times the distance.
+- Put the chunks in a domain that the game loads, such as the entry point of the project. When that domain
+  unloads, the domains of its chunks unload too.
+- A change of the entities of a chunk is lost when the chunk unloads.
+- The gem starts one load in each frame, the nearest chunk first.
+
 ### ErrorReport
 
 Writes an error report: one zip that holds what a person needs to see a fault again. It adds the CLI command

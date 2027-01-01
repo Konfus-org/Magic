@@ -125,10 +125,10 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      4. The replace, its six hooks, the turn and `Owner` go. Landscape, the CLI commands and the error report use the
         new calls.
      5. The docs and the tests follow.
-   - Done, in review: the steps 1, 3 and 4, in one commit, as Core does not build with one of them alone. The
-     samples show only their entry domain until step 2: the 1,156 old chunk files are `.domain` files that nothing
-     loads yet. The landscape of the Mountain domain is in `Mountain.domain` until step 2 gives it its own domain.
-   - Open for step 2: no script starts while a domain loads, so a stream of loads would hold the scripts back.
+   - Done: the steps 1, 3 and 4, in one commit, as Core does not build with one of them alone.
+   - Done, in review: step 2. The entry domain of each sample has one `Chunk` for each old chunk file, with a
+     distance of the width of the world, so each of them loads and the picture stays. The landscape of the Mountain
+     domain stays in `Mountain.domain`. The gem has no tests: the owner asked for none.
    - The owner's three decisions: the loading screen, its fades and the settle wait leave `World`, and a project
      shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
      `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
@@ -263,6 +263,10 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   - `Terrain` has `Size` in metres in place of `Chunks`, and the section comes from the position of the entity. A
     terrain at a place that is no corner of a section logs no error.
   - A load that the end of the run cancels is no error of the sky or of a lookup table.
+  - The gem `WorldStreaming` and its `Chunk` component (id 7201) are new. The chunk domains of a sample load one in
+    each frame after the entry domain, the nearest first, and no longer all before the first picture.
+  - `World.LoadAsync` gives the loaded domain when the domain is there at the position, or loads there.
+  - A script starts while a domain loads. Before, no script started during a load.
 
 Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
 `ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,
@@ -280,6 +284,7 @@ Tests that went with a behaviour that the owner removed, for the world in the sh
 - In `SectionLoaderTests`: the tests of the load hooks, of a terrain in no chunk, and of a terrain that is at no
   corner of a section.
 - In `SaveSerializerTests`: the test of an added entity, as a save has no such list now.
+- In `StreamerTests`: the test that no script starts while the world loads.
 
 ## Survey
 

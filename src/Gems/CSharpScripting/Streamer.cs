@@ -79,8 +79,7 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
                 Forget(new AssetHandle<Script>(changed.Id));
         }
 
-        if (!world.IsLoading)
-            MatchSlots();
+        MatchSlots();
 
         _cameras.Clear();
         foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())

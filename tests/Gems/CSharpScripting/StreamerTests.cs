@@ -500,21 +500,6 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void NoScriptStartsWhileTheWorldLoads()
-    {
-        Counter counter = new();
-        using Stage stage = new(counter);
-        AssetHandle<Domain> yard = stage.Run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
-        _ = stage.World.LoadAsync(yard, Vector3.Zero, null, CancellationToken.None);
-        stage.Run.UpdateUntil(() => stage.Run.Get<PendingImporter<Domain>>().IsWaitedFor);
-        stage.Place();
-
-        stage.RunFrames(3);
-
-        Assert.Equal(0, counter.Starts);
-    }
-
-    [Fact]
     public void ASaveKeepsTheStateOfACopyInItsSlot()
     {
         Counter counter = new();
@@ -776,7 +761,6 @@ public sealed partial class StreamerTests
                 gem =>
                     gem.Json(StreamerTestsJson.Default)
                         .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(creates)))
-                        .Provides(_ => new PendingImporter<Domain>(".domain"))
             );
             Track(Run);
             Script = Run.WriteAsset<Script>("Counter.script", 1, string.Empty);

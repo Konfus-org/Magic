@@ -44,6 +44,9 @@ public sealed class World : IWorldSettings
     // The loads that run now. Any thread.
     private int _loading;
 
+    // The load of each domain that is on its way, by the domain and its position. Under its own lock.
+    private readonly Dictionary<(AssetHandle<Domain>, Vector3), Task<Result<LoadedDomain>>> _loads = [];
+
     internal World(
         Assets assets,
         EventCoordinator events,
@@ -137,41 +140,30 @@ public sealed class World : IWorldSettings
     /// <paramref name="position"/>.
     /// </summary>
     /// <remarks>
-    /// The world can hold many domains at the same time, and one domain more than one time. When the file of the
-    /// domain changes, its entities are made again, and what the game changed in them is lost. It returns why not when
-    /// the domain does not load.
+    /// The world can hold many domains at the same time, and one domain at more than one position. A domain that is
+    /// there at the position, or that loads there, is not loaded a second time: the call gives that one. When the file
+    /// of the domain changes, its entities are made again, and what the game changed in them is lost. It returns why
+    /// not when the domain does not load.
     /// </remarks>
-    public async Task<Result<LoadedDomain>> LoadAsync(
+    public Task<Result<LoadedDomain>> LoadAsync(
         AssetHandle<Domain> domain,
         Vector3 position,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
-        long start = _metrics.WorldLoadDurations.Start(_time);
-        Interlocked.Increment(ref _loading);
-        try
+        lock (_loads)
         {
-            Result<Domain> read = await _assets.LoadAsync(domain, progress, cancel).ConfigureAwait(false);
-            if (!read.Ok)
-                return Result.Failure(read.Error);
+            foreach (LoadedDomain loaded in Domains)
+            {
+                if (loaded.Asset == domain && loaded.Position == position)
+                    return Task.FromResult(Result.Success(loaded));
+            }
 
-            await _threads.Enter(EngineThread.Game);
-            LoadedDomain loaded = new(domain, position, read.Value.Parts);
-            loaded.Entities = CreateEntities(Placement.GetEntities(loaded.Parts, ToTransform(position)));
-            Domains = Domains.Add(loaded);
-            _log.Info($"Loaded {_assets.GetPath(domain)}: {loaded.Entities.Length} entities.");
+            if (!_loads.TryGetValue((domain, position), out Task<Result<LoadedDomain>>? load))
+                _loads[(domain, position)] = load = LoadNewAsync(domain, position, progress, cancel);
 
-            return Result.Success(loaded);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _loading);
-            _metrics.WorldLoadDurations.RecordSince(
-                start,
-                _time,
-                new KeyValuePair<string, object?>(Metrics.PhaseTag, "load_domain")
-            );
+            return load;
         }
     }
 
@@ -360,6 +352,47 @@ public sealed class World : IWorldSettings
     }
 
     private static Transform ToTransform(Vector3 position) => new() { Position = position };
+
+    private async Task<Result<LoadedDomain>> LoadNewAsync(
+        AssetHandle<Domain> domain,
+        Vector3 position,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
+    {
+        // The load ends after LoadAsync put it in _loads, also when the asset is there at once: its end takes it out.
+        await Task.Yield();
+        long start = _metrics.WorldLoadDurations.Start(_time);
+        Interlocked.Increment(ref _loading);
+        try
+        {
+            Result<Domain> read = await _assets.LoadAsync(domain, progress, cancel).ConfigureAwait(false);
+            if (!read.Ok)
+                return Result.Failure(read.Error);
+
+            await _threads.Enter(EngineThread.Game);
+            LoadedDomain loaded = new(domain, position, read.Value.Parts);
+            loaded.Entities = CreateEntities(Placement.GetEntities(loaded.Parts, ToTransform(position)));
+            Domains = Domains.Add(loaded);
+            _log.Info($"Loaded {_assets.GetPath(domain)}: {loaded.Entities.Length} entities.");
+
+            return Result.Success(loaded);
+        }
+        finally
+        {
+            lock (_loads)
+            {
+                _loads.Remove((domain, position));
+            }
+
+            Interlocked.Decrement(ref _loading);
+            _metrics.WorldLoadDurations.RecordSince(
+                start,
+                _time,
+                new KeyValuePair<string, object?>(Metrics.PhaseTag, "load_domain")
+            );
+        }
+    }
 
     private async Task StartAsync(
         Result<byte[]>? saved,
