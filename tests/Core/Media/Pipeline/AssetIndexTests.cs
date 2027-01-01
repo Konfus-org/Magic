@@ -82,13 +82,11 @@ public sealed class AssetIndexTests
         Assert.Single(index.ByPath);
     }
 
-    [Theory]
-    [InlineData("Built/Notes/Default.note")]
-    [InlineData("Built/Notes/Default/Default.note")]
-    public void ABuiltInFileNamedDefaultIsTheDefaultOfItsType(string file)
+    [Fact]
+    public void ABuiltInFileNamedDefaultIsTheDefaultOfItsType()
     {
         MemoryFileSystem files = new();
-        Write(files, file, 4, "Note");
+        Write(files, "Built/Notes/Default.note", 4, "Note");
 
         AssetIndex index = CreateIndex(files, new AssetDirectory(BuiltIn, "Magic"));
 

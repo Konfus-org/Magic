@@ -190,8 +190,8 @@ public sealed class Assets : Disposable
     /// </summary>
     /// <remarks>
     /// It is the asset named Default, of any extension, in the folder named for the type:
-    /// <c>Magic/Materials/Default.mat</c>, or <c>Magic/Domains/Default/Default.domain</c> for an asset that is a
-    /// folder. When the default is missing, it returns none and logs an error on each call.
+    /// <c>Magic/Materials/Default.mat</c>. When the default is missing, it returns none and logs an error on each
+    /// call.
     /// </remarks>
     public AssetHandle<T> GetDefault<T>()
         where T : IAsset<T>
@@ -699,7 +699,7 @@ public sealed class Assets : Disposable
     private static Result<IndexedFile> FindDefaultOfType(AssetIndex index, string type, string builtIn) =>
         index.Defaults.TryGetValue(type, out IndexedFile? found)
             ? Result.Success(found)
-            : Result.Failure($"no {type} is {type}s/Default or {type}s/Default/Default under {builtIn}.");
+            : Result.Failure($"no {type} is {type}s/Default under {builtIn}.");
 
     // The type of the indexed assets that have the extension of file.
     private static string? FindTypeByExtension(AssetIndex index, string file) =>

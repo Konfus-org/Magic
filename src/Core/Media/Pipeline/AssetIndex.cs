@@ -40,8 +40,7 @@ internal sealed record AssetIndex
     public required FrozenDictionary<string, ImmutableArray<string>> ByFolder { get; init; }
 
     // The default asset of each type, by the type's name: the built-in asset named Default in the folder named for the
-    // type, as Magic/Materials/Default.mat, or in its own folder, as
-    // Magic/Domains/Default/Default.domain.
+    // type, as Magic/Materials/Default.mat.
     public required FrozenDictionary<string, IndexedFile> Defaults { get; init; }
 
     // The generated assets that were named so far
@@ -269,19 +268,12 @@ internal sealed record AssetIndex
     internal AssetDirectory? FindDirectory(string file) =>
         Directories.Where(directory => directory.HasFile(file)).MaxBy(directory => directory.Folder.Length);
 
-    // Keeps file, of directory, as the default of its type when its path under the root names it so. The first one
-    // found wins: in path order, Materials/Default.mat comes before Materials/Default/Default.mat.
+    // Keeps file, of directory, as the default of its type when its path under the root names it so.
     private static void AddDefault(Dictionary<string, IndexedFile> defaults, AssetDirectory directory, IndexedFile file)
     {
         string name = RemoveExtension(file.Path[(directory.Root.Length + 1)..]);
-        string folder = $"{file.Type}s/Default";
-        if (
-            name.Equals(folder, StringComparison.OrdinalIgnoreCase)
-            || name.Equals($"{folder}/Default", StringComparison.OrdinalIgnoreCase)
-        )
-        {
+        if (name.Equals($"{file.Type}s/Default", StringComparison.OrdinalIgnoreCase))
             defaults.TryAdd(file.Type, file);
-        }
     }
 
     // Materials/Default for Materials/Default.mat.
