@@ -26,7 +26,7 @@ namespace Magic.WorldStreaming;
 /// thread.
 /// </para>
 /// </remarks>
-internal sealed class DomainStreamer(StreamingSettings settings, IWindow? window, Log log) : IWorldStreaming
+internal sealed class DomainStreamer(World world, StreamingSettings settings, IWindow? window, Log log)
 {
     // The loads that run, by the domain and the place where it goes.
     private readonly Dictionary<(AssetHandle<Domain>, Vector3), Task<Result<LoadedDomain>>> _loads = [];
@@ -50,16 +50,16 @@ internal sealed class DomainStreamer(StreamingSettings settings, IWindow? window
 
     private LoadedRealm? _realm;
 
-    public void Update(World world, in Frame frame)
+    public void Update(in Frame frame)
     {
         if (!ReferenceEquals(world.Realm, _realm))
             SetRealm(world.Realm);
 
-        EndLoads(world);
+        EndLoads();
         if (_realm is null)
             return;
 
-        ReadViews(world.Entities);
+        ReadViews();
         _loaded.Clear();
         foreach (LoadedDomain domain in world.Domains)
         {
@@ -118,7 +118,7 @@ internal sealed class DomainStreamer(StreamingSettings settings, IWindow? window
     }
 
     // Takes each load that ended out of _loads. A domain that arrives after its realm closed is unloaded.
-    private void EndLoads(World world)
+    private void EndLoads()
     {
         foreach (((AssetHandle<Domain>, Vector3) key, Task<Result<LoadedDomain>> load) in _loads)
         {
@@ -146,12 +146,12 @@ internal sealed class DomainStreamer(StreamingSettings settings, IWindow? window
         _ended.Clear();
     }
 
-    private void ReadViews(IEcs ecs)
+    private void ReadViews()
     {
         // A headless run has no window: its cameras see as into a 16:9 one.
         Size size = window is null ? new Size(16, 9) : new Size(window.Width, window.Height);
         _views.Clear();
-        foreach (EcsChunk<Transform, Camera> chunk in ecs.Query<Transform, Camera>())
+        foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {

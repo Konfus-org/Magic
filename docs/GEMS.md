@@ -298,8 +298,7 @@ use, and adds the CLI commands `save` and `load`.
 
 ### WorldStreaming
 
-Loads the domains of the open realm that a camera is near or sees, and unloads the ones that it left. Provides
-`IWorldStreaming`.
+Loads the domains of the open realm that a camera is near or sees, and unloads the ones that it left.
 
 - A `.realm` file lists the domains of a world. A domain with `bounds` streams. A domain without bounds is loaded
   while the realm is open, and the gem does not touch it.
@@ -310,7 +309,8 @@ Loads the domains of the open realm that a camera is near or sees, and unloads t
 - A domain unloads when no camera was near it or saw it for `World.Streaming.UnloadSec`.
 - A change of the entities of a domain is lost when the domain unloads.
 - The gem starts one load in each frame, the nearest domain first.
-- A project that does not list the gem loads each domain of the realm when the realm opens.
+- A project that does not list the gem loads no domain with bounds. Its scripts can load them with
+  `World.LoadAsync`.
 
 ### ErrorReport
 

@@ -9,9 +9,11 @@ public static class Registration
 {
     public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.StreamingSettings, "World.Streaming")
-            .Provides<IWorldStreaming>(static services => new DomainStreamer(
+            .Provides(static services => new DomainStreamer(
+                services.Get<World>(),
                 services.Get<StreamingSettings>(),
                 services.Find<IWindow>(),
                 services.Get<Log>()
-            ));
+            ))
+            .Update(static services => services.Get<DomainStreamer>().Update);
 }

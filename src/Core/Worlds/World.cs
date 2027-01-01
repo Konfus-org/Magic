@@ -18,8 +18,8 @@ namespace Magic.Worlds;
 /// </summary>
 /// <remarks>
 /// Its entities are in the ECS that a gem gives (<see cref="Entities"/>). The world loads nothing by itself but the
-/// domains without bounds of the realm that it opens: the <see cref="IWorldStreaming"/> of the run loads the ones with
-/// bounds, and a script or a gem loads and unloads each other domain. Make each call on the game
+/// domains without bounds of the realm that it opens: a gem or a script loads and unloads each other
+/// domain, such as a gem that streams the ones with bounds. Make each call on the game
 /// thread, but <see cref="LoadAsync"/>, <see cref="OpenAsync"/>, <see cref="SpawnAsync"/> and
 /// <see cref="RestoreAsync"/>, which any thread can call.
 /// </remarks>
@@ -38,8 +38,6 @@ public sealed class World : IWorldSettings
     private readonly Metrics _metrics;
 
     private readonly IWorldPersistence? _persistence;
-
-    private readonly IWorldStreaming _streaming;
 
     private readonly TimeProvider _time;
 
@@ -60,7 +58,6 @@ public sealed class World : IWorldSettings
         ScriptValueSets scriptValueSets,
         IEcs ecs,
         IWorldPersistence? persistence,
-        IWorldStreaming streaming,
         TimeProvider time,
         Log log
     )
@@ -73,7 +70,6 @@ public sealed class World : IWorldSettings
         ScriptValueSets = scriptValueSets;
         Entities = ecs;
         _persistence = persistence;
-        _streaming = streaming;
         _time = time;
         _log = log;
     }
@@ -184,8 +180,8 @@ public sealed class World : IWorldSettings
     /// Opens <paramref name="realm"/> in place of the open realm and of each loaded domain.
     /// </summary>
     /// <remarks>
-    /// It loads each domain of the realm that has no bounds, at the origin. The <see cref="IWorldStreaming"/> of the run loads the
-    /// ones with bounds. The entities that the game made stay, and so does each global. It returns why not when the
+    /// It loads each domain of the realm that has no bounds, at the origin. It loads none of the ones with bounds: a gem
+    /// that streams the world does. The entities that the game made stay, and so does each global. It returns why not when the
     /// realm does not load. Then the world stays as it was. A domain of the realm that does not load is logged.
     /// </remarks>
     public async Task<Result> OpenAsync(
@@ -375,9 +371,6 @@ public sealed class World : IWorldSettings
 
         MaterialSets.SweepIfDue(Entities);
     }
-
-    // The run calls it on the game thread in each frame, after Pump and before the hooks of the gems.
-    internal void Stream(in Frame frame) => _streaming.Update(this, frame);
 
     // Puts back the world that the last run saved, or else loads the entry point, as Started. The default domain
     // loads when the project names no entry point or its own does not load.

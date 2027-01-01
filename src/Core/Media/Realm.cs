@@ -20,8 +20,8 @@ public sealed class Realm : IAsset<Realm>
 /// </summary>
 /// <remarks>
 /// With no bounds, the domain is loaded at the origin while the realm is open, as the sky and the player are. With
-/// bounds, the <see cref="Worlds.IWorldStreaming"/> of the run decides when it is loaded, and the positions of its
-/// file start at <see cref="Bounds.Min"/>. One domain can be in a realm at more than one place.
+/// bounds, the world does not load it: a gem that streams the world does, and the positions of its file start at
+/// <see cref="Bounds.Min"/>. One domain can be in a realm at more than one place.
 /// </remarks>
 public record struct RealmDomain
 {
