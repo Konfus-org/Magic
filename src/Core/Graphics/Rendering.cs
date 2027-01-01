@@ -20,7 +20,6 @@ using Magic.Media;
 using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Worlds;
-using RendererComponent = Magic.Resources.Components.Renderer;
 
 namespace Magic.Graphics;
 
@@ -687,7 +686,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
         {
             foreach (IComponent component in components)
             {
-                if (component is not RendererComponent renderer || renderer.Model == AssetHandle<Model>.None)
+                if (component is not Renderer renderer || renderer.Model == AssetHandle<Model>.None)
                     continue;
 
                 drawn.Add(renderer.Model);

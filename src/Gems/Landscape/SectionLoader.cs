@@ -2,14 +2,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Landscape.Resources.Components;
 using Magic.Media;
 using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
-using TerrainComponent = Magic.Terrain.Resources.Components.Terrain;
 
-namespace Magic.Terrain;
+namespace Magic.Landscape;
 
 /// <summary>
 /// Gives each entity with a <see cref="Terrain"/> the section of its source whose corner is its chunk's.
@@ -146,13 +146,13 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     }
 
     // The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
-    private static (TerrainComponent Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
+    private static (Terrain Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
     {
-        TerrainComponent? terrain = null;
+        Terrain? terrain = null;
         Owner? owner = null;
         foreach (IComponent component in components)
         {
-            if (component is TerrainComponent held)
+            if (component is Terrain held)
                 terrain = held;
             else if (component is Owner placed)
                 owner = placed;
@@ -166,7 +166,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     {
         HashSet<AssetHandle<Model>> models = [];
         List<(Entity Entity, Renderer Renderer)> changes = [];
-        foreach (EcsChunk<TerrainComponent, Renderer> chunk in _world.Entities.Query<TerrainComponent, Renderer>())
+        foreach (EcsChunk<Terrain, Renderer> chunk in _world.Entities.Query<Terrain, Renderer>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -196,9 +196,5 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     }
 
     // A terrain in one chunk of a domain: which section it draws.
-    private readonly record struct SectionKey(
-        AssetHandle<Domain> Domain,
-        AssetHandle<Prefab> Prefab,
-        TerrainComponent Terrain
-    );
+    private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
 }

@@ -1,7 +1,7 @@
 using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Terrain.Resources.Components;
+namespace Magic.Landscape.Resources.Components;
 
 /// <summary>
 /// The terrain that an entity draws: the section of <see cref="Source"/> whose corner is the entity's chunk's, a column

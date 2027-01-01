@@ -360,7 +360,7 @@ Compiles Slang entry points for the GPU provider. Provides `IShaderCompiler`. Ho
 - The gem sets `MIMALLOC_PURGE_DELAY` to 0 before Slang loads, so the memory of the stopped compilers goes back to
   the system at once. A value that the user set stays.
 
-### Terrain
+### Landscape
 
 Cuts a terrain model into sections, and gives each terrain entity its section.
 

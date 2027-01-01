@@ -89,7 +89,7 @@ internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents
     private static int GetExponent(float half, float reach)
     {
         // The least step that fits the box. The logarithm rounds, so the step is checked against the box both ways:
-        // a wider box never has a finer step, which the Terrain gem needs for the borders of its tiles.
+        // a wider box never has a finer step, which the Landscape gem needs for the borders of its tiles.
         int exponent = LeastExponent;
         if (half > 0)
         {

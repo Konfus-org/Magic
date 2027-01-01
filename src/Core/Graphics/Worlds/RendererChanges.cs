@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Threading.Channels;
 using Magic.Ecs;
 using Magic.Resources.Components;
-using RendererComponent = Magic.Resources.Components.Renderer;
 
 namespace Magic.Graphics.Worlds;
 
@@ -58,8 +57,8 @@ internal sealed class RendererPublisher
         changes.Changed.Clear();
         changes.Removed.Clear();
         int count = 0;
-        EcsQuery<EcsChunk<Transform, RendererComponent>> query = ecs.Query<Transform, RendererComponent>();
-        foreach (EcsChunk<Transform, RendererComponent> chunk in query)
+        EcsQuery<EcsChunk<Transform, Renderer>> query = ecs.Query<Transform, Renderer>();
+        foreach (EcsChunk<Transform, Renderer> chunk in query)
         {
             count += chunk.Entities.Length;
             if (chunk.Written <= _version)
@@ -94,7 +93,7 @@ internal sealed class RendererPublisher
         _gone.Clear();
         foreach (Entity entity in _sent)
         {
-            if (!ecs.IsAlive(entity) || !ecs.Has<Transform>(entity) || !ecs.Has<RendererComponent>(entity))
+            if (!ecs.IsAlive(entity) || !ecs.Has<Transform>(entity) || !ecs.Has<Renderer>(entity))
                 _gone.Add(entity);
         }
 

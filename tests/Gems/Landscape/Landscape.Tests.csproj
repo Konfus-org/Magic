@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of the Terrain gem: one class each. -->
+  <!-- The tests of the Landscape gem: one class each. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -11,7 +11,7 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MagicRoot)src/Gems/Terrain/Terrain.csproj" />
+    <ProjectReference Include="$(MagicRoot)src/Gems/Landscape/Landscape.csproj" />
     <!-- The ECS of the world that the terrain is in. -->
     <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />

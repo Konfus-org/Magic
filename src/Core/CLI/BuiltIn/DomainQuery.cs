@@ -25,7 +25,7 @@ namespace Magic.CLI.BuiltIn;
 /// its id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
 /// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
 /// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
-/// changes an entity as it runs, as Terrain gives a terrain entity its section, then changes nothing that it prints.
+/// changes an entity as it runs, as Landscape gives a terrain entity its section, then changes nothing that it prints.
 /// </remarks>
 internal static class DomainQuery
 {

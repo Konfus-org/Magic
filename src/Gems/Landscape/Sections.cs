@@ -8,7 +8,7 @@ using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Utils;
 
-namespace Magic.Terrain;
+namespace Magic.Landscape;
 
 /// <summary>
 /// Cuts a model whose <c>.meta</c> has the tag <c>terrain</c> into its sections: square columns of all heights on a

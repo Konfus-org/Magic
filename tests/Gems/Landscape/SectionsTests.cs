@@ -7,7 +7,7 @@ using Magic.Utils;
 using Xunit;
 using Log = Magic.Debugging.Log;
 
-namespace Magic.Terrain.Tests;
+namespace Magic.Landscape.Tests;
 
 /// <summary>
 /// The sections that a terrain model is cut into: which triangles each one holds, and where its vertices are.

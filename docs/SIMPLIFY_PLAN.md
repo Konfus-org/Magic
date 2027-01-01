@@ -209,8 +209,10 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
 - A `.prefab`, `.chunk` or `.global` file names a component by the id of its asset, as
   `"components": [ { "id": 7018, "values": {} } ]`. A file of the old form does not read.
 - The component structs of Core are in the namespace `Magic.Resources.Components`, and `Terrain` is in
-  `Magic.Terrain.Resources.Components`. `ComponentTypes.Find` takes an id, not a name. `Component` is a new asset
+  `Magic.Landscape.Resources.Components`. `ComponentTypes.Find` takes an id, not a name. `Component` is a new asset
   type.
+- The gem `Terrain` has the name `Landscape`, so its component keeps the name `Terrain`: each project that lists the
+  gem changes one word.
 - The save format has version 2. A save of version 1 does not load.
 - `EntityChange` and `WorldChanges` hold the components of an entity by `Type`, not by the name of the struct.
 - The analyzer rule MG0004 is new: a component or a script is in a file with its own name.

@@ -4,7 +4,7 @@ using Magic.Media;
 using Magic.Threading;
 using Magic.Worlds;
 
-namespace Magic.Terrain;
+namespace Magic.Landscape;
 
 public static class Registration
 {
