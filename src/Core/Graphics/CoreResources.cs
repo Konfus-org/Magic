@@ -2,14 +2,10 @@ using Magic.Graphics.Api;
 
 namespace Magic.Graphics;
 
-/// <summary>
-/// The textures and buffers that Core's own steps make.
-/// </summary>
+// The textures and buffers that Core's own steps make.
 internal static class CoreResources
 {
-    /// <summary>
-    /// The row of each view, as <c>View/View.slang</c>'s <c>GpuView</c>.
-    /// </summary>
+    // The row of each view, as View/View.slang's GpuView.
     public static readonly ResourceHandle<GpuBuffer> GpuView = new("GPU view");
 
     public static readonly ResourceHandle<GpuBuffer> WorldConstants = new("World constants");

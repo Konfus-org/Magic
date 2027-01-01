@@ -10,29 +10,19 @@ using Magic.Media;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// Bakes the occlusion of each vertex (<see cref="Vertex.Occlusion"/>) of each porous mesh, such as a tree's crown, on
-/// the GPU, with the material of the mesh's first instance (<c>Shading/Occlusion.slang</c>).
-/// </summary>
-/// <remarks>
-/// <para>
-/// Source: the ambient occlusion bake of BNAO (Felix Westin, https://github.com/Fewes/BNAO), commit
-/// bb5dc55fd7fe456dbbb87e82af08938eedb429ce, MIT. The notice is in <c>THIRD-PARTY-NOTICES.md</c> of the shaders of
-/// Core.
-/// </para>
-/// <para>
-/// Without it, a leaf deep in a crown is as bright as a leaf on its outside. The holes of a masked material let the
-/// sky through, so the gaps between the needles of a fir let light into the crown. A mesh is baked when it comes into
-/// the pool, one mesh at a time, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
-/// gem that bakes something of the mesh from its vertices waits for it (<see cref="GpuWorld.IsOcclusionPending"/>).
-/// Other meshes get none: the screen's ambient occlusion darkens them.
-/// </para>
-/// <para>
-/// A bake takes two frames: one draws the views of the mesh, and the next writes the vertices from them. The provider
-/// leaves a draw out while its pipeline builds, and only the frame after knows it. The vertices would take from views
-/// with no surface that nothing hides the sky.
-/// </para>
-/// </remarks>
+// Bakes the occlusion of each vertex (Vertex.Occlusion) of each porous mesh, such as a tree's crown, on
+// the GPU, with the material of the mesh's first instance (Shading/Occlusion.slang).
+// Source: the ambient occlusion bake of BNAO (Felix Westin, https://github.com/Fewes/BNAO), commit
+// bb5dc55fd7fe456dbbb87e82af08938eedb429ce, MIT. The notice is in THIRD-PARTY-NOTICES.md of the shaders of
+// Core.
+// Without it, a leaf deep in a crown is as bright as a leaf on its outside. The holes of a masked material let the
+// sky through, so the gaps between the needles of a fir let light into the crown. A mesh is baked when it comes into
+// the pool, one mesh at a time, and the vertex keeps the value: each draw of the mesh reads the same vertices, and a
+// gem that bakes something of the mesh from its vertices waits for it (GpuWorld.IsOcclusionPending).
+// Other meshes get none: the screen's ambient occlusion darkens them.
+// A bake takes two frames: one draws the views of the mesh, and the next writes the vertices from them. The provider
+// leaves a draw out while its pipeline builds, and only the frame after knows it. The vertices would take from views
+// with no surface that nothing hides the sky.
 internal sealed class OcclusionBaker
 {
     // The views along each side of the depth atlas. BNAO's default is 1024 directions; a vertex sees half of them, so
@@ -87,15 +77,11 @@ internal sealed class OcclusionBaker
         _compute = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeVertexOcclusion");
     }
 
-    /// <summary>
-    /// Goes on with the bake of the first mesh of <paramref name="world"/> whose occlusion is pending, in
-    /// <see cref="RenderStage.Prepare"/>, and gives whether each mesh still waits for its occlusion, by the index of
-    /// the mesh.
-    /// </summary>
-    /// <remarks>
-    /// The list is good until the next call. While the bake's shaders build, no mesh is baked. When they are built
-    /// again after their file changed, each mesh is baked again.
-    /// </remarks>
+    // Goes on with the bake of the first mesh of world whose occlusion is pending, in
+    // RenderStage.Prepare, and gives whether each mesh still waits for its occlusion, by the index of
+    // the mesh.
+    // The list is good until the next call. While the bake's shaders build, no mesh is baked. When they are built
+    // again after their file changed, each mesh is baked again.
     public ReadOnlyMemory<bool> Bake(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         if (_baked.Count > 0 || _pendingCount > 0)

@@ -3,9 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Magic.Graphics.Worlds;
 
-/// <summary>
-/// The twin of <c>GpuMesh</c> in <c>World/World.slang</c>.
-/// </summary>
+// The twin of GpuMesh in World/World.slang.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuMesh
 {
@@ -17,8 +15,6 @@ internal record struct GpuMesh
     public float BoundingRadius;
     public Vector3 AabbHalfExtents;
 
-    /// <summary>
-    /// The power of two of the step of the positions along each axis (<see cref="Gpu.PositionGrid.Exponents"/>).
-    /// </summary>
+    // The power of two of the step of the positions along each axis (Gpu.PositionGrid.Exponents).
     public uint PositionSteps;
 }

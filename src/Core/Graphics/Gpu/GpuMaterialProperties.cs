@@ -3,19 +3,15 @@ using System.Runtime.InteropServices;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The twin of <c>GpuMaterialProperties</c> in <c>Surface/MaterialSurface.slang</c>: the alpha mode, the cutoff
-/// and the transmission of a material asset.
-/// </summary>
+// The twin of GpuMaterialProperties in Surface/MaterialSurface.slang: the alpha mode, the cutoff
+// and the transmission of a material asset.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuMaterialProperties
 {
     public uint AlphaMode;
     public float AlphaCutoff;
 
-    /// <summary>
-    /// Below 0: one less the surface's alpha.
-    /// </summary>
+    // Below 0: one less the surface's alpha.
     public float SpecularTransmission;
 
     public float DiffuseTransmission;

@@ -5,17 +5,12 @@ using System.IO.Hashing;
 
 namespace Magic.Graphics;
 
-/// <summary>
-/// Writes a picture as a PNG file.
-/// </summary>
+// Writes a picture as a PNG file.
 internal static class Png
 {
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-    /// <summary>
-    /// The PNG file of the picture of <paramref name="width"/> by <paramref name="height"/> whose texels are
-    /// <paramref name="rgba"/>: four bytes each, from the top row down.
-    /// </summary>
+    // The PNG file of the picture of width by height whose texels are rgba, four bytes each, from the top row down.
     public static byte[] Encode(ReadOnlySpan<byte> rgba, int width, int height)
     {
         using MemoryStream file = new();

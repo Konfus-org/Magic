@@ -13,20 +13,16 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The upload of the models: the vertices and the indices of each model's meshes in one pool each, and a row for each
-/// mesh, through a <see cref="GpuResourceCache{TSource, T}"/>.
-/// </summary>
-/// <remarks>
-/// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
-/// loaded. A model that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads: its rows and
-/// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
-/// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
-/// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
-/// data by the index of a mesh sees when the index holds a different mesh, or one that looks different
-/// (<see cref="Renew"/>). When a gem gives <see cref="IExtraGeometry"/>, each mesh's extra vertices follow its own in
-/// the pool of vertices, and its extra indices follow its own in the pool of indices. Render thread.
-/// </remarks>
+// The upload of the models: the vertices and the indices of each model's meshes in one pool each, and a row for each
+// mesh, through a GpuResourceCache{TSource, T}.
+// A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
+// loaded. A model that nothing asked for in GpuResources.AssetUnusedSec seconds unloads: its rows and
+// its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
+// moves a mesh that stays, so the index of a mesh holds while its model is on the GPU. A model that loads again
+// gets new rows and ranges, and the ones before are free when it is there. Each load has a version, so what keeps
+// data by the index of a mesh sees when the index holds a different mesh, or one that looks different
+// (Renew). When a gem gives IExtraGeometry, each mesh's extra vertices follow its own in
+// the pool of vertices, and its extra indices follow its own in the pool of indices. Render thread.
 internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 {
     private const int MinPoolBytes = 1 << 20;
@@ -75,70 +71,44 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         _models = new GpuResourceCache<LoadedModel, GpuModel>(this, log);
     }
 
-    /// <summary>
-    /// The meshes' rows.
-    /// </summary>
+    // The meshes' rows.
     public GpuBuffer Meshes { get; private set; }
 
     public GpuBuffer Vertices { get; private set; }
 
     public GpuBuffer Indices { get; private set; }
 
-    /// <summary>
-    /// Counts the models that came onto the GPU, failed, left it or were renewed, so a change of what draws is seen.
-    /// </summary>
+    // Counts the models that came onto the GPU, failed, left it or were renewed, so a change of what draws is seen.
     public int Version => _models.Version + _renewedCount;
 
-    /// <summary>
-    /// How many models load or wait to be copied.
-    /// </summary>
+    // How many models load or wait to be copied.
     public int PendingCount => _models.PendingCount;
 
-    /// <summary>
-    /// Each mesh in the pools, by its index.
-    /// </summary>
-    /// <remarks>
-    /// An index that holds no mesh has the version 0.
-    /// </remarks>
+    // Each mesh in the pools, by its index.
+    // An index that holds no mesh has the version 0.
     public ReadOnlyMemory<WorldMesh> MeshList => _meshList;
 
-    /// <summary>
-    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
-    /// </summary>
+    // Loads again what is here from the asset with id, as its file changed.
     public void Reload(ulong id) => _models.Reload(id);
 
-    /// <summary>
-    /// The levels of detail that a mesh in the pools draws at (<see cref="WorldMesh.LevelCount"/>).
-    /// </summary>
+    // The levels of detail that a mesh in the pools draws at (WorldMesh.LevelCount).
     public int GetLevelCount(uint mesh) => _meshList[mesh].LevelCount;
 
-    /// <summary>
-    /// The box of a mesh in the pools, in the mesh's own space.
-    /// </summary>
+    // The box of a mesh in the pools, in the mesh's own space.
     public (Vector3 Center, Vector3 HalfExtents) GetBounds(uint mesh) =>
         (_meshes[(int)mesh].AabbCenter, _meshes[(int)mesh].AabbHalfExtents);
 
-    /// <summary>
-    /// The model on the GPU, or whether it loads or failed; the first ask starts to load it.
-    /// </summary>
-    /// <remarks>
-    /// Ask in each frame that draws the model, so that it stays on the GPU.
-    /// </remarks>
+    // The model on the GPU, or whether it loads or failed; the first ask starts to load it.
+    // Ask in each frame that draws the model, so that it stays on the GPU.
     public GpuResource<GpuModel> Get(AssetHandle<Model> model) => _models.Get(model.Id);
 
-    /// <summary>
-    /// Why <paramref name="model"/> did not load, or null when it did not fail to load.
-    /// </summary>
+    // Why model did not load, or null when it did not fail to load.
     public string? GetError(AssetHandle<Model> model) => _models.GetError(model.Id);
 
-    /// <summary>
-    /// Gives the meshes of <paramref name="model"/> a new version, as if the model loaded again, because the look of a
-    /// material that draws them changed.
-    /// </summary>
-    /// <remarks>
-    /// All the meshes get one version, as in a load: what a gem keeps for a whole model holds the version of its first
-    /// mesh.
-    /// </remarks>
+    // Gives the meshes of model a new version, as if the model loaded again, because the look of a
+    // material that draws them changed.
+    // All the meshes get one version, as in a load: what a gem keeps for a whole model holds the version of its first
+    // mesh.
     public void Renew(in GpuModel model)
     {
         uint version = _nextVersion++;
@@ -148,14 +118,10 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         _renewedCount++;
     }
 
-    /// <summary>
-    /// Asks for the pools, unloads each model that nothing asked for since <paramref name="keepSinceSec"/>, and copies
-    /// the meshes that loaded into the pools, as many as the staging ring holds.
-    /// </summary>
-    /// <remarks>
-    /// When a pool was not made, <paramref name="frame"/> lacks a resource, and then draws nothing. The frame's
-    /// <see cref="RenderFrame.AppSec"/> is the time of its asks.
-    /// </remarks>
+    // Asks for the pools, unloads each model that nothing asked for since keepSinceSec, and copies
+    // the meshes that loaded into the pools, as many as the staging ring holds.
+    // When a pool was not made, frame lacks a resource, and then draws nothing. The frame's
+    // RenderFrame.AppSec is the time of its asks.
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         // The pools grow to hold all that had no room in the frame before, so a growth copies the old contents once.
@@ -241,12 +207,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         return Result.Success(new LoadedModel(loaded.Value, extra, bounds, vertices, indices));
     }
 
-    /// <summary>
-    /// Copies the meshes of <paramref name="source"/> into the pools.
-    /// </summary>
-    /// <returns>
-    /// <see cref="GpuState.Loading"/> when the pools or the staging ring have no room; it is tried again next frame.
-    /// </returns>
+    // Copies the meshes of source into the pools.
+    // It is GpuState.Loading when the pools or the staging ring have no room; it is tried again next frame.
     public GpuResource<GpuModel> Upload(in RenderFrame frame, ulong id, LoadedModel source)
     {
         LoadedModel model = source;
@@ -373,9 +335,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         return new GpuResource<GpuModel>(GpuState.Ready, ranges);
     }
 
-    /// <summary>
-    /// Frees the rows and the ranges of the pools of <paramref name="value"/> for the next model.
-    /// </summary>
+    // Frees the rows and the ranges of the pools of value for the next model.
     public void Destroy(ulong id, GpuModel value)
     {
         CollectionsMarshal.AsSpan(_meshes).Slice(value.FirstMesh, value.MaterialSlots.Length).Clear();
@@ -441,10 +401,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     // A count of rows of the meshes, of vertices and of indices.
     private readonly record struct ModelCounts(int Meshes, int Vertices, int Indices);
 
-    /// <summary>
-    /// A model that loaded, with what its upload needs: the extra geometry of each mesh, by its index, or default for
-    /// none at all; the bounds of each mesh; and its counts of vertices and indices.
-    /// </summary>
+    // A model that loaded, with what its upload needs: the extra geometry of each mesh, by its index, or default for
+    // none at all; the bounds of each mesh; and its counts of vertices and indices.
     internal sealed record LoadedModel(
         Model Model,
         ImmutableArray<ExtraGeometry> Extra,
@@ -454,10 +412,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     );
 }
 
-/// <summary>
-/// A model on the GPU: the row of its first mesh, its ranges of the pools of the vertices and the indices, and the
-/// material slot of each mesh.
-/// </summary>
+// A model on the GPU: the row of its first mesh, its ranges of the pools of the vertices and the indices, and the
+// material slot of each mesh.
 internal readonly record struct GpuModel(
     int FirstMesh,
     int FirstVertex,

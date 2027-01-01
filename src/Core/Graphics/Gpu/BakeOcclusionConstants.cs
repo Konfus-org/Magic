@@ -2,9 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The twin of <c>BakeOcclusionConstants</c> in <c>Shading/Occlusion.slang</c>.
-/// </summary>
+// The twin of BakeOcclusionConstants in Shading/Occlusion.slang.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct BakeOcclusionConstants
 {

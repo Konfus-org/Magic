@@ -4,33 +4,21 @@ using Magic.Media;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// A vertex as the vertex pool holds it, 24 bytes where <see cref="Vertex"/> has 52.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The twin of <c>GpuVertex</c> in <c>World/World.slang</c>, which unpacks it.
-/// </para>
-/// <para>
-/// The position is 3 values of 16 bits on the grid of the mesh (<see cref="PositionGrid"/>): each is the count of steps
-/// from the center of its <c>GpuMesh</c> row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
-/// 16 bits each: <c>meshopt_encodeFilterOct</c> of meshoptimizer with 16 bits. The high half of <see
-/// cref="PositionZFlags"/> is the sign of the tangent in bit 15, and the occlusion in the other 15 bits, unorm.
-/// </para>
-/// <para>
-/// Source: meshoptimizer (https://github.com/zeux/meshoptimizer), tag v1.3, commit
-/// 9e1f07b159d3cb777f1c67ed31fc11fd117986f4, MIT: <c>meshopt_encodeFilterOct</c> in <c>src/vertexfilter.cpp</c> and
-/// <c>meshopt_quantizeSnorm</c> in <c>src/quantization.cpp</c>, ported here to C#. Changes from the source: a normal or
-/// a tangent of no length is the pair 0x80008000, which no vector encodes to, so that it decodes to zero. The notice is
-/// in <c>THIRD-PARTY-NOTICES.md</c> of the shaders of Core.
-/// </para>
-/// </remarks>
+// A vertex as the vertex pool holds it, 24 bytes where Vertex has 52.
+// The twin of GpuVertex in World/World.slang, which unpacks it.
+// The position is 3 values of 16 bits on the grid of the mesh (PositionGrid): each is the count of steps
+// from the center of its GpuMesh row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
+// 16 bits each: meshopt_encodeFilterOct of meshoptimizer with 16 bits. The high half of
+// PositionZFlags is the sign of the tangent in bit 15, and the occlusion in the other 15 bits, unorm.
+// Source: meshoptimizer (https://github.com/zeux/meshoptimizer), tag v1.3, commit
+// 9e1f07b159d3cb777f1c67ed31fc11fd117986f4, MIT: meshopt_encodeFilterOct in src/vertexfilter.cpp and
+// meshopt_quantizeSnorm in src/quantization.cpp, ported here to C#. Changes from the source: a normal or
+// a tangent of no length is the pair 0x80008000, which no vector encodes to, so that it decodes to zero. The notice is
+// in THIRD-PARTY-NOTICES.md of the shaders of Core.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal struct GpuVertex
 {
-    /// <summary>
-    /// Bytes per vertex in the pool.
-    /// </summary>
+    // Bytes per vertex in the pool.
     public const int Bytes = 24;
 
     public uint PositionXy;
@@ -45,9 +33,7 @@ internal struct GpuVertex
 
     private const uint ZeroOctahedral = 0x80008000u;
 
-    /// <summary>
-    /// Packs <paramref name="vertex"/> on the grid of its mesh.
-    /// </summary>
+    // Packs vertex on the grid of its mesh.
     public static GpuVertex Pack(in Vertex vertex, in PositionGrid grid)
     {
         uint x = PositionGrid.GetCount(vertex.Position.X, grid.Center.X, grid.Steps.X);

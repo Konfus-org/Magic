@@ -71,21 +71,13 @@ public sealed class DebugViews
         }
     }
 
-    /// <summary>
-    /// The view that shows, for the frame that starts; null for the finished picture.
-    /// </summary>
-    /// <remarks>
-    /// Render thread.
-    /// </remarks>
+    // The view that shows, for the frame that starts; null for the finished picture.
+    // Render thread.
     internal DebugView? ShownView => _shown;
 
-    /// <summary>
-    /// Adds the debug views that a gem gives, until the subscription is disposed when the gem ends.
-    /// </summary>
-    /// <remarks>
-    /// The first view of a key keeps it, and another one is an error. When a view ends while it shows, the finished
-    /// picture shows again. Call it on the game thread.
-    /// </remarks>
+    // Adds the debug views that a gem gives, until the subscription is disposed when the gem ends.
+    // The first view of a key keeps it, and another one is an error. When a view ends while it shows, the finished
+    // picture shows again. Call it on the game thread.
     internal Subscription Register(IEnumerable<DebugView> views)
     {
         List<DebugView> added = [];

@@ -13,14 +13,10 @@ using Magic.Worlds;
 
 namespace Magic.Graphics.Output;
 
-/// <summary>
-/// Saves the screenshots that were asked for: the window as a PNG, or the light of its views as a PFM.
-/// </summary>
-/// <remarks>
-/// Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
-/// that view. The window is held for that frame, so it keeps the picture of the frame before. Render thread, but for
-/// <see cref="Capture"/> and <see cref="CaptureAsked"/>.
-/// </remarks>
+// Saves the screenshots that were asked for: the window as a PNG, or the light of its views as a PFM.
+// Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
+// that view. The window is held for that frame, so it keeps the picture of the frame before. Render thread, but for
+// Capture and CaptureAsked.
 internal sealed class Screenshots
 {
     private readonly IFileSystem _files;
@@ -69,27 +65,17 @@ internal sealed class Screenshots
         _log = log;
     }
 
-    /// <summary>
-    /// The debug view that the frame that starts draws: the one that the oldest screenshot asks for, else the one
-    /// that shows. Null for the finished picture.
-    /// </summary>
+    // The debug view that the frame that starts draws: the one that the oldest screenshot asks for, else the one
+    // that shows. Null for the finished picture.
     internal DebugView? DrawnView => _viewKey is { } key ? _debugViews.Find(key) : _debugViews.ShownView;
 
-    /// <summary>
-    /// Asks for a screenshot at <paramref name="path"/>, which a later frame saves. That frame draws the debug view
-    /// with the key <paramref name="view"/>, or the view that shows when there is none.
-    /// </summary>
-    /// <remarks>
-    /// Any thread.
-    /// </remarks>
+    // Asks for a screenshot at path, which a later frame saves. That frame draws the debug view
+    // with the key view, or the view that shows when there is none.
+    // Any thread.
     internal void Capture(string path, string? view = null) => _asked.Writer.TryWrite((path, view));
 
-    /// <summary>
-    /// Asks for each screenshot that an event of <paramref name="frame"/> requests.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
+    // Asks for each screenshot that an event of frame requests.
+    // Game thread.
     internal void CaptureAsked(in Frame frame)
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
@@ -98,9 +84,7 @@ internal sealed class Screenshots
         }
     }
 
-    /// <summary>
-    /// Adds a view that this frame shows in the window.
-    /// </summary>
+    // Adds a view that this frame shows in the window.
     internal void AppendToCapture(in RenderFrame _, RenderGraph graph, in ShownView view)
     {
         // The views of a frame that did not end are gone with it: its pictures may be transient textures.
@@ -112,14 +96,10 @@ internal sealed class Screenshots
         _views.Add(view);
     }
 
-    /// <summary>
-    /// The end of the frame: copies the window for the screenshot that waits the longest, and writes it once the GPU
-    /// is done.
-    /// </summary>
-    /// <remarks>
-    /// An HDR screenshot, and one without a window, puts the views of the window together itself. A screenshot that
-    /// the frame cannot take goes behind the others, so a later frame tries it again and it holds none of them up.
-    /// </remarks>
+    // The end of the frame: copies the window for the screenshot that waits the longest, and writes it once the GPU
+    // is done.
+    // An HDR screenshot, and one without a window, puts the views of the window together itself. A screenshot that
+    // the frame cannot take goes behind the others, so a later frame tries it again and it holds none of them up.
     internal void FinalizeCapture(in RenderFrame frame, RenderGraph _)
     {
         // The frame drew the view of the oldest screenshot when the frame before said so. A held window does not

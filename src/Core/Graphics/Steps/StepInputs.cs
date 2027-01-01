@@ -24,9 +24,7 @@ public sealed class StepInputs
 
     private StepInputs() { }
 
-    /// <summary>
-    /// Each type that the step asks for: taken for a <see cref="Get{T}"/>, which the step cannot run without.
-    /// </summary>
+    // Each type that the step asks for: taken for a Get{T}, which the step cannot run without.
     internal ImmutableArray<(Type Type, bool IsTaken)> Asked { get; private set; } = [];
 
     /// <summary>
@@ -49,9 +47,7 @@ public sealed class StepInputs
     public T? Find<T>()
         where T : struct => Read<T>(isTaken: false);
 
-    /// <summary>
-    /// The inputs of the step that <paramref name="build"/> makes its input with, with what it asks for.
-    /// </summary>
+    // The inputs of the step that build makes its input with, with what it asks for.
     internal static StepInputs Learn<TInput>(Func<StepInputs, TInput> build)
     {
         StepInputs inputs = new() { _asked = [] };
@@ -62,9 +58,7 @@ public sealed class StepInputs
         return inputs;
     }
 
-    /// <summary>
-    /// What the last of <paramref name="makers"/> that made a <typeparamref name="T"/> this frame made, or null.
-    /// </summary>
+    // What the last of makers that made a T this frame made, or null.
     internal static T? ReadLast<T>(ImmutableArray<RenderStep> makers)
         where T : struct
     {
@@ -77,13 +71,9 @@ public sealed class StepInputs
         return null;
     }
 
-    /// <summary>
-    /// Builds the input of the step with <paramref name="build"/>, or gives false when a <see cref="Get{T}"/> had no
-    /// value.
-    /// </summary>
-    /// <remarks>
-    /// When it gives false, the step does not run.
-    /// </remarks>
+    // Builds the input of the step with build, or gives false when a Get{T} had no
+    // value.
+    // When it gives false, the step does not run.
     internal bool TryBuild<TInput>(Func<StepInputs, TInput> build, out TInput input)
     {
         _isLacking = false;
@@ -92,9 +82,7 @@ public sealed class StepInputs
         return !_isLacking;
     }
 
-    /// <summary>
-    /// Reads from <paramref name="makers"/> from the next frame.
-    /// </summary>
+    // Reads from makers from the next frame.
     internal void Bind(ImmutableDictionary<Type, ImmutableArray<RenderStep>> makers) => _makers = makers;
 
     private T? Read<T>(bool isTaken)

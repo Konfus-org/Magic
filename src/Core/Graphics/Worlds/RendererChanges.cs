@@ -6,12 +6,8 @@ using Magic.Resources.Components;
 
 namespace Magic.Graphics.Worlds;
 
-/// <summary>
-/// The renderers that came, changed or went in one frame of the game thread.
-/// </summary>
-/// <remarks>
-/// The lists are reused: the render thread gives a batch back when it has applied it.
-/// </remarks>
+// The renderers that came, changed or went in one frame of the game thread.
+// The lists are reused: the render thread gives a batch back when it has applied it.
 internal sealed class RendererChanges
 {
     public List<RendererItem> Changed { get; } = [];
@@ -19,14 +15,10 @@ internal sealed class RendererChanges
     public List<Entity> Removed { get; } = [];
 }
 
-/// <summary>
-/// Hands the render thread only what changed of the world's renderers, through a channel, so no change is lost and a
-/// frame copies only the chunks that the ECS wrote since the last.
-/// </summary>
-/// <remarks>
-/// A chunk that the ECS wrote, its components changed or an entity came or went, is sent whole. An entity that went is
-/// found when fewer renderers are left than were sent: then each one sent is checked. Game thread.
-/// </remarks>
+// Hands the render thread only what changed of the world's renderers, through a channel, so no change is lost and a
+// frame copies only the chunks that the ECS wrote since the last.
+// A chunk that the ECS wrote, its components changed or an entity came or went, is sent whole. An entity that went is
+// found when fewer renderers are left than were sent: then each one sent is checked. Game thread.
 internal sealed class RendererPublisher
 {
     private readonly Channel<RendererChanges> _changes = Channel.CreateUnbounded<RendererChanges>(
@@ -43,12 +35,8 @@ internal sealed class RendererPublisher
 
     public ChannelReader<RendererChanges> Reader => _changes.Reader;
 
-    /// <summary>
-    /// Gives a batch that the render thread applied back to be filled again.
-    /// </summary>
-    /// <remarks>
-    /// Render thread.
-    /// </remarks>
+    // Gives a batch that the render thread applied back to be filled again.
+    // Render thread.
     public void Return(RendererChanges changes) => _returned.Enqueue(changes);
 
     public void Publish(IEcs ecs)

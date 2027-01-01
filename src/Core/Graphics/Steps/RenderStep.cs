@@ -4,10 +4,8 @@ using Magic.Graphics.Graph;
 
 namespace Magic.Graphics.Steps;
 
-/// <summary>
-/// One render form of a part of a gem, as the gem's registration gives it: what it takes, what it makes, and how it
-/// runs.
-/// </summary>
+// One render form of a part of a gem, as the gem's registration gives it: what it takes, what it makes, and how it
+// runs.
 internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 {
     public object Part { get; } = part;
@@ -18,14 +16,10 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     public string LacksShader { get; } = $"{gem} lacks a shader";
 
-    /// <summary>
-    /// The type that it makes, or null for none.
-    /// </summary>
+    // The type that it makes, or null for none.
     public abstract Type? Output { get; }
 
-    /// <summary>
-    /// The types that it takes from the steps before it.
-    /// </summary>
+    // The types that it takes from the steps before it.
     public ImmutableArray<Type> Inputs { get; } = [.. inputs.Asked.Select(static input => input.Type)];
 
     public Type? Missing { get; private set; }
@@ -98,9 +92,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     public abstract void Run(in RenderFrame frame, RenderGraph graph);
 
-    /// <summary>
-    /// Reads from the steps of <paramref name="makers"/> that run before it, and finds what it lacks.
-    /// </summary>
+    // Reads from the steps of makers that run before it, and finds what it lacks.
     public void Bind(IReadOnlyDictionary<Type, ImmutableArray<RenderStep>> makers)
     {
         Missing = null;
@@ -123,9 +115,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
         ForgetMade();
     }
 
-    /// <summary>
-    /// The steps of <paramref name="makers"/> that make <paramref name="type"/> before this one.
-    /// </summary>
+    // The steps of makers that make type before this one.
     public ImmutableArray<RenderStep> GetMakers(IReadOnlyDictionary<Type, ImmutableArray<RenderStep>> makers, Type type)
     {
         if (!makers.TryGetValue(type, out ImmutableArray<RenderStep> chain))
@@ -138,31 +128,23 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     protected abstract void ForgetMade();
 
-    /// <summary>
-    /// The side of a form that takes or makes nothing.
-    /// </summary>
+    // The side of a form that takes or makes nothing.
     internal readonly record struct None;
 }
 
-/// <summary>
-/// A <see cref="RenderStep"/> that makes a <typeparamref name="TOutput"/> for the steps after it.
-/// </summary>
+// A RenderStep that makes a TOutput for the steps after it.
 internal abstract class RenderStep<TOutput>(object part, string gem, StepInputs inputs) : RenderStep(part, gem, inputs)
     where TOutput : struct
 {
     public override Type? Output => typeof(TOutput) == typeof(None) ? null : typeof(TOutput);
 
-    /// <summary>
-    /// What it made this frame, or null.
-    /// </summary>
+    // What it made this frame, or null.
     public TOutput? Made { get; protected set; }
 
     protected override void ForgetMade() => Made = null;
 }
 
-/// <summary>
-/// A <see cref="RenderStep"/> that takes a <typeparamref name="TInput"/> and makes a <typeparamref name="TOutput"/>.
-/// </summary>
+// A RenderStep that takes a TInput and makes a TOutput.
 internal sealed class RenderStep<TInput, TOutput>(
     object part,
     string gem,

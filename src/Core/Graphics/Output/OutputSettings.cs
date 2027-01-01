@@ -71,19 +71,13 @@ public sealed class OutputSettings
         }
     } = [];
 
-    /// <summary>
-    /// The colors of <see cref="Palette"/> that the output shows, each encoded for the screen.
-    /// </summary>
+    // The colors of Palette that the output shows, each encoded for the screen.
     internal ImmutableArray<Vector4> Encoded { get; private set; } = [];
 
-    /// <summary>
-    /// The step between the colors of <see cref="Encoded"/>, which is how far the dithering moves a color: the mean
-    /// distance from each color to the color nearest to it.
-    /// </summary>
-    /// <remarks>
-    /// It is 0 with fewer than two colors. For colors on a grid, it is the step of the grid, as the dithering of few
-    /// color bits uses.
-    /// </remarks>
+    // The step between the colors of Encoded, which is how far the dithering moves a color: the mean
+    // distance from each color to the color nearest to it.
+    // It is 0 with fewer than two colors. For colors on a grid, it is the step of the grid, as the dithering of few
+    // color bits uses.
     internal float EncodedStep { get; private set; }
 
     // The sRGB color of a linear color, as EncodeSrgb in Core/Output.slang: the output compares the colors as the

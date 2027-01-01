@@ -141,13 +141,9 @@ public readonly record struct GpuWorld
     /// </summary>
     public Vector3 MovedMax { get; init; }
 
-    /// <summary>
-    /// Whether each mesh of <see cref="MeshList"/> waits for Core to bake the occlusion of its vertices, by the index
-    /// of the mesh.
-    /// </summary>
-    /// <remarks>
-    /// It has no entry for a mesh past the end.
-    /// </remarks>
+    // Whether each mesh of MeshList waits for Core to bake the occlusion of its vertices, by the index
+    // of the mesh.
+    // It has no entry for a mesh past the end.
     internal ReadOnlyMemory<bool> PendingOcclusion { get; init; }
 
     /// <summary>

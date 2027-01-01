@@ -115,14 +115,10 @@ public sealed class GpuMaterials
 
     internal GpuBuffer Rows { get; private set; }
 
-    /// <summary>
-    /// Counts the changes of a <see cref="GpuMaterial"/>: its shader, its row, its flags or its look.
-    /// </summary>
+    // Counts the changes of a GpuMaterial: its shader, its row, its flags or its look.
     internal int Version { get; private set; }
 
-    /// <summary>
-    /// How many materials and material shaders load.
-    /// </summary>
+    // How many materials and material shaders load.
     internal int PendingCount { get; private set; }
 
     // The bytes of the GpuMaterialProperties before each row. The twin of
@@ -176,9 +172,7 @@ public sealed class GpuMaterials
         return info.State;
     }
 
-    /// <summary>
-    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
-    /// </summary>
+    // Loads again what is here from the asset with id, as its file changed.
     internal void Reload(ulong id)
     {
         _changedAssets[id] = ++_lastLook;
@@ -186,13 +180,9 @@ public sealed class GpuMaterials
         _shaders.Reload(id);
     }
 
-    /// <summary>
-    /// Takes in what loaded, unloads each row that nothing asked for since <paramref name="keepSinceSec"/>, reads the
-    /// default rows of new material shaders, packs the rows that changed, and asks for the materials buffer.
-    /// </summary>
-    /// <remarks>
-    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
-    /// </remarks>
+    // Takes in what loaded, unloads each row that nothing asked for since keepSinceSec, reads the
+    // default rows of new material shaders, packs the rows that changed, and asks for the materials buffer.
+    // The frame's RenderFrame.AppSec is the time of its asks.
     internal void Update(in RenderFrame frame, double keepSinceSec)
     {
         _nowSec = frame.AppSec;
@@ -229,15 +219,11 @@ public sealed class GpuMaterials
         PendingCount = pending;
     }
 
-    /// <summary>
-    /// The material of <paramref name="instance"/> on the GPU, or false while it or one of its textures loads; the
-    /// first ask starts to load it.
-    /// </summary>
-    /// <remarks>
-    /// Ask in each frame that draws with the material, so that its row stays on the GPU. A row that waits for a
-    /// texture holds no texture there, so nothing draws with it: what is drawn one time and kept, such as the
-    /// picture of a proxy, would keep the material without its texture.
-    /// </remarks>
+    // The material of instance on the GPU, or false while it or one of its textures loads; the
+    // first ask starts to load it.
+    // Ask in each frame that draws with the material, so that its row stays on the GPU. A row that waits for a
+    // texture holds no texture there, so nothing draws with it: what is drawn one time and kept, such as the
+    // picture of a proxy, would keep the material without its texture.
     internal bool TryGet(MaterialInstance instance, out GpuMaterial material)
     {
         ref RowEntry row = ref CollectionsMarshal.GetValueRefOrAddDefault(_rows, instance, out bool exists);
@@ -259,9 +245,7 @@ public sealed class GpuMaterials
         return row.Offset != uint.MaxValue && !row.IsWaiting;
     }
 
-    /// <summary>
-    /// The row of a solid failure of <paramref name="kind"/>.
-    /// </summary>
+    // The row of a solid failure of kind.
     internal bool TryGetFailure(AssetFailureKind kind, out GpuMaterial material) =>
         TryGet(
             new MaterialInstance { Handle = new AssetHandle<Material>(FailureMaterialIds[(int)kind]) },
@@ -600,9 +584,8 @@ public sealed class GpuMaterials
     // A texture's heap id goes into its TextureRef field, and its sampler's into the SamplerRef field
     // named for it with "Sampler" after. A texture given to a field that is no texture, or numbers to one that is,
     // fits nothing and leaves the field as it was. A field that no param sets stays as it was.
-    // Returns:
-    // Loading while a texture loads, the id of the first texture that failed, which packs as none, and the first
-    // field that no param fits.
+    // It returns Loading while a texture loads, the id of the first texture that failed, which packs as none, and the
+    // first field that no param fits.
     private (GpuState State, ulong FailedTexture, string? Misfit) PackParams(
         ImmutableArray<ShaderField> fields,
         Material material,
@@ -660,20 +643,14 @@ public sealed class GpuMaterials
     Task<Result<Material>> IGpuUpload<Material, Material>.LoadAsync(ulong id, CancellationToken cancel) =>
         _assets.LoadAsync(new AssetHandle<Material>(id), null, cancel);
 
-    /// <summary>
-    /// Takes the material as it is: what goes on the GPU is the row of each of its instances.
-    /// </summary>
+    // Takes the material as it is: what goes on the GPU is the row of each of its instances.
     GpuResource<Material> IGpuUpload<Material, Material>.Upload(in RenderFrame frame, ulong id, Material source) =>
         new(GpuState.Ready, source);
 
-    /// <summary>
-    /// Does nothing: the rows of the material's instances unload on their own.
-    /// </summary>
+    // Does nothing: the rows of the material's instances unload on their own.
     void IGpuUpload<Material, Material>.Destroy(ulong id, Material value) { }
 
-    /// <summary>
-    /// Reflects the material shader of the module with <paramref name="id"/>: the struct named for its file.
-    /// </summary>
+    // Reflects the material shader of the module with id: the struct named for its file.
     async Task<Result<MaterialShader>> IGpuUpload<MaterialShader, MaterialShader>.LoadAsync(
         ulong id,
         CancellationToken cancel
@@ -713,10 +690,8 @@ public sealed class GpuMaterials
         );
     }
 
-    /// <summary>
-    /// Reads the default row of the shader on the GPU: the first call records the pass that writes it into a buffer
-    /// that the CPU reads back, and the call after the read takes the row.
-    /// </summary>
+    // Reads the default row of the shader on the GPU: the first call records the pass that writes it into a buffer
+    // that the CPU reads back, and the call after the read takes the row.
     GpuResource<MaterialShader> IGpuUpload<MaterialShader, MaterialShader>.Upload(
         in RenderFrame frame,
         ulong id,
@@ -769,9 +744,7 @@ public sealed class GpuMaterials
         return new GpuResource<MaterialShader>(GpuState.Loading, null);
     }
 
-    /// <summary>
-    /// Does nothing: a material shader has nothing on the GPU.
-    /// </summary>
+    // Does nothing: a material shader has nothing on the GPU.
     void IGpuUpload<MaterialShader, MaterialShader>.Destroy(ulong id, MaterialShader value) { }
 
     private async Task<byte[]?> ReadDefaultsAsync(GpuBuffer buffer, int size)
@@ -814,16 +787,12 @@ public sealed class GpuMaterials
         int TexturesReplaced
     )
     {
-        /// <summary>
-        /// A row that is not packed yet.
-        /// </summary>
+        // A row that is not packed yet.
         public static RowEntry None => new(uint.MaxValue, 0, default, false, 0, default, false, [], 0, null, null, 0);
     }
 
-    /// <summary>
-    /// A material shader: its struct, its fields, the bytes of its struct, the buffer that its default row is read back
-    /// from, and whether it declares itself translucent or porous.
-    /// </summary>
+    // A material shader: its struct, its fields, the bytes of its struct, the buffer that its default row is read back
+    // from, and whether it declares itself translucent or porous.
     internal sealed record MaterialShader(
         ShaderTypeArgument Type,
         ImmutableArray<ShaderField> Fields,
@@ -833,14 +802,10 @@ public sealed class GpuMaterials
         bool IsPorous
     )
     {
-        /// <summary>
-        /// Its default row: the params of its struct as its initializers give them, once read back from the GPU.
-        /// </summary>
+        // Its default row: the params of its struct as its initializers give them, once read back from the GPU.
         public byte[] Defaults { get; set; } = [];
 
-        /// <summary>
-        /// The read of the default row, from the frame that records the pass that writes it.
-        /// </summary>
+        // The read of the default row, from the frame that records the pass that writes it.
         public Task<byte[]?>? Read { get; set; }
     }
 }

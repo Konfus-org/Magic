@@ -9,18 +9,14 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The assets of one type on the GPU, by the id of the asset's handle: it loads each at its first ask, uploads it,
-/// keeps it while frames ask for it, and unloads it when they stop.
-/// </summary>
-/// <remarks>
-/// After Bevy's <c>RenderAssets</c> (<c>crates/bevy_render/src/render_asset.rs</c>, Bevy v0.20.1,
-/// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs). An asset loads on a worker
-/// through <see cref="IGpuUpload{TSource, T}.LoadAsync"/>, and goes on the GPU in an <see cref="Update"/> after that.
-/// An asset that nothing asked for since the time that <see cref="Update"/> gets unloads. One that loads stays until it
-/// has loaded. <see cref="Reload"/> loads an asset again: what is on the GPU stays in use until the new one is there,
-/// and is destroyed then. Until then its state is <see cref="GpuState.Reloading"/>. Render thread.
-/// </remarks>
+// The assets of one type on the GPU, by the id of the asset's handle: it loads each at its first ask, uploads it,
+// keeps it while frames ask for it, and unloads it when they stop.
+// After Bevy's RenderAssets (crates/bevy_render/src/render_asset.rs, Bevy v0.20.1,
+// https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs). An asset loads on a worker
+// through IGpuUpload{TSource, T}.LoadAsync, and goes on the GPU in an Update after that.
+// An asset that nothing asked for since the time that Update gets unloads. One that loads stays until it
+// has loaded. Reload loads an asset again: what is on the GPU stays in use until the new one is there,
+// and is destroyed then. Until then its state is GpuState.Reloading. Render thread.
 internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload, Log log)
     where TSource : class
 {
@@ -31,29 +27,19 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
     private double _nowSec;
 
-    /// <summary>
-    /// How many assets load or wait to be uploaded.
-    /// </summary>
+    // How many assets load or wait to be uploaded.
     public int PendingCount { get; private set; }
 
-    /// <summary>
-    /// Counts the changes of what <see cref="Get"/> gives: an asset that comes onto the GPU, fails, is replaced there
-    /// or unloads.
-    /// </summary>
+    // Counts the changes of what Get gives: an asset that comes onto the GPU, fails, is replaced there
+    // or unloads.
     public int Version { get; private set; }
 
-    /// <summary>
-    /// Counts the assets that were replaced on the GPU, or came onto it after they failed, as each loaded again: what
-    /// was made from the old value or from the failure, such as a heap id in a material's row, is made again.
-    /// </summary>
+    // Counts the assets that were replaced on the GPU, or came onto it after they failed, as each loaded again: what
+    // was made from the old value or from the failure, such as a heap id in a material's row, is made again.
     public int ReplacedCount { get; private set; }
 
-    /// <summary>
-    /// The asset with <paramref name="id"/> on the GPU, or whether it loads or failed; the first ask starts to load it.
-    /// </summary>
-    /// <remarks>
-    /// Ask in each frame that uses the asset, so that it stays on the GPU.
-    /// </remarks>
+    // The asset with id on the GPU, or whether it loads or failed; the first ask starts to load it.
+    // Ask in each frame that uses the asset, so that it stays on the GPU.
     public GpuResource<T> Get(ulong id)
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_entries, id, out bool exists);
@@ -65,17 +51,11 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         return asked;
     }
 
-    /// <summary>
-    /// Why the asset with <paramref name="id"/> did not load, or null when it did not fail to load.
-    /// </summary>
+    // Why the asset with id did not load, or null when it did not fail to load.
     public string? GetError(ulong id) => _entries.TryGetValue(id, out Entry entry) ? entry.Error : null;
 
-    /// <summary>
-    /// Loads the asset with <paramref name="id"/> again, as its file changed, when it is here.
-    /// </summary>
-    /// <remarks>
-    /// What is on the GPU stays in use until the new one is uploaded, and when the new one fails.
-    /// </remarks>
+    // Loads the asset with id again, as its file changed, when it is here.
+    // What is on the GPU stays in use until the new one is uploaded, and when the new one fails.
     public void Reload(ulong id)
     {
         ref Entry entry = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
@@ -94,13 +74,9 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
         LoadAsync(id).FireAndForget(log);
     }
 
-    /// <summary>
-    /// Takes in what loaded, unloads each asset that nothing asked for since <paramref name="keepSinceSec"/>, uploads
-    /// what waits, and keeps what is on the GPU.
-    /// </summary>
-    /// <remarks>
-    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
-    /// </remarks>
+    // Takes in what loaded, unloads each asset that nothing asked for since keepSinceSec, uploads
+    // what waits, and keeps what is on the GPU.
+    // The frame's RenderFrame.AppSec is the time of its asks.
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         _nowSec = frame.AppSec;

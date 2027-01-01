@@ -2,9 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Magic.Graphics.Worlds;
 
-/// <summary>
-/// The twin of <c>WorldConstants</c> in <c>World/World.slang</c>.
-/// </summary>
+// The twin of WorldConstants in World/World.slang.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct WorldConstants
 {

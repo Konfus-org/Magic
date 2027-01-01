@@ -2,30 +2,22 @@ using System.Numerics;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The grid that the positions of a mesh are packed on: a step along each axis that is a power of two, and a center
-/// that is a whole number of steps from the origin of the mesh's space.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A position is its count of steps from the center, in 16 bits. The step of an axis is the least power of two that
-/// puts each position of the mesh within the 16 bits, and no less than the spacing of the floats at the mesh's
-/// farthest coordinate. So the shader gets each grid point back as an exact float: the count times the step is exact,
-/// and so is its sum with the center.
-/// </para>
-/// <para>
-/// The grids of two meshes have common points: each point of the coarser grid is a point of the finer one. So two
-/// meshes that share a vertex whose coordinates are on the coarser grid of the two draw it at the same place, bit for
-/// bit, and no pixel between them is left open. With the bounds of each mesh as the range of its 16 bits
-/// (<c>meshopt_quantizeUnorm</c> on its own), two terrain tiles put a vertex of their common border up to a
-/// millimetre apart, and the sky showed through as a line. This grid is Magic's own, with no source.
-/// </para>
-/// </remarks>
-/// <param name="Center">The middle of the mesh's box, moved to the nearest grid point.</param>
-/// <param name="HalfExtents">The half extents of the box about <paramref name="Center"/>, which holds the mesh.</param>
-/// <param name="Steps">The metres of a step along each axis.</param>
-/// <param name="Exponents">The power of two of each step plus <see cref="ExponentBias"/>, a byte for each axis from
-/// the low byte up: what the mesh's row gives the shader.</param>
+// The grid that the positions of a mesh are packed on: a step along each axis that is a power of two, and a center
+// that is a whole number of steps from the origin of the mesh's space.
+// A position is its count of steps from the center, in 16 bits. The step of an axis is the least power of two that
+// puts each position of the mesh within the 16 bits, and no less than the spacing of the floats at the mesh's
+// farthest coordinate. So the shader gets each grid point back as an exact float: the count times the step is exact,
+// and so is its sum with the center.
+// The grids of two meshes have common points: each point of the coarser grid is a point of the finer one. So two
+// meshes that share a vertex whose coordinates are on the coarser grid of the two draw it at the same place, bit for
+// bit, and no pixel between them is left open. With the bounds of each mesh as the range of its 16 bits
+// (meshopt_quantizeUnorm on its own), two terrain tiles put a vertex of their common border up to a
+// millimetre apart, and the sky showed through as a line. This grid is Magic's own, with no source.
+// Center: The middle of the mesh's box, moved to the nearest grid point.
+// HalfExtents: The half extents of the box about Center, which holds the mesh.
+// Steps: The metres of a step along each axis.
+// Exponents: The power of two of each step plus ExponentBias, a byte for each axis from
+// the low byte up: what the mesh's row gives the shader.
 internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents, Vector3 Steps, uint Exponents)
 {
     // The count that packs the center: the middle of 16 bits.
@@ -43,10 +35,8 @@ internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents
 
     private const int LeastExponent = -100;
 
-    /// <summary>
-    /// The grid of a mesh whose box has the center <paramref name="center"/> and the half extents
-    /// <paramref name="halfExtents"/>.
-    /// </summary>
+    // The grid of a mesh whose box has the center center and the half extents
+    // halfExtents.
     public static PositionGrid Fit(Vector3 center, Vector3 halfExtents)
     {
         (float centerX, float halfX, float stepX, uint exponentX) = FitAxis(center.X, halfExtents.X);
@@ -61,20 +51,14 @@ internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents
         );
     }
 
-    /// <summary>
-    /// The count of steps of <paramref name="value"/> from <paramref name="center"/>, plus
-    /// <see cref="CenterCount"/>, in 16 bits.
-    /// </summary>
+    // The count of steps of value from center, plus
+    // CenterCount, in 16 bits.
     public static uint GetCount(float value, float center, float step) =>
         (uint)Math.Clamp((int)MathF.Round((value - center) / step) + CenterCount, 0, ushort.MaxValue);
 
-    /// <summary>
-    /// The step along an axis of the grid of a mesh that reaches <paramref name="half"/> from its center and whose
-    /// farthest coordinate is <paramref name="reach"/> from the origin.
-    /// </summary>
-    /// <remarks>
-    /// A mesh with a smaller half extent and a smaller reach never has a coarser step.
-    /// </remarks>
+    // The step along an axis of the grid of a mesh that reaches half from its center and whose
+    // farthest coordinate is reach from the origin.
+    // A mesh with a smaller half extent and a smaller reach never has a coarser step.
     public static float GetStep(float half, float reach) => MathF.ScaleB(1, GetExponent(half, reach));
 
     private static (float Center, float Half, float Step, uint Exponent) FitAxis(float center, float half)

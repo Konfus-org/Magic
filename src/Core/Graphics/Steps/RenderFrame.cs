@@ -69,9 +69,7 @@ public readonly record struct RenderFrame
     /// </remarks>
     public bool LacksResource => _state.LacksResource;
 
-    /// <summary>
-    /// The view that an ask with this frame gives a resource of its own, or none for what the views share.
-    /// </summary>
+    // The view that an ask with this frame gives a resource of its own, or none for what the views share.
     internal int? OwnView { get; }
 
     /// <summary>

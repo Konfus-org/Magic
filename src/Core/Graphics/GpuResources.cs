@@ -12,28 +12,20 @@ using Magic.Utils;
 
 namespace Magic.Graphics;
 
-/// <summary>
-/// The resources of the GPU: each texture and buffer by its handle, made on the first ask and destroyed when no
-/// frame asks for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts
-/// down, and each upload into them.
-/// </summary>
-/// <remarks>
-/// Core's steps ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
-/// <see cref="RenderGraph"/>, which asks it. It makes and destroys the resources through the
-/// <see cref="IGraphicsApi"/> of the GPU provider, and keeps what each one got.
-/// Call members on the render thread, unless a member says otherwise.
-/// </remarks>
+// The resources of the GPU: each texture and buffer by its handle, made on the first ask and destroyed when no
+// frame asks for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts
+// down, and each upload into them.
+// Core's steps ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
+// RenderGraph, which asks it. It makes and destroys the resources through the
+// IGraphicsApi of the GPU provider, and keeps what each one got.
+// Call members on the render thread, unless a member says otherwise.
 internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGraph graph, Metrics metrics)
 {
-    /// <summary>
-    /// The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unused
-    /// before it unloads.
-    /// </summary>
-    /// <remarks>
-    /// It is long, so that an asset that leaves the view for a moment does not load again. It counts seconds and not
-    /// frames, so that it is as long at each frame rate: it was 600 frames, meant as about ten seconds at 60 frames a
-    /// second, as the twin count of the pipelines in the GPU provider says.
-    /// </remarks>
+    // The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unused
+    // before it unloads.
+    // It is long, so that an asset that leaves the view for a moment does not load again. It counts seconds and not
+    // frames, so that it is as long at each frame rate: it was 600 frames, meant as about ten seconds at 60 frames a
+    // second, as the twin count of the pipelines in the GPU provider says.
     public const double AssetUnusedSec = 10;
 
     // The frames in a row that a named resource can go unused before it is destroyed. They are the frames in
@@ -100,31 +92,20 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The count of the frames presented in which each step could ask for what it keeps.
     private ulong _askFrame;
 
-    /// <inheritdoc cref="IGraphicsApi.WindowTarget"/>
     public GpuTexture WindowTarget => api.WindowTarget;
 
-    /// <summary>
-    /// Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
-    /// </summary>
-    /// <remarks>
-    /// Such a frame does not show the world as it is. Any thread.
-    /// </remarks>
+    // Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
+    // Such a frame does not show the world as it is. Any thread.
     internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
-    /// <summary>
-    /// The count of the frames presented, which names the frame that records now.
-    /// </summary>
+    // The count of the frames presented, which names the frame that records now.
     internal ulong Frame { get; private set; }
 
     public TextureDescription GetDescription(GpuTexture texture) => api.GetDescription(texture);
 
-    /// <summary>
-    /// Gets the state of all <paramref name="shaders"/>: failed if any failed, else loading while any loads, else
-    /// reloading while any is built again, else ready.
-    /// </summary>
-    /// <remarks>
-    /// Each is asked, so the first ask starts all of their builds.
-    /// </remarks>
+    // Gets the state of all shaders: failed if any failed, else loading while any loads, else
+    // reloading while any is built again, else ready.
+    // Each is asked, so the first ask starts all of their builds.
     public GpuState GetState(params ReadOnlySpan<ShaderEntry> shaders)
     {
         GpuState all = GpuState.Ready;
@@ -145,7 +126,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return all;
     }
 
-    /// <inheritdoc cref="IGraphicsApi.ReadBackAsync"/>
     public Task<Result<ReadOnlyMemory<byte>>> ReadBackAsync(
         GpuBuffer buffer,
         long offset,
@@ -153,13 +133,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         CancellationToken cancel
     ) => api.ReadBackAsync(buffer, offset, bytes, cancel);
 
-    /// <summary>
-    /// Copies <paramref name="rows"/> into <paramref name="to"/> at <paramref name="offset"/> bytes, through the
-    /// frame's staging ring.
-    /// </summary>
-    /// <returns>
-    /// False when the ring has no room. Then nothing is copied, and the caller keeps the rows as not sent.
-    /// </returns>
+    // Copies rows into to at offset bytes, through the
+    // frame's staging ring.
+    // False when the ring has no room. Then nothing is copied, and the caller keeps the rows as not sent.
     public bool Upload<T>(in RenderFrame frame, GpuBuffer to, ReadOnlySpan<T> rows, ulong offset = 0)
         where T : unmanaged
     {
@@ -172,17 +148,13 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return true;
     }
 
-    /// <summary>
-    /// Gets <paramref name="rows"/> rows of the staging ring to write, copied into <paramref name="to"/> at
-    /// <paramref name="offset"/> bytes.
-    /// </summary>
-    /// <remarks>
-    /// Write them before the frame is presented. Zero rows record nothing. When the ring has no room, it gives an empty
-    /// span and tells the frame (<see cref="RenderFrame.LacksResource"/>), and the caller keeps the rows as not sent.
-    /// A buffer that was not made gets nothing: its ask told the frame. With <paramref name="isAlone"/>, which a stream
-    /// of the world chooses, a dropped upload is told and does not stop the step that runs: the world's textures and
-    /// meshes keep what was not sent and send it in a later frame, so the rest of the world is drawn without them.
-    /// </remarks>
+    // Gets rows rows of the staging ring to write, copied into to at
+    // offset bytes.
+    // Write them before the frame is presented. Zero rows record nothing. When the ring has no room, it gives an empty
+    // span and tells the frame (RenderFrame.LacksResource), and the caller keeps the rows as not sent.
+    // A buffer that was not made gets nothing: its ask told the frame. With isAlone, which a stream
+    // of the world chooses, a dropped upload is told and does not stop the step that runs: the world's textures and
+    // meshes keep what was not sent and send it in a later frame, so the rest of the world is drawn without them.
     public Span<T> Upload<T>(
         scoped in RenderFrame frame,
         GpuBuffer to,
@@ -210,16 +182,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return MemoryMarshal.Cast<byte, T>(upload.Bytes[..bytes]);
     }
 
-    /// <summary>
-    /// Copies <paramref name="pixels"/>, a whole level of the first layer tightly packed, into <paramref name="to"/>'s
-    /// <paramref name="level"/>.
-    /// </summary>
-    /// <remarks>
-    /// It stages as <see cref="Upload{T}(in RenderFrame, GpuBuffer, ReadOnlySpan{T}, ulong)"/> does.
-    /// </remarks>
-    /// <returns>
-    /// False when the ring has no room. Then nothing is copied, and the caller keeps the pixels as not sent.
-    /// </returns>
+    // Copies pixels, a whole level of the first layer tightly packed, into to's
+    // level.
+    // It stages as Upload{T}(in RenderFrame, GpuBuffer, ReadOnlySpan{T}, ulong) does.
+    // False when the ring has no room. Then nothing is copied, and the caller keeps the pixels as not sent.
     public bool Upload(
         in RenderFrame frame,
         GpuTexture to,
@@ -243,13 +209,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return true;
     }
 
-    /// <summary>
-    /// Tells how many bytes of <paramref name="pool"/> hold content, for <c>query metrics</c>.
-    /// </summary>
-    /// <remarks>
-    /// A pool, such as the vertices of the meshes, keeps its buffer while a part of it is in use, so the size of the
-    /// buffer does not show what unloaded.
-    /// </remarks>
+    // Tells how many bytes of pool hold content, for query metrics.
+    // A pool, such as the vertices of the meshes, keeps its buffer while a part of it is in use, so the size of the
+    // buffer does not show what unloaded.
     public void ReportUse(GpuBuffer pool, long usedBytes)
     {
         if (_madeBuffers.TryGetValue(pool.Id, out Made made))
@@ -268,13 +230,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return default;
     }
 
-    /// <summary>
-    /// Builds again each shader that is built from the asset with <paramref name="id"/>, as its file changed.
-    /// </summary>
-    /// <remarks>
-    /// What is on the GPU stays in use until the new one is ready. Then what the passes drew before is forgotten, as
-    /// <see cref="Flush()"/> does, because the old shader drew it.
-    /// </remarks>
+    // Builds again each shader that is built from the asset with id, as its file changed.
+    // What is on the GPU stays in use until the new one is ready. Then what the passes drew before is forgotten, as
+    // Flush() does, because the old shader drew it.
     internal void Reload(ulong id)
     {
         api.Reload(id);
@@ -286,10 +244,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         }
     }
 
-    /// <summary>
-    /// Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
-    /// <see cref="Destroy(GpuTexture)"/>.
-    /// </summary>
+    // Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
+    // Destroy(GpuTexture).
     internal Result<GpuTexture> Create(TextureDescription description)
     {
         Result<GpuTexture> created = api.CreateTexture(description);
@@ -299,9 +255,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return created;
     }
 
-    /// <summary>
-    /// Destroys <paramref name="texture"/>, after the frames in flight are done with it.
-    /// </summary>
+    // Destroys texture, after the frames in flight are done with it.
     internal void Destroy(GpuTexture texture)
     {
         api.Destroy(texture);
@@ -426,30 +380,18 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // failure when there is no room.
     internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
 
-    /// <summary>
-    /// Asks the next frame of the world to forget what the passes of the frames before drew, and to unload each
-    /// asset that the last frame did not ask for.
-    /// </summary>
-    /// <remarks>
-    /// Any thread.
-    /// </remarks>
+    // Asks the next frame of the world to forget what the passes of the frames before drew, and to unload each
+    // asset that the last frame did not ask for.
+    // Any thread.
     internal void Unload() => Volatile.Write(ref _isUnloadAsked, true);
 
-    /// <summary>
-    /// Whether an unload was asked for since the last call.
-    /// </summary>
-    /// <remarks>
-    /// Render thread.
-    /// </remarks>
+    // Whether an unload was asked for since the last call.
+    // Render thread.
     internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
-    /// <summary>
-    /// Describes what Core keeps on the GPU: the count of the named resources, the histories and the kept resources.
-    /// </summary>
-    /// <remarks>
-    /// Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
-    /// the run ends, these threads do not run what waits for them, so the caller gives its wait an end.
-    /// </remarks>
+    // Describes what Core keeps on the GPU: the count of the named resources, the histories and the kept resources.
+    // Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
+    // the run ends, these threads do not run what waits for them, so the caller gives its wait an end.
     internal async Task<JsonObject> DescribeAsync()
     {
         await threads.Enter(EngineThread.Render);
@@ -459,26 +401,18 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return answer;
     }
 
-    /// <summary>
-    /// Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
-    /// texture gives none until a frame writes it again.
-    /// </summary>
-    /// <remarks>
-    /// Render thread. It holds for the asks that come after it in the frame that records.
-    /// </remarks>
+    // Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
+    // texture gives none until a frame writes it again.
+    // Render thread. It holds for the asks that come after it in the frame that records.
     internal void Flush()
     {
         _flushFrame = Frame;
         metrics.GpuFlushes.Add(1);
     }
 
-    /// <summary>
-    /// Forgets what the passes of the frames before drew for the view <paramref name="view"/>, as <see cref="Flush()"/>
-    /// does for all of them, because its index is another camera's from this frame on.
-    /// </summary>
-    /// <remarks>
-    /// What the views share stays.
-    /// </remarks>
+    // Forgets what the passes of the frames before drew for the view view, as Flush()
+    // does for all of them, because its index is another camera's from this frame on.
+    // What the views share stays.
     internal void Flush(int view)
     {
         threads.ThrowIfNotOn(EngineThread.Render);
@@ -505,15 +439,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             Flush();
     }
 
-    /// <summary>
-    /// Counts the frame as one that asked for what it needs, and destroys each named resource that no frame asked for
-    /// in a few frames.
-    /// </summary>
-    /// <remarks>
-    /// Do not call it for a frame that left out a step that threw. That step runs again after its pause, and so does
-    /// each step that takes what it makes. What they keep across frames, such as the pools of the world, must then
-    /// hold what they sent.
-    /// </remarks>
+    // Counts the frame as one that asked for what it needs, and destroys each named resource that no frame asked for
+    // in a few frames.
+    // Do not call it for a frame that left out a step that threw. That step runs again after its pause, and so does
+    // each step that takes what it makes. What they keep across frames, such as the pools of the world, must then
+    // hold what they sent.
     internal void DestroyUnused()
     {
         DestroyUnused(_textures, static (resources, texture) => resources.Destroy(texture));

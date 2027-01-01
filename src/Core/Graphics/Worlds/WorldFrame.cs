@@ -64,10 +64,8 @@ public sealed class WorldFrame
     /// </summary>
     public Ambiance Ambiance { get; private set; } = new();
 
-    /// <summary>
-    /// Adds each component of type <typeparamref name="T"/> of <paramref name="ecs"/> to <paramref name="into"/>, with
-    /// the transform of its entity.
-    /// </summary>
+    // Adds each component of type T of ecs to into, with
+    // the transform of its entity.
     internal static void AddPlaced<T>(IEcs ecs, List<(Transform, T)> into)
         where T : unmanaged, IComponent
     {
@@ -80,10 +78,8 @@ public sealed class WorldFrame
         }
     }
 
-    /// <summary>
-    /// Adds each component of type <typeparamref name="T"/> of <paramref name="ecs"/> to <paramref name="into"/>,
-    /// with the <see cref="Volume"/> and the transform of its entity when it has them.
-    /// </summary>
+    // Adds each component of type T of ecs to into,
+    // with the Volume and the transform of its entity when it has them.
     internal static void AddInVolumes<T>(IEcs ecs, List<(T, Volume?, Transform?)> into)
         where T : unmanaged, IComponent
     {
@@ -103,9 +99,7 @@ public sealed class WorldFrame
         }
     }
 
-    /// <summary>
-    /// Fills the frame from the world, whole.
-    /// </summary>
+    // Fills the frame from the world, whole.
     internal void Fill(World world)
     {
         _cameras.Clear();

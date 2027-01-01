@@ -22,13 +22,9 @@ using Magic.Worlds;
 
 namespace Magic.Graphics;
 
-/// <summary>
-/// Core's render steps, each render form after each form whose output it takes.
-/// </summary>
-/// <remarks>
-/// <c>RenderSteps</c> schedules these steps with the gems' steps on the render thread; they record into the shared
-/// graph.
-/// </remarks>
+// Core's render steps, each render form after each form whose output it takes.
+// RenderSteps schedules these steps with the gems' steps on the render thread; they record into the shared
+// graph.
 internal sealed class Rendering
 {
     // The name of the gem that Core's renderer is to a run.
@@ -123,9 +119,7 @@ internal sealed class Rendering
         _banner = new FailureBanner(assets, gpu);
     }
 
-    /// <summary>
-    /// The debug view that shows the depth of the output.
-    /// </summary>
+    // The debug view that shows the depth of the output.
     internal DebugView DepthView { get; } = new("Output", "Depth", "The distance to the nearest surface.");
 
     public GpuWorld? RenderWorld(in RenderFrame frame, RenderGraph graph)
@@ -179,9 +173,7 @@ internal sealed class Rendering
         return gpuWorld;
     }
 
-    /// <summary>
-    /// The start of the frame: fills the window with black, or with the picture that it keeps.
-    /// </summary>
+    // The start of the frame: fills the window with black, or with the picture that it keeps.
     public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
         _window = _gpu.WindowTarget;
@@ -289,12 +281,8 @@ internal sealed class Rendering
             )
             .DebugView(static services => services.Get<Rendering>().DepthView);
 
-    /// <summary>
-    /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
+    // Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
+    // Game thread.
     internal void Publish(in Frame frame)
     {
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
@@ -307,9 +295,7 @@ internal sealed class Rendering
         _publisher.Publish(_world.Entities);
     }
 
-    /// <summary>
-    /// The views of this frame, as the views step found them.
-    /// </summary>
+    // The views of this frame, as the views step found them.
     internal RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
     {
         (Size window, float renderScale) = GetPictureSize();
@@ -322,9 +308,7 @@ internal sealed class Rendering
         return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
     }
 
-    /// <summary>
-    /// The view step: the depth and the row of one view.
-    /// </summary>
+    // The view step: the depth and the row of one view.
     internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
@@ -424,17 +408,11 @@ internal sealed class Rendering
         };
     }
 
-    /// <summary>
-    /// The show: what the view shows, into its render texture, or into its output texture and from there into its part
-    /// of the window.
-    /// </summary>
-    /// <remarks>
-    /// It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
-    /// shows the view's depth.
-    /// </remarks>
-    /// <returns>
-    /// What the view shows in the window, or null for a view that the window does not show.
-    /// </returns>
+    // The show: what the view shows, into its render texture, or into its output texture and from there into its part
+    // of the window.
+    // It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
+    // shows the view's depth.
+    // It returns what the view shows in the window, or null for a view that the window does not show.
     internal ShownView? RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
@@ -523,9 +501,7 @@ internal sealed class Rendering
         return new ShownView(light, into, view.Section, input.Views.Window, view.Exposure);
     }
 
-    /// <summary>
-    /// The end of the frame: the frame's failures, over the window.
-    /// </summary>
+    // The end of the frame: the frame's failures, over the window.
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
         // The last frame before a hold keeps its views, before the overlays draw over them.
@@ -815,29 +791,19 @@ internal sealed class Rendering
     );
 }
 
-/// <summary>
-/// What the views step takes: the frame's world, and the views that gems ask for.
-/// </summary>
+// What the views step takes: the frame's world, and the views that gems ask for.
 internal readonly record struct ViewsInputs(GpuWorld World, CaptureViews? Captures);
 
-/// <summary>
-/// What the view step takes: the frame's views and world, and the jitter that a gem that resolves asks for.
-/// </summary>
+// What the view step takes: the frame's views and world, and the jitter that a gem that resolves asks for.
 internal readonly record struct ViewInputs(RenderViews Views, GpuWorld World, TemporalJitter? Jitter);
 
-/// <summary>
-/// What the output's show takes for one view: the frame's views, the view and its picture.
-/// </summary>
+// What the output's show takes for one view: the frame's views, the view and its picture.
 internal readonly record struct ShowInputs(RenderViews Views, RenderView View, Picture Picture);
 
-/// <summary>
-/// What one view shows in the window: its light, its output, and its section of a picture of the size
-/// <paramref name="WindowSize"/>.
-/// </summary>
-/// <remarks>
-/// The light is the picture after a gem that resolves it, before the post effects: what the viewer sees. Without a
-/// gem that resolves it, it is the lit picture. It is multiplied by <paramref name="Exposure"/>.
-/// </remarks>
+// What one view shows in the window: its light, its output, and its section of a picture of the size
+// WindowSize.
+// The light is the picture after a gem that resolves it, before the post effects: what the viewer sees. Without a
+// gem that resolves it, it is the lit picture. It is multiplied by Exposure.
 internal readonly record struct ShownView(
     GpuTexture Light,
     GpuTexture Output,

@@ -6,16 +6,12 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// The upload of the textures that materials sample, with their samplers, and of the render textures, through a
-/// <see cref="GpuResourceCache{TSource, T}"/> each.
-/// </summary>
-/// <remarks>
-/// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
-/// load makes its own texture, so one that loads again with another size leaves the texture in use as it is until
-/// the new one is ready. A texture that nothing asked for in <see cref="GpuResources.AssetUnusedSec"/> seconds unloads,
-/// which destroys it. Render thread.
-/// </remarks>
+// The upload of the textures that materials sample, with their samplers, and of the render textures, through a
+// GpuResourceCache{TSource, T} each.
+// A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
+// load makes its own texture, so one that loads again with another size leaves the texture in use as it is until
+// the new one is ready. A texture that nothing asked for in GpuResources.AssetUnusedSec seconds unloads,
+// which destroys it. Render thread.
 internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
 {
     private readonly Assets _assets;
@@ -43,51 +39,35 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         );
     }
 
-    /// <summary>
-    /// How many textures and render textures load or wait to be copied.
-    /// </summary>
+    // How many textures and render textures load or wait to be copied.
     public int PendingCount => _textures.PendingCount + _renderTextures.PendingCount;
 
-    /// <summary>
-    /// Counts the changes of what <see cref="Get"/> gives: a texture that comes to the GPU, fails or unloads, and a
-    /// render texture that gets its texture.
-    /// </summary>
+    // Counts the changes of what Get gives: a texture that comes to the GPU, fails or unloads, and a
+    // render texture that gets its texture.
     public int Version => _textures.Version + _renderTextures.Version;
 
-    /// <summary>
-    /// Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
-    /// </summary>
+    // Counts the changes of a texture that was on the GPU: a row that holds its heap id is packed again.
     public int ReplacedCount => _textures.ReplacedCount + _renderTextures.ReplacedCount;
 
-    /// <summary>
-    /// Loads again what is here from the asset with <paramref name="id"/>, as its file changed.
-    /// </summary>
+    // Loads again what is here from the asset with id, as its file changed.
     public void Reload(ulong id)
     {
         _textures.Reload(id);
         _renderTextures.Reload(id);
     }
 
-    /// <summary>
-    /// Takes in what loaded, unloads each texture that nothing asked for since <paramref name="keepSinceSec"/>, and
-    /// copies the textures that wait.
-    /// </summary>
-    /// <remarks>
-    /// The frame's <see cref="RenderFrame.AppSec"/> is the time of its asks.
-    /// </remarks>
+    // Takes in what loaded, unloads each texture that nothing asked for since keepSinceSec, and
+    // copies the textures that wait.
+    // The frame's RenderFrame.AppSec is the time of its asks.
     public void Update(in RenderFrame frame, double keepSinceSec)
     {
         _textures.Update(frame, keepSinceSec);
         _renderTextures.Update(frame, keepSinceSec);
     }
 
-    /// <summary>
-    /// The texture that <paramref name="param"/> samples, with its sampler, or whether it loads or failed; the first
-    /// ask starts to load it.
-    /// </summary>
-    /// <remarks>
-    /// Ask in each frame that uses the texture, so that it stays on the GPU.
-    /// </remarks>
+    // The texture that param samples, with its sampler, or whether it loads or failed; the first
+    // ask starts to load it.
+    // Ask in each frame that uses the texture, so that it stays on the GPU.
     public GpuState Get(MaterialParam param, out uint texture, out uint sampler)
     {
         texture = 0;
@@ -108,9 +88,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         return held.State;
     }
 
-    /// <summary>
-    /// The texture that a camera draws into for <paramref name="renderTexture"/>, or none while it loads.
-    /// </summary>
+    // The texture that a camera draws into for renderTexture, or none while it loads.
     public GpuTexture GetRenderTarget(AssetHandle<RenderTexture> renderTexture) =>
         _renderTextures.Get(renderTexture.Id).Value;
 
@@ -194,9 +172,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         return created.Ok ? created.Value : GpuSampler.None;
     }
 
-    /// <summary>
-    /// A texture on the GPU, and its sampler.
-    /// </summary>
+    // A texture on the GPU, and its sampler.
     internal readonly record struct HeldTexture(GpuTexture Texture, GpuSampler Sampler);
 
     // The upload of a render texture: a texture that a camera draws into and materials sample.

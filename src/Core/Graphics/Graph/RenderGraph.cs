@@ -1193,13 +1193,11 @@ public sealed class RenderGraph
     private readonly record struct ViewPasses(int PassStart, int PassCount, int ImageStart, int ImageCount, int Row);
 }
 
-/// <summary>
-/// The row of an image in the render graph's table: the twin of <c>GpuImage</c> in <c>Core/Heap.slang</c>.
-/// </summary>
-/// <param name="Default">What a read gives when <paramref name="Texture"/> is 0.</param>
-/// <param name="Texture">The image's texture, or 0 when no pass writes it in the frame.</param>
-/// <param name="FirstWrite">The number of the write that runs first, which overwrites the image.</param>
-/// <param name="Layers">The image's layers. More than one is a 3D texture.</param>
-/// <param name="Earlier">A bit for each write, by its number, that runs after the write that runs first.</param>
+// The row of an image in the render graph's table: the twin of GpuImage in Core/Heap.slang.
+// Default: What a read gives when Texture is 0.
+// Texture: The image's texture, or 0 when no pass writes it in the frame.
+// FirstWrite: The number of the write that runs first, which overwrites the image.
+// Layers: The image's layers. More than one is a 3D texture.
+// Earlier: A bit for each write, by its number, that runs after the write that runs first.
 [StructLayout(LayoutKind.Sequential, Pack = 4, Size = 32)]
 internal readonly record struct GpuImage(Vector4 Default, uint Texture, uint FirstWrite, uint Layers, uint Earlier);

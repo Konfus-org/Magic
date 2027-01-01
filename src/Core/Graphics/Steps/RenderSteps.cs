@@ -23,14 +23,10 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
     // Whether a step that threw waits to run again.
     internal bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
 
-    /// <summary>
-    /// Runs <paramref name="steps"/> each frame, each after the steps that make what it takes, until the subscription
-    /// ends.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// With nothing changed, when two steps make one type that neither takes, or the steps take from each other in a
-    /// cycle.
-    /// </exception>
+    // Runs steps each frame, each after the steps that make what it takes, until the subscription
+    // ends.
+    // It throws, with nothing changed, when two steps make one type that neither takes, or the steps take from each
+    // other in a cycle.
     internal Subscription Register(ImmutableArray<RenderStep> steps)
     {
         if (steps.IsEmpty)

@@ -1,31 +1,21 @@
 namespace Magic.Graphics.Gpu;
 
-/// <summary>
-/// Gives out ranges of a pool, such as the indices of the meshes in one buffer, and takes them back.
-/// </summary>
-/// <remarks>
-/// A free list with first fit: a new range is the first free range that is large enough, else the end of the pool. A
-/// range that is given back joins the free ranges beside it, and the pool ends earlier when its last range is free.
-/// Nothing moves a range that is in use, so what holds an offset into the pool keeps it. Not thread-safe.
-/// </remarks>
+// Gives out ranges of a pool, such as the indices of the meshes in one buffer, and takes them back.
+// A free list with first fit: a new range is the first free range that is large enough, else the end of the pool. A
+// range that is given back joins the free ranges beside it, and the pool ends earlier when its last range is free.
+// Nothing moves a range that is in use, so what holds an offset into the pool keeps it. Not thread-safe.
 internal sealed class RangeAllocator
 {
     // The free ranges below the end, by their start. No two touch.
     private readonly List<(int First, int Count)> _free = [];
 
-    /// <summary>
-    /// The end of the last range that is in use: the size that the pool needs.
-    /// </summary>
+    // The end of the last range that is in use: the size that the pool needs.
     public int End { get; private set; }
 
-    /// <summary>
-    /// The sum of the ranges that are in use.
-    /// </summary>
+    // The sum of the ranges that are in use.
     public int UsedCount { get; private set; }
 
-    /// <summary>
-    /// Gets the start of a range of <paramref name="count"/> that nothing else has.
-    /// </summary>
+    // Gets the start of a range of count that nothing else has.
     public int Allocate(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
@@ -50,10 +40,8 @@ internal sealed class RangeAllocator
         return end;
     }
 
-    /// <summary>
-    /// Gives back the range of <paramref name="count"/> at <paramref name="first"/>, which
-    /// <see cref="Allocate"/> gave out.
-    /// </summary>
+    // Gives back the range of count at first, which
+    // Allocate gave out.
     public void Free(int first, int count)
     {
         if (count == 0)

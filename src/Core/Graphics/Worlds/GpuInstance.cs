@@ -1,21 +1,16 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Graphics.Gpu;
 
 namespace Magic.Graphics.Worlds;
 
-/// <summary>
-/// The twin of <c>GpuInstance</c> in <c>World/World.slang</c>.
-/// </summary>
+// The twin of GpuInstance in World/World.slang.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuInstance
 {
     public GpuAffine WorldFromLocal;
     public GpuAffine PreviousWorldFromLocal;
 
-    /// <summary>
-    /// The inverse transpose of the 3x3 of <see cref="WorldFromLocal"/>: three rows.
-    /// </summary>
+    // The inverse transpose of the 3x3 of WorldFromLocal: three rows.
     public Vector3 LocalFromWorldTransposeX;
     public Vector3 LocalFromWorldTransposeY;
     public Vector3 LocalFromWorldTransposeZ;
@@ -24,18 +19,12 @@ internal record struct GpuInstance
     public uint Material;
     public uint Batch;
 
-    /// <summary>
-    /// The row of <see cref="GpuFailures"/> that it shows, or 0 for none.
-    /// </summary>
+    // The row of GpuFailures that it shows, or 0 for none.
     public uint Failure;
 
-    /// <summary>
-    /// The first draw of its draw group, its batch and its mesh, whose instances draw together: its index in
-    /// <c>GpuWorld.Draws</c>.
-    /// </summary>
-    /// <remarks>
-    /// The group has a draw for each level of detail of the mesh, from it on.
-    /// </remarks>
+    // The first draw of its draw group, its batch and its mesh, whose instances draw together: its index in
+    // GpuWorld.Draws.
+    // The group has a draw for each level of detail of the mesh, from it on.
     public uint FirstDraw;
 }
 
@@ -60,9 +49,7 @@ public enum InstanceBits : uint
     SignDeterminantModel3x3 = 1u << 31,
 }
 
-/// <summary>
-/// An affine transform as four rows: the three axes, then the translation.
-/// </summary>
+// An affine transform as four rows: the three axes, then the translation.
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 internal record struct GpuAffine(Vector3 X, Vector3 Y, Vector3 Z, Vector3 W)
 {

@@ -37,10 +37,8 @@ public sealed class UpscalingSettings
     /// </remarks>
     public UpscalingFilter Filter { get; set; }
 
-    /// <summary>
-    /// The size of the picture of the views that draw into the window, whose drawn area is <paramref name="window"/>,
-    /// and the part of it that the world draws at on each axis, more than 0 and at most 1.
-    /// </summary>
+    // The size of the picture of the views that draw into the window, whose drawn area is window,
+    // and the part of it that the world draws at on each axis, more than 0 and at most 1.
     internal (Size Picture, float RenderScale) GetPictureSize(ViewSettings settings, Size? window)
     {
         Size screen = window ?? new Size(1280, 720);

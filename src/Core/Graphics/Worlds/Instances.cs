@@ -11,16 +11,12 @@ using Magic.Resources.Components;
 
 namespace Magic.Graphics.Worlds;
 
-/// <summary>
-/// The instances on the GPU: a row for each mesh of each renderer whose model and material are ready, and the
-/// batches that draw them.
-/// </summary>
-/// <remarks>
-/// It keeps every renderer that the game thread sent. A renderer that only moved rewrites its own rows, and the frame
-/// after rewrites them again so its previous transform catches up. When the renderers or what draws them change, all
-/// the rows are made again. A renderer whose model changes draws the model that it drew before until the new one is
-/// ready, so a swap of models shows no hole. Render thread.
-/// </remarks>
+// The instances on the GPU: a row for each mesh of each renderer whose model and material are ready, and the
+// batches that draw them.
+// It keeps every renderer that the game thread sent. A renderer that only moved rewrites its own rows, and the frame
+// after rewrites them again so its previous transform catches up. When the renderers or what draws them change, all
+// the rows are made again. A renderer whose model changes draws the model that it drew before until the new one is
+// ready, so a swap of models shows no hole. Render thread.
 internal sealed class Instances(
     Assets assets,
     MaterialSets materialSets,
@@ -82,46 +78,30 @@ internal sealed class Instances(
 
     public List<DrawBatch> Batches { get; } = [];
 
-    /// <summary>
-    /// The mesh and the level of detail of each draw.
-    /// </summary>
-    /// <remarks>
-    /// The instances of one batch and one mesh are a draw group, which draws at a draw for each level of detail of the
-    /// mesh (<see cref="WorldMesh.LevelCount"/>), from its first draw on. A batch's groups are in a row.
-    /// </remarks>
+    // The mesh and the level of detail of each draw.
+    // The instances of one batch and one mesh are a draw group, which draws at a draw for each level of detail of the
+    // mesh (WorldMesh.LevelCount), from its first draw on. A batch's groups are in a row.
     public List<GpuDraw> Draws { get; } = [];
 
     public List<GpuBatch> BatchRows { get; } = [];
 
-    /// <summary>
-    /// How each mesh is drawn, by the index of the mesh, as <see cref="GpuWorld.MeshUses"/> says.
-    /// </summary>
+    // How each mesh is drawn, by the index of the mesh, as GpuWorld.MeshUses says.
     public List<MeshUse> MeshUses { get; } = [];
 
-    /// <summary>
-    /// Counts the times that <see cref="Rows"/> were made again.
-    /// </summary>
+    // Counts the times that Rows were made again.
     public uint Version { get; private set; }
 
-    /// <summary>
-    /// Counts the frames in which an instance moved.
-    /// </summary>
+    // Counts the frames in which an instance moved.
     public uint MovedVersion { get; private set; }
 
-    /// <summary>
-    /// The least corner of the world box around the instances that moved in the frame that <see cref="MovedVersion"/>
-    /// last counted, where they were and where they are.
-    /// </summary>
+    // The least corner of the world box around the instances that moved in the frame that MovedVersion
+    // last counted, where they were and where they are.
     public Vector3 MovedMin { get; private set; }
 
-    /// <summary>
-    /// The greatest corner of that box.
-    /// </summary>
+    // The greatest corner of that box.
     public Vector3 MovedMax { get; private set; }
 
-    /// <summary>
-    /// Takes in the renderers that came, changed or went.
-    /// </summary>
+    // Takes in the renderers that came, changed or went.
     public void Apply(RendererChanges changes)
     {
         foreach (RendererItem item in changes.Changed)
@@ -164,10 +144,8 @@ internal sealed class Instances(
         }
     }
 
-    /// <summary>
-    /// Makes the rows again when the renderers or their models and materials changed, so that <see cref="Rows"/>
-    /// holds this frame's count before its buffer is asked for.
-    /// </summary>
+    // Makes the rows again when the renderers or their models and materials changed, so that Rows
+    // holds this frame's count before its buffer is asked for.
     public void Prepare()
     {
         foreach (AssetHandle<Model> used in _usedModels)
@@ -194,11 +172,9 @@ internal sealed class Instances(
         _dirty.Clear();
     }
 
-    /// <summary>
-    /// Uploads the rows: all of them, with the batches and the draws, after <see cref="Prepare"/> made them again, else
-    /// those of what moved.
-    /// </summary>
-    /// <returns>False when the staging ring has no room; the rows are sent again next frame.</returns>
+    // Uploads the rows: all of them, with the batches and the draws, after Prepare made them again, else
+    // those of what moved.
+    // Returns: False when the staging ring has no room; the rows are sent again next frame.
     public bool Update(in RenderFrame frame, GpuResources gpu, GpuBuffer rows, GpuBuffer batchRows, GpuBuffer draws)
     {
         // What moved last frame and not since gets its previous transform caught up.
@@ -602,14 +578,10 @@ internal sealed class Instances(
     // A renderer that the game thread sent: what it is, its last transform, and its rows.
     private record struct Tracked(RendererItem Item, Matrix4x4 Previous, int FirstRow, int RowCount)
     {
-        /// <summary>
-        /// Whether the renderer is in the list of what moved since the last frame.
-        /// </summary>
+        // Whether the renderer is in the list of what moved since the last frame.
         public bool IsMoved { get; set; }
 
-        /// <summary>
-        /// The model that the renderer last drew when it was ready: what it draws while a new model loads.
-        /// </summary>
+        // The model that the renderer last drew when it was ready: what it draws while a new model loads.
         public AssetHandle<Model> Drawn { get; set; }
     }
 }

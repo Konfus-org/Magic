@@ -11,15 +11,11 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Output;
 
-/// <summary>
-/// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces were
-/// not shaded".
-/// </summary>
-/// <remarks>
-/// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,
-/// or while its own shaders are not built. Its shader and the font that it imports are in Magic's built-in
-/// <c>Resources/</c>, so a run with no such folder draws no banner. Render thread.
-/// </remarks>
+// Draws the frame's render failures over the top of the window, one line each, as "Shader failed: Surfaces were
+// not shaded".
+// The banner draws in the overlay stage, after the picture is on the window. It draws nothing while nothing failed,
+// or while its own shaders are not built. Its shader and the font that it imports are in Magic's built-in
+// Resources/, so a run with no such folder draws no banner. Render thread.
 internal sealed class FailureBanner
 {
     // The most lines drawn; the last says how many more there are when there are more.
@@ -50,13 +46,9 @@ internal sealed class FailureBanner
         };
     }
 
-    /// <summary>
-    /// Records the lines of <see cref="RenderFrame.Failures"/> over the window's image.
-    /// </summary>
-    /// <remarks>
-    /// It asks for the shaders every frame, so they are built before the first failure. While they are not built, or
-    /// the banner's buffer is not made, it draws nothing and tells no failure, as no banner would show it.
-    /// </remarks>
+    // Records the lines of RenderFrame.Failures over the window's image.
+    // It asks for the shaders every frame, so they are built before the first failure. While they are not built, or
+    // the banner's buffer is not made, it draws nothing and tells no failure, as no banner would show it.
     internal void Record(RenderGraph graph, in RenderFrame frame)
     {
         if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)

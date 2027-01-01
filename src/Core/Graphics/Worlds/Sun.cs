@@ -68,13 +68,9 @@ public readonly record struct Sun(
     /// </summary>
     public static float GetLuminance(Vector3 color) => Vector3.Dot(color, new Vector3(0.2126f, 0.7152f, 0.0722f));
 
-    /// <summary>
-    /// The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0 for
-    /// a light under the horizon.
-    /// </summary>
-    /// <remarks>
-    /// By day it is the sun's, and once the sun's falls under the moon's, the moon's.
-    /// </remarks>
+    // The light that the brightest directional light gives the ground, in lux: its luminance on a level surface, 0 for
+    // a light under the horizon.
+    // By day it is the sun's, and once the sun's falls under the moon's, the moon's.
     internal static float GetGroundIlluminance(ReadOnlySpan<(Transform Transform, DirectionalLight Light)> lights)
     {
         float brightest = 0;

@@ -3,29 +3,17 @@ using Magic.Graphics.Api;
 
 namespace Magic.Graphics.Graph;
 
-/// <summary>
-/// Puts the passes of one view into batches, whose passes do not depend on each other.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The GPU provider puts in the barriers of a whole batch as one, before its first pass.
-/// </para>
-/// <para>
-/// Each pass goes in the batch after the last pass that it depends on: the longest path to it, which gives the fewest
-/// batches that the dependencies let. Passes run batch by batch, and in the order recorded inside a batch.
-/// </para>
-/// <para>
-/// A pass depends on the passes before it that use one of its resources in another way. Passes that read a resource
-/// in the same way form a read group, and run in any order: a write waits for the whole group, and a read of the group
-/// waits only for what came before the group.
-/// </para>
-/// <para>
-/// The order follows the declared uses alone. A pass that reads or writes a resource it does not declare can run
-/// before the pass that writes it. The approach is the "scheduling as early as possible" of Ipotrick,
-/// "Practical, efficient render graphs", 2026
-/// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/).
-/// </para>
-/// </remarks>
+// Puts the passes of one view into batches, whose passes do not depend on each other.
+// The GPU provider puts in the barriers of a whole batch as one, before its first pass.
+// Each pass goes in the batch after the last pass that it depends on: the longest path to it, which gives the fewest
+// batches that the dependencies let. Passes run batch by batch, and in the order recorded inside a batch.
+// A pass depends on the passes before it that use one of its resources in another way. Passes that read a resource
+// in the same way form a read group, and run in any order: a write waits for the whole group, and a read of the group
+// waits only for what came before the group.
+// The order follows the declared uses alone. A pass that reads or writes a resource it does not declare can run
+// before the pass that writes it. The approach is the "scheduling as early as possible" of Ipotrick,
+// "Practical, efficient render graphs", 2026
+// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/).
 internal sealed class PassBatches
 {
     // The timeline of each resource, by GetKey.
@@ -41,11 +29,9 @@ internal sealed class PassBatches
 
     private readonly List<int> _firstOfBatch = [];
 
-    /// <summary>
-    /// Adds <paramref name="passes"/>, in the order that the recording put them, to <paramref name="ordered"/> batch
-    /// by batch, and the index in <paramref name="ordered"/> of each batch's first pass to
-    /// <paramref name="batchStarts"/>.
-    /// </summary>
+    // Adds passes, in the order that the recording put them, to ordered batch
+    // by batch, and the index in ordered of each batch's first pass to
+    // batchStarts.
     public void Order(ReadOnlySpan<GpuPass> passes, FrameList<GpuPass> ordered, FrameList<int> batchStarts)
     {
         _timelines.Clear();
@@ -136,9 +122,7 @@ internal sealed class PassBatches
         public static Timeline Start(GpuAccess access, int before, int batch) =>
             new(access.IsSharedRead() ? access : GpuAccess.None, before, batch);
 
-        /// <summary>
-        /// The last batch that a use as <paramref name="access"/> must come after.
-        /// </summary>
+        // The last batch that a use as access must come after.
         public int GetLastBatchBefore(GpuAccess access) => Read != GpuAccess.None && access == Read ? Before : Last;
 
         public Timeline Add(GpuAccess access, int batch) =>
