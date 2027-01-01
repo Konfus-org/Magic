@@ -55,7 +55,7 @@ internal static class Placement
         [.. PlaceParts(prefab, spawn.At).Select((part, index) => ToComponents(part).Add(spawn with { Index = index }))];
 
     // The entities that the files of the domains and of the spawned prefabs make, by their keys.
-    public static Dictionary<string, EntityComponents> GetEntitiesByKey(
+    public static Dictionary<string, EntityComponentCollection> GetEntitiesByKey(
         ImmutableArray<DomainRead> domains,
         ImmutableArray<(SpawnedPart Spawn, Prefab Prefab)> spawns
     )
@@ -65,13 +65,15 @@ internal static class Placement
             .. domains.SelectMany(domain => GetEntities(domain)),
             .. spawns.SelectMany(static spawned => GetEntities(spawned.Prefab, spawned.Spawn)),
         ];
-        KeyValuePair<string, EntityComponents>[] placed = new KeyValuePair<string, EntityComponents>[entities.Length];
+        KeyValuePair<string, EntityComponentCollection>[] placed = new KeyValuePair<string, EntityComponentCollection>[
+            entities.Length
+        ];
 
         // GetEntities puts the owner or the spawned part of each entity last.
         Parallel.For(
             0,
             entities.Length,
-            i => placed[i] = new(GetKey(entities[i][^1]), new EntityComponents(entities[i]))
+            i => placed[i] = new(GetKey(entities[i][^1]), new EntityComponentCollection(entities[i]))
         );
 
         return [with(placed)];

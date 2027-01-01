@@ -55,11 +55,11 @@ public sealed class SaveSerializerTests
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         Transform lamp = new() { Position = new Vector3(1, 2, 3) };
-        byte[] bytes = Write(serializer, Create([], isPaused: false, new EntityComponents([lamp])));
+        byte[] bytes = Write(serializer, Create([], isPaused: false, new EntityComponentCollection([lamp])));
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([lamp], read.Value?.Changes.Made.Single().All ?? []);
+        Assert.Equal([lamp], read.Value?.Changes.Made.Single());
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([new PointLight { Range = 3 }], read.Value?.Changes.Made.Single().All ?? []);
+        Assert.Equal([new PointLight { Range = 3 }], read.Value?.Changes.Made.Single());
     }
 
     [Theory]
@@ -151,7 +151,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([new PointLight { Range = 7 }], read.Value?.Changes.Made.Last().All ?? []);
+        Assert.Equal([new PointLight { Range = 7 }], read.Value?.Changes.Made.Last());
     }
 
     [Theory]
@@ -228,13 +228,13 @@ public sealed class SaveSerializerTests
     private static SaveData Create(
         ImmutableArray<AssetHandle<Domain>> domains,
         bool isPaused = false,
-        params ImmutableArray<EntityComponents> made
+        params ImmutableArray<EntityComponentCollection> made
     ) =>
         new(
             domains,
             new WorldChanges(
                 new Dictionary<string, EntityChange>(),
-                new Dictionary<string, EntityComponents>(),
+                new Dictionary<string, EntityComponentCollection>(),
                 [],
                 made,
                 isPaused,

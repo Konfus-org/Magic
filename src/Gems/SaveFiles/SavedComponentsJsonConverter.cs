@@ -12,12 +12,16 @@ namespace Magic.SaveFiles;
 // more. One such component must not cost the player the rest of the world, so the entity goes without it, as an entity
 // of a prefab file does. The log gets one error for each type, not one for each entity.
 internal sealed class SavedComponentsJsonConverter(JsonFormat json, ComponentTypes types, Log log)
-    : JsonConverter<EntityComponents>
+    : JsonConverter<EntityComponentCollection>
 {
     // The ids of the types with an error in the log.
     private readonly HashSet<ulong> _logged = [];
 
-    public override EntityComponents Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    public override EntityComponentCollection Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options
+    )
     {
         if (reader.TokenType != JsonTokenType.StartArray)
             throw new JsonException("The components of an entity are a list.");
@@ -33,10 +37,10 @@ internal sealed class SavedComponentsJsonConverter(JsonFormat json, ComponentTyp
                 LogMisfit(saved, component.Error);
         }
 
-        return new EntityComponents(components);
+        return new EntityComponentCollection(components);
     }
 
-    public override void Write(Utf8JsonWriter writer, EntityComponents value, JsonSerializerOptions options) =>
+    public override void Write(Utf8JsonWriter writer, EntityComponentCollection value, JsonSerializerOptions options) =>
         throw new NotSupportedException("A save is written with the format alone.");
 
     // One error for each type: by its name when a gem still declares it, else by its id.

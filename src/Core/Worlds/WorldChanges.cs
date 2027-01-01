@@ -18,7 +18,7 @@ namespace Magic.Worlds;
 /// </summary>
 /// <param name="Set">The components that the entity gained or changed, by type.</param>
 /// <param name="Removed">The types of the components that the entity lost.</param>
-public sealed record EntityChange(EntityComponents Set, ImmutableArray<Type> Removed);
+public sealed record EntityChange(EntityComponentCollection Set, ImmutableArray<Type> Removed);
 
 /// <summary>
 /// How a world differs from the entities that the files of its domains and its spawned prefabs make, in memory: no JSON
@@ -37,9 +37,9 @@ public sealed record EntityChange(EntityComponents Set, ImmutableArray<Type> Rem
 /// <param name="TimeScale">How fast the world runs.</param>
 public sealed record WorldChanges(
     IReadOnlyDictionary<string, EntityChange> Changed,
-    IReadOnlyDictionary<string, EntityComponents> Added,
+    IReadOnlyDictionary<string, EntityComponentCollection> Added,
     ImmutableArray<string> Gone,
-    ImmutableArray<EntityComponents> Made,
+    ImmutableArray<EntityComponentCollection> Made,
     bool IsPaused,
     float TimeScale
 )
@@ -47,11 +47,11 @@ public sealed record WorldChanges(
     // How the placed entities now differ from was, by key, with nothing made, no pause and a time scale of 1. Call it
     // from any thread. It compares the entities in parallel.
     internal static WorldChanges Compare(
-        IReadOnlyDictionary<string, EntityComponents> was,
-        IReadOnlyDictionary<string, EntityComponents> now
+        IReadOnlyDictionary<string, EntityComponentCollection> was,
+        IReadOnlyDictionary<string, EntityComponentCollection> now
     )
     {
-        KeyValuePair<string, EntityComponents>[] entities = [.. now];
+        KeyValuePair<string, EntityComponentCollection>[] entities = [.. now];
         EntityChange?[] changes = new EntityChange?[entities.Length];
         // The partitioner takes no empty range.
         if (entities.Length > 0)
@@ -62,7 +62,7 @@ public sealed record WorldChanges(
                 {
                     for (int i = range.Item1; i < range.Item2; i++)
                     {
-                        if (was.TryGetValue(entities[i].Key, out EntityComponents? before))
+                        if (was.TryGetValue(entities[i].Key, out EntityComponentCollection? before))
                             changes[i] = Compare(before, entities[i].Value);
                     }
                 }
@@ -70,7 +70,7 @@ public sealed record WorldChanges(
         }
 
         Dictionary<string, EntityChange> changed = [];
-        Dictionary<string, EntityComponents> added = [];
+        Dictionary<string, EntityComponentCollection> added = [];
         for (int i = 0; i < entities.Length; i++)
         {
             if (changes[i] is { } change)
@@ -95,8 +95,8 @@ public sealed record WorldChanges(
     // type of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole.
     // It writes to the components of these changes.
     internal WorldChanges TakeFrom(
-        IReadOnlyDictionary<string, EntityComponents> was,
-        IReadOnlyDictionary<string, EntityComponents> files,
+        IReadOnlyDictionary<string, EntityComponentCollection> was,
+        IReadOnlyDictionary<string, EntityComponentCollection> files,
         JsonFormat json,
         ScriptValueSets sets
     )
@@ -104,11 +104,11 @@ public sealed record WorldChanges(
         Dictionary<string, EntityChange> changed = [];
         foreach ((string key, EntityChange change) in Changed)
         {
-            if (!files.TryGetValue(key, out EntityComponents? file))
+            if (!files.TryGetValue(key, out EntityComponentCollection? file))
                 continue;
 
             List<IComponent> set = [];
-            foreach (IComponent component in change.Set.All)
+            foreach (IComponent component in change.Set)
             {
                 // The game gave the entity this component, so the files have no say in it.
                 if (!was[key].TryGet(component.GetType(), out IComponent? before))
@@ -123,7 +123,7 @@ public sealed record WorldChanges(
                 }
             }
 
-            changed[key] = change with { Set = new EntityComponents(set) };
+            changed[key] = change with { Set = new EntityComponentCollection(set) };
         }
 
         return this with
@@ -135,34 +135,36 @@ public sealed record WorldChanges(
     // The entities that the placed entities make with these changes made on them: the placed first, then the added,
     // then the made. A change to an entity that placed does not hold, because its files no longer make it, is skipped.
     // Safe from any thread.
-    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(IReadOnlyDictionary<string, EntityComponents> placed)
+    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(
+        IReadOnlyDictionary<string, EntityComponentCollection> placed
+    )
     {
         HashSet<string> gone = [.. Gone];
         ImmutableArray<ImmutableArray<IComponent>>.Builder entities = ImmutableArray.CreateBuilder<
             ImmutableArray<IComponent>
         >();
-        foreach ((string key, EntityComponents components) in placed)
+        foreach ((string key, EntityComponentCollection components) in placed)
         {
             if (gone.Contains(key))
                 continue;
 
             entities.Add(
-                Changed.TryGetValue(key, out EntityChange? change) ? Apply(components, change) : [.. components.All]
+                Changed.TryGetValue(key, out EntityChange? change) ? Apply(components, change) : [.. components]
             );
         }
 
-        foreach (EntityComponents components in Added.Values.Concat(Made))
+        foreach (EntityComponentCollection components in Added.Values.Concat(Made))
         {
-            entities.Add([.. components.All]);
+            entities.Add([.. components]);
         }
 
         return entities.ToImmutable();
     }
 
-    private static EntityChange? Compare(EntityComponents was, EntityComponents now)
+    private static EntityChange? Compare(EntityComponentCollection was, EntityComponentCollection now)
     {
         List<IComponent>? set = null;
-        foreach (IComponent component in now.All)
+        foreach (IComponent component in now)
         {
             if (!was.TryGet(component.GetType(), out IComponent? before) || !before.Equals(component))
                 (set ??= []).Add(component);
@@ -177,7 +179,7 @@ public sealed record WorldChanges(
 
         return set is null && removed is null
             ? null
-            : new EntityChange(new EntityComponents(set ?? []), removed?.ToImmutable() ?? []);
+            : new EntityChange(new EntityComponentCollection(set ?? []), removed?.ToImmutable() ?? []);
     }
 
     // Sets each field of component that still holds what it has in before to what it has in file. The component is a
@@ -317,18 +319,18 @@ public sealed record WorldChanges(
         return JsonElement.DeepEquals(value, stated) || (isFraction && value.GetSingle().Equals(stated.GetSingle()));
     }
 
-    private static ImmutableArray<IComponent> Apply(EntityComponents components, EntityChange change)
+    private static ImmutableArray<IComponent> Apply(EntityComponentCollection components, EntityChange change)
     {
         ImmutableArray<IComponent>.Builder result = ImmutableArray.CreateBuilder<IComponent>(
-            components.All.Count + change.Set.All.Count
+            components.Count + change.Set.Count
         );
-        foreach (IComponent component in components.All)
+        foreach (IComponent component in components)
         {
             if (!change.Removed.Contains(component.GetType()) && !change.Set.Has(component.GetType()))
                 result.Add(component);
         }
 
-        result.AddRange(change.Set.All);
+        result.AddRange(change.Set);
 
         return result.ToImmutable();
     }

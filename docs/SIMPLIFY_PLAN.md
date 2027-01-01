@@ -111,7 +111,7 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    - Done, in review: `Placement` holds what the files of a domain or of a spawn make, out of `World`. In the files
      of the slice, only public API has XML docs.
    - Next: read `ArchEcs/Ecs.cs`, `IEcs`, `MaterialSets`, `MaterialOverrides` and `ScriptValueSets` line by line.
-   - Done, in review: `EntityComponents` is the one name for the components of an entity as values.
+   - Done, in review: `EntityComponentCollection` is the one name for the components of an entity as values.
    - For the SOLID pass: `World` still does four things: the turn, a replace, a save, and a reopen.
 5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
@@ -221,7 +221,7 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
 - The component `PostProcessing` has the name `PostProcess`, and `WorldFrame.PostProcessings` is `PostProcesses`. A
   CLI path such as `room.postprocessing` is now `room.postprocess`.
 - The save format has version 2.
-- `EntityChange.Set`, `WorldChanges.Added` and `WorldChanges.Made` hold `EntityComponents`, not a dictionary by type. A save of version 1 does not load.
+- `EntityChange.Set`, `WorldChanges.Added` and `WorldChanges.Made` hold `EntityComponentCollection`, not a dictionary by type. A save of version 1 does not load.
 - `EntityChange` and `WorldChanges` hold the components of an entity by `Type`, not by the name of the struct.
 - The analyzer rule MG0004 is new: a component or a script is in a file with its own name.
 

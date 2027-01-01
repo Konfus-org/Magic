@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Magic.Ecs;
@@ -6,13 +7,13 @@ namespace Magic.Ecs;
 /// The components of one entity as values, outside the ECS: at most one of each type.
 /// </summary>
 /// <remarks>
-/// The last of two components with one type counts.
+/// The last of two components with one type counts. It lists the components in the order that they came.
 /// </remarks>
-public sealed class EntityComponents
+public sealed class EntityComponentCollection : IReadOnlyCollection<IComponent>
 {
     private readonly Dictionary<Type, IComponent> _byType = [];
 
-    public EntityComponents(IEnumerable<IComponent> components)
+    public EntityComponentCollection(IEnumerable<IComponent> components)
     {
         foreach (IComponent component in components)
         {
@@ -20,10 +21,7 @@ public sealed class EntityComponents
         }
     }
 
-    /// <summary>
-    /// Each component, in the order that they came.
-    /// </summary>
-    public IReadOnlyCollection<IComponent> All => _byType.Values;
+    public int Count => _byType.Count;
 
     /// <summary>
     /// The type of each component.
@@ -40,4 +38,8 @@ public sealed class EntityComponents
     /// </summary>
     public bool TryGet(Type type, [MaybeNullWhen(false)] out IComponent component) =>
         _byType.TryGetValue(type, out component);
+
+    public IEnumerator<IComponent> GetEnumerator() => _byType.Values.GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

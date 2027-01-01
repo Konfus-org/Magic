@@ -1202,7 +1202,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal([new Camera()], Assert.Single(kept.Last.Changes.Made).All);
+        Assert.Equal([new Camera()], Assert.Single(kept.Last.Changes.Made));
     }
 
     [Fact]
