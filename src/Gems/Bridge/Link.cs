@@ -38,7 +38,7 @@ internal sealed class Link : Disposable, ILogSink
     /// <remarks>
     /// The rest is for the <see cref="OwnerOutput"/> that it makes.
     /// </remarks>
-    internal Link(
+    public Link(
         App app,
         ITerminal terminal,
         Func<Stream> openOutput,

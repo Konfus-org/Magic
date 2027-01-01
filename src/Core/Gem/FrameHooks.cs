@@ -9,11 +9,11 @@ namespace Magic.Gem;
 // made. A gem that throws in a hook is logged, and runs no hook from then on.
 internal sealed class FrameHooks(IReadOnlyList<LoadedGem> gems, Metrics metrics, TimeProvider time, Log log)
 {
-    internal void Update(in Frame frame) => Run(Metrics.Hook.Update, frame);
+    public void Update(in Frame frame) => Run(Metrics.Hook.Update, frame);
 
-    internal void FixedUpdate(in Frame frame) => Run(Metrics.Hook.FixedUpdate, frame);
+    public void FixedUpdate(in Frame frame) => Run(Metrics.Hook.FixedUpdate, frame);
 
-    internal void LateUpdate(in Frame frame) => Run(Metrics.Hook.LateUpdate, frame);
+    public void LateUpdate(in Frame frame) => Run(Metrics.Hook.LateUpdate, frame);
 
     [SuppressMessage(
         "Design",

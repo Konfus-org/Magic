@@ -23,7 +23,7 @@ internal sealed unsafe class TextArena : Disposable
     /// <summary>
     /// The text, then <paramref name="more"/>, as one C string, good until <see cref="Reset"/>.
     /// </summary>
-    internal byte* Add(ReadOnlySpan<char> text, ReadOnlySpan<char> more = default)
+    public byte* Add(ReadOnlySpan<char> text, ReadOnlySpan<char> more = default)
     {
         // Room for the most bytes the text could take, and its NUL. When what is left of the block is too little, it
         // goes into the next, which is made, or made again larger, when it is too small for the text.
@@ -57,7 +57,7 @@ internal sealed unsafe class TextArena : Disposable
     /// <summary>
     /// Lets every string go, for the next frame's; the blocks stay for it.
     /// </summary>
-    internal void Reset()
+    public void Reset()
     {
         _block = -1;
         _used = 0;

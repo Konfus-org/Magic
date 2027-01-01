@@ -29,7 +29,7 @@ internal sealed class Watcher : Disposable
 
     private readonly CancellationTokenSource _stop = new();
 
-    internal Watcher(Assets assets, IFileSystem files, TimeProvider time, Log log)
+    public Watcher(Assets assets, IFileSystem files, TimeProvider time, Log log)
     {
         _assets = assets;
         _time = time;

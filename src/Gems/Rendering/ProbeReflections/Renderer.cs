@@ -38,12 +38,12 @@ namespace Magic.ProbeReflections;
 /// Render thread, but for <see cref="Publish"/>.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets, IEcs ecs)
 {
     /// <summary>
     /// The debug view of the probes: the six faces of the cube of the nearest probe that the view sees.
     /// </summary>
-    internal static readonly DebugView FacesView = new(
+    public static readonly DebugView FacesView = new(
         "ProbeReflections",
         "Faces",
         "The six faces of the cube of the nearest probe that the view sees, +X, -X and +Y on top, -Y, +Z and -Z below."
@@ -58,15 +58,15 @@ internal sealed class Renderer
 
     private readonly Mailbox<List<WorldProbe>> _published = new();
 
-    private readonly ProbeReflectionsSettings _settings;
+    private readonly ProbeReflectionsSettings _settings = settings;
 
-    private readonly Assets _assets;
+    private readonly Assets _assets = assets;
 
-    private readonly IEcs _ecs;
+    private readonly IEcs _ecs = ecs;
 
-    private readonly ShaderEntry _copy;
+    private readonly ShaderEntry _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
 
-    private readonly ShaderEntry _show;
+    private readonly ShaderEntry _show = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "ShowProbeFaces");
 
     // The cube of each probe for each camera's view that saw it.
     private readonly Dictionary<(int View, Entity Probe), ProbeCube> _cubes = [];
@@ -96,15 +96,6 @@ internal sealed class Renderer
     // The runs of the capture step. The frames without a world have none, so a probe stays seen across them and draws
     // its cube at once after them.
     private uint _captureRuns;
-
-    internal Renderer(ProbeReflectionsSettings settings, Assets assets, IEcs ecs)
-    {
-        _settings = settings;
-        _assets = assets;
-        _ecs = ecs;
-        _copy = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "CopyProbeFace");
-        _show = ShaderEntry.Create(assets, "ProbeReflections/ProbeFace", "ShowProbeFaces");
-    }
 
     /// <summary>
     /// Gives the renderer the probes of the world.

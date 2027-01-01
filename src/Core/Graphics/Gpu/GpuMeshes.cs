@@ -408,7 +408,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 
     // A model that loaded, with what its upload needs: the extra geometry of each mesh, by its index, or default for
     // none at all; the bounds of each mesh; and its counts of vertices and indices.
-    internal sealed record LoadedModel(
+    public sealed record LoadedModel(
         Model Model,
         ImmutableArray<ExtraGeometry> Extra,
         ImmutableArray<(Vector3 Center, Vector3 HalfExtents)> Bounds,

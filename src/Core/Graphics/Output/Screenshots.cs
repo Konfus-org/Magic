@@ -17,7 +17,14 @@ namespace Magic.Graphics.Output;
 // Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
 // that view. The window is held for that frame, so it keeps the picture of the frame before. Render thread, but for
 // CaptureAsked.
-internal sealed class Screenshots
+internal sealed class Screenshots(
+    IFileSystem files,
+    EventCoordinator events,
+    RenderGraph graph,
+    DebugViews debugViews,
+    Assets assets,
+    Log log
+)
 {
     private static readonly ResourceHandle<GpuBuffer> _screenshotHandle = new("Screenshot");
 
@@ -27,18 +34,18 @@ internal sealed class Screenshots
 
     private static readonly ResourceHandle<GpuTexture> _hdrWindowHandle = new("HDR window");
 
-    private readonly IFileSystem _files;
+    private readonly IFileSystem _files = files;
 
-    private readonly EventCoordinator _events;
+    private readonly EventCoordinator _events = events;
 
-    private readonly RenderGraph _graph;
+    private readonly RenderGraph _graph = graph;
 
-    private readonly DebugViews _debugViews;
+    private readonly DebugViews _debugViews = debugViews;
 
     // The shaders that fill a picture with black, behind its views.
-    private readonly DrawShaders _black;
+    private readonly DrawShaders _black = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
 
-    private readonly Log _log;
+    private readonly Log _log = log;
 
     // The paths of the screenshots that wait for a frame to take them, the oldest first. Another thread asks, and
     // no frame may lose an ask.
@@ -56,31 +63,14 @@ internal sealed class Screenshots
     // it asks for none.
     private string? _viewKey;
 
-    internal Screenshots(
-        IFileSystem files,
-        EventCoordinator events,
-        RenderGraph graph,
-        DebugViews debugViews,
-        Assets assets,
-        Log log
-    )
-    {
-        _files = files;
-        _events = events;
-        _graph = graph;
-        _debugViews = debugViews;
-        _black = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
-        _log = log;
-    }
-
     // The debug view that the frame that starts draws: the one that the oldest screenshot asks for, else the one
     // that shows. Null for the finished picture.
-    internal DebugView? DrawnView => _viewKey is { } key ? _debugViews.Find(key) : _debugViews.ShownView;
+    public DebugView? DrawnView => _viewKey is { } key ? _debugViews.Find(key) : _debugViews.ShownView;
 
     // Asks for each screenshot that an event of frame requests. A later frame saves it: that frame draws the debug
     // view with the key that the event names, or the view that shows when it names none.
     // Game thread.
-    internal void CaptureAsked(in Frame frame)
+    public void CaptureAsked(in Frame frame)
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
@@ -89,7 +79,7 @@ internal sealed class Screenshots
     }
 
     // Adds a view that this frame shows in the window.
-    internal void AppendToCapture(in RenderFrame _, RenderGraph graph, in ShownView view)
+    public void AppendToCapture(in RenderFrame _, RenderGraph graph, in ShownView view)
     {
         // The views of a frame that did not end are gone with it: its pictures may be transient textures.
         ulong frame = graph.Gpu?.Frame ?? 0;
@@ -104,7 +94,7 @@ internal sealed class Screenshots
     // is done.
     // An HDR screenshot, and one without a window, puts the views of the window together itself. A screenshot that
     // the frame cannot take goes behind the others, so a later frame tries it again and it holds none of them up.
-    internal void FinalizeCapture(in RenderFrame frame, RenderGraph _)
+    public void FinalizeCapture(in RenderFrame frame, RenderGraph _)
     {
         // The frame drew the view of the oldest screenshot when the frame before said so. A held window does not
         // show the frame, so its screenshot is put together from the views.

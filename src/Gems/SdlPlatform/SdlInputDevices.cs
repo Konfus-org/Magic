@@ -15,7 +15,7 @@ internal sealed unsafe class SdlInputDevices : Disposable, IInputDevices
     // The open gamepads, by SDL's id.
     private readonly Dictionary<uint, nint> _gamepads = [];
 
-    internal SdlInputDevices(SdlWindow sdl)
+    public SdlInputDevices(SdlWindow sdl)
     {
         _sdl = sdl;
         Track(CloseGamepads);

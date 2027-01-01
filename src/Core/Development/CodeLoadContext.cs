@@ -57,7 +57,7 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     // Null until its own assembly loads, which asks for the first dependency.
     private CodeDependencies? _dependencies;
 
-    internal CodeLoadContext(
+    public CodeLoadContext(
         string path,
         IFileSystem files,
         Folders folders,
@@ -83,10 +83,10 @@ internal sealed class CodeLoadContext : AssemblyLoadContext
     }
 
     // The path of its own assembly.
-    internal string CodePath { get; }
+    public string CodePath { get; }
 
     // Loads its own assembly on the first call.
-    internal Result<Assembly> LoadCode()
+    public Result<Assembly> LoadCode()
     {
         foreach (Assembly loaded in Assemblies)
         {

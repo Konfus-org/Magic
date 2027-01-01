@@ -55,6 +55,8 @@ The rules:
 - Public is for what a gem or a game script uses, also when nothing calls it yet. Each other thing is `internal` or
   private. Of the code that makes the gems, a gem sees only what its `Register` calls.
 - Keep the internal members of a type few. Each one is a place that other code can attach to.
+- A member of a type that is not public is `public`, or narrower than its type. Do not write `internal` on it
+  (MG0005): the type already keeps it in the assembly.
 - A type that only one gem uses stays in that gem, internal. Core holds the types that gems share.
 - Add an interface only to swap a gem or to reach outside the process, such as the disk, the GPU or the window.
 

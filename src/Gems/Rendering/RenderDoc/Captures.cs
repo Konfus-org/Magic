@@ -15,30 +15,21 @@ namespace Magic.RenderDoc;
 /// RenderDoc starts and ends a capture at the presents of the window, so a run with no window captures nothing. Game
 /// thread.
 /// </remarks>
-internal sealed class Captures
+internal sealed class Captures(RenderDocApi? api, bool hasWindow, Folders folders, TimeProvider time, Log log)
 {
     // Null when RenderDoc did not start Magic.
-    private readonly RenderDocApi? _api;
+    private readonly RenderDocApi? _api = api;
 
-    private readonly bool _hasWindow;
+    private readonly bool _hasWindow = hasWindow;
 
-    private readonly Folders _folders;
+    private readonly Folders _folders = folders;
 
-    private readonly TimeProvider _time;
+    private readonly TimeProvider _time = time;
 
-    private readonly Log _log;
+    private readonly Log _log = log;
 
     // The capture files that the log names already.
     private int _logged;
-
-    internal Captures(RenderDocApi? api, bool hasWindow, Folders folders, TimeProvider time, Log log)
-    {
-        _api = api;
-        _hasWindow = hasWindow;
-        _folders = folders;
-        _time = time;
-        _log = log;
-    }
 
     /// <summary>
     /// Logs the path of each capture file that RenderDoc wrote since the last call.
@@ -64,7 +55,7 @@ internal sealed class Captures
     /// <summary>
     /// <c>render-doc</c>, which runs <see cref="Capture"/>.
     /// </summary>
-    internal Command CreateCommand()
+    public Command CreateCommand()
     {
         Parameter<int> frames = new("--frames", "How many frames in a row the capture holds", 1);
 

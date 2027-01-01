@@ -25,10 +25,21 @@ namespace Magic.Graphics;
 // Core's render steps, each render form after each form whose output it takes.
 // RenderPipeline schedules these steps with the gems' steps on the render thread; they record into the shared
 // graph.
-internal sealed class Rendering
+internal sealed class Rendering(
+    Assets assets,
+    World world,
+    GpuResources gpu,
+    GpuMeshes meshes,
+    GpuTextures textures,
+    GpuMaterials materials,
+    GpuFailures failures,
+    ViewSettings settings,
+    UpscalingSettings upscaling,
+    OutputSettings output
+)
 {
     // The name of the gem that Core's renderer is to a run.
-    internal const string Name = "Rendering";
+    public const string Name = "Rendering";
 
     // The row of each view, as View/View.slang's GpuView.
     private static readonly ResourceHandle<GpuBuffer> _gpuViewHandle = new("GPU view");
@@ -52,29 +63,29 @@ internal sealed class Rendering
     // The frames that a new world draws with all it needs before it counts as settled.
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
-    private readonly GpuResources _gpu;
+    private readonly GpuResources _gpu = gpu;
 
-    private readonly GpuMeshes _meshes;
+    private readonly GpuMeshes _meshes = meshes;
 
-    private readonly GpuTextures _textures;
+    private readonly GpuTextures _textures = textures;
 
-    private readonly GpuMaterials _materials;
+    private readonly GpuMaterials _materials = materials;
 
-    private readonly GpuFailures _failures;
+    private readonly GpuFailures _failures = failures;
 
-    private readonly Instances _instances;
+    private readonly Instances _instances = new(assets, world.MaterialSets, meshes, materials, failures);
 
-    private readonly OcclusionBaker _occlusion;
+    private readonly OcclusionBaker _occlusion = new(assets);
 
-    private readonly World _world;
+    private readonly World _world = world;
 
-    private readonly ViewSettings _settings;
+    private readonly ViewSettings _settings = settings;
 
-    private readonly UpscalingSettings _upscaling;
+    private readonly UpscalingSettings _upscaling = upscaling;
 
-    private readonly OutputSettings _outputSettings;
+    private readonly OutputSettings _outputSettings = output;
 
-    private readonly FailureBanner _banner;
+    private readonly FailureBanner _banner = new(assets, gpu);
 
     private readonly RendererPublisher _publisher = new();
 
@@ -93,10 +104,14 @@ internal sealed class Rendering
     private readonly List<ViewHistory> _histories = [];
 
     // The shaders that fill the window with black behind the views.
-    private readonly DrawShaders _cover;
+    private readonly DrawShaders _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
 
     // The shaders that encode the picture of a view into its output.
-    private readonly DrawShaders _output;
+    private readonly DrawShaders _output = DrawShaders.CreateFullscreen(
+        assets,
+        "Magic/Core/Output",
+        "EncodeOutputPixel"
+    );
 
     // The ids of the assets whose files changed, told on the game thread, which the GPU loads again.
     private readonly Channel<ulong> _changed = Channel.CreateUnbounded<ulong>(
@@ -108,106 +123,12 @@ internal sealed class Rendering
     // Whether this frame shows the picture that the window keeps, and not its views.
     private bool _isWindowHeld;
 
-    internal Rendering(
-        Assets assets,
-        World world,
-        GpuResources gpu,
-        GpuMeshes meshes,
-        GpuTextures textures,
-        GpuMaterials materials,
-        GpuFailures failures,
-        ViewSettings settings,
-        UpscalingSettings upscaling,
-        OutputSettings output
-    )
-    {
-        _world = world;
-        _gpu = gpu;
-        _meshes = meshes;
-        _textures = textures;
-        _materials = materials;
-        _failures = failures;
-        _settings = settings;
-        _upscaling = upscaling;
-        _outputSettings = output;
-        _instances = new Instances(assets, world.MaterialSets, meshes, materials, failures);
-        _occlusion = new OcclusionBaker(assets);
-        _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
-        _output = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "EncodeOutputPixel");
-        _banner = new FailureBanner(assets, gpu);
-    }
-
     // The debug view that shows the depth of the output.
-    internal DebugView DepthView { get; } = new("Output", "Depth", "The distance to the nearest surface.");
-
-    public GpuWorld? RenderWorld(in RenderFrame frame, RenderGraph graph)
-    {
-        if (_worldFrames.TakeNewest() is not { } worldFrame)
-            return null;
-
-        _frameIndex++;
-        bool isUnload = _gpu.TakeUnloadAsk();
-        // An unload frees what the renderers keep from the frames before.
-        if (isUnload)
-            _gpu.Flush();
-
-        // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
-        double keepSinceSec = isUnload ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
-        _lastSec = frame.AppSec;
-        // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
-        while (_changed.Reader.TryRead(out ulong changed))
-        {
-            _gpu.Reload(changed);
-            _textures.Reload(changed);
-            _meshes.Reload(changed);
-            _materials.Reload(changed);
-        }
-
-        _textures.Update(frame, keepSinceSec);
-        _meshes.Update(frame, keepSinceSec);
-        _materials.Update(frame, keepSinceSec);
-        if (frame.LacksResource)
-            return null;
-
-        while (_publisher.Reader.TryRead(out RendererChanges? changes))
-        {
-            _instances.Apply(changes);
-            _publisher.Return(changes);
-        }
-
-        _instances.Prepare();
-        if (!TryUpload(frame, graph, out GpuWorld gpuWorld, worldFrame))
-            return null;
-
-        // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
-        graph.Link(gpuWorld.Constants, gpuWorld.Vertices, gpuWorld.Instances, gpuWorld.Meshes, gpuWorld.Materials);
-
-        // The occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
-        gpuWorld = gpuWorld with
-        {
-            PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
-        };
-
-        return gpuWorld;
-    }
-
-    // The start of the frame: fills the window with black, or with the picture that it keeps.
-    public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
-    {
-        _window = _gpu.WindowTarget;
-        _isWindowHeld = graph.IsWindowHeld;
-        if (_window.IsNone)
-            return;
-
-        if (_isWindowHeld && GetHeldWindow(frame, graph) is { IsNone: false } held)
-            graph.Blit(held, _window, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Prepare);
-        else
-            FillBlack(graph, _cover, _window, RenderStage.Prepare);
-    }
+    public DebugView DepthView { get; } = new("Output", "Depth", "The distance to the nearest surface.");
 
     // Clears texture to black, so a part that no view draws is black. The pass draws nothing: its
     // clear writes zero. The window is opaque, and a screenshot keeps no alpha, so the zero alpha does not show.
-    internal static void FillBlack(RenderGraph graph, DrawShaders cover, GpuTexture texture, RenderStage stage) =>
+    public static void FillBlack(RenderGraph graph, DrawShaders cover, GpuTexture texture, RenderStage stage) =>
         graph
             .Draw(
                 "Clear window",
@@ -223,7 +144,7 @@ internal sealed class Rendering
 
     // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
     // run does not make it.
-    internal static void Register(GemRegistration gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
@@ -299,9 +220,74 @@ internal sealed class Rendering
             )
             .DebugView(static services => services.Get<Rendering>().DepthView);
 
+    public GpuWorld? RenderWorld(in RenderFrame frame, RenderGraph graph)
+    {
+        if (_worldFrames.TakeNewest() is not { } worldFrame)
+            return null;
+
+        _frameIndex++;
+        bool isUnload = _gpu.TakeUnloadAsk();
+        // An unload frees what the renderers keep from the frames before.
+        if (isUnload)
+            _gpu.Flush();
+
+        // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
+        double keepSinceSec = isUnload ? _lastSec : frame.AppSec - GpuResources.AssetUnusedSec;
+        _lastSec = frame.AppSec;
+        // What is on the GPU from an asset whose file changed loads again, and stays in use until the new one is there.
+        while (_changed.Reader.TryRead(out ulong changed))
+        {
+            _gpu.Reload(changed);
+            _textures.Reload(changed);
+            _meshes.Reload(changed);
+            _materials.Reload(changed);
+        }
+
+        _textures.Update(frame, keepSinceSec);
+        _meshes.Update(frame, keepSinceSec);
+        _materials.Update(frame, keepSinceSec);
+        if (frame.LacksResource)
+            return null;
+
+        while (_publisher.Reader.TryRead(out RendererChanges? changes))
+        {
+            _instances.Apply(changes);
+            _publisher.Return(changes);
+        }
+
+        _instances.Prepare();
+        if (!TryUpload(frame, graph, out GpuWorld gpuWorld, worldFrame))
+            return null;
+
+        // A pass that draws the world's meshes reads the constants, and with them the buffers that they name.
+        graph.Link(gpuWorld.Constants, gpuWorld.Vertices, gpuWorld.Instances, gpuWorld.Meshes, gpuWorld.Materials);
+
+        // The occlusion of the vertices comes before the passes of the gems, which read it with the vertices.
+        gpuWorld = gpuWorld with
+        {
+            PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
+        };
+
+        return gpuWorld;
+    }
+
+    // The start of the frame: fills the window with black, or with the picture that it keeps.
+    public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
+    {
+        _window = _gpu.WindowTarget;
+        _isWindowHeld = graph.IsWindowHeld;
+        if (_window.IsNone)
+            return;
+
+        if (_isWindowHeld && GetHeldWindow(frame, graph) is { IsNone: false } held)
+            graph.Blit(held, _window, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Prepare);
+        else
+            FillBlack(graph, _cover, _window, RenderStage.Prepare);
+    }
+
     // Publishes the world as it is after the late hooks of the gems, for the render thread to draw.
     // Game thread.
-    internal void Publish(in Frame frame)
+    public void Publish(in Frame frame)
     {
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
         {
@@ -314,7 +300,7 @@ internal sealed class Rendering
     }
 
     // The views of this frame, as the views step found them.
-    internal RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
+    public RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
     {
         (Size window, float renderScale) = GetPictureSize();
         FindViews(input.World.Frame, window);
@@ -327,7 +313,7 @@ internal sealed class Rendering
     }
 
     // The view step: the depth and the row of one view.
-    internal RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
+    public RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
         uint frameIndex = input.World.FrameIndex;
@@ -431,7 +417,7 @@ internal sealed class Rendering
     // It shows the display picture when a gem made one, else the picture in HDR, clamped. The debug view of the depth
     // shows the view's depth.
     // It returns what the view shows in the window, or null for a view that the window does not show.
-    internal ShownView? RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
+    public ShownView? RenderShow(in RenderFrame frame, RenderGraph graph, in ShowInputs input)
     {
         RenderView view = input.View;
         // The gem that asked for a capture view takes its picture: nothing shows it.
@@ -520,7 +506,7 @@ internal sealed class Rendering
     }
 
     // The end of the frame: the frame's failures, over the window.
-    internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
+    public void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
         // The last frame before a hold keeps its views, before the overlays draw over them.
         bool isHoldStart = graph.IsWindowHeld && !_isWindowHeld && !_window.IsNone;

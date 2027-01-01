@@ -30,7 +30,7 @@ internal sealed class Platform : Disposable, IOsEvents, IOsShell
 
     private readonly Log _log;
 
-    internal Platform(SdlWindow sdl, WindowHandoff handoff, IFileSystem files, Metrics metrics, Log log)
+    public Platform(SdlWindow sdl, WindowHandoff handoff, IFileSystem files, Metrics metrics, Log log)
     {
         _sdl = sdl;
         _handoff = handoff;

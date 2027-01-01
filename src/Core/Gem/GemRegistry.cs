@@ -35,7 +35,7 @@ internal sealed class GemRegistry : Disposable
 
     private readonly List<(ILogSink Sink, Subscription Registered)> _logSinks = [];
 
-    internal GemRegistry(Services services, Settings settings, App app, Log log)
+    public GemRegistry(Services services, Settings settings, App app, Log log)
     {
         _services = services;
         _settings = settings;
@@ -47,14 +47,14 @@ internal sealed class GemRegistry : Disposable
     }
 
     // Each gem of the run, in the order that they registered.
-    internal IReadOnlyList<LoadedGem> Gems => _gems;
+    public IReadOnlyList<LoadedGem> Gems => _gems;
 
     // Whether a part took the GPU that a gem provides.
-    internal bool HasGpu => _taken.Any(static part => part is IGraphicsApi);
+    public bool HasGpu => _taken.Any(static part => part is IGraphicsApi);
 
     // Adds the gem to the run: what it makes joins the services, each part and its settings with their defaults and
     // overrides. It returns false for a gem that provides what a gem of the run provides already.
-    internal bool Register(LoadedGem gem)
+    public bool Register(LoadedGem gem)
     {
         if (FindClash(gem) is { } clash)
         {
@@ -80,7 +80,7 @@ internal sealed class GemRegistry : Disposable
 
     // Adds only the parts of the gem that no gem of the run provides: what Core gives in place of them, so that no
     // reader checks for null. Call it after the last gem.
-    internal void RegisterStandIns(LoadedGem standIns)
+    public void RegisterStandIns(LoadedGem standIns)
     {
         foreach (ProvidedPart part in standIns.Registration.Parts.Where(part => _services.FindOwner(part.Type) is null))
         {
@@ -89,11 +89,11 @@ internal sealed class GemRegistry : Disposable
     }
 
     // Ends what a gem registered with the run, in the one order that the parts end in.
-    internal void EndWithRun(Subscription registered) => Track(registered);
+    public void EndWithRun(Subscription registered) => Track(registered);
 
     // A missing part, a gem it needs that was not started, or a part that can't start says why in the message;
     // anything else is a bug in the gem, and its stack says where.
-    internal void Fail(LoadedGem gem, Exception ex)
+    public void Fail(LoadedGem gem, Exception ex)
     {
         if (gem.HasFailed)
             return;

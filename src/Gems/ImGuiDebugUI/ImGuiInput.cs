@@ -70,7 +70,7 @@ internal static unsafe class ImGuiInput
         .. GetRun(Control.KeyF1, ImGuiKey_F1, 24),
     ];
 
-    internal static void Feed(ImGuiIO_t* io, IInput input, TextArena text)
+    public static void Feed(ImGuiIO_t* io, IInput input, TextArena text)
     {
         foreach ((Control control, int key) in _keys)
         {

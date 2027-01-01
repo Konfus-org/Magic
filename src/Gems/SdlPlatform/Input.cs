@@ -65,7 +65,7 @@ internal sealed class Input : IInput
     // Whether the world is paused because the window lost the focus.
     private bool _isPausedByFocus;
 
-    internal Input(
+    public Input(
         IInputDevices inputDevices,
         WindowHandoff handoff,
         WindowSettings windowSettings,
@@ -145,7 +145,7 @@ internal sealed class Input : IInput
     /// What happened last frame ends, the SDL events since then are applied, and sticks and triggers are read as they
     /// are now.
     /// </remarks>
-    internal void Update(in Frame frame)
+    public void Update(in Frame frame)
     {
         // The mouse's motion eases: it keeps what the frame's share of new motion leaves of last frame's. The share
         // grows with the frame's length, so the ease is the same at any frame rate.

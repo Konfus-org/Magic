@@ -25,7 +25,7 @@ namespace Magic.SdlTextureImporter;
 internal sealed unsafe class Importer : IAssetImporter<Texture>, IAssetCacheFormat<Texture>
 {
     // The bytes of one RGBA8 texel.
-    internal const int TexelBytes = 4;
+    public const int TexelBytes = 4;
 
     private const int HeaderBytes = 20;
 

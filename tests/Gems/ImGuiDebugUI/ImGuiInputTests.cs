@@ -69,7 +69,7 @@ public sealed unsafe class ImGuiInputTests
     {
         private readonly TextArena _text = new();
 
-        internal Context()
+        public Context()
         {
             ImGuiContext_t* context = ImGui_CreateContext(null);
             ImGui_SetCurrentContext(context);
@@ -86,9 +86,9 @@ public sealed unsafe class ImGuiInputTests
             ImGui_EndFrame();
         }
 
-        internal ImGuiIO_t* IO { get; }
+        public ImGuiIO_t* IO { get; }
 
-        internal void BeginFrame(IInput input)
+        public void BeginFrame(IInput input)
         {
             ImGuiInput.Feed(IO, input, _text);
             ImGui_NewFrame();

@@ -18,6 +18,9 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
     // The screenshots that a typed line waits for, by their paths. A command and the game thread both use it.
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _waits = new();
 
+    // Where the screenshots go.
+    public static string GetFolder(Folders folders) => folders.RelativeToInstall("Screenshots");
+
     // Writes the path of each screenshot that the renderer saved as a result, also one that another part asked for,
     // and ends the wait of the line that asked for it.
     // Game thread.
@@ -38,10 +41,7 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
         }
     }
 
-    // Where the screenshots go.
-    internal static string GetFolder(Folders folders) => folders.RelativeToInstall("Screenshots");
-
-    internal Command CreateCommand()
+    public Command CreateCommand()
     {
         Parameter<bool> hdr = new(
             "--hdr",

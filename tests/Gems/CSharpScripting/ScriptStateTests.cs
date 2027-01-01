@@ -195,11 +195,9 @@ public sealed partial class ScriptStateTests
     }
 
     // A script that takes a part, which JSON cannot give it.
-    private sealed class Radar : IScript
+    private sealed class Radar(Log log) : IScript
     {
-        private readonly Log _log;
-
-        internal Radar(Log log) => _log = log;
+        private readonly Log _log = log;
 
         public int Range { get; set; }
 

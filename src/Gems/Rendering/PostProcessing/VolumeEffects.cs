@@ -47,7 +47,7 @@ namespace Magic.PostProcessing;
 /// <see cref="SurfaceImages.AmbientFloor"/>. The steps run on the render thread.
 /// </para>
 /// </remarks>
-internal sealed class VolumeEffects
+internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets, Log log)
 {
     // The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
     // them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
@@ -86,25 +86,22 @@ internal sealed class VolumeEffects
         (Task<Result<bool>> Point, Task<Result<bool>> Pixel, string Failure)
     > _contracts = [];
 
-    private readonly GpuMaterials _materials;
+    private readonly GpuMaterials _materials = materials;
 
-    private readonly IShaderCompiler _compiler;
+    private readonly IShaderCompiler _compiler = compiler;
 
-    private readonly Log _log;
+    private readonly Log _log = log;
 
     // The module of the point effect that scales the sky's light.
-    private readonly AssetHandle<Shader> _skyOcclusionEffect;
+    private readonly AssetHandle<Shader> _skyOcclusionEffect = assets.Find<Shader>(
+        "PostProcessing/SkyOcclusionEffect.slang"
+    );
 
-    private readonly ShaderEntry _surfaceVolumes;
-
-    internal VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets, Log log)
-    {
-        _materials = materials;
-        _compiler = compiler;
-        _log = log;
-        _skyOcclusionEffect = assets.Find<Shader>("PostProcessing/SkyOcclusionEffect.slang");
-        _surfaceVolumes = ShaderEntry.Create(assets, "PostProcessing/SurfaceVolumes", "WriteSurfaceVolumes");
-    }
+    private readonly ShaderEntry _surfaceVolumes = ShaderEntry.Create(
+        assets,
+        "PostProcessing/SurfaceVolumes",
+        "WriteSurfaceVolumes"
+    );
 
     /// <summary>
     /// The world step: takes the rows of the frame from Core's world on the GPU.
@@ -438,7 +435,7 @@ internal sealed class VolumeEffects
     // One effect material of one volume, or one Resources.Components.Ambiance: its shader, or
     // ViewPointEffects.AmbianceRows for an ambiance, its name for the log, its place in the world's order, its volume,
     // the material, whether it is a pixel effect, and the values of an ambiance.
-    internal readonly record struct Row(
+    public readonly record struct Row(
         ulong Shader,
         string Name,
         int Order,

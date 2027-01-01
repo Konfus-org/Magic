@@ -16,7 +16,7 @@ namespace Magic.WorldPersistence;
 internal static class SaveCommands
 {
     // save, which runs SaveAsync.
-    internal static Command CreateSaveCommand(
+    public static Command CreateSaveCommand(
         Project project,
         World world,
         Threads threads,
@@ -38,7 +38,7 @@ internal static class SaveCommands
     }
 
     // load, which runs LoadAsync.
-    internal static Command CreateLoadCommand(
+    public static Command CreateLoadCommand(
         Project project,
         World world,
         IFileSystem files,

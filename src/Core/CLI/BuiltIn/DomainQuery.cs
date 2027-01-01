@@ -34,6 +34,70 @@ internal sealed class DomainQuery(
     Log log
 )
 {
+    // The box of the vertices of model in its own space; null for a model with no vertex.
+    public static (Vector3 Min, Vector3 Max)? GetBox(Model model)
+    {
+        Vector3 min = new(float.MaxValue);
+        Vector3 max = new(float.MinValue);
+        foreach (Mesh mesh in model.Meshes)
+        {
+            foreach (Vertex vertex in mesh.Vertices.Span)
+            {
+                min = Vector3.Min(min, vertex.Position);
+                max = Vector3.Max(max, vertex.Position);
+            }
+        }
+
+        return min.X <= max.X ? (min, max) : null;
+    }
+
+    // Each entity of world with its components, boxed copies to print, and the part that placed
+    // it.
+    // Game thread.
+    public static ImmutableArray<Spawned> ReadWorld(World world)
+    {
+        Dictionary<Entity, PlacedPart> placed = world.GetPlaced();
+        List<Entity> alive = [];
+        foreach (EcsChunk chunk in world.Entities.Query())
+        {
+            alive.AddRange(chunk.Entities);
+        }
+
+        return
+        [
+            .. alive.Select(entity =>
+            {
+                IComponent[] components = world.Entities.GetComponents(entity);
+
+                return new Spawned(
+                    entity.Id,
+                    [.. components],
+                    placed.TryGetValue(entity, out PlacedPart part) ? part : null
+                );
+            }),
+        ];
+    }
+
+    // Each object under node that holds the id of an asset, with the id.
+    // A handle is any object with an id, so the id of a script that a container holds is found as the id of a
+    // material is. The caller can add fields to an object that it gets.
+    public static IEnumerable<(JsonObject Holder, ulong Id)> FindHandles(JsonNode? node)
+    {
+        if (node is JsonObject held && held["id"] is JsonValue value && value.TryGetValue(out ulong id))
+            yield return (held, id);
+
+        IEnumerable<JsonNode?> under = node switch
+        {
+            JsonArray items => items,
+            JsonObject fields => fields.Select(static field => field.Value).ToArray(),
+            _ => [],
+        };
+        foreach ((JsonObject, ulong) found in under.SelectMany(FindHandles))
+        {
+            yield return found;
+        }
+    }
+
     public Command CreateCommand()
     {
         Parameter<string[]> names = new(
@@ -75,70 +139,6 @@ internal sealed class DomainQuery(
         {
             Parameters = [names, tags, placed, digest],
         };
-    }
-
-    // The box of the vertices of model in its own space; null for a model with no vertex.
-    internal static (Vector3 Min, Vector3 Max)? GetBox(Model model)
-    {
-        Vector3 min = new(float.MaxValue);
-        Vector3 max = new(float.MinValue);
-        foreach (Mesh mesh in model.Meshes)
-        {
-            foreach (Vertex vertex in mesh.Vertices.Span)
-            {
-                min = Vector3.Min(min, vertex.Position);
-                max = Vector3.Max(max, vertex.Position);
-            }
-        }
-
-        return min.X <= max.X ? (min, max) : null;
-    }
-
-    // Each entity of world with its components, boxed copies to print, and the part that placed
-    // it.
-    // Game thread.
-    internal static ImmutableArray<Spawned> ReadWorld(World world)
-    {
-        Dictionary<Entity, PlacedPart> placed = world.GetPlaced();
-        List<Entity> alive = [];
-        foreach (EcsChunk chunk in world.Entities.Query())
-        {
-            alive.AddRange(chunk.Entities);
-        }
-
-        return
-        [
-            .. alive.Select(entity =>
-            {
-                IComponent[] components = world.Entities.GetComponents(entity);
-
-                return new Spawned(
-                    entity.Id,
-                    [.. components],
-                    placed.TryGetValue(entity, out PlacedPart part) ? part : null
-                );
-            }),
-        ];
-    }
-
-    // Each object under node that holds the id of an asset, with the id.
-    // A handle is any object with an id, so the id of a script that a container holds is found as the id of a
-    // material is. The caller can add fields to an object that it gets.
-    internal static IEnumerable<(JsonObject Holder, ulong Id)> FindHandles(JsonNode? node)
-    {
-        if (node is JsonObject held && held["id"] is JsonValue value && value.TryGetValue(out ulong id))
-            yield return (held, id);
-
-        IEnumerable<JsonNode?> under = node switch
-        {
-            JsonArray items => items,
-            JsonObject fields => fields.Select(static field => field.Value).ToArray(),
-            _ => [],
-        };
-        foreach ((JsonObject, ulong) found in under.SelectMany(FindHandles))
-        {
-            yield return found;
-        }
     }
 
     // value with each field that other holds the same left out; null when the two are the same. A field that the other
@@ -509,5 +509,5 @@ internal sealed class DomainQuery(
 
     // One entity of the live world, read on the game thread: its id, its components, and the part that placed it,
     // for an entity that the files of a domain placed.
-    internal sealed record Spawned(int Id, ImmutableArray<IComponent> Components, PlacedPart? Placed);
+    public sealed record Spawned(int Id, ImmutableArray<IComponent> Components, PlacedPart? Placed);
 }

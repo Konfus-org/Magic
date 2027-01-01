@@ -27,24 +27,22 @@ namespace Magic.ProceduralSky;
 /// the last filter.
 /// </para>
 /// </remarks>
-internal sealed class SkyLight
+internal sealed class SkyLight(Assets assets)
 {
     // Texels along an edge of a face of the sky cube. The sky's light is filtered from it, so a larger cube costs
     // more each time the sky changes. It must be a power of two, from 2 to 4096 (EnvironmentFilter).
     private const int CubeFaceSize = 256;
 
-    private readonly ShaderEntry _renderCube;
+    private readonly ShaderEntry _renderCube = ShaderEntry.Create(
+        assets,
+        "ProceduralSky/ProceduralSky",
+        "RenderSkyCube"
+    );
 
-    private readonly EnvironmentFilter _filter;
+    private readonly EnvironmentFilter _filter = new(assets, "Sky light", CubeFaceSize, true);
 
     // The sky's constants that the cube was last drawn from, or null before the first.
     private SkyConstants? _filtered;
-
-    internal SkyLight(Assets assets)
-    {
-        _renderCube = ShaderEntry.Create(assets, "ProceduralSky/ProceduralSky", "RenderSkyCube");
-        _filter = new EnvironmentFilter(assets, "Sky light", CubeFaceSize, true);
-    }
 
     /// <summary>
     /// Records the sky cube and its filter when the sky changed, and gives the maps to the shading.

@@ -21,13 +21,13 @@ internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimePro
     private ImmutableArray<RenderFeature> _viewsMakers = [];
 
     // Whether a step that threw waits to run again.
-    internal bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
+    public bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
 
     // Runs steps each frame, each after the steps that make what it takes, until the subscription
     // ends.
     // It throws, with nothing changed, when two steps make one type that neither takes, or the steps take from each
     // other in a cycle.
-    internal Subscription Register(ImmutableArray<RenderFeature> steps)
+    public Subscription Register(ImmutableArray<RenderFeature> steps)
     {
         if (steps.IsEmpty)
             return Subscription.None;
@@ -37,7 +37,7 @@ internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimePro
         return new Subscription(() => Order([.. _steps.Where(other => !steps.Contains(other))]));
     }
 
-    internal void Run(in Frame frame, RenderGraph graph, DebugView? debugView)
+    public void Run(in Frame frame, RenderGraph graph, DebugView? debugView)
     {
         state.BeginFrame();
         RenderFrame once = new(frame, null, debugView, state);

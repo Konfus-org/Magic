@@ -106,7 +106,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     // Whether ImGui shows the table open; rows go nowhere while it does not.
     private bool _isTableShown;
 
-    internal unsafe DebugUI(
+    public unsafe DebugUI(
         ImGuiDebugUISettings settings,
         App app,
         IEcs ecs,
@@ -156,7 +156,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     /// <remarks>
     /// ImGui owns it, and it is valid until the next frame begins.
     /// </remarks>
-    internal unsafe ImDrawData_t* DrawData { get; private set; }
+    public unsafe ImDrawData_t* DrawData { get; private set; }
 
     public void DrawText(Vector3 position, string text, Color? color = null, string? tooltip = null)
     {
@@ -497,7 +497,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     /// <summary>
     /// Hands ImGui the frame's input and starts its frame, which the widgets called in Update go into.
     /// </summary>
-    internal unsafe void BeginFrame(in Frame frame)
+    public unsafe void BeginFrame(in Frame frame)
     {
         _text.Reset();
         ImGuiIO_t* io = ImGui_GetIO();
@@ -544,7 +544,7 @@ internal sealed class DebugUI : Disposable, IDebugUI
     /// Call it every frame: ImGui must end a frame before the next begins, even when nothing draws it. While the UI is
     /// hidden, the logged lines still go when their time is up, and nothing is drawn.
     /// </remarks>
-    internal unsafe void EndFrame(in Frame frame)
+    public unsafe void EndFrame(in Frame frame)
     {
         if (_isWindowOpen)
         {

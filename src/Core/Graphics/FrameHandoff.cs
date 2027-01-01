@@ -19,7 +19,7 @@ internal sealed class FrameHandoff : Disposable
 
     private uint _drawnFrame;
 
-    internal FrameHandoff(Threads threads)
+    public FrameHandoff(Threads threads)
     {
         _threads = threads;
         _taken = Track(new AutoResetEvent(initialState: false));
@@ -40,13 +40,13 @@ internal sealed class FrameHandoff : Disposable
 
     // Tells that the hooks before Render of frame ran.
     // Game thread.
-    internal void Publish(uint frame) => Volatile.Write(ref _publishedFrame, frame);
+    public void Publish(uint frame) => Volatile.Write(ref _publishedFrame, frame);
 
     // Waits until a render frame starts with frame.
     // Game thread. The wait ends when a render frame starts with the frame, not when one ends: the game thread then
     // has the whole render frame for its next frame. A wait for the end of a render frame publishes the next frame
     // after the render thread took the old one again, so each frame draws two times.
-    internal void WaitUntilTaken(uint frame)
+    public void WaitUntilTaken(uint frame)
     {
         while (Volatile.Read(ref _takenFrame) < frame)
         {
@@ -56,7 +56,7 @@ internal sealed class FrameHandoff : Disposable
 
     // Takes the newest published frame for the render frame that starts.
     // Render thread.
-    internal void Take()
+    public void Take()
     {
         Volatile.Write(ref _takenFrame, Volatile.Read(ref _publishedFrame));
         _taken.Set();
@@ -64,5 +64,5 @@ internal sealed class FrameHandoff : Disposable
 
     // Tells that the frame that was taken is drawn.
     // Render thread.
-    internal void MarkDrawn() => Volatile.Write(ref _drawnFrame, Volatile.Read(ref _takenFrame));
+    public void MarkDrawn() => Volatile.Write(ref _drawnFrame, Volatile.Read(ref _takenFrame));
 }

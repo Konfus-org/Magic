@@ -27,7 +27,7 @@ namespace Magic.PostProcessing;
 /// The exposure of each view lasts across frames, and starts again when the view resets. Render thread.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(Assets assets, GpuMaterials materials)
 {
     private const string LutPath = "PostProcessing/Luts/AgX-default_contrast.ktx2";
 
@@ -35,26 +35,36 @@ internal sealed class Renderer
     private static readonly RenderStage _stage = new(170);
 
     // The modules of the camera effects that set the bloom and the eye's adaptation.
-    private readonly AssetHandle<Shader> _bloomEffect;
+    private readonly AssetHandle<Shader> _bloomEffect = assets.Find<Shader>("PostProcessing/BloomEffect.slang");
 
-    private readonly AssetHandle<Shader> _autoExposureEffect;
+    private readonly AssetHandle<Shader> _autoExposureEffect = assets.Find<Shader>(
+        "PostProcessing/AutoExposureEffect.slang"
+    );
 
-    private readonly GpuMaterials _materials;
+    private readonly GpuMaterials _materials = materials;
 
-    private readonly ShaderEntry _histogram;
+    private readonly ShaderEntry _histogram = ShaderEntry.Create(
+        assets,
+        "PostProcessing/AutoExposure",
+        "ComputeHistogram"
+    );
 
-    private readonly ShaderEntry _average;
+    private readonly ShaderEntry _average = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeAverage");
 
-    private readonly ShaderEntry _downsampleFirst;
+    private readonly ShaderEntry _downsampleFirst = ShaderEntry.Create(
+        assets,
+        "PostProcessing/Bloom",
+        "DownsampleBloomFirst"
+    );
 
-    private readonly ShaderEntry _downsample;
+    private readonly ShaderEntry _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleBloom");
 
-    private readonly ShaderEntry _upsample;
+    private readonly ShaderEntry _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "UpsampleBloom");
 
-    private readonly ShaderEntry _tonemap;
+    private readonly ShaderEntry _tonemap = ShaderEntry.Create(assets, "PostProcessing/Tonemapping", "Tonemap");
 
     // The module of the pass that runs a pixel effect.
-    private readonly AssetHandle<Shader> _pixelEffect;
+    private readonly AssetHandle<Shader> _pixelEffect = assets.Find<Shader>("PostProcessing/PixelEffect.slang");
 
     // The entry of the pixel effect pass for each effect's struct, and the line of the failure banner for an effect
     // whose shader did not build.
@@ -65,27 +75,12 @@ internal sealed class Renderer
 
     // The 3D look-up table of the tonemap, as Bevy's TonemappingLuts hold it. The tonemap reads it at the
     // log-encoded color and gets the color for the display, linear.
-    private readonly GpuLookupTable _lut;
-
-    internal Renderer(Assets assets, GpuMaterials materials)
-    {
-        _materials = materials;
-        _histogram = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeHistogram");
-        _average = ShaderEntry.Create(assets, "PostProcessing/AutoExposure", "ComputeAverage");
-        _downsampleFirst = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleBloomFirst");
-        _downsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "DownsampleBloom");
-        _upsample = ShaderEntry.Create(assets, "PostProcessing/Bloom", "UpsampleBloom");
-        _tonemap = ShaderEntry.Create(assets, "PostProcessing/Tonemapping", "Tonemap");
-        _pixelEffect = assets.Find<Shader>("PostProcessing/PixelEffect.slang");
-        _bloomEffect = assets.Find<Shader>("PostProcessing/BloomEffect.slang");
-        _autoExposureEffect = assets.Find<Shader>("PostProcessing/AutoExposureEffect.slang");
-        _lut = new GpuLookupTable(
-            assets,
-            LutPath,
-            PostProcessingResources.TonemappingLut,
-            "The tonemap's LUT did not load"
-        );
-    }
+    private readonly GpuLookupTable _lut = new(
+        assets,
+        LutPath,
+        PostProcessingResources.TonemappingLut,
+        "The tonemap's LUT did not load"
+    );
 
     public Picture? RenderEffects(in RenderFrame frame, RenderGraph graph, in PostInputs input)
     {

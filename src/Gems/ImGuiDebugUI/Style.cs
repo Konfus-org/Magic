@@ -13,7 +13,7 @@ namespace Magic.ImGuiDebugUI;
 /// </remarks>
 internal static unsafe class Style
 {
-    internal static void Apply(ImGuiStyle_t* style)
+    public static void Apply(ImGuiStyle_t* style)
     {
         ImGui_StyleColorsDark(style);
         style->WindowRounding = 10f;

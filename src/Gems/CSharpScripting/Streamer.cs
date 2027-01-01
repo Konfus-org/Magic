@@ -71,7 +71,7 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
         }
     }
 
-    internal void Update(in Frame frame)
+    public void Update(in Frame frame)
     {
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())
         {
@@ -93,9 +93,9 @@ internal sealed class Streamer(World world, Assets assets, JsonFormat json, Paci
         Run(Hook.Update, frame);
     }
 
-    internal void FixedUpdate(in Frame frame) => Run(Hook.FixedUpdate, frame);
+    public void FixedUpdate(in Frame frame) => Run(Hook.FixedUpdate, frame);
 
-    internal void LateUpdate(in Frame frame) => Run(Hook.LateUpdate, frame);
+    public void LateUpdate(in Frame frame) => Run(Hook.LateUpdate, frame);
 
     /// <inheritdoc/>
     protected override void OnDispose()

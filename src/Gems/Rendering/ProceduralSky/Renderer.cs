@@ -79,7 +79,7 @@ internal sealed class Renderer
     // The last load of _asked that gave a material, else what the last one gave; null before the first one ended.
     private Result<Material>? _loaded;
 
-    internal Renderer(Assets assets)
+    public Renderer(Assets assets)
     {
         _assets = assets;
         _shader = assets.Find<Shader>("ProceduralSky/ProceduralSky.slang");

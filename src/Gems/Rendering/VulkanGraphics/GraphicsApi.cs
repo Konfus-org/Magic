@@ -59,7 +59,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
 
     private bool _hasLoggedRefusal;
 
-    internal GraphicsApi(
+    public GraphicsApi(
         App app,
         Threads threads,
         IShaderCompiler compiler,
@@ -282,7 +282,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
     /// largest first.
     /// </summary>
-    internal Command CreateVramQuery() =>
+    public Command CreateVramQuery() =>
         new(
             "query vram",
             "Prints the device and host memory of the allocator, its blocks, the driver's usage and budget, and each resource",
@@ -322,7 +322,7 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
     /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
     /// the API validates, also for hazards between commands.
     /// </summary>
-    internal Command CreateGpuQuery() =>
+    public Command CreateGpuQuery() =>
         new(
             "query gpu",
             "Prints the GPU that draws: its name, its kind, its driver, the API, its device memory and whether the API validates",

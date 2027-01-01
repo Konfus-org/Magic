@@ -29,7 +29,7 @@ namespace Magic.Landscape;
 internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
 {
     // The tag in the .meta of a model that terrain is cut from.
-    internal const string TerrainTag = "terrain";
+    public const string TerrainTag = "terrain";
 
     // The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own
     // value, with no source: a tile of that many triangles is one cheap draw, and many of them cull well.

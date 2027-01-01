@@ -176,7 +176,7 @@ internal sealed class ReportRun : Disposable
     /// <summary>
     /// A shell of the OS that keeps the files that it is told to show in the file manager.
     /// </summary>
-    internal sealed class FakeOsShell : IOsShell
+    public sealed class FakeOsShell : IOsShell
     {
         private readonly List<string> _revealed = [];
 

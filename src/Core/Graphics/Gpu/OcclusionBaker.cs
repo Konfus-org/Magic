@@ -23,7 +23,7 @@ namespace Magic.Graphics.Gpu;
 // A bake takes two frames: one draws the views of the mesh, and the next writes the vertices from them. The provider
 // leaves a draw out while its pipeline builds, and only the frame after knows it. The vertices would take from views
 // with no surface that nothing hides the sky.
-internal sealed class OcclusionBaker
+internal sealed class OcclusionBaker(Assets assets)
 {
     // The views along each side of the depth atlas. BNAO's default is 1024 directions; a vertex sees half of them, so
     // 256 give each vertex 128, 4 times the rays of a vertex of the bake that came before this one.
@@ -42,13 +42,23 @@ internal sealed class OcclusionBaker
 
     private static readonly ResourceHandle<GpuTexture> _occlusionBakeDepthHandle = new("Occlusion bake depth");
 
-    private readonly ShaderEntry _vertex;
+    private readonly ShaderEntry _vertex = ShaderEntry.Create(
+        assets,
+        Module,
+        "BakeOcclusionVertex",
+        ShaderStage.Vertex
+    );
 
-    private readonly ShaderEntry _pixel;
+    private readonly ShaderEntry _pixel = ShaderEntry.Create(assets, Module, "BakeOcclusionPixel", ShaderStage.Pixel);
 
-    private readonly ShaderEntry _maskedPixel;
+    private readonly ShaderEntry _maskedPixel = ShaderEntry.Create(
+        assets,
+        Module,
+        "BakeOcclusionMaskedPixel",
+        ShaderStage.Pixel
+    );
 
-    private readonly ShaderEntry _compute;
+    private readonly ShaderEntry _compute = ShaderEntry.Create(assets, Module, "BakeVertexOcclusion");
 
     // The version of the load of each mesh whose occlusion is baked, by the index of the mesh. A mesh that loads
     // into the index gets another version, and so does one whose material changed, so each is baked again.
@@ -71,14 +81,6 @@ internal sealed class OcclusionBaker
 
     // Counts the times that the bake's own shaders were built again: views that the old ones drew are old too.
     private int _rebuildCount;
-
-    internal OcclusionBaker(Assets assets)
-    {
-        _vertex = ShaderEntry.Create(assets, Module, "BakeOcclusionVertex", ShaderStage.Vertex);
-        _pixel = ShaderEntry.Create(assets, Module, "BakeOcclusionPixel", ShaderStage.Pixel);
-        _maskedPixel = ShaderEntry.Create(assets, Module, "BakeOcclusionMaskedPixel", ShaderStage.Pixel);
-        _compute = ShaderEntry.Create(assets, Module, "BakeVertexOcclusion");
-    }
 
     // Goes on with the bake of the first mesh of world whose occlusion is pending, in
     // RenderStage.Prepare, and gives whether each mesh still waits for its occlusion, by the index of

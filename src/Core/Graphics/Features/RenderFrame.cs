@@ -112,26 +112,26 @@ internal sealed class RenderState(Log log)
     // The feature that runs now, which names the failures of its asks.
     private RenderFeature? _feature;
 
-    internal ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
+    public ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
 
-    internal bool LacksResource { get; private set; }
+    public bool LacksResource { get; private set; }
 
-    internal void BeginFrame()
+    public void BeginFrame()
     {
         (_failedBefore, _failures) = (_failures, _failedBefore);
         _failures.Clear();
         LacksResource = false;
     }
 
-    internal void BeginFeature(RenderFeature feature)
+    public void BeginFeature(RenderFeature feature)
     {
         LacksResource = false;
         _feature = feature;
     }
 
-    internal void EndFeature() => _feature = null;
+    public void EndFeature() => _feature = null;
 
-    internal void Fail(RenderFailureKind kind, string what, string reason)
+    public void Fail(RenderFailureKind kind, string what, string reason)
     {
         (RenderFailureKind, string) failure = (kind, what);
         if (_failures.Contains(failure))
@@ -142,20 +142,20 @@ internal sealed class RenderState(Log log)
             log.Error($"{kind} failed: {what}: {reason}");
     }
 
-    internal void FailAsk(string reason)
+    public void FailAsk(string reason)
     {
         LacksResource = true;
         Fail(RenderFailureKind.Resource, _feature?.LacksResource ?? "The frame lacks a resource", reason);
     }
 
-    internal void FailShader() =>
+    public void FailShader() =>
         Fail(
             RenderFailureKind.Shader,
             _feature?.LacksShader ?? "The frame lacks a shader",
             "a shader that the step runs did not build."
         );
 
-    internal void FailUpload(bool isAlone)
+    public void FailUpload(bool isAlone)
     {
         LacksResource |= !isAlone;
         Fail(RenderFailureKind.Resource, "Uploads are dropped", "the GPU provider has no room to stage them.");

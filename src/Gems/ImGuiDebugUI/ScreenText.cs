@@ -18,9 +18,9 @@ namespace Magic.ImGuiDebugUI;
 internal sealed class ScreenText : ILogSink
 {
     // Linear, as Color is: white, an orange warning and a red error.
-    internal static readonly Color White = new(1, 1, 1);
+    public static readonly Color White = new(1, 1, 1);
 
-    internal static readonly Color Error = new(1, 0, 0);
+    public static readonly Color Error = new(1, 0, 0);
 
     // Seconds a logged line stays when its log call gives none.
     private const double LineSec = 5;
@@ -36,7 +36,7 @@ internal sealed class ScreenText : ILogSink
     // The logged lines that show, in the order they first came. Game thread.
     private readonly List<LoggedLine> _shown = [];
 
-    internal ScreenText() { }
+    public ScreenText() { }
 
     public void Write(in Log.Entry line)
     {
@@ -50,7 +50,7 @@ internal sealed class ScreenText : ILogSink
     /// <remarks>
     /// Any thread.
     /// </remarks>
-    internal void Add(string text, Color color) => _thisFrame.Enqueue(new TextLine(text, color));
+    public void Add(string text, Color color) => _thisFrame.Enqueue(new TextLine(text, color));
 
     /// <summary>
     /// Shows <paramref name="text"/> at <paramref name="position"/> in the world in the next frame that is drawn.
@@ -58,7 +58,7 @@ internal sealed class ScreenText : ILogSink
     /// <remarks>
     /// Any thread.
     /// </remarks>
-    internal void Add(Vector3 position, string text, Color color, string? tooltip) =>
+    public void Add(Vector3 position, string text, Color color, string? tooltip) =>
         _inWorldThisFrame.Enqueue(new WorldText(position, text, color, tooltip));
 
     /// <summary>
@@ -68,7 +68,7 @@ internal sealed class ScreenText : ILogSink
     /// <remarks>
     /// A logged line whose time is up goes. Game thread.
     /// </remarks>
-    internal void Take(double nowSec, List<WorldText> inWorld, List<TextLine> lines)
+    public void Take(double nowSec, List<WorldText> inWorld, List<TextLine> lines)
     {
         while (_inWorldThisFrame.TryDequeue(out WorldText text))
         {

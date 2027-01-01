@@ -27,7 +27,7 @@ internal sealed class Renderer
     /// <summary>
     /// What a frame lacks when the shader of a material's batch failed: the line of the failure banner.
     /// </summary>
-    internal const string MaterialNotDrawn = "A material was not drawn";
+    public const string MaterialNotDrawn = "A material was not drawn";
 
     private readonly LightShadowSettings _settings;
 
@@ -44,7 +44,7 @@ internal sealed class Renderer
     // The rows of the world's lights, kept so that a frame makes no array.
     private GpuLight[] _lightRows = [];
 
-    internal Renderer(LightShadowSettings settings, Assets assets, Log log)
+    public Renderer(LightShadowSettings settings, Assets assets, Log log)
     {
         _settings = settings;
         ShaderEntry meshVertex = ShaderEntry.Create(assets, "Magic/Shading/Mesh", "DrawMeshVertex", ShaderStage.Vertex);

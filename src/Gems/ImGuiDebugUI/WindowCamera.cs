@@ -18,7 +18,7 @@ internal readonly record struct WindowCamera(Transform Eye, Camera Camera, Recta
     /// <paramref name="window"/>: the full window first, so a section of the window draws over it, as the renderer draws
     /// them.
     /// </summary>
-    internal static void FindAll(IEcs ecs, Size window, List<WindowCamera> cameras)
+    public static void FindAll(IEcs ecs, Size window, List<WindowCamera> cameras)
     {
         cameras.Clear();
         int fullCount = 0;
@@ -47,7 +47,7 @@ internal readonly record struct WindowCamera(Transform Eye, Camera Camera, Recta
     /// The view is framed as the renderer frames it: the field of view is vertical, and the width follows the shape of
     /// the section. A camera that draws later covers what is under its section.
     /// </remarks>
-    internal static Vector2? Place(ReadOnlySpan<WindowCamera> cameras, int view, Vector3 position)
+    public static Vector2? Place(ReadOnlySpan<WindowCamera> cameras, int view, Vector3 position)
     {
         (Transform eye, Camera camera, Rectangle section) = cameras[view];
 

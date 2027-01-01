@@ -16,13 +16,13 @@ internal sealed class DebugUIFrame
     /// <summary>
     /// The frame it was ended in, which the texture changes queued with it name.
     /// </summary>
-    internal uint Index { get; private set; }
+    public uint Index { get; private set; }
 
-    internal List<ImDrawVert_t> Vertices { get; } = [];
+    public List<ImDrawVert_t> Vertices { get; } = [];
 
-    internal List<uint> Indices { get; } = [];
+    public List<uint> Indices { get; } = [];
 
-    internal List<DebugUIDraw> Draws { get; } = [];
+    public List<DebugUIDraw> Draws { get; } = [];
 
     /// <summary>
     /// Holds <paramref name="data"/>, ended in frame <paramref name="index"/>, in place of what it held; null holds
@@ -31,7 +31,7 @@ internal sealed class DebugUIFrame
     /// <remarks>
     /// A draw that calls back or draws nothing is left out.
     /// </remarks>
-    internal unsafe void Copy(ImDrawData_t* data, uint index)
+    public unsafe void Copy(ImDrawData_t* data, uint index)
     {
         Index = index;
         Vertices.Clear();

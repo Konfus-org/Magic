@@ -36,7 +36,7 @@ namespace Magic.DeferredRendering.Culling;
 /// the view (<see cref="CasterViews.Frustums"/>, <see cref="AuxiliaryViews.Frustums"/>). Render thread.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(DeferredRenderingSettings settings, Assets assets)
 {
     // Threads in a group of the culling passes, as the shaders' numthreads.
     private const int CullGroupSize = 64;
@@ -59,47 +59,61 @@ internal sealed class Renderer
     // thinner than the step, which then takes no shadow from a caster that only it sees.
     private const int ReceiverPixelStep = 2;
 
-    private readonly DeferredRenderingSettings _settings;
+    private readonly DeferredRenderingSettings _settings = settings;
 
-    private readonly ShaderEntry _cullEarly;
+    private readonly ShaderEntry _cullEarly = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/Cull",
+        "CullInstancesEarly"
+    );
 
-    private readonly ShaderEntry _cullLate;
+    private readonly ShaderEntry _cullLate = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/Cull",
+        "CullInstancesLate"
+    );
 
-    private readonly ShaderEntry _cullLightViews;
+    private readonly ShaderEntry _cullLightViews = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/Cull",
+        "CullLightViews"
+    );
 
-    private readonly ShaderEntry _buildIndirect;
+    private readonly ShaderEntry _buildIndirect = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/Cull",
+        "BuildIndirectParameters"
+    );
 
-    private readonly ShaderEntry _scatter;
+    private readonly ShaderEntry _scatter = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/Cull",
+        "ScatterInstances"
+    );
 
-    private readonly ShaderEntry _downsampleFirst;
+    private readonly ShaderEntry _downsampleFirst = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/DownsampleDepth",
+        "DownsampleDepthFirst"
+    );
 
-    private readonly ShaderEntry _downsampleSecond;
+    private readonly ShaderEntry _downsampleSecond = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/DownsampleDepth",
+        "DownsampleDepthSecond"
+    );
 
-    private readonly ShaderEntry _markReceivers;
+    private readonly ShaderEntry _markReceivers = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/ReceiverMask",
+        "MarkReceivers"
+    );
 
-    private readonly ShaderEntry _reduceReceivers;
-
-    internal Renderer(DeferredRenderingSettings settings, Assets assets)
-    {
-        _settings = settings;
-        _cullEarly = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullInstancesEarly");
-        _cullLate = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullInstancesLate");
-        _cullLightViews = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "CullLightViews");
-        _buildIndirect = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "BuildIndirectParameters");
-        _scatter = ShaderEntry.Create(assets, "DeferredRendering/Culling/Cull", "ScatterInstances");
-        _downsampleFirst = ShaderEntry.Create(
-            assets,
-            "DeferredRendering/Culling/DownsampleDepth",
-            "DownsampleDepthFirst"
-        );
-        _downsampleSecond = ShaderEntry.Create(
-            assets,
-            "DeferredRendering/Culling/DownsampleDepth",
-            "DownsampleDepthSecond"
-        );
-        _markReceivers = ShaderEntry.Create(assets, "DeferredRendering/Culling/ReceiverMask", "MarkReceivers");
-        _reduceReceivers = ShaderEntry.Create(assets, "DeferredRendering/Culling/ReceiverMask", "ReduceReceivers");
-    }
+    private readonly ShaderEntry _reduceReceivers = ShaderEntry.Create(
+        assets,
+        "DeferredRendering/Culling/ReceiverMask",
+        "ReduceReceivers"
+    );
 
     /// <summary>
     /// Culls the instances of one view, and of each view of its lights, into the lists of draws.

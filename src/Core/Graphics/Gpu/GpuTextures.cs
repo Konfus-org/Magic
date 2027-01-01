@@ -172,7 +172,7 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     }
 
     // A texture on the GPU, and its sampler.
-    internal readonly record struct HeldTexture(GpuTexture Texture, GpuSampler Sampler);
+    public readonly record struct HeldTexture(GpuTexture Texture, GpuSampler Sampler);
 
     // The upload of a render texture: a texture that a camera draws into and materials sample.
     private sealed class RenderTextureUpload(Assets assets, GpuResources gpu, Log log)

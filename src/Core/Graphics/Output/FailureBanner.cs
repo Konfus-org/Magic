@@ -37,7 +37,7 @@ internal sealed class FailureBanner
 
     private readonly DrawShaders _shaders;
 
-    internal FailureBanner(Assets assets, GpuResources gpu)
+    public FailureBanner(Assets assets, GpuResources gpu)
     {
         _gpu = gpu;
         _shaders = new DrawShaders(
@@ -52,7 +52,7 @@ internal sealed class FailureBanner
     // Records the lines of RenderFrame.Failures over the window's image.
     // It asks for the shaders every frame, so they are built before the first failure. While they are not built, or
     // the banner's buffer is not made, it draws nothing and tells no failure, as no banner would show it.
-    internal void Record(RenderGraph graph, in RenderFrame frame)
+    public void Record(RenderGraph graph, in RenderFrame frame)
     {
         if (!_gpu.GetState(_shaders.Vertex, _shaders.Pixel).IsUsable)
             return;

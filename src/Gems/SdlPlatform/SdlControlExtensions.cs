@@ -19,7 +19,7 @@ internal static class SdlControlExtensions
 {
     extension(SDL_Scancode scancode)
     {
-        internal Control? Control =>
+        public Control? Control =>
             scancode switch
             {
                 SDL_SCANCODE_A => Control.KeyA,
@@ -147,7 +147,7 @@ internal static class SdlControlExtensions
 
     extension(SDL_GamepadButton button)
     {
-        internal Control? Control =>
+        public Control? Control =>
             button switch
             {
                 SDL_GAMEPAD_BUTTON_SOUTH => Control.GamepadSouth,
@@ -183,7 +183,7 @@ internal static class SdlControlExtensions
     /// <summary>
     /// Converts SDL's number for a mouse button to its control.
     /// </summary>
-    internal static Control? ToMouseControl(byte button) =>
+    public static Control? ToMouseControl(byte button) =>
         button switch
         {
             SDL_BUTTON_LEFT => Control.MouseLeft,

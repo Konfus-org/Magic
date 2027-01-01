@@ -48,7 +48,7 @@ internal sealed class Renderer
     // The id the last of ImGui's textures was given. Game thread.
     private ulong _lastTextureId;
 
-    internal Renderer(Assets assets, DebugUI ui)
+    public Renderer(Assets assets, DebugUI ui)
     {
         _ui = ui;
         _shaders = new DrawShaders(
@@ -183,7 +183,7 @@ internal sealed class Renderer
     /// <remarks>
     /// The texture changes go also while the UI is hidden, because ImGui waits for them. Game thread.
     /// </remarks>
-    internal unsafe void Publish(in Frame frame)
+    public unsafe void Publish(in Frame frame)
     {
         ImDrawData_t* data = _ui.DrawData;
 

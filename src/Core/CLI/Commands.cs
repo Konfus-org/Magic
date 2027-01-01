@@ -16,7 +16,7 @@ namespace Magic.CLI;
 internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
 {
     // The name of the gem that the CLI is to a run.
-    internal const string CliName = "CLI";
+    public const string CliName = "CLI";
 
     // The word that the commands which a tool reads are under. It is there from the start, so it is first in the help.
     private const string Query = "query";
@@ -25,6 +25,51 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
 
     // Made at the first line after a command came or went, because the gems register their commands one after another.
     private RootCommand? _root;
+
+    // The words of line.
+    // Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
+    // through whole: set sun.scriptcontainer '[{"id":100421}]'. A doubled quote inside a quoted word is one
+    // quote of the word: set player.name 'it''s'.
+    public static string[] SplitWords(string line)
+    {
+        List<string> words = [];
+        StringBuilder? word = null;
+        char quote = default;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char letter = line[i];
+            bool endsWord = quote == default && char.IsWhiteSpace(letter);
+            if (endsWord && word is null)
+                continue;
+
+            if (letter == quote && i + 1 < line.Length && line[i + 1] == quote)
+            {
+                // The second quote of the pair is the letter, so the word goes on past it.
+                (word ??= new()).Append(letter);
+                i++;
+            }
+            else if (letter == quote)
+                quote = default;
+            else if (quote == default && letter is '"' or '\'')
+            {
+                // The quote starts the word, so a pair that holds nothing is an empty word.
+                quote = letter;
+                word ??= new();
+            }
+            else if (endsWord && word is not null)
+            {
+                words.Add(word.ToString());
+                word = null;
+            }
+            else
+                (word ??= new()).Append(letter);
+        }
+
+        if (word is not null)
+            words.Add(word.ToString());
+
+        return [.. words];
+    }
 
     // Adds the commands that gem gives, until the subscription is disposed when the gem ends.
     // The first command of a name keeps it, and another one is an error.
@@ -97,51 +142,6 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
         parsed.Invoke(new InvocationConfiguration { Output = output, Error = errors });
 
         return GetAnswer(output, errors);
-    }
-
-    // The words of line.
-    // Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
-    // through whole: set sun.scriptcontainer '[{"id":100421}]'. A doubled quote inside a quoted word is one
-    // quote of the word: set player.name 'it''s'.
-    internal static string[] SplitWords(string line)
-    {
-        List<string> words = [];
-        StringBuilder? word = null;
-        char quote = default;
-        for (int i = 0; i < line.Length; i++)
-        {
-            char letter = line[i];
-            bool endsWord = quote == default && char.IsWhiteSpace(letter);
-            if (endsWord && word is null)
-                continue;
-
-            if (letter == quote && i + 1 < line.Length && line[i + 1] == quote)
-            {
-                // The second quote of the pair is the letter, so the word goes on past it.
-                (word ??= new()).Append(letter);
-                i++;
-            }
-            else if (letter == quote)
-                quote = default;
-            else if (quote == default && letter is '"' or '\'')
-            {
-                // The quote starts the word, so a pair that holds nothing is an empty word.
-                quote = letter;
-                word ??= new();
-            }
-            else if (endsWord && word is not null)
-            {
-                words.Add(word.ToString());
-                word = null;
-            }
-            else
-                (word ??= new()).Append(letter);
-        }
-
-        if (word is not null)
-            words.Add(word.ToString());
-
-        return [.. words];
     }
 
     private static string JoinErrors(ParseResult parsed) =>

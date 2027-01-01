@@ -42,7 +42,7 @@ internal sealed class OwnerOutput : Disposable
     /// again. <paramref name="registerExit"/> has an action run as the process exits. An exit and a crash wait at most
     /// <paramref name="exitLimit"/> for an owner that does not read.
     /// </remarks>
-    internal OwnerOutput(
+    public OwnerOutput(
         AppOwner owner,
         Stream output,
         TextWriter errors,
@@ -202,14 +202,14 @@ internal sealed class OwnerOutput : Disposable
     // the right side of them.
     private abstract record Outgoing
     {
-        internal sealed record Message(byte[] Json) : Outgoing;
+        public sealed record Message(byte[] Json) : Outgoing;
 
-        internal sealed record Line(Log.Entry Entry) : Outgoing;
+        public sealed record Line(Log.Entry Entry) : Outgoing;
 
-        internal sealed record LogStart : Outgoing;
+        public sealed record LogStart : Outgoing;
 
-        internal sealed record LogEnd : Outgoing;
+        public sealed record LogEnd : Outgoing;
 
-        internal sealed record Mark(ManualResetEventSlim Written) : Outgoing;
+        public sealed record Mark(ManualResetEventSlim Written) : Outgoing;
     }
 }

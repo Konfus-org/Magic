@@ -81,7 +81,7 @@ internal sealed class Renderer
     // What each view holds of its view from above this frame, by its index.
     private readonly List<ViewState> _views = [];
 
-    internal Renderer(SkyOcclusionSettings settings, Assets assets)
+    public Renderer(SkyOcclusionSettings settings, Assets assets)
     {
         _settings = settings;
         _above = settings.HeightAbove;

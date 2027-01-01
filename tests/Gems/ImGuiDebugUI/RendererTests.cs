@@ -116,7 +116,7 @@ public sealed unsafe class RendererTests
         private readonly RenderTestRun _run = new(FakeEcs.Register);
         private readonly Renderer _renderer;
 
-        internal UIRun()
+        public UIRun()
         {
             Track(_run);
             App app = _run.Get<App>();
@@ -126,14 +126,14 @@ public sealed unsafe class RendererTests
             _renderer = new Renderer(_run.Assets, UI);
         }
 
-        internal ImGuiDebugUISettings Settings { get; } = new();
+        public ImGuiDebugUISettings Settings { get; } = new();
 
-        internal DebugUI UI { get; }
+        public DebugUI UI { get; }
 
-        internal FakeGraphicsApi Api => _run.Api;
+        public FakeGraphicsApi Api => _run.Api;
 
         // Has ImGui make a frame, and publishes it as the frame index.
-        internal void Publish(uint index)
+        public void Publish(uint index)
         {
             Frame frame = TestRun.CreateFrame(index: index);
             UI.BeginFrame(frame);
@@ -141,7 +141,7 @@ public sealed unsafe class RendererTests
             _renderer.Publish(frame);
         }
 
-        internal void Render()
+        public void Render()
         {
             RenderFrame frame = _run.BeginFrame();
             _renderer.RenderUI(frame, _run.Graph);
@@ -149,7 +149,7 @@ public sealed unsafe class RendererTests
         }
 
         // The pixels of the one texture that ImGui has.
-        internal byte[] ReadAtlas()
+        public byte[] ReadAtlas()
         {
             ImTextureData_t* atlas = UI.DrawData->Textures->Data[0];
 

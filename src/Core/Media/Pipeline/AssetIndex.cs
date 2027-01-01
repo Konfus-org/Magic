@@ -166,52 +166,9 @@ internal sealed record AssetIndex
         return slash < 0 ? string.Empty : path[..slash];
     }
 
-    // The id to give file, which has no .meta yet: one above the highest id of the asset
-    // directory that holds it, so that the ids of a project, of a gem and of Magic stay apart, and past each id that
-    // another asset directory of the run already holds.
-    // Only the files directly in that asset directory count, not the files of an asset directory in it, such as a
-    // gem's folder in a project's folder. In an asset directory with no assets, the ids start at 1. It fails for a
-    // file that no asset directory of the run holds. This is the one rule that gives a new id.
-    public Result<ulong> FindNextId(string file)
-    {
-        if (FindDirectory(file) is not { } directory)
-            return Result.Failure($"{file} is under no asset directory of this run.");
-
-        ulong id =
-            ById.Values.Where(indexed => FindDirectory(indexed.File) == directory)
-                .Select(indexed => indexed.Id)
-                .DefaultIfEmpty()
-                .Max() + 1;
-        while (ById.ContainsKey(id))
-        {
-            id++;
-        }
-
-        return Result.Success(id);
-    }
-
-    // The path that file has as an asset: the root of the asset directory that holds it, then its
-    // path in that directory, as Samples/Materials/Carpet.mat.
-    // For a file that no asset directory of the run holds, it is the name of the file.
-    public string GetAssetPath(string file) =>
-        FindDirectory(file) is { } directory ? directory.GetPath(file) : Path.GetFileName(file);
-
-    // What messages call asset id: its path, or its id when no file has it.
-    public string GetName(ulong id) => FindFile(id)?.Path ?? $"The asset {id}";
-
-    // The file of asset id, or for a generated asset what stands for it; null when no asset has
-    // the id.
-    public IndexedFile? FindFile(ulong id)
-    {
-        if (ById.TryGetValue(id, out IndexedFile? file))
-            return file;
-
-        return Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.File : null;
-    }
-
     // The asset the sidecar at sidecar makes file, at path:
     // its id, its type's name, and the rest of it, the import settings its importer reads.
-    internal static Result<IndexedFile> ReadSidecar(
+    public static Result<IndexedFile> ReadSidecar(
         IFileSystem files,
         JsonFormat json,
         string sidecar,
@@ -263,9 +220,52 @@ internal sealed record AssetIndex
             : Result.Failure(settings.Error);
     }
 
+    // The id to give file, which has no .meta yet: one above the highest id of the asset
+    // directory that holds it, so that the ids of a project, of a gem and of Magic stay apart, and past each id that
+    // another asset directory of the run already holds.
+    // Only the files directly in that asset directory count, not the files of an asset directory in it, such as a
+    // gem's folder in a project's folder. In an asset directory with no assets, the ids start at 1. It fails for a
+    // file that no asset directory of the run holds. This is the one rule that gives a new id.
+    public Result<ulong> FindNextId(string file)
+    {
+        if (FindDirectory(file) is not { } directory)
+            return Result.Failure($"{file} is under no asset directory of this run.");
+
+        ulong id =
+            ById.Values.Where(indexed => FindDirectory(indexed.File) == directory)
+                .Select(indexed => indexed.Id)
+                .DefaultIfEmpty()
+                .Max() + 1;
+        while (ById.ContainsKey(id))
+        {
+            id++;
+        }
+
+        return Result.Success(id);
+    }
+
+    // The path that file has as an asset: the root of the asset directory that holds it, then its
+    // path in that directory, as Samples/Materials/Carpet.mat.
+    // For a file that no asset directory of the run holds, it is the name of the file.
+    public string GetAssetPath(string file) =>
+        FindDirectory(file) is { } directory ? directory.GetPath(file) : Path.GetFileName(file);
+
+    // What messages call asset id: its path, or its id when no file has it.
+    public string GetName(ulong id) => FindFile(id)?.Path ?? $"The asset {id}";
+
+    // The file of asset id, or for a generated asset what stands for it; null when no asset has
+    // the id.
+    public IndexedFile? FindFile(ulong id)
+    {
+        if (ById.TryGetValue(id, out IndexedFile? file))
+            return file;
+
+        return Generated.TryGetValue(id, out GeneratedAsset? generated) ? generated.File : null;
+    }
+
     // The asset directory that holds file, or null when none does. The longest one wins, because the directory of a
     // gem can be in the directory of a project.
-    internal AssetDirectory? FindDirectory(string file) =>
+    public AssetDirectory? FindDirectory(string file) =>
         Directories.Where(directory => directory.HasFile(file)).MaxBy(directory => directory.Folder.Length);
 
     // Keeps file, of directory, as the default of its type when its path under the root names it so.

@@ -49,13 +49,13 @@ internal sealed class Renderer
     /// It is <c>MAX_CASCADES_PER_LIGHT</c> of Bevy v0.20.1 (https://github.com/bevyengine/bevy). More cascades keep
     /// more texels near the camera.
     /// </remarks>
-    internal const int CascadeCount = 4;
+    public const int CascadeCount = 4;
 
     /// <summary>
     /// The debug view of the sun's cascades, which the surfaces step draws over the base color that the shading draws
     /// for it.
     /// </summary>
-    internal static readonly DebugView CascadesView = new SurfaceDebugView(
+    public static readonly DebugView CascadesView = new SurfaceDebugView(
         "CascadedShadows",
         "Cascades",
         "The sun's cascade that shadows each surface, a hue for each, as Bevy's cascade view.",
@@ -147,7 +147,7 @@ internal sealed class Renderer
     // The cascades that each view fitted in this frame, by its index; none for a view with no shadow of the sun.
     private readonly Dictionary<int, FittedCascades> _fitted = [];
 
-    internal Renderer(CascadedShadowsSettings settings, Assets assets)
+    public Renderer(CascadedShadowsSettings settings, Assets assets)
     {
         _settings = settings;
         _casterDepth = new CasterDepth(assets);

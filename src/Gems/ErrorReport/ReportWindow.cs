@@ -81,7 +81,7 @@ internal sealed class ReportWindow(
     /// <summary>
     /// Opens the window on the key, draws it while it asks, and shows the notice while the capture runs.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (_step == Step.Closed && ui is { IsEnabled: true } && input is not null && input[settings.Key].WasPressed)
             OpenAsync(null).FireAndForget(log);
@@ -106,7 +106,7 @@ internal sealed class ReportWindow(
     /// <summary>
     /// <c>report</c>, which starts a report with the summary that the line gives.
     /// </summary>
-    internal Command CreateCommand()
+    public Command CreateCommand()
     {
         Parameter<string[]> summary = new(
             "summary",

@@ -32,7 +32,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
     private readonly SlangWorkers _workers;
 
-    internal ShaderCompiler(
+    public ShaderCompiler(
         App app,
         Assets assets,
         AssetCache assetCache,

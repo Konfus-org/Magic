@@ -132,7 +132,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
     protected abstract void ForgetMade();
 
     // The side of a form that takes or makes nothing.
-    internal readonly record struct None;
+    public readonly record struct None;
 }
 
 // A RenderFeature that makes a TOutput for the steps after it.

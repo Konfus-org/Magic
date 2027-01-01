@@ -29,7 +29,7 @@ namespace Magic.TemporalAntiAliasing;
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(Assets assets)
 {
     // Bevy's MipBias default, which a camera with temporal anti-aliasing requires.
     private const float MipBias = -1;
@@ -39,9 +39,7 @@ internal sealed class Renderer
     // wider by the upscaling, as Filament does, so above this the box rejects no old history and the picture ghosts.
     private const float MaxUpscaling = 2;
 
-    private readonly ShaderEntry _resolve;
-
-    internal Renderer(Assets assets) => _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
+    private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
 
     /// <summary>
     /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.

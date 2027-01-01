@@ -44,7 +44,7 @@ internal sealed class StartedGems : IDisposable
 
     // The run makes Core first, then the gems in the order of the project, then the CLI and the renderer. A part that
     // another part takes is made before it.
-    internal StartedGems(
+    public StartedGems(
         GemRegistry registry,
         LoadedGem core,
         IReadOnlyList<LoadedGem> gems,
@@ -121,9 +121,9 @@ internal sealed class StartedGems : IDisposable
     }
 
     // Each gem that the run started, in the order that the gems were made.
-    internal IReadOnlyList<LoadedGem> Started => _started;
+    public IReadOnlyList<LoadedGem> Started => _started;
 
-    internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; }
+    public ImmutableArray<IHookIntoWorldSave> SaveHooks { get; }
 
     public void Dispose() => _registry.Dispose();
 

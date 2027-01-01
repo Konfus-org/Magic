@@ -40,7 +40,7 @@ internal sealed class MetricsSampler : Disposable
     // Stops the log that runs, null when none does.
     private CancellationTokenSource? _stop;
 
-    internal MetricsSampler(Metrics metrics, TimeProvider time, Log log)
+    public MetricsSampler(Metrics metrics, TimeProvider time, Log log)
     {
         _metrics = metrics;
         _time = time;

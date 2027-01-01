@@ -47,7 +47,7 @@ internal sealed class DebugLines(
     /// show over each line that Core and the gems report in that frame. While the debug UI is hidden, the key does
     /// nothing and the meters are not read.
     /// </remarks>
-    internal void Report()
+    public void Report()
     {
         if (ui.IsEnabled && input[settings.FrameRateKey].WasPressed)
             settings.IsFrameRateShown = !settings.IsFrameRateShown;

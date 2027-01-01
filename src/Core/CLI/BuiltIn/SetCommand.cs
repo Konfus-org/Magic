@@ -45,7 +45,7 @@ internal sealed class SetCommand(
         }
     }
 
-    internal Command CreateCommand()
+    public Command CreateCommand()
     {
         Parameter<string> what = new(
             "setting",

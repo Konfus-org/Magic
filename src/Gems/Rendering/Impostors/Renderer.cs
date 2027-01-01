@@ -34,7 +34,7 @@ namespace Magic.Impostors;
 /// instance, so the impostor of a mesh that two materials draw shows that one material.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(ImpostorsSettings settings, Assets assets)
 {
     // The views across the grid. impostor_baker.gd's default frames_root_number is 16. The camera reads one view, and
     // a light's map the view nearest the light, so 8 views give each view twice the texels in the same atlas.
@@ -51,25 +51,50 @@ internal sealed class Renderer
     // The texels along each side of an atlas.
     private const int AtlasTexels = Frames * FrameTexels;
 
-    private readonly ImpostorsSettings _settings;
+    private readonly ImpostorsSettings _settings = settings;
 
-    private readonly ShaderEntry _bakeVertex;
+    private readonly ShaderEntry _bakeVertex = ShaderEntry.Create(
+        assets,
+        "Impostors/Bake",
+        "BakeImpostorVertex",
+        ShaderStage.Vertex
+    );
 
-    private readonly ShaderEntry _bakePixel;
+    private readonly ShaderEntry _bakePixel = ShaderEntry.Create(
+        assets,
+        "Impostors/Bake",
+        "BakeImpostorPixel",
+        ShaderStage.Pixel
+    );
 
-    private readonly ShaderEntry _drawVertex;
+    private readonly ShaderEntry _drawVertex = ShaderEntry.Create(
+        assets,
+        "Impostors/Draw",
+        "DrawImpostorVertex",
+        ShaderStage.Vertex
+    );
 
-    private readonly ShaderEntry _prepassPixel;
+    private readonly ShaderEntry _prepassPixel = ShaderEntry.Create(
+        assets,
+        "Impostors/Draw",
+        "DrawImpostorPrepassPixel",
+        ShaderStage.Pixel
+    );
 
-    private readonly ShaderEntry _depthPixel;
+    private readonly ShaderEntry _depthPixel = ShaderEntry.Create(
+        assets,
+        "Impostors/Draw",
+        "DrawImpostorDepthPixel",
+        ShaderStage.Pixel
+    );
 
-    private readonly ShaderEntry _encodeBc3;
+    private readonly ShaderEntry _encodeBc3 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc3");
 
-    private readonly ShaderEntry _encodeBc4;
+    private readonly ShaderEntry _encodeBc4 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc4");
 
-    private readonly ShaderEntry _encodeBc5;
+    private readonly ShaderEntry _encodeBc5 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc5");
 
-    private readonly ShaderEntry _mip;
+    private readonly ShaderEntry _mip = ShaderEntry.Create(assets, "Impostors/Mips", "DownsampleImpostorAtlases");
 
     // The impostor row of each mesh, by the index of the mesh.
     private readonly List<GpuImpostor> _rows = [];
@@ -86,20 +111,6 @@ internal sealed class Renderer
     // Counts the changes of _rows: a bake ended, a mesh came or left, or atlases were lost. The buffers
     // of the rows are made from it, so a change sends the rows again.
     private int _rowsVersion;
-
-    internal Renderer(ImpostorsSettings settings, Assets assets)
-    {
-        _settings = settings;
-        _bakeVertex = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorVertex", ShaderStage.Vertex);
-        _bakePixel = ShaderEntry.Create(assets, "Impostors/Bake", "BakeImpostorPixel", ShaderStage.Pixel);
-        _drawVertex = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorVertex", ShaderStage.Vertex);
-        _prepassPixel = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorPrepassPixel", ShaderStage.Pixel);
-        _depthPixel = ShaderEntry.Create(assets, "Impostors/Draw", "DrawImpostorDepthPixel", ShaderStage.Pixel);
-        _encodeBc3 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc3");
-        _encodeBc4 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc4");
-        _encodeBc5 = ShaderEntry.Create(assets, "Impostors/Compress", "EncodeBc5");
-        _mip = ShaderEntry.Create(assets, "Impostors/Mips", "DownsampleImpostorAtlases");
-    }
 
     /// <summary>
     /// Bakes the atlases of one mesh that needs them, and gives the table and the draw shaders.

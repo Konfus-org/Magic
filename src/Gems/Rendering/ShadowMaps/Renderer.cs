@@ -36,15 +36,19 @@ namespace Magic.ShadowMaps;
 /// clamp in each sample. The heap makes the id of a texture as cheap to pass as a tile's place. Render thread.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
 {
-    private readonly ShadowMapsSettings _settings;
+    private readonly ShadowMapsSettings _settings = settings;
 
-    private readonly LightShadowSettings _limits;
+    private readonly LightShadowSettings _limits = limits;
 
-    private readonly CasterDepth _casterDepth;
+    private readonly CasterDepth _casterDepth = new(assets);
 
-    private readonly ShaderEntry _surfaceShadows;
+    private readonly ShaderEntry _surfaceShadows = ShaderEntry.Create(
+        assets,
+        "ShadowMaps/SurfaceShadows",
+        "WriteSurfaceShadows"
+    );
 
     // The indices of the lights that cast a shadow, kept so that a frame makes no new list.
     private readonly List<uint> _shadowed = [];
@@ -60,14 +64,6 @@ internal sealed class Renderer
     private readonly List<ResourceHandle<GpuBuffer>> _viewRows = [];
 
     private readonly List<ResourceHandle<GpuBuffer>> _drawConstants = [];
-
-    internal Renderer(ShadowMapsSettings settings, LightShadowSettings limits, Assets assets)
-    {
-        _settings = settings;
-        _limits = limits;
-        _casterDepth = new CasterDepth(assets);
-        _surfaceShadows = ShaderEntry.Create(assets, "ShadowMaps/SurfaceShadows", "WriteSurfaceShadows");
-    }
 
     /// <summary>
     /// The views step: the views of the lights that cast shadows, as Bevy's <c>prepare_lights</c> makes them.

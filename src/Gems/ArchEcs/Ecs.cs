@@ -45,7 +45,7 @@ internal sealed class Ecs : Disposable, IEcs
     // The version a write stamps its chunk with, moved on by each read query so what is written after one is newer.
     private long _version = 1;
 
-    internal Ecs(Threads threads, ComponentTypes componentTypes)
+    public Ecs(Threads threads, ComponentTypes componentTypes)
     {
         // An entity becomes Arch's and back by reinterpreting its bits, so an Arch that laid its own out differently
         // would scramble every handle.
@@ -494,9 +494,9 @@ internal sealed class Ecs : Disposable, IEcs
     // The query over every entity, described once, and how a chunk is cut down to its entities.
     private static class All
     {
-        internal static readonly QueryDescription Description = new();
+        public static readonly QueryDescription Description = new();
 
-        internal static EcsChunk Cut(Chunk chunk) => new(GetEntities(chunk));
+        public static EcsChunk Cut(Chunk chunk) => new(GetEntities(chunk));
     }
 
     // The query over the entities with a T1, described once, and how a chunk is cut down to
@@ -504,12 +504,12 @@ internal sealed class Ecs : Disposable, IEcs
     private static class All<T1>
         where T1 : unmanaged, IComponent
     {
-        internal static readonly QueryDescription Description = new QueryDescription().WithAll<T1>();
+        public static readonly QueryDescription Description = new QueryDescription().WithAll<T1>();
 
-        internal static EcsChunk<T1> Cut(Chunk chunk, long written) =>
+        public static EcsChunk<T1> Cut(Chunk chunk, long written) =>
             new(GetEntities(chunk), GetColumn<T1>(chunk), written);
 
-        internal static EcsMutableChunk<T1> CutMutable(Chunk chunk) => new(GetEntities(chunk), GetColumn<T1>(chunk));
+        public static EcsMutableChunk<T1> CutMutable(Chunk chunk) => new(GetEntities(chunk), GetColumn<T1>(chunk));
     }
 
     // All<T1> with both components.
@@ -517,12 +517,12 @@ internal sealed class Ecs : Disposable, IEcs
         where T1 : unmanaged, IComponent
         where T2 : unmanaged, IComponent
     {
-        internal static readonly QueryDescription Description = new QueryDescription().WithAll<T1, T2>();
+        public static readonly QueryDescription Description = new QueryDescription().WithAll<T1, T2>();
 
-        internal static EcsChunk<T1, T2> Cut(Chunk chunk, long written) =>
+        public static EcsChunk<T1, T2> Cut(Chunk chunk, long written) =>
             new(GetEntities(chunk), GetColumn<T1>(chunk), GetColumn<T2>(chunk), written);
 
-        internal static EcsMutableChunk<T1, T2> CutMutable(Chunk chunk) =>
+        public static EcsMutableChunk<T1, T2> CutMutable(Chunk chunk) =>
             new(GetEntities(chunk), GetColumn<T1>(chunk), GetColumn<T2>(chunk));
     }
 

@@ -63,7 +63,7 @@ internal sealed class Window : IWindow
     /// <remarks>
     /// <paramref name="wait"/> holds the game thread back for a time, for the frame cap.
     /// </remarks>
-    internal Window(
+    public Window(
         SdlWindow? sdl,
         WindowHandoff handoff,
         WindowSettings settings,
@@ -146,7 +146,7 @@ internal sealed class Window : IWindow
     /// <remarks>
     /// Call it only on the game thread.
     /// </remarks>
-    internal void Update(in Frame frame)
+    public void Update(in Frame frame)
     {
         // The icon file or its image changed: the window shows the icon again as the files are now.
         foreach (AssetChanged changed in frame.Events.Get<AssetChanged>())

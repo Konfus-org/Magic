@@ -95,10 +95,22 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Whether the last frame left passes out because a shader or a pipeline of them was built for the first time.
     // Such a frame does not show the world as it is. Any thread.
-    internal bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
+    public bool IsBuildingShaders => Volatile.Read(ref _isBuildingShaders);
 
     // The count of the frames presented, which names the frame that records now.
-    internal ulong Frame { get; private set; }
+    public ulong Frame { get; private set; }
+
+    // Gives what an ask made, or tells the frame why its step lacks it.
+    public static T Take<T>(in RenderFrame frame, Result<T> created)
+        where T : struct
+    {
+        if (created.Ok)
+            return created.Value;
+
+        frame.FailAsk(created.Error);
+
+        return default;
+    }
 
     public TextureDescription GetDescription(GpuTexture texture) => api.GetDescription(texture);
 
@@ -217,22 +229,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             metrics.GpuPoolUsages.Record(usedBytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, name));
     }
 
-    // Gives what an ask made, or tells the frame why its step lacks it.
-    internal static T Take<T>(in RenderFrame frame, Result<T> created)
-        where T : struct
-    {
-        if (created.Ok)
-            return created.Value;
-
-        frame.FailAsk(created.Error);
-
-        return default;
-    }
-
     // Builds again each shader that is built from the asset with id, as its file changed.
     // What is on the GPU stays in use until the new one is ready. Then what the passes drew before is forgotten, as
     // Flush() does, because the old shader drew it.
-    internal void Reload(ulong id)
+    public void Reload(ulong id)
     {
         api.Reload(id);
         foreach (ShaderEntry shader in _askedShaders)
@@ -245,7 +245,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Makes a texture that the caller owns: no ask keeps it, and it stays until the caller gives it to
     // Destroy(GpuTexture).
-    internal Result<GpuTexture> Create(TextureDescription description)
+    public Result<GpuTexture> Create(TextureDescription description)
     {
         Result<GpuTexture> created = api.CreateTexture(description);
         if (created.Ok)
@@ -255,19 +255,19 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // Destroys texture, after the frames in flight are done with it.
-    internal void Destroy(GpuTexture texture)
+    public void Destroy(GpuTexture texture)
     {
         api.Destroy(texture);
         _madeTextures.Remove(texture.Id);
         _textureFills.Remove(texture.Id);
     }
 
-    internal Result<GpuTexture> TryGetTransientTexture(in TextureDescription description, int view) =>
+    public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description, int view) =>
         api.TryGetTransientTexture(description with { Handle = description.Handle.ForView(view) });
 
     // The texture of this frame under the name: the one that a history keeps for the next frame, when a step asked
     // for the previous of the name, else a transient texture.
-    internal Result<GpuTexture> TryGetFrameTexture(in TextureDescription description, int? view)
+    public Result<GpuTexture> TryGetFrameTexture(in TextureDescription description, int? view)
     {
         ResourceHandle<GpuTexture> handle = description.Handle.ForView(view ?? 0);
         if (!_histories.ContainsKey(handle))
@@ -280,7 +280,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // The texture under the name, which stays, and whether it lacks what a step makes from madeFrom: it is new, no
     // pass that ran wrote it since madeFrom changed, or a flush came after the write.
-    internal Result<Kept<GpuTexture>> TryGetKept<TFrom>(in TextureDescription description, int? view, in TFrom madeFrom)
+    public Result<Kept<GpuTexture>> TryGetKept<TFrom>(in TextureDescription description, int? view, in TFrom madeFrom)
         where TFrom : struct, IEquatable<TFrom>
     {
         TextureDescription ofView = description with { Handle = description.Handle.ForView(view ?? 0) };
@@ -300,7 +300,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // The buffer under the name, which stays, and whether it lacks what a step makes from madeFrom, as for a texture.
-    internal Result<Kept<GpuBuffer>> TryGetKept<TFrom>(in BufferDescription description, int? view, in TFrom madeFrom)
+    public Result<Kept<GpuBuffer>> TryGetKept<TFrom>(in BufferDescription description, int? view, in TFrom madeFrom)
         where TFrom : struct, IEquatable<TFrom>
     {
         Result<GpuBuffer> buffer = TryGetBuffer(description, view ?? 0);
@@ -315,7 +315,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // What the frame before wrote under the name, or none. The first ask makes the history, so the texture of a frame
     // is kept from that ask on.
-    internal Result<GpuTexture> TryGetPrevious(in TextureDescription description, int? view)
+    public Result<GpuTexture> TryGetPrevious(in TextureDescription description, int? view)
     {
         Result<History> history = TryGetHistory(
             description with
@@ -335,7 +335,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // The ask that tells no frame, for what has no step: the image table of the render graph and the failure banner.
-    internal Result<GpuBuffer> TryGetBuffer(in BufferDescription asked, int view = 0)
+    public Result<GpuBuffer> TryGetBuffer(in BufferDescription asked, int view = 0)
     {
         BufferDescription description = asked with { Handle = asked.Handle.ForView(view) };
         ref Named<BufferDescription, GpuBuffer> old = ref CollectionsMarshal.GetValueRefOrNullRef(
@@ -358,7 +358,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         );
     }
 
-    internal Result<GpuSampler> TryGetSampler(in SamplerDescription description)
+    public Result<GpuSampler> TryGetSampler(in SamplerDescription description)
     {
         threads.ThrowIfNotOn(EngineThread.Render);
         if (_samplers.TryGetValue(description, out GpuSampler kept))
@@ -373,25 +373,25 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return created;
     }
 
-    internal bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
+    public bool IsLeftOut(in GpuPass pass) => api.IsLeftOut(pass);
 
     // Gets room in the frame's staging ring for bytes that go into the buffer. The caller records the copy, or tells the
     // failure when there is no room.
-    internal GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
+    public GpuUpload Stage(GpuBuffer to, int bytes) => Stage(_madeBuffers, to.Id, bytes);
 
     // Asks the next frame of the world to forget what the passes of the frames before drew, and to unload each
     // asset that the last frame did not ask for.
     // Any thread.
-    internal void Unload() => Volatile.Write(ref _isUnloadAsked, true);
+    public void Unload() => Volatile.Write(ref _isUnloadAsked, true);
 
     // Whether an unload was asked for since the last call.
     // Render thread.
-    internal bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
+    public bool TakeUnloadAsk() => Interlocked.Exchange(ref _isUnloadAsked, false);
 
     // Describes what Core keeps on the GPU: the count of the named resources, the histories and the kept resources.
     // Any thread. It reads on the render thread, which alone changes the resources, and ends on the game thread. When
     // the run ends, these threads do not run what waits for them, so the caller gives its wait an end.
-    internal async Task<JsonObject> DescribeAsync()
+    public async Task<JsonObject> DescribeAsync()
     {
         await threads.Enter(EngineThread.Render);
         JsonObject answer = Describe();
@@ -403,7 +403,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
     // texture gives none until a frame writes it again.
     // Render thread. It holds for the asks that come after it in the frame that records.
-    internal void Flush()
+    public void Flush()
     {
         _flushFrame = Frame;
         metrics.GpuFlushes.Add(1);
@@ -412,7 +412,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Forgets what the passes of the frames before drew for the view view, as Flush()
     // does for all of them, because its index is another camera's from this frame on.
     // What the views share stays.
-    internal void Flush(int view)
+    public void Flush(int view)
     {
         threads.ThrowIfNotOn(EngineThread.Render);
         if (_viewFlushFrames.Length <= view)
@@ -421,7 +421,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _viewFlushFrames[view] = Frame;
     }
 
-    internal void Present(in GpuCommands commands)
+    public void Present(in GpuCommands commands)
     {
         int passes = commands.Passes.Length;
         if (_leftOut.Length < passes)
@@ -443,7 +443,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Do not call it for a frame that left out a step that threw. That step runs again after its pause, and so does
     // each step that takes what it makes. What they keep across frames, such as the pools of the world, must then
     // hold what they sent.
-    internal void DestroyUnused()
+    public void DestroyUnused()
     {
         DestroyUnused(_textures, static (resources, texture) => resources.Destroy(texture));
         DestroyUnused(_buffers, static (resources, buffer) => resources.Destroy(buffer));
@@ -457,7 +457,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
-    internal bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
+    public bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
 
     // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
     // for each history, whether the last frame wrote it, so that the next frame can read it, and for each kept

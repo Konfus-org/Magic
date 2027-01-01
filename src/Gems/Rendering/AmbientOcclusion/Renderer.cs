@@ -29,7 +29,7 @@ namespace Magic.AmbientOcclusion;
 /// result does not need a temporal gem.
 /// </para>
 /// </remarks>
-internal sealed class Renderer
+internal sealed class Renderer(AmbientOcclusionSettings settings, Assets assets)
 {
     // The levels of the depth that the generation reads.
     private const int DepthMipLevels = 4;
@@ -43,27 +43,25 @@ internal sealed class Renderer
     // blurPassCount: how many times the one dispatch of the blur blurs, as EdgeSensitiveBlur2.
     private const int BlurPassCount = 2;
 
-    private readonly AmbientOcclusionSettings _settings;
+    private readonly AmbientOcclusionSettings _settings = settings;
 
-    private readonly ShaderEntry _prepareDepths;
+    private readonly ShaderEntry _prepareDepths = ShaderEntry.Create(
+        assets,
+        "AmbientOcclusion/CACAO",
+        "PrepareDownsampledDepthsAndMips"
+    );
 
-    private readonly ShaderEntry _generate;
+    private readonly ShaderEntry _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
 
-    private readonly ShaderEntry _blur;
+    private readonly ShaderEntry _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
 
-    private readonly ShaderEntry _apply;
+    private readonly ShaderEntry _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
 
-    private readonly ShaderEntry _surfaceOcclusion;
-
-    internal Renderer(AmbientOcclusionSettings settings, Assets assets)
-    {
-        _settings = settings;
-        _prepareDepths = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "PrepareDownsampledDepthsAndMips");
-        _generate = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "GenerateQ2");
-        _blur = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "EdgeSensitiveBlur2");
-        _apply = ShaderEntry.Create(assets, "AmbientOcclusion/CACAO", "Apply");
-        _surfaceOcclusion = ShaderEntry.Create(assets, "AmbientOcclusion/SurfaceOcclusion", "WriteSurfaceOcclusion");
-    }
+    private readonly ShaderEntry _surfaceOcclusion = ShaderEntry.Create(
+        assets,
+        "AmbientOcclusion/SurfaceOcclusion",
+        "WriteSurfaceOcclusion"
+    );
 
     /// <summary>
     /// Records the view's ambient occlusion.

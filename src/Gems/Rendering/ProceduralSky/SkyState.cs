@@ -19,11 +19,9 @@ internal readonly record struct SunLight(Vector3 DirectionToLight, Vector3 Illum
 /// <remarks>
 /// Game thread.
 /// </remarks>
-internal sealed class SkyState
+internal sealed class SkyState(IEcs ecs)
 {
-    private readonly IEcs _ecs;
-
-    internal SkyState(IEcs ecs) => _ecs = ecs;
+    private readonly IEcs _ecs = ecs;
 
     /// <summary>
     /// The directional light that lights the world, as Core's world step picks it.
