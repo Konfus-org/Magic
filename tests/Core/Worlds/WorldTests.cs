@@ -1143,7 +1143,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal([typeof(Transform)], Assert.Single(kept.Last.Changes.Changed).Value.Set.Keys);
+        Assert.Equal([typeof(Transform)], Assert.Single(kept.Last.Changes.Changed).Value.Set.Types);
     }
 
     [Fact]
@@ -1202,7 +1202,7 @@ public sealed class WorldTests
 
         run.SaveWorld();
 
-        Assert.Equal(new Camera(), Assert.Single(kept.Last.Changes.Made)[typeof(Camera)]);
+        Assert.Equal([new Camera()], Assert.Single(kept.Last.Changes.Made).All);
     }
 
     [Fact]

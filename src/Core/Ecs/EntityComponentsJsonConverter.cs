@@ -3,40 +3,32 @@ using System.Text.Json.Serialization;
 
 namespace Magic.Ecs;
 
-// Reads and writes the components of one entity, held by their types, as JSON: a list of the components. The JSON is [
+// Reads and writes the components of one entity as JSON: a list of the components. The JSON is [
 // { "id": 7018, "values": {} } ], each component as ComponentJsonConverter writes it. So the JSON names no struct, and
 // it outlives a new name of one. A component that does not fit fails the read.
-internal sealed class ComponentsByTypeJsonConverter : JsonConverter<IReadOnlyDictionary<Type, IComponent>>
+internal sealed class EntityComponentsJsonConverter : JsonConverter<EntityComponents>
 {
-    public override IReadOnlyDictionary<Type, IComponent> Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options
-    )
+    public override EntityComponents Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
             throw new JsonException("The components of an entity are a list.");
 
-        Dictionary<Type, IComponent> components = [];
+        List<IComponent> components = [];
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             IComponent component =
                 JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<IComponent>())
                 ?? throw new JsonException("A component is null.");
-            components[component.GetType()] = component;
+            components.Add(component);
         }
 
-        return components;
+        return new EntityComponents(components);
     }
 
-    public override void Write(
-        Utf8JsonWriter writer,
-        IReadOnlyDictionary<Type, IComponent> value,
-        JsonSerializerOptions options
-    )
+    public override void Write(Utf8JsonWriter writer, EntityComponents value, JsonSerializerOptions options)
     {
         writer.WriteStartArray();
-        foreach (IComponent component in value.Values)
+        foreach (IComponent component in value.All)
         {
             JsonSerializer.Serialize(writer, component, options.GetTypeInfo<IComponent>());
         }

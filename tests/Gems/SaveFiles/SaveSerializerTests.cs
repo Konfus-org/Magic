@@ -55,14 +55,11 @@ public sealed class SaveSerializerTests
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         Transform lamp = new() { Position = new Vector3(1, 2, 3) };
-        byte[] bytes = Write(
-            serializer,
-            Create([], isPaused: false, new Dictionary<Type, IComponent> { [typeof(Transform)] = lamp })
-        );
+        byte[] bytes = Write(serializer, Create([], isPaused: false, new EntityComponents([lamp])));
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(lamp, read.Value?.Changes.Made.Single()[typeof(Transform)]);
+        Assert.Equal([lamp], read.Value?.Changes.Made.Single().All ?? []);
     }
 
     [Fact]
@@ -122,7 +119,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(new PointLight { Range = 3 }, read.Value?.Changes.Made.Single()[typeof(PointLight)]);
+        Assert.Equal([new PointLight { Range = 3 }], read.Value?.Changes.Made.Single().All ?? []);
     }
 
     [Theory]
@@ -137,7 +134,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([typeof(Tags)], read.Value?.Changes.Made.Single().Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Made.Single().Types ?? []);
     }
 
     [Theory]
@@ -154,7 +151,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal(new PointLight { Range = 7 }, read.Value?.Changes.Made.Last()[typeof(PointLight)]);
+        Assert.Equal([new PointLight { Range = 7 }], read.Value?.Changes.Made.Last().All ?? []);
     }
 
     [Theory]
@@ -188,7 +185,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([typeof(Tags)], read.Value?.Changes.Changed["Lamp"].Set.Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Changed["Lamp"].Set.Types ?? []);
     }
 
     [Fact]
@@ -200,7 +197,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Equal([typeof(Tags)], read.Value?.Changes.Added["Lamp"].Keys ?? []);
+        Assert.Equal([typeof(Tags)], read.Value?.Changes.Added["Lamp"].Types ?? []);
     }
 
     private static string CreateMisfit(string type, string values) =>
@@ -231,13 +228,13 @@ public sealed class SaveSerializerTests
     private static SaveData Create(
         ImmutableArray<AssetHandle<Domain>> domains,
         bool isPaused = false,
-        params ImmutableArray<IReadOnlyDictionary<Type, IComponent>> made
+        params ImmutableArray<EntityComponents> made
     ) =>
         new(
             domains,
             new WorldChanges(
                 new Dictionary<string, EntityChange>(),
-                new Dictionary<string, IReadOnlyDictionary<Type, IComponent>>(),
+                new Dictionary<string, EntityComponents>(),
                 [],
                 made,
                 isPaused,

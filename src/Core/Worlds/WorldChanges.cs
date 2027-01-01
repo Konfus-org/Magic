@@ -18,7 +18,7 @@ namespace Magic.Worlds;
 /// </summary>
 /// <param name="Set">The components that the entity gained or changed, by type.</param>
 /// <param name="Removed">The types of the components that the entity lost.</param>
-public sealed record EntityChange(IReadOnlyDictionary<Type, IComponent> Set, ImmutableArray<Type> Removed);
+public sealed record EntityChange(EntityComponents Set, ImmutableArray<Type> Removed);
 
 /// <summary>
 /// How a world differs from the entities that the files of its domains and its spawned prefabs make, in memory: no JSON
@@ -37,23 +37,21 @@ public sealed record EntityChange(IReadOnlyDictionary<Type, IComponent> Set, Imm
 /// <param name="TimeScale">How fast the world runs.</param>
 public sealed record WorldChanges(
     IReadOnlyDictionary<string, EntityChange> Changed,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> Added,
+    IReadOnlyDictionary<string, EntityComponents> Added,
     ImmutableArray<string> Gone,
-    ImmutableArray<IReadOnlyDictionary<Type, IComponent>> Made,
+    ImmutableArray<EntityComponents> Made,
     bool IsPaused,
     float TimeScale
 )
 {
-    private static readonly IReadOnlyDictionary<Type, IComponent> _noComponents = new Dictionary<Type, IComponent>();
-
     // How the placed entities now differ from was, by key, with nothing made, no pause and a time scale of 1. Call it
     // from any thread. It compares the entities in parallel.
     internal static WorldChanges Compare(
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> was,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> now
+        IReadOnlyDictionary<string, EntityComponents> was,
+        IReadOnlyDictionary<string, EntityComponents> now
     )
     {
-        KeyValuePair<string, IReadOnlyDictionary<Type, IComponent>>[] entities = [.. now];
+        KeyValuePair<string, EntityComponents>[] entities = [.. now];
         EntityChange?[] changes = new EntityChange?[entities.Length];
         // The partitioner takes no empty range.
         if (entities.Length > 0)
@@ -64,7 +62,7 @@ public sealed record WorldChanges(
                 {
                     for (int i = range.Item1; i < range.Item2; i++)
                     {
-                        if (was.TryGetValue(entities[i].Key, out IReadOnlyDictionary<Type, IComponent>? before))
+                        if (was.TryGetValue(entities[i].Key, out EntityComponents? before))
                             changes[i] = Compare(before, entities[i].Value);
                     }
                 }
@@ -72,7 +70,7 @@ public sealed record WorldChanges(
         }
 
         Dictionary<string, EntityChange> changed = [];
-        Dictionary<string, IReadOnlyDictionary<Type, IComponent>> added = [];
+        Dictionary<string, EntityComponents> added = [];
         for (int i = 0; i < entities.Length; i++)
         {
             if (changes[i] is { } change)
@@ -91,18 +89,14 @@ public sealed record WorldChanges(
         return new WorldChanges(changed, added, gone.ToImmutable(), [], IsPaused: false, TimeScale: 1);
     }
 
-    // The components of one entity by their types, as these changes hold and compare them.
-    internal static Dictionary<Type, IComponent> ToByType(IEnumerable<IComponent> components) =>
-        components.ToDictionary(static component => component.GetType());
-
     // These changes to was, for files that now make files: each changed component takes from the files each field that
     // still holds what it had in was. A component that the files no longer make goes, also when it changed. The scripts
     // of an entity take the values of the files in the same way, value by value. The fields are the members of the JSON
     // type of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole.
     // It writes to the components of these changes.
     internal WorldChanges TakeFrom(
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> was,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> files,
+        IReadOnlyDictionary<string, EntityComponents> was,
+        IReadOnlyDictionary<string, EntityComponents> files,
         JsonFormat json,
         ScriptValueSets sets
     )
@@ -110,24 +104,26 @@ public sealed record WorldChanges(
         Dictionary<string, EntityChange> changed = [];
         foreach ((string key, EntityChange change) in Changed)
         {
-            if (!files.TryGetValue(key, out IReadOnlyDictionary<Type, IComponent>? file))
+            if (!files.TryGetValue(key, out EntityComponents? file))
                 continue;
 
-            Dictionary<Type, IComponent> set = [];
-            foreach ((Type type, IComponent component) in change.Set)
+            List<IComponent> set = [];
+            foreach (IComponent component in change.Set.All)
             {
                 // The game gave the entity this component, so the files have no say in it.
-                if (!was[key].TryGetValue(type, out IComponent? before))
-                    set[type] = component;
-                else if (file.TryGetValue(type, out IComponent? now))
+                if (!was[key].TryGet(component.GetType(), out IComponent? before))
+                    set.Add(component);
+                else if (file.TryGet(component.GetType(), out IComponent? now))
                 {
-                    set[type] = component is ScriptContainer scripts
-                        ? TakeScripts(in scripts, (ScriptContainer)before, (ScriptContainer)now, sets)
-                        : TakeFields(component, before, now, json);
+                    set.Add(
+                        component is ScriptContainer scripts
+                            ? TakeScripts(in scripts, (ScriptContainer)before, (ScriptContainer)now, sets)
+                            : TakeFields(component, before, now, json)
+                    );
                 }
             }
 
-            changed[key] = change with { Set = set };
+            changed[key] = change with { Set = new EntityComponents(set) };
         }
 
         return this with
@@ -139,54 +135,49 @@ public sealed record WorldChanges(
     // The entities that the placed entities make with these changes made on them: the placed first, then the added,
     // then the made. A change to an entity that placed does not hold, because its files no longer make it, is skipped.
     // Safe from any thread.
-    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(
-        IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> placed
-    )
+    internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(IReadOnlyDictionary<string, EntityComponents> placed)
     {
         HashSet<string> gone = [.. Gone];
         ImmutableArray<ImmutableArray<IComponent>>.Builder entities = ImmutableArray.CreateBuilder<
             ImmutableArray<IComponent>
         >();
-        foreach ((string key, IReadOnlyDictionary<Type, IComponent> components) in placed)
+        foreach ((string key, EntityComponents components) in placed)
         {
             if (gone.Contains(key))
                 continue;
 
             entities.Add(
-                Changed.TryGetValue(key, out EntityChange? change) ? Apply(components, change) : [.. components.Values]
+                Changed.TryGetValue(key, out EntityChange? change) ? Apply(components, change) : [.. components.All]
             );
         }
 
-        foreach (IReadOnlyDictionary<Type, IComponent> components in Added.Values.Concat(Made))
+        foreach (EntityComponents components in Added.Values.Concat(Made))
         {
-            entities.Add([.. components.Values]);
+            entities.Add([.. components.All]);
         }
 
         return entities.ToImmutable();
     }
 
-    private static EntityChange? Compare(
-        IReadOnlyDictionary<Type, IComponent> was,
-        IReadOnlyDictionary<Type, IComponent> now
-    )
+    private static EntityChange? Compare(EntityComponents was, EntityComponents now)
     {
-        Dictionary<Type, IComponent>? set = null;
-        foreach ((Type type, IComponent component) in now)
+        List<IComponent>? set = null;
+        foreach (IComponent component in now.All)
         {
-            if (!was.TryGetValue(type, out IComponent? before) || !before.Equals(component))
-                (set ??= [])[type] = component;
+            if (!was.TryGet(component.GetType(), out IComponent? before) || !before.Equals(component))
+                (set ??= []).Add(component);
         }
 
         ImmutableArray<Type>.Builder? removed = null;
-        foreach (Type type in was.Keys)
+        foreach (Type type in was.Types)
         {
-            if (!now.ContainsKey(type))
+            if (!now.Has(type))
                 (removed ??= ImmutableArray.CreateBuilder<Type>()).Add(type);
         }
 
         return set is null && removed is null
             ? null
-            : new EntityChange(set ?? _noComponents, removed?.ToImmutable() ?? []);
+            : new EntityChange(new EntityComponents(set ?? []), removed?.ToImmutable() ?? []);
     }
 
     // Sets each field of component that still holds what it has in before to what it has in file. The component is a
@@ -326,24 +317,18 @@ public sealed record WorldChanges(
         return JsonElement.DeepEquals(value, stated) || (isFraction && value.GetSingle().Equals(stated.GetSingle()));
     }
 
-    private static ImmutableArray<IComponent> Apply(
-        IReadOnlyDictionary<Type, IComponent> components,
-        EntityChange change
-    )
+    private static ImmutableArray<IComponent> Apply(EntityComponents components, EntityChange change)
     {
         ImmutableArray<IComponent>.Builder result = ImmutableArray.CreateBuilder<IComponent>(
-            components.Count + change.Set.Count
+            components.All.Count + change.Set.All.Count
         );
-        foreach ((Type type, IComponent component) in components)
+        foreach (IComponent component in components.All)
         {
-            if (!change.Removed.Contains(type) && !change.Set.ContainsKey(type))
+            if (!change.Removed.Contains(component.GetType()) && !change.Set.Has(component.GetType()))
                 result.Add(component);
         }
 
-        foreach (IComponent component in change.Set.Values)
-        {
-            result.Add(component);
-        }
+        result.AddRange(change.Set.All);
 
         return result.ToImmutable();
     }
