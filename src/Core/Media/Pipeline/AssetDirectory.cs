@@ -13,8 +13,7 @@ namespace Magic.Media.Pipeline;
 // The root keeps the paths of two asset directories apart: Magic's built-in folder is Magic, a gem's is the
 // gem's name and a project's is the project's name. Its file Shaders/Core/Heap.slang has the asset path
 // Magic/Shaders/Core/Heap.slang.
-// Folder: The folder on disk, with no separator at its end.
-// Root: The first folder of each asset path in it.
+// Folder is the folder on disk, with no separator at its end. Root is the first folder of each asset path in it.
 internal sealed record AssetDirectory(string Folder, string Root)
 {
     // The files with a sidecar under Folder as last read, in the order of their paths.

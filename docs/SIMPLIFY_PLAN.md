@@ -141,7 +141,10 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
    - Done, in review: only public API has XML docs in the files of the slice. `Assets` takes the lifetime of the
      run, not the whole `App`. `Assets.cs` and `AssetLoads.cs` are read line by line.
-   - Next: read the other files of `Media/Pipeline`, `AssetCache`, `Material`, and the importer gems.
+   - Done, in review: the files of `Media/Pipeline`, `AssetCache` and the `AssetWatcher` gem are read line by line.
+     They stay as they are.
+   - Next: read `Material`, `MaterialParamDictionary`, `Texture`, `MeshParts`, `Model`, `Font`, and the gems
+     `Landscape`, `DomainImporter`, `AssimpModelImporter` and `SdlTextureImporter`.
    - Done, in review: the default domain is `Domains/Default.domain`, and the index has no rule for a default in a
      folder of its own. The test case `Built/Notes/Default/Default.note` of
      `AssetIndexTests.ABuiltInFileNamedDefaultIsTheDefaultOfItsType` went with the rule.
