@@ -6,9 +6,9 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -47,7 +47,7 @@ public sealed class TestRun : Disposable
     private readonly FrameHooks _hooks;
 
     // What the render thread of the app holds for the whole run, so a test can render a frame after the run ended.
-    private readonly RenderSteps _renderSteps;
+    private readonly RenderPipeline _renderSteps;
 
     private readonly RenderGraph _graph;
 
@@ -125,7 +125,7 @@ public sealed class TestRun : Disposable
         _gems = _app.Start(loaded);
         Track(_gems);
         _hooks = new FrameHooks(_gems.Started, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
-        _renderSteps = Get<RenderSteps>();
+        _renderSteps = Get<RenderPipeline>();
         _graph = Get<RenderGraph>();
         _screenshots = Get<Screenshots>();
     }

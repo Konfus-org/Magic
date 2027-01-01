@@ -30,7 +30,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeAtTheCameraGivesItsParams()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
 
         CameraView? view = RenderCameraView(run, [CreateCameraRow(Dim, blendDistance: 0)]);
 
@@ -40,7 +40,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeThatTheCameraIsNotInGivesNoEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
 
         CameraView? view = RenderCameraView(run, [CreateCameraRow(Dim, blendDistance: 0)], new Vector3(20, 0, 0));
 
@@ -50,7 +50,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeWhoseBorderIsNearGivesAPartOfItsEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
 
         // The camera is 1 meter in the box, which blends over 4.
         CameraView? view = RenderCameraView(run, [CreateCameraRow(Dim, blendDistance: 4)], new Vector3(4, 0, 0));
@@ -61,7 +61,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeOverAnotherTakesItsPlace()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         MaterialInstance bright = CreateInstance(Dim, tint: 0.75f);
 
         CameraView? view = RenderCameraView(
@@ -75,7 +75,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeOverAnotherLeavesWhatItsWeightDoesNotCover()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         MaterialInstance bright = CreateInstance(Dim, tint: 0.75f);
 
         // The upper volume has a weight of 0.5 at 2 meters from its border.
@@ -91,7 +91,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void TwoEffectsKeepParamsOfTheirOwn()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
 
         CameraView? view = RenderCameraView(
             run,
@@ -104,7 +104,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AVolumeOutOfSightHasNoRow()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
 
         CameraView? view = RenderCameraView(run, [], default, [CreateAmbianceRow(z: -100), CreateAmbianceRow(z: 100)]);
 
@@ -114,7 +114,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void TheRowOfAPointEffectHoldsItsParamsAfterItsVolume()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         VolumeEffects.Row row = CreateCameraRow(Dim, blendDistance: 0) with { Shader = Dim + 10 };
 
         CameraView? view = RenderCameraView(run, [], default, [row]);
@@ -127,7 +127,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AViewKeepsThe64VolumesOfTheHighestPriority()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         // The world's step sorts the rows by priority, with the highest last.
         VolumeEffects.Row[] rows = [.. Enumerable.Range(0, 66).Select(static i => CreateAmbianceRow(z: 100 + i))];
 
@@ -142,7 +142,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AViewWithTooManyVolumesWarnsOneTime()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         VolumeEffects.Row[] rows = [.. Enumerable.Range(0, 66).Select(static i => CreateAmbianceRow(z: 100 + i))];
         VolumeEffects effects = Create(run);
 
@@ -155,7 +155,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void VolumesWithNoPointEffectWriteNoImage()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         VolumeEffects effects = Create(run);
 
         RenderVolumes(run, effects, new WorldEffects([], []));
@@ -166,7 +166,7 @@ public sealed class VolumeEffectsTests
     [Fact]
     public void AnAmbianceInSightWritesTheAmbientLightButNotTheVisibility()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         VolumeEffects effects = Create(run);
 
         RenderVolumes(run, effects, new WorldEffects([], [CreateAmbianceRow(z: 100)]));
@@ -180,7 +180,7 @@ public sealed class VolumeEffectsTests
     }
 
     // A run with the two effect materials, and with the point effect that the gem itself reads.
-    private static StepRun CreateRun() =>
+    private static RenderTestRun CreateRun() =>
         new(
             [
                 new TestAsset("Dim.effect", Dim, nameof(Material)),
@@ -190,7 +190,7 @@ public sealed class VolumeEffectsTests
             static gem => gem.Provides(static _ => new EffectImporter())
         );
 
-    private static VolumeEffects Create(StepRun run) => new(run.Materials, run.Compiler, run.Assets, run.Log);
+    private static VolumeEffects Create(RenderTestRun run) => new(run.Materials, run.Compiler, run.Assets, run.Log);
 
     private static Color CreateGray(float value) => new(value, value, value);
 
@@ -217,7 +217,7 @@ public sealed class VolumeEffectsTests
 
     // The view of a camera at the place. The effects are there from the first frame that their materials are.
     private static CameraView? RenderCameraView(
-        StepRun run,
+        RenderTestRun run,
         List<VolumeEffects.Row> cameraRows,
         Vector3 position = default,
         params VolumeEffects.Row[] pointRows
@@ -239,7 +239,7 @@ public sealed class VolumeEffectsTests
     }
 
     private static CameraView? RenderCameraView(
-        StepRun run,
+        RenderTestRun run,
         VolumeEffects effects,
         WorldEffects world,
         Vector3 position = default
@@ -252,7 +252,7 @@ public sealed class VolumeEffectsTests
         return camera;
     }
 
-    private static void RenderVolumes(StepRun run, VolumeEffects effects, WorldEffects world)
+    private static void RenderVolumes(RenderTestRun run, VolumeEffects effects, WorldEffects world)
     {
         CameraView camera =
             RenderCameraView(run, effects, world) ?? throw new InvalidOperationException("There is no view.");

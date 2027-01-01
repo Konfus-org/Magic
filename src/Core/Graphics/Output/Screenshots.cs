@@ -4,8 +4,8 @@ using Magic.Debugging;
 using Magic.Events;
 using Magic.Files;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Threading;
 using Magic.Utils;
@@ -19,6 +19,14 @@ namespace Magic.Graphics.Output;
 // CaptureAsked.
 internal sealed class Screenshots
 {
+    private static readonly ResourceHandle<GpuBuffer> _screenshotHandle = new("Screenshot");
+
+    private static readonly ResourceHandle<GpuBuffer> _hdrScreenshotHandle = new("HDR screenshot");
+
+    private static readonly ResourceHandle<GpuTexture> _composedWindowHandle = new("Composed window");
+
+    private static readonly ResourceHandle<GpuTexture> _hdrWindowHandle = new("HDR window");
+
     private readonly IFileSystem _files;
 
     private readonly EventCoordinator _events;
@@ -165,7 +173,7 @@ internal sealed class Screenshots
         GpuBuffer readback = _graph.GetBuffer(
             frame,
             new BufferDescription(
-                isHdr ? CoreResources.HdrScreenshot : CoreResources.Screenshot,
+                isHdr ? _hdrScreenshotHandle : _screenshotHandle,
                 (long)description.Width * description.Height * texelBytes,
                 BufferUsages.Readback
             )
@@ -191,7 +199,7 @@ internal sealed class Screenshots
         GpuTexture composed = _graph.GetTransientTexture(
             frame,
             new TextureDescription(
-                isHdr ? CoreResources.HdrWindow : CoreResources.ComposedWindow,
+                isHdr ? _hdrWindowHandle : _composedWindowHandle,
                 _views[0].WindowSize.Width,
                 _views[0].WindowSize.Height,
                 isHdr ? GpuFormat.R16G16B16A16Sfloat : GpuFormat.R8G8B8A8Srgb,

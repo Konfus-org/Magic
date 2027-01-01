@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using Magic.Debugging;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Utils;
 
 namespace Magic.Graphics.Output;

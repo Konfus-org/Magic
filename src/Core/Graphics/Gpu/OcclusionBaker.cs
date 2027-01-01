@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -35,6 +35,12 @@ internal sealed class OcclusionBaker
     private const int AtlasTexels = Sides * ViewTexels;
 
     private const string Module = "Magic/Shading/Occlusion";
+
+    private static readonly ResourceHandle<GpuBuffer> _bakeOcclusionConstantsHandle = new("Bake occlusion constants");
+
+    private static readonly ResourceHandle<GpuBuffer> _occlusionBakeViewHandle = new("Occlusion bake view");
+
+    private static readonly ResourceHandle<GpuTexture> _occlusionBakeDepthHandle = new("Occlusion bake depth");
 
     private readonly ShaderEntry _vertex;
 
@@ -188,7 +194,7 @@ internal sealed class OcclusionBaker
         Kept<GpuTexture> views = graph.GetKept(
             frame,
             new TextureDescription(
-                CoreResources.OcclusionBakeDepth,
+                _occlusionBakeDepthHandle,
                 AtlasTexels,
                 AtlasTexels,
                 GpuFormat.D32Sfloat,
@@ -207,7 +213,7 @@ internal sealed class OcclusionBaker
             exposure: 1,
             frameCount: 0
         );
-        GpuBuffer viewRow = graph.GetConstants(frame, CoreResources.OcclusionBakeView, view);
+        GpuBuffer viewRow = graph.GetConstants(frame, _occlusionBakeViewHandle, view);
         BakeOcclusionConstants row = new()
         {
             View = viewRow.Id,
@@ -217,7 +223,7 @@ internal sealed class OcclusionBaker
             ViewTexels = ViewTexels,
             Depth = depth.Id,
         };
-        GpuBuffer constants = graph.GetConstants(frame, CoreResources.BakeOcclusionConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, _bakeOcclusionConstantsHandle, row);
         if (frame.LacksResource)
             return false;
 

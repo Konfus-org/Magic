@@ -6,8 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Utils;
 
@@ -18,7 +18,7 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core holds one graph. <c>RenderSteps</c> schedules Core and gem render steps, which record passes into the graph.
+/// Core holds one graph. <c>RenderPipeline</c> schedules Core and gem render steps, which record passes into the graph.
 /// The result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits
 /// and readbacks.
 /// </para>
@@ -41,6 +41,8 @@ public sealed class RenderGraph
     private const uint MaxWrites = 31;
 
     private const string NoProvider = "there is no GPU provider.";
+
+    private static readonly ResourceHandle<GpuBuffer> _imageTableHandle = new("Image table");
 
     // The frame's passes in view order, before Finish sorts each view by stage.
     private readonly List<GpuPass> _passes = [];
@@ -924,9 +926,7 @@ public sealed class RenderGraph
         if (_table.IsNone)
         {
             Result<GpuBuffer> table = Gpu is { } gpu
-                ? gpu.TryGetBuffer(
-                    new BufferDescription(CoreResources.ImageTable, TableRows * Unsafe.SizeOf<GpuImage>())
-                )
+                ? gpu.TryGetBuffer(new BufferDescription(_imageTableHandle, TableRows * Unsafe.SizeOf<GpuImage>()))
                 : Result.Failure(NoProvider);
             if (!table.Ok)
             {

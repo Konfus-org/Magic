@@ -5,8 +5,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Utils;
@@ -26,6 +26,12 @@ namespace Magic.Graphics.Gpu;
 internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
 {
     private const int MinPoolBytes = 1 << 20;
+
+    private static readonly ResourceHandle<GpuBuffer> _worldIndicesHandle = new("World indices");
+
+    private static readonly ResourceHandle<GpuBuffer> _worldMeshesHandle = new("World meshes");
+
+    private static readonly ResourceHandle<GpuBuffer> _worldVerticesHandle = new("World vertices");
 
     private readonly Assets _assets;
 
@@ -126,18 +132,18 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     {
         // The pools grow to hold all that had no room in the frame before, so a growth copies the old contents once.
         BufferDescription vertices = BufferDescription.CreateGrowing(
-            CoreResources.WorldVertices,
+            _worldVerticesHandle,
             (long)(_vertexRanges.End + _needed.Vertices) * GpuVertex.Bytes,
             minBytes: MinPoolBytes
         );
         BufferDescription indices = BufferDescription.CreateGrowing(
-            CoreResources.WorldIndices,
+            _worldIndicesHandle,
             (long)(_indexRanges.End + _needed.Indices) * sizeof(uint),
             BufferUsages.Storage | BufferUsages.Index,
             MinPoolBytes
         );
         BufferDescription meshes = BufferDescription.CreateGrowing(
-            CoreResources.WorldMeshes,
+            _worldMeshesHandle,
             (long)(_rowRanges.End + _needed.Meshes) * Unsafe.SizeOf<GpuMesh>(),
             minBytes: MinPoolBytes
         );
@@ -278,7 +284,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             }
 
             (Vector3 center, Vector3 halfExtents) = source.Bounds[i];
-            PositionGrid grid = PositionGrid.Fit(center, halfExtents);
+            PositionPacking grid = PositionPacking.Fit(center, halfExtents);
             ReadOnlySpan<Vertex> own = mesh.Vertices.Span;
             for (int v = 0; v < own.Length; v++)
             {

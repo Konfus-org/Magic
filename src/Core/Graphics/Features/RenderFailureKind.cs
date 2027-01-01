@@ -1,4 +1,4 @@
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 /// <summary>
 /// What failed in a frame, as told to <see cref="RenderFrame.Fail"/>.

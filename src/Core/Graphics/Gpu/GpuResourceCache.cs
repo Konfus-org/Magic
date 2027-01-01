@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Threading;
 using Magic.Utils;
 

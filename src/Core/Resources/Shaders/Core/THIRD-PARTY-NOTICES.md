@@ -79,7 +79,7 @@ The vertex that the vertex pool holds (`GpuVertex.cs` in Core's `Graphics/Gpu`, 
 9e1f07b159d3cb777f1c67ed31fc11fd117986f4): `meshopt_encodeFilterOct` in `src/vertexfilter.cpp` with 16 bits for the
 normal and the tangent, `decodeFilterOct` in the same file for the decode, and `meshopt_quantizeSnorm` in
 `src/quantization.cpp` for the occlusion. The position is not from meshoptimizer: it is on a grid of Magic's own
-(`PositionGrid.cs`). meshoptimizer is under this license:
+(`PositionPacking.cs`). meshoptimizer is under this license:
 
 ```
 MIT License

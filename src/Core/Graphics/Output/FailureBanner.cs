@@ -3,9 +3,9 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Utils;
 
@@ -28,10 +28,13 @@ internal sealed class FailureBanner
     // A line's height in window pixels: 11 dots of the font, each 2 pixels.
     private const int LinePixels = 22;
 
+    private static readonly ResourceHandle<GpuBuffer> _failureBannerHandle = new("Failure banner");
+
     // The words of each kind, by its value.
     private static readonly string[] _kinds = ["Pass", "Resource", "Shader"];
 
     private readonly GpuResources _gpu;
+
     private readonly DrawShaders _shaders;
 
     internal FailureBanner(Assets assets, GpuResources gpu)
@@ -59,9 +62,7 @@ internal sealed class FailureBanner
         if (failures.IsEmpty || target.IsNone)
             return;
 
-        Result<GpuBuffer> lines = _gpu.TryGetBuffer(
-            new(CoreResources.FailureBanner, MaxLines * LineWords * sizeof(uint))
-        );
+        Result<GpuBuffer> lines = _gpu.TryGetBuffer(new(_failureBannerHandle, MaxLines * LineWords * sizeof(uint)));
         if (!lines.Ok)
             return;
 

@@ -36,7 +36,7 @@ A render step is a method of the `Renderer` of a gem that takes records and give
 | `Renders<TInput, TOutput>` | Does both |
 
 `Register` names each step with one `Render` call, which gives the method: `static part => part.RenderLight`. An
-input is one output of another gem, or a record of such outputs that the call builds from `StepInputs`. An output is
+input is one output of another gem, or a record of such outputs that the call builds from `FeatureInputs`. An output is
 one type, made for the gems that take it.
 
 - A step runs after the steps that make its inputs. A step that takes the views, or the output of such a step, runs

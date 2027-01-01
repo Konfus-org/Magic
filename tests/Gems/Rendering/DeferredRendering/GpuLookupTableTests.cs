@@ -1,6 +1,6 @@
 using System.Text;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -22,7 +22,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableThatLoadedHasItsTexelsOnTheGpu()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
 
         GpuTexture? texture = Settle(run, table);
@@ -33,7 +33,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableHasTheSizeAndTheDepthOfItsAsset()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
 
         GpuTexture? texture = Settle(run, table);
@@ -45,7 +45,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableOnTheGpuIsNotUploadedAgain()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
         Settle(run, table);
         table.Get(run.BeginFrame(), run.Graph);
@@ -58,7 +58,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableThatDidNotLoadFailsTheFrameWithItsFailure()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/None.lut");
 
         RenderFrame frame = SettleFailure(run, table);
@@ -69,7 +69,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableWithNoRoomInTheUploadRingIsNotThere()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
         run.Api.IsUploadFull = true;
         RenderFrame frame = default;
@@ -89,7 +89,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableWhoseFileChangedHasItsNewTexels()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
         Settle(run, table);
         run.WriteAsset<LookupTable>("Sizes.lut", SizesId, EditedTexels);
@@ -110,7 +110,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableWhoseFileIsGoneStaysInUse()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Sizes.lut");
         GpuTexture? before = Settle(run, table);
         run.DeleteAsset("Sizes.lut");
@@ -124,7 +124,7 @@ public sealed class GpuLookupTableTests
     [Fact]
     public void ATableWhoseFileComesAfterItFailedIsThere()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         GpuLookupTable table = Create(run, "Tests/Late.lut");
         SettleFailure(run, table);
         run.WriteAsset<LookupTable>("Late.lut", 8, Texels);
@@ -135,7 +135,7 @@ public sealed class GpuLookupTableTests
     }
 
     // A run whose project holds a table of one slice of 2 x 2 texels, which are the text of its file.
-    private static StepRun CreateRun() =>
+    private static RenderTestRun CreateRun() =>
         new(
             [new TestAsset("Sizes.lut", SizesId, nameof(LookupTable), Texels)],
             static gem =>
@@ -154,12 +154,12 @@ public sealed class GpuLookupTableTests
                     ))
         );
 
-    private static GpuLookupTable Create(StepRun run, string path) =>
+    private static GpuLookupTable Create(RenderTestRun run, string path) =>
         new(run.Assets, path, new ResourceHandle<GpuTexture>("Table"), "There is no light");
 
     // Asks for the table in each frame until it is there. A worker loads the file, so the load has no frame in which
     // it must arrive.
-    private static GpuTexture? Settle(StepRun run, GpuLookupTable table)
+    private static GpuTexture? Settle(RenderTestRun run, GpuLookupTable table)
     {
         GpuTexture? texture = null;
         run.UpdateUntil(() =>
@@ -174,7 +174,7 @@ public sealed class GpuLookupTableTests
     }
 
     // Asks for the table in each frame until its load failed, and gives the frame that has the failure.
-    private static RenderFrame SettleFailure(StepRun run, GpuLookupTable table)
+    private static RenderFrame SettleFailure(RenderTestRun run, GpuLookupTable table)
     {
         RenderFrame frame = default;
         run.UpdateUntil(() =>

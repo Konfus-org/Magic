@@ -1,8 +1,8 @@
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Testing;
 using Xunit;
 
-namespace Magic.Tests.Graphics.Steps;
+namespace Magic.Tests.Graphics.Features;
 
 /// <summary>
 /// The frame that a render step gets, and what the step tells it of a failure.
@@ -12,7 +12,7 @@ public sealed class RenderFrameTests
     [Fact]
     public void AFailureIsInTheFrameOneTime()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         frame.Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
 
@@ -24,7 +24,7 @@ public sealed class RenderFrameTests
     [Fact]
     public void AFailureThatStaysIsLoggedOneTime()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.BeginFrame().Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
 
         run.BeginFrame().Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
@@ -39,7 +39,7 @@ public sealed class RenderFrameTests
     [Fact]
     public void AFailureThatComesBackIsLoggedAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.BeginFrame().Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
         run.BeginFrame();
 
@@ -51,7 +51,7 @@ public sealed class RenderFrameTests
     [Fact]
     public void TheFrameOfAnotherViewIsTheSameFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame(sec: 2);
         frame.Fail(RenderFailureKind.Pass, "The sky was not drawn", "there is no material.");
 

@@ -3,9 +3,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Testing;
 using Xunit;
@@ -29,7 +29,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePictureForTheDisplayIsWhatTheTonemapWrites()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
 
         Picture? picture = Render(run, renderer, CreateInput(run));
@@ -40,7 +40,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePictureForTheDisplayHasTheOutputSizeOfTheView()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         PostInputs input = CreateInput(run);
         input = input with { View = input.View with { View = input.View.View with { OutputSize = new(100, 50) } } };
@@ -54,7 +54,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewKeepsItsLight()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         PostInputs input = CreateInput(run);
         input = input with { View = input.View with { View = input.View.View with { CaptureOf = 0 } } };
@@ -70,7 +70,7 @@ public sealed class RendererTests
     [InlineData("Tonemap")]
     public void NoEffectRunsWhileAShaderBuilds(string shader)
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates[shader] = GpuState.Loading;
 
@@ -82,7 +82,7 @@ public sealed class RendererTests
     [Fact]
     public void ABloomThatFailedLeavesTheOtherEffects()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates["DownsampleBloom"] = GpuState.Failed;
 
@@ -94,7 +94,7 @@ public sealed class RendererTests
     [Fact]
     public void AnAutoExposureThatFailedLeavesTheTonemap()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates["ComputeHistogram"] = GpuState.Failed;
 
@@ -111,7 +111,7 @@ public sealed class RendererTests
     [InlineData("Tonemap", "The tonemap was not applied")]
     public void AnEffectThatFailedFailsTheFrame(string shader, string failure)
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates[shader] = GpuState.Failed;
         RenderFrame frame = run.BeginFrame();
@@ -124,7 +124,7 @@ public sealed class RendererTests
     [Fact]
     public void AnEffectWhoseParamsDoNotFitFailsTheFrame()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Compiler.Fields["AutoExposureEffect"] = [new ShaderField("MinEv", 0, 4, string.Empty)];
         Renderer renderer = new(run.Assets, run.Materials);
         RenderFrame frame = default;
@@ -145,7 +145,7 @@ public sealed class RendererTests
     [Fact]
     public void APictureForTheDisplayStaysAsItIs()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         PostInputs input = CreateInput(run);
         Picture shown = input.Picture with { Display = input.Picture.Hdr, Mode = OutputMode.RawValue };
@@ -158,7 +158,7 @@ public sealed class RendererTests
     [Fact]
     public void TheEyeAdaptsWhileADebugViewShows()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         PostInputs input = CreateInput(run);
 
@@ -170,7 +170,7 @@ public sealed class RendererTests
     [Fact]
     public void TheExposureOfANewViewStartsInTheLimits()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
 
         Render(run, renderer, CreateInput(run), view: 1);
@@ -181,7 +181,7 @@ public sealed class RendererTests
     [Fact]
     public void TheExposureGoesOnFromTheFrameBefore()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
 
         Render(run, renderer, CreateInput(run));
@@ -193,7 +193,7 @@ public sealed class RendererTests
     [Fact]
     public void TheExposureStartsAgainAfterAFlush()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         Render(run, renderer, CreateInput(run));
         run.Flush();
@@ -207,12 +207,12 @@ public sealed class RendererTests
     [Fact]
     public void AVolumeMovesTheValuesOfAnEffectByItsWeight()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         ViewCameraEffects effects = new(
             run.CreateBuffer("Params"),
             [new CameraEffect(new ShaderTypeArgument(new AssetHandle<Shader>(BloomId), "BloomEffect"), false, 0.5f, 0)],
-            [.. MemoryMarshal.AsBytes<float>([1, 2, 0.5f, 1, 8, 0.5f])]
+            [.. MemoryMarshal.AsBytes([1, 2, 0.5f, 1, 8, 0.5f])]
         );
 
         Render(run, renderer, CreateInput(run, effects));
@@ -224,7 +224,7 @@ public sealed class RendererTests
     [Fact]
     public void EachPixelEffectReadsThePictureOfTheOneBefore()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         PostInputs input = CreateInput(run, CreatePixelEffects(run, "Fog", "Rain", "Snow"));
 
@@ -238,7 +238,7 @@ public sealed class RendererTests
     [Fact]
     public void TheTonemapReadsThePictureOfTheLastPixelEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
 
         Render(run, renderer, CreateInput(run, CreatePixelEffects(run, "Fog", "Rain")));
@@ -251,7 +251,7 @@ public sealed class RendererTests
     [Fact]
     public void ACameraEffectHasNoPass()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         ViewCameraEffects effects = new(
             run.CreateBuffer("Params"),
@@ -267,7 +267,7 @@ public sealed class RendererTests
     [Fact]
     public void APixelEffectThatFailedIsLeftOut()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates["ApplyPixelEffect"] = GpuState.Failed;
         PostInputs input = CreateInput(run, CreatePixelEffects(run, "Fog"));
@@ -281,7 +281,7 @@ public sealed class RendererTests
     [Fact]
     public void APixelEffectThatFailedIsNamed()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = CreateReady(run);
         run.Api.ShaderStates["ApplyPixelEffect"] = GpuState.Failed;
         RenderFrame frame = run.BeginFrame();
@@ -292,7 +292,7 @@ public sealed class RendererTests
     }
 
     // A run whose gem has the two effects with values of their own and the table of the tonemap.
-    private static StepRun CreateRun()
+    private static RenderTestRun CreateRun()
     {
         const string Gem = "PostProcessing";
         ImmutableArray<TestAsset> assets =
@@ -301,7 +301,7 @@ public sealed class RendererTests
             new("AutoExposureEffect.slang", AutoExposureId, nameof(Shader), Gem: Gem),
             new("Luts/AgX-default_contrast.ktx2", 13, nameof(LookupTable), Gem: Gem),
         ];
-        StepRun run = new(
+        RenderTestRun run = new(
             assets,
             static gem =>
                 gem.Asset<LookupTable>()
@@ -315,7 +315,7 @@ public sealed class RendererTests
                         }
                     ))
         );
-        run.Api.ReadBackBytes = MemoryMarshal.AsBytes<float>(_defaults).ToArray();
+        run.Api.ReadBackBytes = MemoryMarshal.AsBytes(_defaults).ToArray();
         ImmutableArray<ShaderField> fields = [new ShaderField("Values", 0, 28, string.Empty)];
         run.Compiler.Fields["BloomEffect"] = fields;
         run.Compiler.Fields["AutoExposureEffect"] = fields;
@@ -324,7 +324,7 @@ public sealed class RendererTests
     }
 
     // A renderer whose table and whose effects have loaded, after a frame of the view 0 with each effect.
-    private static Renderer CreateReady(StepRun run)
+    private static Renderer CreateReady(RenderTestRun run)
     {
         Renderer renderer = new(run.Assets, run.Materials);
         PostInputs input = CreateInput(run);
@@ -333,7 +333,7 @@ public sealed class RendererTests
         return renderer;
     }
 
-    private static PostInputs CreateInput(StepRun run, ViewCameraEffects effects = default) =>
+    private static PostInputs CreateInput(RenderTestRun run, ViewCameraEffects effects = default) =>
         new(
             new CameraView
             {
@@ -344,7 +344,7 @@ public sealed class RendererTests
             new Picture(run.CreateTexture("Lit", new(64, 32)), new(64, 32))
         );
 
-    private static ViewCameraEffects CreatePixelEffects(StepRun run, params ReadOnlySpan<string> names)
+    private static ViewCameraEffects CreatePixelEffects(RenderTestRun run, params ReadOnlySpan<string> names)
     {
         List<CameraEffect> effects = [];
         foreach (string name in names)
@@ -356,7 +356,7 @@ public sealed class RendererTests
     }
 
     // Renders and presents a frame of the view, whose passes the GPU keeps.
-    private static Picture? Render(StepRun run, Renderer renderer, in PostInputs input, int view = 0)
+    private static Picture? Render(RenderTestRun run, Renderer renderer, in PostInputs input, int view = 0)
     {
         RenderFrame frame = run.BeginFrame(view: view);
         run.UpdateMaterials(frame);
@@ -366,6 +366,6 @@ public sealed class RendererTests
         return picture;
     }
 
-    private static GpuBuffer GetExposure(StepRun run) =>
+    private static GpuBuffer GetExposure(RenderTestRun run) =>
         run.Api.GetConstants<TonemapConstants>(run.GetPass("Tonemap")).Exposure;
 }

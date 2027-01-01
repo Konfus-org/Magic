@@ -1,7 +1,7 @@
 using System.Linq;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
@@ -21,7 +21,7 @@ public sealed class RendererTests
     [Fact]
     public void EachFrameBakesOneMesh()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100, 100);
 
@@ -33,7 +33,7 @@ public sealed class RendererTests
     [Fact]
     public void TheNextFrameBakesTheNextMesh()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100, 100);
         Render(run, renderer, world);
@@ -48,7 +48,7 @@ public sealed class RendererTests
     [InlineData(10, true)]
     public void AMeshIsBakedFromTheLeastCountOfInstancesOn(int instances, bool isBaked)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(new ImpostorsSettings { MinInstances = 10 }, run.Assets);
 
         MeshProxies? proxies = Render(run, renderer, CreateWorld(run, instances));
@@ -59,8 +59,8 @@ public sealed class RendererTests
     [Fact]
     public void AMeshThatWaitsForItsOcclusionIsNotBaked()
     {
-        using StepRun run = new();
-        GpuWorld world = StepRun.SetPendingOcclusion(CreateWorld(run, 100, 100), true, false);
+        using RenderTestRun run = new();
+        GpuWorld world = RenderTestRun.SetPendingOcclusion(CreateWorld(run, 100, 100), true, false);
 
         MeshProxies? proxies = Render(run, Create(run), world);
 
@@ -73,8 +73,8 @@ public sealed class RendererTests
     [InlineData(BatchPhase.Masked, true)]
     public void AMeshThatLightGoesThroughIsNotBaked(BatchPhase phase, bool isBaked)
     {
-        using StepRun run = new();
-        GpuWorld world = CreateWorld(run, 100) with { Batches = new[] { StepRun.CreateBatch(phase) } };
+        using RenderTestRun run = new();
+        GpuWorld world = CreateWorld(run, 100) with { Batches = new[] { RenderTestRun.CreateBatch(phase) } };
 
         MeshProxies? proxies = Render(run, Create(run), world);
 
@@ -84,7 +84,7 @@ public sealed class RendererTests
     [Fact]
     public void ABakeDrawsTheMeshIntoATileForEachSide()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateWorld(run, 100));
 
@@ -101,7 +101,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshWhoseBakeShaderFailedFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["BakeImpostorPixel"] = GpuState.Failed;
         RenderFrame frame = run.BeginFrame();
 
@@ -113,7 +113,7 @@ public sealed class RendererTests
     [Fact]
     public void NoMeshDrawsAsAnImpostorWhileAShaderBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["EncodeBc4"] = GpuState.Loading;
 
         MeshProxies? proxies = Render(run, Create(run), CreateWorld(run, 100));
@@ -124,7 +124,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshThatLeftLosesItsImpostor()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100, 1);
         Render(run, renderer, world);
@@ -147,7 +147,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshIsBakedAgainAfterAFlush()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100);
         Render(run, renderer, world);
@@ -161,7 +161,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshThatGotANewVersionIsBakedAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100);
         Render(run, renderer, world);
@@ -175,7 +175,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshWaitsForABakeShaderThatBuildsAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["BakeImpostorPixel"] = GpuState.Reloading;
 
         Render(run, Create(run), CreateWorld(run, 100));
@@ -187,7 +187,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameWithNoChangeSendsAndBakesNothing()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run, 100);
         Render(run, renderer, world);
@@ -200,7 +200,7 @@ public sealed class RendererTests
     [Fact]
     public void ABakeThatTheUploadRingHasNoRoomForGivesNoImpostors()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.IsUploadFull = true;
 
         MeshProxies? proxies = Render(run, Create(run), CreateWorld(run, 100));
@@ -211,10 +211,10 @@ public sealed class RendererTests
     [Fact]
     public void ThePrepassDrawsTheImpostorsOfTheEarlyAndTheLateList()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld(
-            StepRun.CreateBatch(BatchPhase.Transparent),
-            StepRun.CreateBatch(BatchPhase.Opaque)
+            RenderTestRun.CreateBatch(BatchPhase.Transparent),
+            RenderTestRun.CreateBatch(BatchPhase.Opaque)
         );
         DrawLists draws = run.CreateDraws(world);
 
@@ -232,15 +232,15 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithOnlyTransparentBatchesDrawsNoImpostor()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
 
         DrawImpostors(run, Create(run), world, run.CreateDraws(world));
 
         Assert.Empty(run.Api.Passes);
     }
 
-    private static Renderer Create(StepRun run) => new(new ImpostorsSettings(), run.Assets);
+    private static Renderer Create(RenderTestRun run) => new(new ImpostorsSettings(), run.Assets);
 
     private static WorldMesh CreateMesh(int index) =>
         new(
@@ -257,14 +257,14 @@ public sealed class RendererTests
         );
 
     // A world with a mesh for each count of instances.
-    private static GpuWorld CreateWorld(StepRun run, params int[] instances) =>
-        run.CreateWorld([.. instances.Select(static _ => StepRun.CreateBatch(BatchPhase.Opaque))]) with
+    private static GpuWorld CreateWorld(RenderTestRun run, params int[] instances) =>
+        run.CreateWorld([.. instances.Select(static _ => RenderTestRun.CreateBatch(BatchPhase.Opaque))]) with
         {
             MeshList = instances.Select(static (_, index) => CreateMesh(index)).ToArray(),
             MeshUses = instances.Select(static (count, index) => new MeshUse(count, 0, index, default)).ToArray(),
         };
 
-    private static MeshProxies? Render(StepRun run, Renderer renderer, in GpuWorld world)
+    private static MeshProxies? Render(RenderTestRun run, Renderer renderer, in GpuWorld world)
     {
         MeshProxies? proxies = renderer.RenderAtlases(run.BeginFrame(), run.Graph, world);
         run.Present();
@@ -272,7 +272,7 @@ public sealed class RendererTests
         return proxies;
     }
 
-    private static void DrawImpostors(StepRun run, Renderer renderer, in GpuWorld world, in DrawLists draws)
+    private static void DrawImpostors(RenderTestRun run, Renderer renderer, in GpuWorld world, in DrawLists draws)
     {
         MeshProxies proxies = new(run.CreateBuffer("Texels"), run.CreateBuffer("Table"), default, default);
         renderer.RenderImpostors(
@@ -284,7 +284,7 @@ public sealed class RendererTests
     }
 
     // Whether the row of each mesh names atlases, as the shaders read the rows.
-    private static IEnumerable<bool> GetBaked(StepRun run, MeshProxies? proxies, int meshes) =>
+    private static IEnumerable<bool> GetBaked(RenderTestRun run, MeshProxies? proxies, int meshes) =>
         run
             .Api.GetRows<GpuImpostor>(proxies?.Table.Id ?? 0)[..meshes]
             .Select(static row => !row.Albedo.IsNone && !row.Orm.IsNone);

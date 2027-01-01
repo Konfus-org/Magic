@@ -11,10 +11,10 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Input;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -270,7 +270,7 @@ public sealed class App : Disposable
     }
 
     // One frame of the render thread: the render steps record the GPU work of the frame, and the GPU gets it.
-    internal static void Render(in Frame frame, RenderSteps steps, RenderGraph graph, Screenshots screenshots)
+    internal static void Render(in Frame frame, RenderPipeline steps, RenderGraph graph, Screenshots screenshots)
     {
         steps.Run(frame, graph, screenshots.DrawnView);
         graph.Gpu?.Present(graph.Finish());
@@ -385,7 +385,7 @@ public sealed class App : Disposable
             Services.Get<ComponentTypes>(),
             Services.Get<ScriptTypes>(),
             Services.Get<DebugViews>(),
-            Services.Get<RenderSteps>(),
+            Services.Get<RenderPipeline>(),
             Project,
             _log
         );
@@ -503,7 +503,7 @@ public sealed class App : Disposable
             // What a gem records its drawing into, also in a run with no GPU.
             .Provides(static services => new RenderState(services.Get<Log>()))
             .Provides(static services => new RenderGraph(services.Get<RenderState>(), services.Get<Log>()))
-            .Provides(static services => new RenderSteps(
+            .Provides(static services => new RenderPipeline(
                 services.Get<RenderState>(),
                 services.Get<Metrics>(),
                 services.Get<TimeProvider>()
@@ -612,7 +612,7 @@ public sealed class App : Disposable
         FrameHandoff frames = Services.Get<FrameHandoff>();
         Metrics metrics = Services.Get<Metrics>();
         FrameHooks gems = new(started.Started, metrics, _time, _log);
-        RenderSteps steps = Services.Get<RenderSteps>();
+        RenderPipeline steps = Services.Get<RenderPipeline>();
         RenderGraph graph = Services.Get<RenderGraph>();
         Screenshots screenshots = Services.Get<Screenshots>();
 
@@ -719,7 +719,7 @@ public sealed class App : Disposable
 
     // The render thread never waits for the game thread: each frame draws the newest frame that was published.
     private void PumpRenderThread(
-        RenderSteps steps,
+        RenderPipeline steps,
         RenderGraph graph,
         Screenshots screenshots,
         Threads threads,

@@ -20,7 +20,7 @@ public struct Vertex
 }
 
 // The twin of GpuVertex in GpuVertex.cs: a vertex as the vertex pool holds it, 24 bytes. The position is 3 16-bit
-// counts of steps from the center of the mesh's bounds, plus 32768 (PositionGrid.cs); the normal and the tangent are
+// counts of steps from the center of the mesh's bounds, plus 32768 (PositionPacking.cs); the normal and the tangent are
 // octahedral, 2 16-bit snorm values each, as meshoptimizer's meshopt_encodeFilterOct with 16 bits; the high half of
 // position_z_flags is the sign of the tangent in bit 15 and the occlusion in the other 15 bits, unorm. A normal or a
 // tangent of 0x80008000 is the zero vector.
@@ -73,7 +73,7 @@ public Vertex DecodeVertex(GpuVertex packed, GpuMesh mesh)
         float(packed.position_xy >> 16u),
         float(packed.position_z_flags & 0xFFFFu)) - 32768.0;
     // Each step is a power of two, made from its bits: the product and the sum are exact, so two meshes give a grid
-    // point that they share the same float (PositionGrid.cs).
+    // point that they share the same float (PositionPacking.cs).
     uint3 exponents = uint3(mesh.position_steps, mesh.position_steps >> 8u, mesh.position_steps >> 16u) & 0xFFu;
     float3 steps = asfloat((exponents - 1u) << 23u);
     vertex.position = mesh.aabb_center + count * steps;

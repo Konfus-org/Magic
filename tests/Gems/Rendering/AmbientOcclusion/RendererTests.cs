@@ -70,7 +70,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewHasNoOcclusion()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(new AmbientOcclusionSettings(), run.Assets);
 
         renderer.RenderOcclusion(
@@ -85,7 +85,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewHasNoOcclusionWhileAShaderBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["EdgeSensitiveBlur2"] = GpuState.Loading;
         Renderer renderer = new(new AmbientOcclusionSettings(), run.Assets);
 
@@ -97,7 +97,7 @@ public sealed class RendererTests
     [Fact]
     public void TheOcclusionOfThePassesGoesToTheSurfaces()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(new AmbientOcclusionSettings(), run.Assets);
 
         renderer.RenderOcclusion(run.BeginFrame(), run.Graph, run.CreateGBuffer(run.CreateView(new(64, 32))));
@@ -110,7 +110,7 @@ public sealed class RendererTests
     // The constants of the frame of a view of the size.
     private static CacaoConstants Render(AmbientOcclusionSettings settings, Size size)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(settings, run.Assets);
         renderer.RenderOcclusion(run.BeginFrame(), run.Graph, run.CreateGBuffer(run.CreateView(size)));
 

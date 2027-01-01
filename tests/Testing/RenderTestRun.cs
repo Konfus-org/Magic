@@ -6,11 +6,11 @@ using Magic.Debugging;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -26,7 +26,7 @@ namespace Magic.Testing;
 /// A test makes the part of a gem, begins a frame, calls the step with inputs of its own, and presents the frame to
 /// see the passes that the step recorded. No gem's step runs by itself, so the frame holds only what the test called.
 /// </remarks>
-public sealed class StepRun : Disposable
+public sealed class RenderTestRun : Disposable
 {
     private readonly TestRun _run;
 
@@ -39,13 +39,13 @@ public sealed class StepRun : Disposable
     /// <summary>
     /// Starts a run with the gems that <paramref name="gems"/> register beside the GPU in memory.
     /// </summary>
-    public StepRun(params ReadOnlySpan<Action<GemRegistration>> gems)
+    public RenderTestRun(params ReadOnlySpan<Action<GemRegistration>> gems)
         : this([], gems) { }
 
     /// <summary>
     /// Starts a run whose project holds <paramref name="assets"/>.
     /// </summary>
-    public StepRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemRegistration>> gems)
+    public RenderTestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemRegistration>> gems)
     {
         _run = new TestRun(
             assets,

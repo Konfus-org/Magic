@@ -1,8 +1,8 @@
 using Magic.Gem;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 

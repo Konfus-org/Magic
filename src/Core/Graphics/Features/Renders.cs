@@ -1,6 +1,6 @@
 using Magic.Graphics.Graph;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 /// <summary>
 /// A render step of a part of a gem that takes nothing from other gems and makes nothing for them, as
@@ -23,11 +23,11 @@ public delegate void Renders(in RenderFrame frame, RenderGraph graph);
 /// </summary>
 /// <remarks>
 /// Core calls it after each step whose output it takes, and not in a frame that lacks an input that it takes with
-/// <see cref="StepInputs.Get{T}"/>.
+/// <see cref="FeatureInputs.Get{T}"/>.
 /// </remarks>
 /// <typeparam name="TInput">
 /// One output of another step, or a record of other steps' outputs that the gem's registration builds from
-/// <see cref="StepInputs"/>.
+/// <see cref="FeatureInputs"/>.
 /// </typeparam>
 public delegate void RendersFrom<TInput>(in RenderFrame frame, RenderGraph graph, in TInput input)
     where TInput : struct;

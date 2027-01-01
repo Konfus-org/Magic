@@ -14,7 +14,7 @@ public static class SurfaceInputs
     /// <summary>
     /// Makes the surfaces of <paramref name="view"/>, each kind of data in a texture of its own.
     /// </summary>
-    public static GBuffer CreateGBuffer(this StepRun run, in RenderView view)
+    public static GBuffer CreateGBuffer(this RenderTestRun run, in RenderView view)
     {
         ArgumentNullException.ThrowIfNull(run);
         GpuTexture final = run.CreateTexture("Final", view.Size);
@@ -50,7 +50,7 @@ public static class SurfaceInputs
     /// Makes the draw lists of a view of <paramref name="world"/>, with the list of one caster view and the lists of
     /// the auxiliary views after it.
     /// </summary>
-    public static DrawLists CreateDraws(this StepRun run, in GpuWorld world)
+    public static DrawLists CreateDraws(this RenderTestRun run, in GpuWorld world)
     {
         ArgumentNullException.ThrowIfNull(run);
 

@@ -2,7 +2,7 @@ using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Testing;
@@ -23,7 +23,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewHasNoDrawListsWhileAShaderBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["ScatterInstances"] = GpuState.Loading;
 
         DrawLists? lists = Render(run, Create(run), CreateInputs(run));
@@ -34,7 +34,7 @@ public sealed class RendererTests
     [Fact]
     public void AShaderThatBuildsIsNoFailure()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["ScatterInstances"] = GpuState.Loading;
         RenderFrame frame = run.BeginFrame();
 
@@ -46,7 +46,7 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithMoreInstancesThanASlotCanNameFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run);
         inputs = inputs with { World = inputs.World with { InstanceCount = 1 << 24 } };
         RenderFrame frame = run.BeginFrame();
@@ -59,7 +59,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePyramidHasThePowerOfTwoBelowEachSideOfTheView()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with { View = run.CreateView(new(100, 60)) };
 
         Render(run, Create(run), inputs);
@@ -71,7 +71,7 @@ public sealed class RendererTests
     [Fact]
     public void TheFirstFrameCullsAgainstNoPyramid()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateInputs(run));
 
@@ -81,7 +81,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameCullsAgainstThePyramidOfTheFrameBefore()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullingRenderer renderer = Create(run);
         CullInputs inputs = CreateInputs(run);
         Render(run, renderer, inputs);
@@ -94,7 +94,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameAfterAFlushCullsAgainstNoPyramid()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullingRenderer renderer = Create(run);
         CullInputs inputs = CreateInputs(run);
         Render(run, renderer, inputs);
@@ -108,7 +108,7 @@ public sealed class RendererTests
     [Fact]
     public void TheInstancesAreCulledInGroupsOf64()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run);
         inputs = inputs with { World = inputs.World with { InstanceCount = 129 } };
 
@@ -120,7 +120,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameWithNoViewOfALightCullsNone()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateInputs(run));
 
@@ -130,7 +130,7 @@ public sealed class RendererTests
     [Fact]
     public void TheAuxiliaryListsComeAfterTheListsOfTheCasters()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with { Casters = CreateCasters([1, 2]), Auxiliary = CreateAuxiliary(3) };
 
         DrawLists? lists = Render(run, Create(run), inputs);
@@ -141,7 +141,7 @@ public sealed class RendererTests
     [Fact]
     public void TheCullingGetsTheTexelsOfTheCastersThenOfTheAuxiliaryViews()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with { Casters = CreateCasters([1, 2]), Auxiliary = CreateAuxiliary(3) };
 
         Render(run, Create(run), inputs);
@@ -153,7 +153,7 @@ public sealed class RendererTests
     [Fact]
     public void EachViewOfALightIsCulled()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with { Casters = CreateCasters([1, 2]), Auxiliary = CreateAuxiliary(3) };
 
         Render(run, Create(run), inputs);
@@ -164,7 +164,7 @@ public sealed class RendererTests
     [Fact]
     public void ACasterThatIsNotMaskedMarksNoReceivers()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with { Casters = CreateCasters([1, 2]) };
 
         Render(run, Create(run), inputs);
@@ -175,7 +175,7 @@ public sealed class RendererTests
     [Fact]
     public void TheReceiversAreMarkedBeforeTheLightViewsAreCulled()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run) with
         {
             Casters = CreateCasters([1, 2]) with { GpuViewCount = 2, MaskedViewCount = 2 },
@@ -193,7 +193,7 @@ public sealed class RendererTests
     [Fact]
     public void TheLightViewsAreCulledWithNoMaskWhileTheShadersOfTheMaskBuild()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["MarkReceivers"] = GpuState.Loading;
         CullInputs inputs = CreateInputs(run) with
         {
@@ -209,7 +209,7 @@ public sealed class RendererTests
     [Fact]
     public void AChangedDetailToleranceReachesTheNextFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         DeferredRenderingSettings settings = new();
         CullingRenderer renderer = new(settings, run.Assets);
         CullInputs inputs = CreateInputs(run);
@@ -225,7 +225,7 @@ public sealed class RendererTests
     [Fact]
     public void AFullGpuGivesNoDrawLists()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CullInputs inputs = CreateInputs(run);
         run.Api.IsFull = true;
 
@@ -234,12 +234,12 @@ public sealed class RendererTests
         Assert.Null(lists);
     }
 
-    private static CullingRenderer Create(StepRun run) => new(new DeferredRenderingSettings(), run.Assets);
+    private static CullingRenderer Create(RenderTestRun run) => new(new DeferredRenderingSettings(), run.Assets);
 
-    private static CullInputs CreateInputs(StepRun run) =>
+    private static CullInputs CreateInputs(RenderTestRun run) =>
         new(
             run.CreateView(new(64, 32)),
-            run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque)),
+            run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque)),
             null,
             null,
             null,
@@ -254,7 +254,7 @@ public sealed class RendererTests
         new(new Matrix4x4[1], new GpuFrustum[1], new[] { texel });
 
     // Renders and presents a frame, whose passes the GPU keeps.
-    private static DrawLists? Render(StepRun run, CullingRenderer renderer, in CullInputs inputs)
+    private static DrawLists? Render(RenderTestRun run, CullingRenderer renderer, in CullInputs inputs)
     {
         DrawLists? lists = renderer.RenderDrawLists(run.BeginFrame(), run.Graph, inputs);
         run.Present();
@@ -263,5 +263,5 @@ public sealed class RendererTests
     }
 
     // The pyramid, which the late culling reads in each frame.
-    private static GpuTexture GetPyramid(StepRun run) => new(run.GetPass("Cull instances late").Constants.Y);
+    private static GpuTexture GetPyramid(RenderTestRun run) => new(run.GetPass("Cull instances late").Constants.Y);
 }

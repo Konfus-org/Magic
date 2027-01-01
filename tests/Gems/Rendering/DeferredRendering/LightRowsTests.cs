@@ -135,7 +135,7 @@ public sealed class LightRowsTests
     // The rows of a world with an entity for each of the lists of components.
     private static GpuLight[] Fill(LightShadowSettings settings, params ReadOnlySpan<IComponent[]> lights)
     {
-        using StepRun run = new(FakeEcs.Register);
+        using RenderTestRun run = new(FakeEcs.Register);
         foreach (IComponent[] light in lights)
         {
             run.Get<World>().Entities.Create(light);

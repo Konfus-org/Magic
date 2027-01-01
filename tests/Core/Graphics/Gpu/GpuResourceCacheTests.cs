@@ -1,6 +1,6 @@
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;

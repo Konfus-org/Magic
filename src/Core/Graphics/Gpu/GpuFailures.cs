@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Magic.Debugging;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Media;
 
 namespace Magic.Graphics.Gpu;
@@ -31,6 +31,8 @@ internal sealed class GpuFailures(GpuResources gpu, RenderGraph graph, Log log)
 
     // The characters of a row's text.
     private const int TextBytes = 56;
+
+    private static readonly ResourceHandle<GpuBuffer> _failureTableHandle = new("Failure table");
 
     private static readonly string[] _kinds = ["Model", "Material", "Shader", "Param", "Texture"];
 
@@ -74,7 +76,7 @@ internal sealed class GpuFailures(GpuResources gpu, RenderGraph graph, Log log)
     {
         GpuBuffer table = graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing(CoreResources.FailureTable, _rows.Count, minBytes: 1024)
+            BufferDescription.CreateGrowing(_failureTableHandle, _rows.Count, minBytes: 1024)
         );
         if (table != Table)
             _isSent = false;

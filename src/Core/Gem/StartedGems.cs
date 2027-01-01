@@ -5,8 +5,8 @@ using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -35,7 +35,7 @@ internal sealed class StartedGems : IDisposable
 
     private readonly DebugViews _debugViews;
 
-    private readonly RenderSteps _renderSteps;
+    private readonly RenderPipeline _renderSteps;
 
     private readonly Log _log;
 
@@ -57,7 +57,7 @@ internal sealed class StartedGems : IDisposable
         ComponentTypes componentTypes,
         ScriptTypes scriptTypes,
         DebugViews debugViews,
-        RenderSteps renderSteps,
+        RenderPipeline renderSteps,
         Project? project,
         Log log
     )

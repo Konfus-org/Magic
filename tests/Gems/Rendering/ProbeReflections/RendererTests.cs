@@ -2,8 +2,8 @@ using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering;
 using Magic.Ecs;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Resources.Components;
@@ -28,7 +28,7 @@ public sealed class RendererTests
     [Fact]
     public void EachFrameDrawsTheNextFaceOfACube()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -55,7 +55,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeHasNoLightBeforeItsLastFace()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
 
@@ -67,7 +67,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeLightsTheSurfacesAfterItsLastFace()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
 
@@ -80,7 +80,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeWithNoBoxToReflectReflectsTheBoxThatItLights()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10), new Reflection { Size = new Vector3(2, 4, 6) });
 
@@ -92,7 +92,7 @@ public sealed class RendererTests
     [Fact]
     public void AWholeCubeIsNotDrawnAgain()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -106,7 +106,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeThatMovedDrawsItsCubeFromItsNewPlace()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         Entity probe = CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -121,7 +121,7 @@ public sealed class RendererTests
     [Fact]
     public void ANewInstanceDrawsTheCubeAgain()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -138,7 +138,7 @@ public sealed class RendererTests
     [Fact]
     public void InstancesThatWereMadeAgainDrawTheCubeAgain()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -155,7 +155,7 @@ public sealed class RendererTests
     [InlineData(0.1f, true)]
     public void ASunThatTurnedATexelDrawsTheCubeAgain(float radians, bool isDrawn)
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         // A texel of a face of 64 texels spans about 0.02 radians.
         Renderer renderer = Create(run, new ProbeReflectionsSettings { CubeFaceSize = 64 });
         CreateProbe(run, new Vector3(0, 0, 10));
@@ -170,7 +170,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeOutOfSightDrawsNoCube()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, -100));
 
@@ -182,7 +182,7 @@ public sealed class RendererTests
     [Fact]
     public void TheNearestProbeIsTheFirstRow()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 50));
         CreateProbe(run, new Vector3(0, 0, 10));
@@ -195,7 +195,7 @@ public sealed class RendererTests
     [Fact]
     public void AProbeThatLeftGivesNoLight()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         Entity probe = CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -213,7 +213,7 @@ public sealed class RendererTests
     [InlineData(64, 9, 256)]
     public void APictureOfAFaceHasItsSizeTimesTheSupersampling(int faceSize, int supersampling, int pictureSize)
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(
             run,
             new ProbeReflectionsSettings { CubeFaceSize = faceSize, Supersampling = supersampling }
@@ -228,7 +228,7 @@ public sealed class RendererTests
     [Fact]
     public void ACubeThatTheGpuLostStartsAgain()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         GpuWorld world = run.CreateWorld();
@@ -243,7 +243,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewReflectsNoProbe()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         RenderFrames(run, renderer, run.CreateWorld(), FramesToLight);
@@ -257,7 +257,7 @@ public sealed class RendererTests
     [Fact]
     public void TheFacesViewShowsTheCubeOfTheNearestProbe()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         Renderer renderer = Create(run);
         CreateProbe(run, new Vector3(0, 0, 10));
         RenderFrames(run, renderer, run.CreateWorld(), FramesToLight);
@@ -273,12 +273,12 @@ public sealed class RendererTests
         Assert.True(Assert.Single(run.Api.Passes).Writes(shown?.Hdr ?? default));
     }
 
-    private static StepRun CreateRun() => new(FakeEcs.Register);
+    private static RenderTestRun CreateRun() => new(FakeEcs.Register);
 
-    private static Renderer Create(StepRun run, ProbeReflectionsSettings? settings = null) =>
+    private static Renderer Create(RenderTestRun run, ProbeReflectionsSettings? settings = null) =>
         new(settings ?? new ProbeReflectionsSettings(), run.Assets, run.Get<IEcs>());
 
-    private static Entity CreateProbe(StepRun run, Vector3 position, Reflection? reflection = null) =>
+    private static Entity CreateProbe(RenderTestRun run, Vector3 position, Reflection? reflection = null) =>
         run.Get<World>()
             .Entities.Create([
                 new Transform { Position = position },
@@ -290,7 +290,7 @@ public sealed class RendererTests
 
     // Runs frames, and gives what the last of them gave.
     private static (CaptureView? Capture, ReflectionProbes? Probes) RenderFrames(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in GpuWorld world,
         int count
@@ -308,7 +308,7 @@ public sealed class RendererTests
     // Runs the steps of a frame in the order of the engine: the capture view, whose picture goes into the cube, and
     // then the view of the camera.
     private static (CaptureView? Capture, ReflectionProbes? Probes) Render(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in GpuWorld world
     )
@@ -330,6 +330,6 @@ public sealed class RendererTests
         return (capture, probes);
     }
 
-    private static GpuReflectionProbe[] GetRows(StepRun run, ReflectionProbes? probes) =>
+    private static GpuReflectionProbe[] GetRows(RenderTestRun run, ReflectionProbes? probes) =>
         run.Api.GetRows<GpuReflectionProbe>(probes?.Constants.Id ?? 0);
 }

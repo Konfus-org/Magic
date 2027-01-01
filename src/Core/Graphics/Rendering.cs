@@ -8,11 +8,11 @@ using Magic.Ecs;
 using Magic.Events;
 using Magic.Gem;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
@@ -23,12 +23,31 @@ using Magic.Worlds;
 namespace Magic.Graphics;
 
 // Core's render steps, each render form after each form whose output it takes.
-// RenderSteps schedules these steps with the gems' steps on the render thread; they record into the shared
+// RenderPipeline schedules these steps with the gems' steps on the render thread; they record into the shared
 // graph.
 internal sealed class Rendering
 {
     // The name of the gem that Core's renderer is to a run.
     internal const string Name = "Rendering";
+
+    // The row of each view, as View/View.slang's GpuView.
+    private static readonly ResourceHandle<GpuBuffer> _gpuViewHandle = new("GPU view");
+
+    private static readonly ResourceHandle<GpuBuffer> _worldConstantsHandle = new("World constants");
+
+    private static readonly ResourceHandle<GpuBuffer> _encodeOutputConstantsHandle = new("Encode output constants");
+
+    private static readonly ResourceHandle<GpuBuffer> _instancesHandle = new("Instances");
+
+    private static readonly ResourceHandle<GpuBuffer> _batchesHandle = new("Batches");
+
+    private static readonly ResourceHandle<GpuBuffer> _drawsHandle = new("Draws");
+
+    private static readonly ResourceHandle<GpuTexture> _depthHandle = new("Depth");
+
+    private static readonly ResourceHandle<GpuTexture> _outputHandle = new("Output");
+
+    private static readonly ResourceHandle<GpuTexture> _heldWindowHandle = new("Held window");
 
     // The frames that a new world draws with all it needs before it counts as settled.
     private readonly Mailbox<WorldFrame> _worldFrames = new();
@@ -325,7 +344,7 @@ internal sealed class Rendering
         GpuTexture depth = graph.GetTransientTexture(
             frame,
             new TextureDescription(
-                CoreResources.Depth,
+                _depthHandle,
                 size.Width,
                 size.Height,
                 GpuFormat.D32Sfloat,
@@ -387,7 +406,7 @@ internal sealed class Rendering
             IsLightView = 0,
         };
         _histories[frame.View] = current;
-        GpuBuffer viewRow = graph.GetConstants(frame, CoreResources.GpuView, row);
+        GpuBuffer viewRow = graph.GetConstants(frame, _gpuViewHandle, row);
         if (frame.LacksResource)
             return null;
 
@@ -434,7 +453,7 @@ internal sealed class Rendering
             into = graph.GetTransientTexture(
                 frame,
                 new TextureDescription(
-                    CoreResources.Output,
+                    _outputHandle,
                     view.OutputSize.Width,
                     view.OutputSize.Height,
                     GpuFormat.R8G8B8A8Srgb,
@@ -465,7 +484,7 @@ internal sealed class Rendering
             }
         }
 
-        GpuBuffer constants = graph.GetConstants(frame, CoreResources.EncodeOutputConstants, row);
+        GpuBuffer constants = graph.GetConstants(frame, _encodeOutputConstantsHandle, row);
         if (frame.LacksResource)
             return null;
 
@@ -564,7 +583,7 @@ internal sealed class Rendering
             .GetKept(
                 frame,
                 new TextureDescription(
-                    CoreResources.HeldWindow,
+                    _heldWindowHandle,
                     window.Width,
                     window.Height,
                     window.Format,
@@ -577,12 +596,12 @@ internal sealed class Rendering
     private bool TryUpload(in RenderFrame frame, RenderGraph graph, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRowBuffer(frame, graph, CoreResources.Instances, _instances.Rows);
-        GpuBuffer batches = GetRowBuffer(frame, graph, CoreResources.Batches, _instances.BatchRows);
-        GpuBuffer draws = GetRowBuffer(frame, graph, CoreResources.Draws, _instances.Draws);
+        GpuBuffer instances = GetRowBuffer(frame, graph, _instancesHandle, _instances.Rows);
+        GpuBuffer batches = GetRowBuffer(frame, graph, _batchesHandle, _instances.BatchRows);
+        GpuBuffer draws = GetRowBuffer(frame, graph, _drawsHandle, _instances.Draws);
         GpuBuffer constants = graph.GetBuffer(
             frame,
-            new BufferDescription(CoreResources.WorldConstants, Unsafe.SizeOf<WorldConstants>())
+            new BufferDescription(_worldConstantsHandle, Unsafe.SizeOf<WorldConstants>())
         );
         _failures.Update(frame);
         if (frame.LacksResource)

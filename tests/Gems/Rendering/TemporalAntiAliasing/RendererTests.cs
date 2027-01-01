@@ -2,8 +2,8 @@ using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Testing;
 using Xunit;
@@ -19,7 +19,7 @@ public sealed class RendererTests
     [Fact]
     public void HardPixelsHaveNoJitter()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         TemporalJitter? jitter = Renderer.RenderJitter(
             run.BeginFrame(),
@@ -60,7 +60,7 @@ public sealed class RendererTests
     [InlineData(2, -1)]
     public void ASmallerPictureReadsSharperTextures(float renderScale, float mipBias)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         TemporalJitter? jitter = Renderer.RenderJitter(run.BeginFrame(), run.Graph, CreateViews(renderScale));
 
@@ -70,7 +70,7 @@ public sealed class RendererTests
     [Fact]
     public void TheFirstFrameStartsFromTheLitPicture()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Resolve(run, new Renderer(run.Assets), new(64, 32));
 
@@ -80,7 +80,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameReadsTheHistoryThatTheFrameBeforeWrote()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(run.Assets);
         Resolve(run, renderer, new(64, 32));
         GpuTexture written = GetConstants(run).OutHistory;
@@ -94,7 +94,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameAfterOneThatDidNotResolveStartsAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = new(run.Assets);
         Resolve(run, renderer, new(64, 32));
         run.BeginFrame();
@@ -111,7 +111,7 @@ public sealed class RendererTests
     [InlineData(500, 500, 128, 64)]
     public void ThePictureGrowsToTheOutputButNoMoreThanTwoTimes(int width, int height, int toWidth, int toHeight)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Picture? picture = Resolve(run, new Renderer(run.Assets), new(width, height));
 
@@ -121,7 +121,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePictureIsWhatTheResolveWrites()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Picture? picture = Resolve(run, new Renderer(run.Assets), new(64, 32));
 
@@ -133,7 +133,7 @@ public sealed class RendererTests
     [InlineData(null, UpscalingFilter.Nearest)]
     public void ACaptureViewAndAViewOfHardPixelsKeepTheirPicture(int? captureOf, UpscalingFilter filter)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Picture? picture = Resolve(run, new Renderer(run.Assets), new(64, 32), captureOf, filter);
 
@@ -147,7 +147,7 @@ public sealed class RendererTests
 
     private static Vector2[] GetJitters(int frames, float renderScale)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Vector2[] jitters = new Vector2[frames];
         for (int i = 0; i < frames; i++)
         {
@@ -160,7 +160,7 @@ public sealed class RendererTests
 
     // Resolves and presents a frame of a view of 64 x 32 whose picture goes out at the size.
     private static Picture? Resolve(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         Size outputSize,
         int? captureOf = null,
@@ -179,6 +179,6 @@ public sealed class RendererTests
         return picture;
     }
 
-    private static ResolveTaaConstants GetConstants(StepRun run) =>
+    private static ResolveTaaConstants GetConstants(RenderTestRun run) =>
         run.Api.GetConstants<ResolveTaaConstants>(run.Api.Passes.Single(IsResolve));
 }

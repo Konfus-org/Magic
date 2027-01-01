@@ -1,5 +1,5 @@
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 
 namespace Magic.Graphics.Graph;
 

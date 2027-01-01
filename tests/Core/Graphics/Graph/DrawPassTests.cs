@@ -25,7 +25,7 @@ public sealed class DrawPassTests
     [Fact]
     public void APassUsesItsTargets()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture color = run.CreateTexture("Color", new(64, 32));
         GpuTexture depth = run.CreateTexture("Depth", new(64, 32));
         GpuRenderTargets targets = new()
@@ -44,7 +44,7 @@ public sealed class DrawPassTests
     [Fact]
     public void ATriangleIsClippedToItsPart()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Begin(run).DrawTriangle(new Rectangle(4, 8, 16, 32));
 
@@ -57,7 +57,7 @@ public sealed class DrawPassTests
     [InlineData(16, -1)]
     public void ATriangleClippedToNoPixelIsNotDrawn(int width, int height)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Begin(run).DrawTriangle(new Rectangle(0, 0, width, height));
 
@@ -67,7 +67,7 @@ public sealed class DrawPassTests
     [Fact]
     public void EachIndexedDrawHasItsRangeOfTheIndices()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer indices = run.CreateBuffer("Indices");
 
         Begin(run).DrawIndexed(indices, [CreateDraw(first: 0, width: 8), CreateDraw(first: 6, width: 8)]);
@@ -83,7 +83,7 @@ public sealed class DrawPassTests
     [Fact]
     public void AnIndexedDrawClippedToNoPixelIsLeftOut()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer indices = run.CreateBuffer("Indices");
 
         Begin(run).DrawIndexed(indices, [CreateDraw(first: 0, width: 0), CreateDraw(first: 6, width: 8)]);
@@ -94,7 +94,7 @@ public sealed class DrawPassTests
     [Fact]
     public void AnIndirectDrawUsesTheArgumentsAndTheCount()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer arguments = run.CreateBuffer("Arguments");
         GpuBuffer count = run.CreateBuffer("Count");
 
@@ -118,7 +118,7 @@ public sealed class DrawPassTests
     [Fact]
     public void AnIndexedIndirectDrawBindsTheIndicesOneTime()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer indices = run.CreateBuffer("Indices");
         GpuBuffer arguments = run.CreateBuffer("Arguments");
 
@@ -147,8 +147,8 @@ public sealed class DrawPassTests
             Constants = new GpuConstants(first),
         };
 
-    private static DrawPass Begin(StepRun run) => Begin(run, _noTargets);
+    private static DrawPass Begin(RenderTestRun run) => Begin(run, _noTargets);
 
-    private static DrawPass Begin(StepRun run, in GpuRenderTargets targets) =>
+    private static DrawPass Begin(RenderTestRun run, in GpuRenderTargets targets) =>
         run.Graph.Draw("Paint", _shaders, targets, _constants, RenderStage.Output);
 }

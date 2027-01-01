@@ -1,8 +1,8 @@
 using System.Linq;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Testing;
 using Xunit;
@@ -23,8 +23,8 @@ public sealed class CasterDepthTests
     [Fact]
     public void ABatchThatCastsNoShadowIsNoCaster()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
 
         bool hasCasters = CasterDepth.HasCasters(world);
 
@@ -34,8 +34,8 @@ public sealed class CasterDepthTests
     [Fact]
     public void OneBatchThatCastsShadowsIsACaster()
     {
-        using StepRun run = new();
-        DrawBatch batch = StepRun.CreateBatch(BatchPhase.Opaque);
+        using RenderTestRun run = new();
+        DrawBatch batch = RenderTestRun.CreateBatch(BatchPhase.Opaque);
         GpuWorld world = run.CreateWorld(batch with { CastsShadows = false }, batch);
 
         bool hasCasters = CasterDepth.HasCasters(world);
@@ -46,10 +46,10 @@ public sealed class CasterDepthTests
     [Fact]
     public void OnlyTheFirstDrawClearsTheTarget()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld(
-            StepRun.CreateBatch(BatchPhase.Opaque),
-            StepRun.CreateBatch(BatchPhase.Masked)
+            RenderTestRun.CreateBatch(BatchPhase.Opaque),
+            RenderTestRun.CreateBatch(BatchPhase.Masked)
         );
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, run.CreateDraws(world));
@@ -60,8 +60,8 @@ public sealed class CasterDepthTests
     [Fact]
     public void ATargetThatIsClearKeepsWhatItHolds()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, run.CreateDraws(world), isTargetCleared: true);
 
@@ -71,8 +71,8 @@ public sealed class CasterDepthTests
     [Fact]
     public void ATargetWithNoCasterIsClearedWithNoDraw()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, run.CreateDraws(world));
 
@@ -84,8 +84,8 @@ public sealed class CasterDepthTests
     [Fact]
     public void TheProxiesAreDrawnFromTheirOwnArguments()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
         DrawLists draws = run.CreateDraws(world) with { Proxies = CreateProxies(run) };
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, draws);
@@ -97,16 +97,16 @@ public sealed class CasterDepthTests
     [Fact]
     public void TheProxiesDrawTheBatchesThatOccludeAndCastShadows()
     {
-        using StepRun run = new();
-        DrawBatch opaque = StepRun.CreateBatch(BatchPhase.Opaque);
+        using RenderTestRun run = new();
+        DrawBatch opaque = RenderTestRun.CreateBatch(BatchPhase.Opaque);
         GpuWorld world = run.CreateWorld(
             opaque with
             {
                 CastsShadows = false,
             },
             opaque,
-            StepRun.CreateBatch(BatchPhase.Transparent),
-            StepRun.CreateBatch(BatchPhase.Masked)
+            RenderTestRun.CreateBatch(BatchPhase.Transparent),
+            RenderTestRun.CreateBatch(BatchPhase.Masked)
         );
         DrawLists draws = run.CreateDraws(world) with { Proxies = CreateProxies(run) };
 
@@ -125,11 +125,11 @@ public sealed class CasterDepthTests
     [Fact]
     public void ABatchWhoseShaderFailedLeavesTheOtherBatchesDrawn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawMaskedDepthPixel"] = GpuState.Failed;
         GpuWorld world = run.CreateWorld(
-            StepRun.CreateBatch(BatchPhase.Masked),
-            StepRun.CreateBatch(BatchPhase.Opaque)
+            RenderTestRun.CreateBatch(BatchPhase.Masked),
+            RenderTestRun.CreateBatch(BatchPhase.Opaque)
         );
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, run.CreateDraws(world));
@@ -140,9 +140,9 @@ public sealed class CasterDepthTests
     [Fact]
     public void ABatchWhoseShaderFailedFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawMaskedDepthPixel"] = GpuState.Failed;
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Masked));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Masked));
         RenderFrame frame = run.BeginFrame();
 
         new CasterDepth(run.Assets).FindFailedShaders(frame, run.Graph, world, run.CreateDraws(world));
@@ -153,9 +153,9 @@ public sealed class CasterDepthTests
     [Fact]
     public void ProxiesWhoseShaderFailedAreNotDrawn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawProxyPixel"] = GpuState.Failed;
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
         DrawLists draws = run.CreateDraws(world) with { Proxies = CreateProxies(run) };
 
         IReadOnlyList<GpuPass> passes = Draw(run, world, draws);
@@ -164,7 +164,7 @@ public sealed class CasterDepthTests
     }
 
     private static IReadOnlyList<GpuPass> Draw(
-        StepRun run,
+        RenderTestRun run,
         in GpuWorld world,
         in DrawLists draws,
         bool isTargetCleared = false
@@ -190,7 +190,7 @@ public sealed class CasterDepthTests
     private static IEnumerable<TargetLoad?> GetLoads(IEnumerable<GpuPass> passes) =>
         passes.Select(static pass => pass.Targets.Depth?.Load);
 
-    private static MeshProxies CreateProxies(StepRun run) =>
+    private static MeshProxies CreateProxies(RenderTestRun run) =>
         new(
             run.CreateBuffer("Texels"),
             run.CreateBuffer("Table"),

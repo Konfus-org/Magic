@@ -16,7 +16,7 @@ public sealed class SkyStateTests
     [Fact]
     public void ASunInTheWorldIsTheSunOfTheSky()
     {
-        using StepRun run = new(FakeEcs.Register);
+        using RenderTestRun run = new(FakeEcs.Register);
         run.Get<World>()
             .Entities.Create([
                 CreateLookingDown(),
@@ -36,7 +36,7 @@ public sealed class SkyStateTests
     [Fact]
     public void TheDirectionOfTheSunIsToTheLight()
     {
-        using StepRun run = new(FakeEcs.Register);
+        using RenderTestRun run = new(FakeEcs.Register);
         run.Get<World>()
             .Entities.Create([CreateLookingDown(), new DirectionalLight { Mode = DirectionalLightMode.Sun }]);
 
@@ -48,7 +48,7 @@ public sealed class SkyStateTests
     [Fact]
     public void AWorldWithNoSunHasASkyWithNoLight()
     {
-        using StepRun run = new(FakeEcs.Register);
+        using RenderTestRun run = new(FakeEcs.Register);
 
         SunLight sun = new SkyState(run.Get<IEcs>()).Sun;
 
@@ -58,7 +58,7 @@ public sealed class SkyStateTests
     [Fact]
     public void TheBrightnessIsThatOfTheSkyOfTheWorld()
     {
-        using StepRun run = new(FakeEcs.Register);
+        using RenderTestRun run = new(FakeEcs.Register);
         run.Get<World>().Entities.Create([new Sky { Brightness = 0.25f }]);
 
         float brightness = new SkyState(run.Get<IEcs>()).Brightness;

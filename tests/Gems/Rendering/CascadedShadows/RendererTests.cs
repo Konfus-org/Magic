@@ -2,8 +2,8 @@ using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Resources.Components;
@@ -24,7 +24,7 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoSunHasNoCascade()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = CreateWorld(run) with { Sun = null };
 
         RenderCascades(run, Create(run), world);
@@ -35,8 +35,13 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoCasterHasNoCascade()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false }) with
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(
+            RenderTestRun.CreateBatch(BatchPhase.Opaque) with
+            {
+                CastsShadows = false,
+            }
+        ) with
         {
             Sun = CreateSun(Vector3.UnitY),
         };
@@ -51,7 +56,7 @@ public sealed class RendererTests
     [InlineData(0, 4)]
     public void OnlyTheCascadesWithNoKeptMapGetAReceiverMask(int? captureOf, int masked)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderView view = run.CreateView(new(64, 32)) with { CaptureOf = captureOf };
 
         CasterViews? views = Create(run)
@@ -63,7 +68,7 @@ public sealed class RendererTests
     [Fact]
     public void TheMapsOfTheCameraGrowWithTheSettingAndTheKeptOnesHaveAMargin()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run, new CascadedShadowsSettings { DirectionalMapSize = 100 });
 
         RenderCascades(run, renderer, CreateWorld(run));
@@ -74,7 +79,7 @@ public sealed class RendererTests
     [Fact]
     public void TheMapsOfACaptureViewAreSmaller()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run, new CascadedShadowsSettings { DirectionalMapSize = 100 });
 
         RenderCascades(run, renderer, CreateWorld(run), captureOf: 0);
@@ -85,7 +90,7 @@ public sealed class RendererTests
     [Fact]
     public void OnlyTheFirstCascadesClearTheirMaps()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderCascades(run, Create(run), CreateWorld(run));
 
@@ -98,7 +103,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewKeepsNoMap()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderCascades(run, Create(run), CreateWorld(run), captureOf: 0);
 
@@ -108,7 +113,7 @@ public sealed class RendererTests
     [Fact]
     public void ANewKeptMapIsStale()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderCascades(run, Create(run), CreateWorld(run));
 
@@ -118,7 +123,7 @@ public sealed class RendererTests
     [Fact]
     public void AKeptMapThatWasDrawnIsNotStale()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderCascades(run, renderer, world);
@@ -133,7 +138,7 @@ public sealed class RendererTests
     [Fact]
     public void TheTurnOfAKeptMapGoesOnInEachFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderCascades(run, renderer, world);
@@ -147,7 +152,7 @@ public sealed class RendererTests
     [Fact]
     public void AKeptMapIsStaleAfterAFlush()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderCascades(run, renderer, world);
@@ -161,7 +166,7 @@ public sealed class RendererTests
     [Fact]
     public void AKeptMapWhoseDrawTheGpuLeftOutIsStale()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         run.Api.LeftOut.Add("Draw shadow map");
@@ -175,7 +180,7 @@ public sealed class RendererTests
     [Fact]
     public void TheCascadesReachAsFarAsTheSettingSays()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CascadedShadowsSettings settings = new();
         Renderer renderer = Create(run, settings);
         settings.MaxDistance = 50;
@@ -188,7 +193,7 @@ public sealed class RendererTests
     [Fact]
     public void TheSunCastsNoShadowWhileAShaderOfTheFitBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["TightenCascades"] = GpuState.Loading;
 
         DrawnCascades? drawn = RenderCascades(run, Create(run), CreateWorld(run));
@@ -199,7 +204,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewThatLosesTheSunDrawsNoCascadeOfTheFrameBefore()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderCascades(run, renderer, world);
@@ -212,7 +217,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewWithNoMapsHasNoShadow()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSunShadows(run, Create(run), hasMaps: false);
 
@@ -224,7 +229,7 @@ public sealed class RendererTests
     [InlineData(false)]
     public void TheSettingTurnsTheScreenSpaceShadowsOnAndOff(bool isOn)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run, new CascadedShadowsSettings { ScreenSpace = isOn });
 
         RenderSunShadows(run, renderer);
@@ -235,7 +240,7 @@ public sealed class RendererTests
     [Fact]
     public void AScreenSpaceShadowThatFailedLeavesTheShadowOfTheMaps()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["WriteScreenSpaceShadow"] = GpuState.Failed;
 
         RenderSunShadows(run, Create(run));
@@ -246,7 +251,7 @@ public sealed class RendererTests
     [Fact]
     public void TheShadowReadsTheScreenSpaceShadow()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSunShadows(run, Create(run));
 
@@ -258,7 +263,7 @@ public sealed class RendererTests
     [Fact]
     public void TheCascadesViewDrawsOverThePicture()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSunShadows(run, Create(run), debugView: Renderer.CascadesView);
 
@@ -275,7 +280,7 @@ public sealed class RendererTests
     [InlineData(0, 0, -1)]
     public void TheWavesOfTheScreenSpaceShadowHaveAThreadForEachPixel(float x, float y, float z)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSunShadows(run, Create(run), directionToLight: Vector3.Normalize(new Vector3(x, y, z)));
 
@@ -299,7 +304,7 @@ public sealed class RendererTests
         float side
     )
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSunShadows(run, Create(run), directionToLight: new Vector3(x, y, z));
 
@@ -308,22 +313,22 @@ public sealed class RendererTests
         Assert.Equal(0, (new Vector3(light.X, light.Y, light.W) - new Vector3(pixelX, pixelY, side)).Length(), 0.01f);
     }
 
-    private static Renderer Create(StepRun run, CascadedShadowsSettings? settings = null) =>
+    private static Renderer Create(RenderTestRun run, CascadedShadowsSettings? settings = null) =>
         new(settings ?? new CascadedShadowsSettings(), run.Assets);
 
     private static Sun CreateSun(Vector3 directionToLight) =>
         new(directionToLight, Vector3.One, 0.01f, DirectionalLightMode.Sun);
 
     // A world with one caster and the sun over it.
-    private static GpuWorld CreateWorld(StepRun run) =>
-        run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque)) with
+    private static GpuWorld CreateWorld(RenderTestRun run) =>
+        run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque)) with
         {
             Sun = CreateSun(Vector3.UnitY),
         };
 
     // Fits and draws the cascades of a frame, whose passes the GPU keeps.
     private static DrawnCascades? RenderCascades(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in GpuWorld world,
         int? captureOf = null
@@ -344,7 +349,7 @@ public sealed class RendererTests
 
     // Writes the shadow of the sun over a view of 640 x 384.
     private static void RenderSunShadows(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         bool hasMaps = true,
         DebugView? debugView = null,
@@ -361,12 +366,12 @@ public sealed class RendererTests
         run.Present();
     }
 
-    private static IEnumerable<GpuPass> GetMapDraws(StepRun run) =>
+    private static IEnumerable<GpuPass> GetMapDraws(RenderTestRun run) =>
         run.Api.Passes.Where(static pass => pass.Name == "Draw shadow map");
 
-    private static IEnumerable<int> GetMapSizes(StepRun run) =>
+    private static IEnumerable<int> GetMapSizes(RenderTestRun run) =>
         GetMapDraws(run).Select(pass => run.Api.GetDescription(pass.Targets.Depth?.Texture ?? default).Width);
 
-    private static SetupCascadesConstants GetSetup(StepRun run) =>
+    private static SetupCascadesConstants GetSetup(RenderTestRun run) =>
         run.Api.GetConstants<SetupCascadesConstants>(run.GetPass("Set up cascades"));
 }

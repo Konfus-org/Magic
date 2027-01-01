@@ -3,7 +3,7 @@ using System.Numerics;
 using Magic.DeferredRendering;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Testing;
@@ -23,7 +23,7 @@ public sealed class RendererTests
     [Fact]
     public void APointLightHasAViewForEachFaceOfItsCube()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         CasterViews? views = Render(run, Create(run), CreateWorld(run), [CreatePoint()]);
 
@@ -33,7 +33,7 @@ public sealed class RendererTests
     [Fact]
     public void ASpotLightHasOneView()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         CasterViews? views = Render(run, Create(run), CreateWorld(run), [CreateSpot()]);
 
@@ -43,7 +43,7 @@ public sealed class RendererTests
     [Fact]
     public void ALightThatCastsNoShadowHasNoView()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         CasterViews? views = Render(run, Create(run), CreateWorld(run), [CreateSpot() with { Flags = 0 }]);
 
@@ -53,8 +53,8 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoCasterHasNoView()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque) with { CastsShadows = false });
 
         CasterViews? views = Render(run, Create(run), world, [CreateSpot()]);
 
@@ -64,7 +64,7 @@ public sealed class RendererTests
     [Fact]
     public void OnlyTheFirstLightsOfEachKindHaveAMap()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         LightShadowSettings limits = new() { MaxPointMaps = 1, MaxSpotMaps = 2 };
 
         CasterViews? views = Render(
@@ -80,7 +80,7 @@ public sealed class RendererTests
     [Fact]
     public void TheViewsOfTheLightsComeAfterThoseOfTheOtherCasters()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Matrix4x4 taken = Matrix4x4.CreateScale(3);
         CasterViews casters = new(new[] { taken }, new GpuFrustum[1], new float[] { 7 });
 
@@ -92,7 +92,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsTheListOfItsViewAfterThoseOfTheOtherCasters()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         CasterViews casters = new(new Matrix4x4[3], new GpuFrustum[3], new float[3]);
 
         Render(run, Create(run), CreateWorld(run), [CreateSpot()], casters);
@@ -105,7 +105,7 @@ public sealed class RendererTests
     [Fact]
     public void EachKindOfLightHasTheMapSizeOfItsSetting()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ShadowMapsSettings settings = new() { PointMapSize = 100, SpotMapSize = 200 };
 
         Render(run, Create(run, settings), CreateWorld(run), [CreatePoint(), CreateSpot()]);
@@ -119,7 +119,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapThatWasDrawnIsNotDrawnAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -132,7 +132,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapThatIsNotDrawnAgainStillShadowsItsLight()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -146,7 +146,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainWhenItsLightMoves()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -159,7 +159,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainWhenTheInstancesWereMadeAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -173,7 +173,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainAfterAFlush()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -189,7 +189,7 @@ public sealed class RendererTests
     [InlineData(11, 0)]
     public void AMapDrawsAgainForAMoveInTheRangeOfItsLight(float x, int draws)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -208,7 +208,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainAfterMovesWhosePlaceIsNotKnown()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -228,7 +228,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewReadsTheMapsOfItsCamera()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderFrame frame = run.BeginFrame();
@@ -244,7 +244,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewHasNoShadowWhenItsCameraDidNotDrawTheMaps()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world, [CreateSpot()]);
@@ -258,7 +258,7 @@ public sealed class RendererTests
     [Fact]
     public void ALightWithNoMapHasNoTextureInItsRow()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateWorld(run), [CreatePoint() with { Flags = 0 }, CreateSpot()]);
 
@@ -269,7 +269,7 @@ public sealed class RendererTests
     [Fact]
     public void TheShadowsOfTheSurfacesReadTheLightsThatCastThem()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuLight[] lights = [CreatePoint() with { Flags = 0 }, CreatePoint(), CreateSpot()];
 
         RenderShadows(run, Create(run), lights, new DrawnShadowMaps(run.CreateBuffer("Maps")));
@@ -281,7 +281,7 @@ public sealed class RendererTests
     [Fact]
     public void TheShadowsOfTheSurfacesCountThePointLightsApart()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuLight[] lights = [CreatePoint(), CreatePoint(), CreateSpot()];
 
         RenderShadows(run, Create(run), lights, new DrawnShadowMaps(run.CreateBuffer("Maps")));
@@ -293,7 +293,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewWithNoMapsWritesNoShadow()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderShadows(run, Create(run), [CreateSpot()], null);
 
@@ -303,7 +303,7 @@ public sealed class RendererTests
     [Fact]
     public void LightsThatCastNoShadowWriteNone()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuLight[] lights = [CreateSpot() with { Flags = 0 }];
 
         RenderShadows(run, Create(run), lights, new DrawnShadowMaps(run.CreateBuffer("Maps")));
@@ -312,12 +312,13 @@ public sealed class RendererTests
     }
 
     private static Renderer Create(
-        StepRun run,
+        RenderTestRun run,
         ShadowMapsSettings? settings = null,
         LightShadowSettings? limits = null
     ) => new(settings ?? new ShadowMapsSettings(), limits ?? new LightShadowSettings(), run.Assets);
 
-    private static GpuWorld CreateWorld(StepRun run) => run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+    private static GpuWorld CreateWorld(RenderTestRun run) =>
+        run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
 
     // A light at the origin that reaches 10 meters.
     private static GpuLight CreatePoint() => new() { Range = 10, Flags = ShadowsBit };
@@ -331,7 +332,7 @@ public sealed class RendererTests
 
     // Records and presents a frame of the camera, whose passes the GPU keeps.
     private static CasterViews? Render(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in GpuWorld world,
         GpuLight[] lights,
@@ -345,7 +346,7 @@ public sealed class RendererTests
     }
 
     private static (CasterViews? Views, DrawnShadowMaps? Maps) Record(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in RenderFrame frame,
         in GpuWorld world,
@@ -370,7 +371,7 @@ public sealed class RendererTests
         return (views, maps);
     }
 
-    private static void RenderShadows(StepRun run, Renderer renderer, GpuLight[] lights, DrawnShadowMaps? maps)
+    private static void RenderShadows(RenderTestRun run, Renderer renderer, GpuLight[] lights, DrawnShadowMaps? maps)
     {
         renderer.RenderShadows(
             run.BeginFrame(),
@@ -384,14 +385,14 @@ public sealed class RendererTests
         run.Present();
     }
 
-    private static IEnumerable<GpuPass> GetMapDraws(StepRun run) =>
+    private static IEnumerable<GpuPass> GetMapDraws(RenderTestRun run) =>
         run.Api.Passes.Where(static pass => pass.Name == "Draw shadow map");
 
     // The maps of the first light, as the shading reads them.
-    private static GpuTexture[] GetFaces(StepRun run) =>
+    private static GpuTexture[] GetFaces(RenderTestRun run) =>
         run.Api.GetRows<GpuTexture>(run.Api.GetBuffer(ShadowMapsResources.ShadowLights.Name).Id);
 
-    private static WriteSurfaceShadowsConstants GetShadowConstants(StepRun run) =>
+    private static WriteSurfaceShadowsConstants GetShadowConstants(RenderTestRun run) =>
         run.Api.GetConstants<WriteSurfaceShadowsConstants>(
             Assert.Single(run.Api.Passes, static pass => pass.Name == "Write surface shadows")
         );

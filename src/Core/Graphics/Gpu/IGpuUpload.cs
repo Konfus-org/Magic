@@ -1,4 +1,4 @@
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;

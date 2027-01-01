@@ -7,9 +7,9 @@ using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Testing;
@@ -190,7 +190,7 @@ public sealed class GpuMaterialsTests
     [Fact]
     public void AMaterialThatWasNotAskedForHasNoParams()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         bool isThere = run.Materials.TryGetParams(CreateInstance(PaintId), out _, out _);
 
@@ -200,7 +200,7 @@ public sealed class GpuMaterialsTests
     [Fact]
     public void AnInstanceWithAnOverrideHasItsOwnParams()
     {
-        using StepRun run = CreateStepRun();
+        using RenderTestRun run = CreateRenderTestRun();
         MaterialInstance paint = CreateInstance(PaintId);
         MaterialInstance red = paint with { Overrides = new() { ["Tint"] = new Color(1, 0, 0) } };
         SettleParams(run, paint);
@@ -216,7 +216,7 @@ public sealed class GpuMaterialsTests
     [Fact]
     public void ATextureInAFieldOfNumbersIsLogged()
     {
-        using StepRun run = CreateStepRun();
+        using RenderTestRun run = CreateRenderTestRun();
         MaterialParam texture = new() { Texture = new AssetHandle<Texture>(5) };
         MaterialInstance instance = CreateInstance(PaintId) with { Overrides = new() { ["Tint"] = texture } };
 
@@ -228,7 +228,7 @@ public sealed class GpuMaterialsTests
     [Fact]
     public void TheDefaultParamsOfAShaderAreWhatTheGpuWrote()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         float[] initializers = [0.1f, 0.2f, 0.3f, 0.4f];
         run.Api.ReadBackBytes = MemoryMarshal.AsBytes(initializers.AsSpan()).ToArray();
         AssetHandle<Shader> shader = new(ShaderId);
@@ -412,7 +412,7 @@ public sealed class GpuMaterialsTests
     // the file of the texture of the map. The text of the paint is the red of the tint.
     private static TestRun CreateRun() => new([_paint, _wall], ProvidePaint);
 
-    private static StepRun CreateStepRun() => new([_paint], ProvidePaint);
+    private static RenderTestRun CreateRenderTestRun() => new([_paint], ProvidePaint);
 
     private static void ProvidePaint(GemRegistration gem) =>
         gem.Provides(static _ => new TextImporter<Material>(".paint", ReadPaint))
@@ -468,7 +468,7 @@ public sealed class GpuMaterialsTests
         });
 
     // Runs frames until the params of the instance are there.
-    private static void SettleParams(StepRun run, MaterialInstance instance) =>
+    private static void SettleParams(RenderTestRun run, MaterialInstance instance) =>
         run.UpdateUntil(() =>
         {
             run.UpdateMaterials(run.BeginFrame());

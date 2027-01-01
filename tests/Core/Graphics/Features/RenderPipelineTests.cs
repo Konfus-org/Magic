@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Xunit;
 using Log = Magic.Debugging.Log;
 using Metrics = Magic.Debugging.Metrics;
 
-namespace Magic.Tests.Graphics.Steps;
+namespace Magic.Tests.Graphics.Features;
 
 /// <summary>
 /// The gems' parts that render: how they are ordered, refused and run by the render scheduler.
@@ -15,7 +15,7 @@ namespace Magic.Tests.Graphics.Steps;
 /// Parts are ordered as they register, from what each takes and makes. They are refused when two make one type or they
 /// form a cycle. Each takes what the parts before it made this frame.
 /// </remarks>
-public sealed class RenderStepsTests
+public sealed class RenderPipelineTests
 {
     private const string Gem = "Core.Tests";
 
@@ -53,7 +53,7 @@ public sealed class RenderStepsTests
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
         using Metrics metrics = new();
-        RenderSteps steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
+        RenderPipeline steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
         steps.Register(CreateSteps(new World([], new View(1))));
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
@@ -67,7 +67,7 @@ public sealed class RenderStepsTests
     public void RegisterThrowsWhenInputsFormACycle()
     {
         using Metrics metrics = new();
-        RenderSteps steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
+        RenderPipeline steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
         steps.Register(CreateSteps(new Egg()));
 
         Assert.Throws<InvalidOperationException>(() => steps.Register(CreateSteps(new Hen())));
@@ -119,7 +119,7 @@ public sealed class RenderStepsTests
         RenderState state = new(log);
         RenderGraph graph = new(state, log);
         using Metrics metrics = new();
-        RenderSteps steps = new(state, metrics, new FakeTime());
+        RenderPipeline steps = new(state, metrics, new FakeTime());
         foreach (object part in parts)
         {
             steps.Register(CreateSteps(part));
@@ -130,13 +130,13 @@ public sealed class RenderStepsTests
     }
 
     // The steps of a part, as its gem registers them.
-    private static ImmutableArray<RenderStep> CreateSteps(object part) =>
+    private static ImmutableArray<RenderFeature> CreateSteps(object part) =>
         part switch
         {
-            World world => [RenderStep.Create(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],
+            World world => [RenderFeature.Create(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],
             Trace trace =>
             [
-                RenderStep.Create(
+                RenderFeature.Create(
                     trace,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in TraceInput input) => trace.Render(input),
@@ -145,7 +145,7 @@ public sealed class RenderStepsTests
             ],
             Shade shade =>
             [
-                RenderStep.Create(
+                RenderFeature.Create(
                     shade,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in ShadeInput input) => shade.Render(input),
@@ -154,17 +154,20 @@ public sealed class RenderStepsTests
             ],
             Lost lost =>
             [
-                RenderStep.Create(
+                RenderFeature.Create(
                     lost,
                     Gem,
                     (in RenderFrame _, RenderGraph _, in EggInput _) => lost.Render(),
                     static inputs => new EggInput(inputs.Get<Light>())
                 ),
             ],
-            Overlay overlay => [RenderStep.Create(overlay, Gem, (in RenderFrame _, RenderGraph _) => overlay.Render())],
+            Overlay overlay =>
+            [
+                RenderFeature.Create(overlay, Gem, (in RenderFrame _, RenderGraph _) => overlay.Render()),
+            ],
             Egg egg =>
             [
-                RenderStep.Create<EggInput, View>(
+                RenderFeature.Create<EggInput, View>(
                     egg,
                     Gem,
                     static (in RenderFrame _, RenderGraph _, in EggInput input) => new View(input.Light.Id),
@@ -173,7 +176,7 @@ public sealed class RenderStepsTests
             ],
             Hen hen =>
             [
-                RenderStep.Create<HenInput, Light>(
+                RenderFeature.Create<HenInput, Light>(
                     hen,
                     Gem,
                     static (in RenderFrame _, RenderGraph _, in HenInput input) => new Light(input.View.Id),

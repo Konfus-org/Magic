@@ -2,8 +2,8 @@ using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Utils;
@@ -31,7 +31,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void APassHasItsName()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
 
@@ -41,7 +41,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void APassHasItsConstants()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
 
@@ -51,7 +51,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ThePassesRunByTheirStage()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
         AddPass(run, "Late", _late, rows);
 
@@ -63,7 +63,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ThePassesOfAStageThatWriteOneResourceKeepTheirOrder()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
         AddPass(run, "First", _early, rows);
 
@@ -75,7 +75,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void APassThatDidNotEndIsLeftOutWithAnError()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Graph.Compute("Open", TestGpu.CreateEntry("Open"), default, _early);
 
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
@@ -87,7 +87,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFrameDoesNotRunThePassesOfTheOneBefore()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         AddPass(run, "Fill", _early, run.CreateBuffer("Rows"));
         run.Present();
 
@@ -99,7 +99,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFailedShaderFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["Fill"] = GpuState.Failed;
         RenderFrame frame = run.BeginFrame();
 
@@ -112,7 +112,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AShaderThatBuildsDoesNotFailTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["Fill"] = GpuState.Loading;
         RenderFrame frame = run.BeginFrame();
 
@@ -128,7 +128,7 @@ public sealed class RenderGraphTests
     [InlineData(GpuState.Failed, GpuState.Ready, GpuState.Failed)]
     public void TheStateOfShadersIsTheWorstOfThem(GpuState first, GpuState second, GpuState state)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["First"] = first;
         run.Api.ShaderStates["Second"] = second;
 
@@ -140,7 +140,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFullGpuFailsTheFrameWithNoTexture()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         run.Api.IsFull = true;
 
@@ -154,7 +154,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void EachViewKeepsATextureOfItsOwn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         TextureDescription description = CreateDescription("History", 8);
         GpuTexture first = run.Graph.GetKept(frame, description).Resource;
@@ -167,7 +167,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFlushMakesABufferThatAPassWroteOverItsUploadStale()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         GpuBuffer rows = run.Graph.GetKept(frame, _rows).Resource;
         run.Graph.Upload<uint>(frame, rows, [1, 2]);
@@ -182,7 +182,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFlushLeavesABufferThatOnlyAnUploadFilled()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         run.Graph.Upload<uint>(frame, run.Graph.GetKept(frame, _rows).Resource, [1, 2]);
         run.Present();
@@ -195,7 +195,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AStepReadsWhatTheRowsOfABufferName()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
         GpuBuffer written = run.CreateBuffer("Written");
         GpuTexture named = run.CreateTexture("Named", new(8, 8));
@@ -209,7 +209,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ABlitNamesThePart()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture from = run.CreateTexture("From", new(8, 8));
         GpuTexture to = run.CreateTexture("To", new(8, 8));
 
@@ -222,7 +222,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ABlitNamesItsTextures()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture from = run.CreateTexture("From", new(8, 8));
         GpuTexture to = run.CreateTexture("To", new(8, 8));
 
@@ -239,7 +239,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ACopyNamesItsTextures()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture from = run.CreateTexture("From", new(8, 8));
         GpuTexture to = run.CreateTexture("To", new(8, 8));
 
@@ -252,7 +252,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ACopyOfABufferGoesToTheLevel()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer from = run.CreateBuffer("From");
         GpuTexture to = run.CreateTexture("To", new(8, 8));
 
@@ -268,7 +268,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void TransfersThatDoNotTouchEachOtherShareAPass()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Graph.Clear(run.CreateBuffer("First"));
 
         run.Graph.Clear(run.CreateBuffer("Second"));
@@ -279,7 +279,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ACopyFromWhatWasCopiedToRunsInAnotherPass()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture first = run.CreateTexture("First", new(8, 8));
         GpuTexture second = run.CreateTexture("Second", new(8, 8));
         run.Graph.Copy(first, second, _early);
@@ -292,7 +292,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ATextureThatIsReadBackGoesToTheHost()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture from = run.CreateTexture("From", new(8, 8));
         GpuBuffer to = run.CreateBuffer("To");
 
@@ -309,7 +309,7 @@ public sealed class RenderGraphTests
     [Fact]
     public async Task ABufferThatIsReadBackGivesItsBytes()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ReadBackBytes = new byte[] { 1, 2, 3 };
 
         Result<ReadOnlyMemory<byte>> read = await run.Graph.ReadBackAsync(
@@ -336,7 +336,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void UploadedRowsGoToTheirOffsetInTheBuffer()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
 
         run.Graph.Upload<uint>(run.BeginFrame(), rows, [7, 8], offset: 8);
@@ -348,7 +348,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void RowsThatAStepWritesAfterItAskedForThemAreUploaded()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
         Span<uint> room = run.Graph.Upload<uint>(run.BeginFrame(), rows, 2);
 
@@ -361,7 +361,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void UploadedPixelsGoToTheirLevel()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuTexture texture = run.CreateTexture("Picture", new(2, 2));
 
         run.Graph.Upload(run.BeginFrame(), texture, [1, 2, 3, 4], level: 1);
@@ -373,7 +373,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void RowsWithNoRoomInTheFrameAreNotSent()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.IsUploadFull = true;
         RenderFrame frame = run.BeginFrame();
 
@@ -386,7 +386,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AStepThatAsksForRowsWithNoRoomInTheFrameGetsNone()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.IsUploadFull = true;
         RenderFrame frame = run.BeginFrame();
 
@@ -399,7 +399,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void PixelsWithNoRoomInTheFrameAreNotSent()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.IsUploadFull = true;
         RenderFrame frame = run.BeginFrame();
 
@@ -422,7 +422,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void ThePassThatRunsFirstOverwritesAnImage()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         ImageRef late = run.Graph.Write(frame, _light, _viewSize);
         ImageRef early = run.Graph.Write(frame, _light, _viewSize);
@@ -438,7 +438,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void APassThatIsLeftOutDoesNotOverwriteAnImage()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.LeftOut.Add("First");
         RenderFrame frame = run.BeginFrame();
         ImageRef first = run.Graph.Write(frame, _light, _viewSize);
@@ -454,7 +454,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AReadOfTheEarlierWritesDoesNotOverwriteAnImage()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         ImageRef earlier = run.Graph.ReadEarlier(frame, _light, _viewSize);
         ImageRef written = run.Graph.Write(frame, _light, _viewSize);
@@ -469,7 +469,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void APassReadsTheTextureThatAnotherWrote()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         ImageRef read = run.Graph.Read(frame, _light);
         AddRead(run, "Read", _late, read);
@@ -486,7 +486,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageThatNoPassWritesIsItsDefault()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ImageRef read = run.Graph.Read(run.BeginFrame(), _light);
         AddRead(run, "Read", _late, read);
 
@@ -499,7 +499,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageWithLayersIsAVolume()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ImageRef written = run.Graph.Write(run.BeginFrame(), _light with { LayerCount = 4 }, _viewSize);
         AddWrite(run, "Write", _early, written);
 
@@ -512,7 +512,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AReadBeforeTheWriteFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         AddRead(run, "Read", _early, run.Graph.Read(frame, _light));
         AddWrite(run, "Write", _late, run.Graph.Write(frame, _light, _viewSize));
@@ -525,7 +525,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageTakesNoMoreThan31Writes()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         for (int i = 0; i < 31; i++)
         {
@@ -541,7 +541,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AFrameHasNoMoreThan256Images()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         for (int i = 0; i < 256; i++)
         {
@@ -557,7 +557,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageThatTheGpuHasNoRoomForIsNone()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         // The table of the images is there, so the texture alone is not made.
         run.Graph.Read(frame, _light);
@@ -584,7 +584,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void TwoImagesOfOneNameThrow()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         RenderFrame frame = run.BeginFrame();
         run.Graph.Read(frame, _light);
 
@@ -596,7 +596,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageOfTheFrameBeforeThrows()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ImageRef old = run.Graph.Read(run.BeginFrame(), _light);
         run.Present();
 
@@ -608,7 +608,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageToReadThatAPassWritesThrows()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ImageRef read = run.Graph.Read(run.BeginFrame(), _light);
 
         void Write() => AddWrite(run, "Write", _early, read);
@@ -619,7 +619,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void AnImageToWriteThatAPassReadsThrows()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         ImageRef written = run.Graph.Write(run.BeginFrame(), _light, _viewSize);
 
         void Read() => AddRead(run, "Read", _early, written);
@@ -627,13 +627,13 @@ public sealed class RenderGraphTests
         Assert.Throws<ArgumentException>(Read);
     }
 
-    private static void AddPass(StepRun run, string name, RenderStage stage, GpuBuffer written) =>
+    private static void AddPass(RenderTestRun run, string name, RenderStage stage, GpuBuffer written) =>
         run.Graph.Compute(name, TestGpu.CreateEntry(name), new GpuConstants(1, 2), stage).Writes(written).Dispatch(1);
 
-    private static void AddWrite(StepRun run, string name, RenderStage stage, ImageRef image) =>
+    private static void AddWrite(RenderTestRun run, string name, RenderStage stage, ImageRef image) =>
         run.Graph.Compute(name, TestGpu.CreateEntry(name), default, stage).Writes(image).Dispatch(1);
 
-    private static void AddRead(StepRun run, string name, RenderStage stage, ImageRef image) =>
+    private static void AddRead(RenderTestRun run, string name, RenderStage stage, ImageRef image) =>
         run
             .Graph.Compute(name, TestGpu.CreateEntry(name), default, stage)
             .Reads(image)
@@ -641,7 +641,7 @@ public sealed class RenderGraphTests
             .Dispatch(1);
 
     // The row of the image in the table that the shaders read.
-    private static ImageRow GetRow(StepRun run, ImageRef image) =>
+    private static ImageRow GetRow(RenderTestRun run, ImageRef image) =>
         run.Api.GetRows<ImageRow>(image.Table.Id)[(int)image.Slot];
 
     private static ImageKey CreateImage(string name) =>

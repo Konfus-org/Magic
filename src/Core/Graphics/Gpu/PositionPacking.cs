@@ -18,7 +18,7 @@ namespace Magic.Graphics.Gpu;
 // Steps: The metres of a step along each axis.
 // Exponents: The power of two of each step plus ExponentBias, a byte for each axis from
 // the low byte up: what the mesh's row gives the shader.
-internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents, Vector3 Steps, uint Exponents)
+internal readonly record struct PositionPacking(Vector3 Center, Vector3 HalfExtents, Vector3 Steps, uint Exponents)
 {
     // The count that packs the center: the middle of 16 bits.
     private const int CenterCount = 32768;
@@ -37,13 +37,13 @@ internal readonly record struct PositionGrid(Vector3 Center, Vector3 HalfExtents
 
     // The grid of a mesh whose box has the center center and the half extents
     // halfExtents.
-    public static PositionGrid Fit(Vector3 center, Vector3 halfExtents)
+    public static PositionPacking Fit(Vector3 center, Vector3 halfExtents)
     {
         (float centerX, float halfX, float stepX, uint exponentX) = FitAxis(center.X, halfExtents.X);
         (float centerY, float halfY, float stepY, uint exponentY) = FitAxis(center.Y, halfExtents.Y);
         (float centerZ, float halfZ, float stepZ, uint exponentZ) = FitAxis(center.Z, halfExtents.Z);
 
-        return new PositionGrid(
+        return new PositionPacking(
             new Vector3(centerX, centerY, centerZ),
             new Vector3(halfX, halfY, halfZ),
             new Vector3(stepX, stepY, stepZ),

@@ -21,7 +21,7 @@ public sealed class RendererTests
     [Fact]
     public void TheLevelsOfAMeshFollowItsOwnIndices()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         Renderer renderer = run.Get<Renderer>();
         GpuWorld world = CreateWorld(run, CreateMesh(run));
         LevelRange first = Generate(run).Levels[0];
@@ -42,7 +42,7 @@ public sealed class RendererTests
     [Fact]
     public void Level0IsTheMeshItselfWithItsCountOfLevels()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         WorldMesh mesh = CreateMesh(run);
 
         GpuMeshLevel[] rows = SettleLevels(run, run.Get<Renderer>(), CreateWorld(run, mesh));
@@ -61,7 +61,7 @@ public sealed class RendererTests
     [Fact]
     public void AMeshThatLeftLosesItsLevels()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         Renderer renderer = run.Get<Renderer>();
         GpuWorld world = CreateWorld(run, CreateMesh(run));
         SettleLevels(run, renderer, world);
@@ -82,7 +82,7 @@ public sealed class RendererTests
     [Fact]
     public void TheRowsAreSentAgainAfterAFlush()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         Renderer renderer = run.Get<Renderer>();
         GpuWorld world = CreateWorld(run, CreateMesh(run));
         GpuMeshLevel[] sent = SettleLevels(run, renderer, world);
@@ -96,7 +96,7 @@ public sealed class RendererTests
     [Fact]
     public void RowsThatDidNotFitAreSentInTheNextFrame()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         Renderer renderer = run.Get<Renderer>();
         GpuWorld world = CreateWorld(run, CreateMesh(run));
         GpuMeshLevel[] sent = SettleLevels(run, renderer, world);
@@ -114,7 +114,7 @@ public sealed class RendererTests
     [Fact]
     public void AFrameWhoseRowsDidNotFitGivesNoLevels()
     {
-        using StepRun run = CreateRun(Grids.Create(meshes: 1));
+        using RenderTestRun run = CreateRun(Grids.Create(meshes: 1));
         run.Api.IsUploadFull = true;
 
         MeshLevels? levels = run.Get<Renderer>()
@@ -126,7 +126,7 @@ public sealed class RendererTests
     [Fact]
     public void AModelWhoseLevelsWereNotMadeWarnsWithItsName()
     {
-        using StepRun run = new(Registration.Register);
+        using RenderTestRun run = new(Registration.Register);
         Renderer renderer = run.Get<Renderer>();
         GpuWorld world = CreateWorld(run, CreateMesh(run));
 
@@ -141,19 +141,19 @@ public sealed class RendererTests
     }
 
     // A run whose project has the model, which its importer gives.
-    private static StepRun CreateRun(Model model) =>
+    private static RenderTestRun CreateRun(Model model) =>
         new(
             [new TestAsset("Hill.glb", ModelId, nameof(Model))],
             Registration.Register,
             gem => gem.Provides(_ => new FixedImporter<Model>(".glb", model))
         );
 
-    private static ModelLevels Generate(StepRun run) =>
+    private static ModelLevels Generate(RenderTestRun run) =>
         run.Get<LevelsGenerator>().Generate(Grids.Create(meshes: 1), "Hill.glb", "Hill").Value
         ?? throw new InvalidOperationException("The model has no levels.");
 
     // The grid as Core places it in the world, with its levels after it.
-    private static WorldMesh CreateMesh(StepRun run)
+    private static WorldMesh CreateMesh(RenderTestRun run)
     {
         Mesh mesh = Grids.Create(meshes: 1).Meshes[0];
         (_, int extraIndexCount, int levelCount) = Generate(run).GetMeshLevels(0);
@@ -172,7 +172,7 @@ public sealed class RendererTests
         );
     }
 
-    private static GpuWorld CreateWorld(StepRun run, WorldMesh mesh) =>
+    private static GpuWorld CreateWorld(RenderTestRun run, WorldMesh mesh) =>
         run.CreateWorld() with
         {
             MeshList = new[] { mesh },
@@ -180,7 +180,7 @@ public sealed class RendererTests
         };
 
     // Runs a frame, and gives the rows of the meshes on the GPU after it.
-    private static GpuMeshLevel[] Render(StepRun run, Renderer renderer, in GpuWorld world)
+    private static GpuMeshLevel[] Render(RenderTestRun run, Renderer renderer, in GpuWorld world)
     {
         MeshLevels? levels = renderer.RenderMeshLevels(run.BeginFrame(), run.Graph, world);
         run.Present();
@@ -189,7 +189,7 @@ public sealed class RendererTests
     }
 
     // Runs frames until the levels are in the rows, as they load on another thread.
-    private static GpuMeshLevel[] SettleLevels(StepRun run, Renderer renderer, GpuWorld world)
+    private static GpuMeshLevel[] SettleLevels(RenderTestRun run, Renderer renderer, GpuWorld world)
     {
         GpuMeshLevel[] rows = [];
         run.UpdateUntil(() =>

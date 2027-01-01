@@ -14,9 +14,9 @@ public sealed class DepthShadersTests
     [Fact]
     public void AMaskedBatchRunsItsMaterial()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         DepthShaders depth = Create(run);
-        DrawBatch batch = StepRun.CreateBatch(BatchPhase.Masked, "Leaves");
+        DrawBatch batch = RenderTestRun.CreateBatch(BatchPhase.Masked, "Leaves");
 
         DrawShaders shaders = depth.Get(batch, CullMode.Back, isDepthClamped: false);
 
@@ -26,11 +26,11 @@ public sealed class DepthShadersTests
     [Fact]
     public void TheOpaqueBatchesOfTwoMaterialsShareTheirShaders()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         DepthShaders depth = Create(run);
-        DrawShaders wood = depth.Get(StepRun.CreateBatch(BatchPhase.Opaque, "Wood"), CullMode.Back, false);
+        DrawShaders wood = depth.Get(RenderTestRun.CreateBatch(BatchPhase.Opaque, "Wood"), CullMode.Back, false);
 
-        DrawShaders stone = depth.Get(StepRun.CreateBatch(BatchPhase.Opaque, "Stone"), CullMode.Back, false);
+        DrawShaders stone = depth.Get(RenderTestRun.CreateBatch(BatchPhase.Opaque, "Stone"), CullMode.Back, false);
 
         Assert.Equal(wood, stone);
     }
@@ -40,9 +40,9 @@ public sealed class DepthShadersTests
     [InlineData(CullMode.Back, true)]
     public void TheSidesAndTheClampOfTheAskReachTheDraw(CullMode cull, bool isDepthClamped)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         DepthShaders depth = Create(run);
-        DrawBatch batch = StepRun.CreateBatch(BatchPhase.Opaque);
+        DrawBatch batch = RenderTestRun.CreateBatch(BatchPhase.Opaque);
         depth.Get(batch, CullMode.Back, isDepthClamped: false);
 
         DrawShaders shaders = depth.Get(batch, cull, isDepthClamped);
@@ -50,6 +50,6 @@ public sealed class DepthShadersTests
         Assert.Equal((cull, isDepthClamped), (shaders.Cull, shaders.HasDepthClamp));
     }
 
-    private static DepthShaders Create(StepRun run) =>
+    private static DepthShaders Create(RenderTestRun run) =>
         new(run.Assets, ShaderEntry.Create(run.Assets, "Mesh", "DrawVertex", ShaderStage.Vertex));
 }

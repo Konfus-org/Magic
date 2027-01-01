@@ -1,7 +1,7 @@
 using System.Linq;
 using Magic.Ecs;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Input;
 using Magic.Platform;
 using Magic.Testing;
@@ -113,7 +113,7 @@ public sealed unsafe class RendererTests
     // The renderer with the UI that it draws, over the GPU in memory.
     private sealed class UIRun : Disposable
     {
-        private readonly StepRun _run = new(FakeEcs.Register);
+        private readonly RenderTestRun _run = new(FakeEcs.Register);
         private readonly Renderer _renderer;
 
         internal UIRun()

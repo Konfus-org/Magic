@@ -2,7 +2,7 @@ using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering.Culling;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Testing;
@@ -23,7 +23,7 @@ public sealed class RendererTests
     [Fact]
     public void ANewMapDrawsTheWorldFromAbove()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         AuxiliaryViews? views = Render(run, Create(run), CreateWorld(run));
 
@@ -33,7 +33,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapThatWasDrawnIsNotDrawnAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -48,7 +48,7 @@ public sealed class RendererTests
     [InlineData(16, 1)]
     public void AMapDrawsAgainWhenTheCameraMovedTheRedrawDistance(float distance, int count)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -65,7 +65,7 @@ public sealed class RendererTests
     [InlineData(0, 65, 0)]
     public void AMapDrawsAgainForAMoveInIt(float x, float z, int count)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -78,7 +78,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainForANewInstance()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -91,7 +91,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainWhenTheInstancesWereMadeAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -105,7 +105,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapDrawsAgainAtANewSize()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         SkyOcclusionSettings settings = CreateSettings();
         Renderer renderer = new(settings, run.Assets);
         GpuWorld world = CreateWorld(run);
@@ -126,7 +126,7 @@ public sealed class RendererTests
     [InlineData(int.MaxValue, 8192)]
     public void TheSizeOfTheMapIsAPowerOfTwoThatTheGpuCanMake(int asked, int size)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         SkyOcclusionSettings settings = CreateSettings();
         settings.Size = asked;
 
@@ -141,7 +141,7 @@ public sealed class RendererTests
     [InlineData(-5)]
     public void AMapWithNoExtentCoversAMetre(float extent)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         SkyOcclusionSettings settings = CreateSettings();
         settings.Extent = extent;
 
@@ -154,7 +154,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewDrawsNoMapOfItsOwn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         SkyOcclusionViewInputs input = new(run.CreateView(new(64, 32)) with { CaptureOf = 0 }, CreateWorld(run));
 
         AuxiliaryViews? views = Create(run).RenderTopView(run.BeginFrame(), run.Graph, input);
@@ -165,7 +165,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewReadsTheMapOfItsCamera()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         RenderFrame frame = run.BeginFrame();
@@ -181,7 +181,7 @@ public sealed class RendererTests
     [Fact]
     public void ACaptureViewSeesTheWholeSkyWhenItsCameraDidNotDraw()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -195,7 +195,7 @@ public sealed class RendererTests
     [Fact]
     public void AMapStaysAtWholeTexelsOfTheWorld()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateWorld(run), new Vector3(10.3f, 0, -3.7f));
 
@@ -208,7 +208,7 @@ public sealed class RendererTests
     [InlineData(64, 32, 1, 0.5f)]
     public void TheViewFromAboveShowsTheExtentOfTheMap(float x, float z, float clipX, float clipY)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         AuxiliaryViews? views = Render(run, Create(run), CreateWorld(run));
 
@@ -219,7 +219,7 @@ public sealed class RendererTests
     [Fact]
     public void ANewMapBakesAllItsHorizonsAtOnce()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), CreateWorld(run));
 
@@ -229,7 +229,7 @@ public sealed class RendererTests
     [Fact]
     public void AMoveBakesTheHorizonsAgainAStripInEachFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = CreateWorld(run);
         Render(run, renderer, world);
@@ -248,11 +248,11 @@ public sealed class RendererTests
     [Fact]
     public void OnlyTheFirstDrawOfTheHeightsClearsThem()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld(
-            StepRun.CreateBatch(BatchPhase.Transparent),
-            StepRun.CreateBatch(BatchPhase.Opaque),
-            StepRun.CreateBatch(BatchPhase.Masked)
+            RenderTestRun.CreateBatch(BatchPhase.Transparent),
+            RenderTestRun.CreateBatch(BatchPhase.Opaque),
+            RenderTestRun.CreateBatch(BatchPhase.Masked)
         );
 
         Render(run, Create(run), world);
@@ -274,7 +274,7 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoBatchClearsTheHeights()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         Render(run, Create(run), run.CreateWorld());
 
@@ -284,7 +284,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePartOfTheSkyIsAtHalfTheSizeOfTheViewRoundedUp()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         Record(run, renderer, run.BeginFrame(), CreateWorld(run), size: new(65, 33));
 
@@ -298,7 +298,7 @@ public sealed class RendererTests
     [Fact]
     public void NoSurfaceIsOccludedWhileAShaderBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["BakeHorizons"] = GpuState.Loading;
 
         Render(run, Create(run), CreateWorld(run));
@@ -314,9 +314,10 @@ public sealed class RendererTests
             RedrawDistance = 16,
         };
 
-    private static Renderer Create(StepRun run) => new(CreateSettings(), run.Assets);
+    private static Renderer Create(RenderTestRun run) => new(CreateSettings(), run.Assets);
 
-    private static GpuWorld CreateWorld(StepRun run) => run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+    private static GpuWorld CreateWorld(RenderTestRun run) =>
+        run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
 
     // The world after one move of an instance at the place.
     private static GpuWorld Move(in GpuWorld world, Vector3 place) =>
@@ -328,7 +329,12 @@ public sealed class RendererTests
         };
 
     // Records and presents a frame of the camera, whose passes the GPU keeps.
-    private static AuxiliaryViews? Render(StepRun run, Renderer renderer, in GpuWorld world, Vector3 position = default)
+    private static AuxiliaryViews? Render(
+        RenderTestRun run,
+        Renderer renderer,
+        in GpuWorld world,
+        Vector3 position = default
+    )
     {
         AuxiliaryViews? views = Record(run, renderer, run.BeginFrame(), world, position);
         run.Present();
@@ -337,7 +343,7 @@ public sealed class RendererTests
     }
 
     private static AuxiliaryViews? Record(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in RenderFrame frame,
         in GpuWorld world,
@@ -358,14 +364,14 @@ public sealed class RendererTests
     }
 
     // The first row and the count of rows of each bake of the horizons.
-    private static IEnumerable<(uint First, uint Rows)> GetBakedRows(StepRun run) =>
+    private static IEnumerable<(uint First, uint Rows)> GetBakedRows(RenderTestRun run) =>
         run
             .Api.Passes.Where(static pass => pass.Name == "Bake horizons")
             .Select(static pass => (pass.Constants.Y, pass.LastCommand.Y));
 
-    private static SkyOcclusionConstants GetConstants(StepRun run, in GpuPass pass) =>
+    private static SkyOcclusionConstants GetConstants(RenderTestRun run, in GpuPass pass) =>
         run.Api.GetConstants<SkyOcclusionConstants>(pass);
 
-    private static SkyOcclusionConstants GetScreenOcclusion(StepRun run, in GpuPass pass) =>
+    private static SkyOcclusionConstants GetScreenOcclusion(RenderTestRun run, in GpuPass pass) =>
         run.Api.GetRows<SkyOcclusionConstants>(run.Api.GetConstants<ScreenVisibilityConstants>(pass).Occlusion.Id)[0];
 }

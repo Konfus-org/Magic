@@ -7,18 +7,18 @@ using Magic.Graphics.Output;
 using Magic.Utils;
 using Magic.Worlds;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
-internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvider time)
+internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimeProvider time)
 {
     private const double RetryPauseSec = 3;
 
-    private readonly List<RenderStep> _steps = [];
+    private readonly List<RenderFeature> _steps = [];
 
     private Range _viewSteps;
 
     // The steps that make the views of the frame, in the order that they run.
-    private ImmutableArray<RenderStep> _viewsMakers = [];
+    private ImmutableArray<RenderFeature> _viewsMakers = [];
 
     // Whether a step that threw waits to run again.
     internal bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
@@ -27,7 +27,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
     // ends.
     // It throws, with nothing changed, when two steps make one type that neither takes, or the steps take from each
     // other in a cycle.
-    internal Subscription Register(ImmutableArray<RenderStep> steps)
+    internal Subscription Register(ImmutableArray<RenderFeature> steps)
     {
         if (steps.IsEmpty)
             return Subscription.None;
@@ -47,7 +47,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             Run(_steps[i], once, graph);
         }
 
-        int views = StepInputs.ReadLast<RenderViews>(_viewsMakers)?.Count ?? 1;
+        int views = FeatureInputs.ReadLast<RenderViews>(_viewsMakers)?.Count ?? 1;
         for (int view = 0; view < views; view++)
         {
             if (view > 0)
@@ -65,7 +65,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             Run(_steps[i], once, graph);
         }
 
-        foreach (RenderStep step in _steps)
+        foreach (RenderFeature step in _steps)
         {
             if (step.Ticks == 0)
                 continue;
@@ -84,10 +84,10 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a gem throws, it is a failure of the frame and the gem leaves it; the others go on."
     )]
-    private void Run(RenderStep step, in RenderFrame frame, RenderGraph graph)
+    private void Run(RenderFeature step, in RenderFrame frame, RenderGraph graph)
     {
         long start = metrics.HookDurations.Start(time);
-        state.BeginStep(step.LacksResource, step.LacksShader);
+        state.BeginFeature(step);
         if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
         {
             try
@@ -108,30 +108,30 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
         if (step.Missing is not null || step.RetrySec is not null)
             frame.Fail(RenderFailureKind.Pass, step.Failure.What, step.Failure.Reason);
 
-        state.EndStep();
+        state.EndFeature();
         if (start != 0)
             step.Last.Ticks += time.GetTimestamp() - start;
     }
 
     // Orders each step after its makers. It throws, with nothing changed, when two make one type that neither takes,
     // or there is a cycle.
-    private void Order(List<RenderStep> steps)
+    private void Order(List<RenderFeature> steps)
     {
-        Dictionary<Type, ImmutableArray<RenderStep>> makers = [];
-        foreach (RenderStep step in steps)
+        Dictionary<Type, ImmutableArray<RenderFeature>> makers = [];
+        foreach (RenderFeature step in steps)
         {
             if (step.Output is not { } type)
                 continue;
 
-            ImmutableArray<RenderStep> chain = makers.GetValueOrDefault(type, []);
+            ImmutableArray<RenderFeature> chain = makers.GetValueOrDefault(type, []);
             bool isMadeAgain = step.Inputs.Contains(type);
-            if (!isMadeAgain && chain is [RenderStep first, ..] && !first.Inputs.Contains(type))
+            if (!isMadeAgain && chain is [RenderFeature first, ..] && !first.Inputs.Contains(type))
                 throw new InvalidOperationException($"Gems {first.Gem} and {step.Gem} both make {type.Name}.");
 
             makers[type] = isMadeAgain ? chain.Add(step) : chain.Insert(0, step);
         }
 
-        HashSet<RenderStep> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
+        HashSet<RenderFeature> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
         while (
             steps.Find(step =>
                 !viewSteps.Contains(step)
@@ -154,7 +154,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
                 }
             ),
         ];
-        List<RenderStep> ordered = [with(steps.Count)];
+        List<RenderFeature> ordered = [with(steps.Count)];
         while (steps.Count > 0)
         {
             int next = steps.FindIndex(step =>
@@ -171,7 +171,7 @@ internal sealed class RenderSteps(RenderState state, Metrics metrics, TimeProvid
             steps.RemoveAt(next);
         }
 
-        foreach (RenderStep step in ordered)
+        foreach (RenderFeature step in ordered)
         {
             step.Bind(makers);
             step.Last = ordered.Last(other => other.Part == step.Part);

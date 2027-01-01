@@ -5,9 +5,9 @@ using System.Runtime.InteropServices;
 using Magic.Debugging;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Utils;
@@ -34,6 +34,8 @@ public sealed class GpuMaterials
     private const int MinPoolBytes = 1 << 16;
 
     private const int RowAlignment = 16;
+
+    private static readonly ResourceHandle<GpuBuffer> _materialsHandle = new("Materials");
 
     // The transmission of a material that sets none. Each row reads it in each frame, so it is made one time.
     private static readonly MaterialTransmission _noTransmission = new();
@@ -198,7 +200,7 @@ public sealed class GpuMaterials
 
         Rows = _graph.GetBuffer(
             frame,
-            BufferDescription.CreateGrowing(CoreResources.Materials, _pool.Count, minBytes: MinPoolBytes)
+            BufferDescription.CreateGrowing(_materialsHandle, _pool.Count, minBytes: MinPoolBytes)
         );
         if (frame.LacksResource)
             return;

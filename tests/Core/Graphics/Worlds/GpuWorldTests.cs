@@ -12,7 +12,7 @@ public sealed class GpuWorldTests
     [Fact]
     public void AMoveIsTakenWithItsPlace()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld() with { MovedVersion = 5 };
         uint seen = 4;
 
@@ -24,7 +24,7 @@ public sealed class GpuWorldTests
     [Fact]
     public void AMoveIsTakenOneTime()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld() with { MovedVersion = 5 };
         uint seen = 4;
         world.TakeMoves(ref seen, out _);
@@ -37,7 +37,7 @@ public sealed class GpuWorldTests
     [Fact]
     public void ThePlaceOfMovesThatWereMissedIsNotKnown()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GpuWorld world = run.CreateWorld() with { MovedVersion = 5 };
         uint seen = 3;
 
@@ -52,8 +52,8 @@ public sealed class GpuWorldTests
     [InlineData(2, false)]
     public void OnlyAMeshThatIsListedWaitsForItsOcclusion(int mesh, bool isPending)
     {
-        using StepRun run = new();
-        GpuWorld world = StepRun.SetPendingOcclusion(run.CreateWorld(), false, true);
+        using RenderTestRun run = new();
+        GpuWorld world = RenderTestRun.SetPendingOcclusion(run.CreateWorld(), false, true);
 
         bool isWaiting = world.IsOcclusionPending(mesh);
 

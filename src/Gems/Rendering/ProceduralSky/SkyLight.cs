@@ -2,9 +2,9 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Media;
 
 namespace Magic.ProceduralSky;

@@ -4,8 +4,8 @@ using Magic.CLI;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Files;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Scripting;
@@ -63,7 +63,7 @@ public sealed class GemRegistration
     // In the order of the calls, which is the order that each kind runs in.
     internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Create)> Hooks { get; } = [];
 
-    internal List<Func<Services, RenderStep>> Steps { get; } = [];
+    internal List<Func<Services, RenderFeature>> Steps { get; } = [];
 
     internal List<Func<Services, Command>> Commands { get; } = [];
 
@@ -147,7 +147,7 @@ public sealed class GemRegistration
     public GemRegistration Render<TPart>(Func<TPart, Renders> step)
         where TPart : class
     {
-        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part)));
+        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part)));
 
         return this;
     }
@@ -163,12 +163,12 @@ public sealed class GemRegistration
     /// </param>
     public GemRegistration Render<TPart, TInput>(
         Func<TPart, RendersFrom<TInput>> step,
-        Func<StepInputs, TInput>? inputs = null
+        Func<FeatureInputs, TInput>? inputs = null
     )
         where TPart : class
         where TInput : struct
     {
-        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part), inputs));
+        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part), inputs));
 
         return this;
     }
@@ -182,7 +182,7 @@ public sealed class GemRegistration
         where TPart : class
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part)));
+        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part)));
 
         return this;
     }
@@ -201,13 +201,13 @@ public sealed class GemRegistration
     /// </remarks>
     public GemRegistration Render<TPart, TInput, TOutput>(
         Func<TPart, Renders<TInput, TOutput>> step,
-        Func<StepInputs, TInput>? inputs = null
+        Func<FeatureInputs, TInput>? inputs = null
     )
         where TPart : class
         where TInput : struct
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderStep.Create(part, Name, step(part), inputs));
+        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part), inputs));
 
         return this;
     }
@@ -381,7 +381,7 @@ public sealed class GemRegistration
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();
 
-    private void AddStep<TPart>(Func<TPart, RenderStep> create)
+    private void AddStep<TPart>(Func<TPart, RenderFeature> create)
         where TPart : class => Steps.Add(services => create(services.Get<TPart>()));
 
     // A generated JSON type knows the context that it is of.

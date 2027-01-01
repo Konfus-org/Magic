@@ -2,11 +2,11 @@ using System.Collections.Immutable;
 using System.Linq;
 using Magic.Graphics.Graph;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 // One render form of a part of a gem, as the gem's registration gives it: what it takes, what it makes, and how it
 // runs.
-internal abstract class RenderStep(object part, string gem, StepInputs inputs)
+internal abstract class RenderFeature(object part, string gem, FeatureInputs inputs)
 {
     public object Part { get; } = part;
 
@@ -28,7 +28,7 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     public (string What, string Reason) Failure { get; set; }
 
-    public RenderStep Last
+    public RenderFeature Last
     {
         get => field ?? this;
         set;
@@ -36,11 +36,11 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
 
     public long Ticks { get; set; }
 
-    protected StepInputs StepInputs { get; } = inputs;
+    protected FeatureInputs FeatureInputs { get; } = inputs;
 
     // A step that takes and makes nothing.
-    public static RenderStep Create(object part, string gem, Renders render) =>
-        new RenderStep<None, None>(
+    public static RenderFeature Create(object part, string gem, Renders render) =>
+        new RenderFeature<None, None>(
             part,
             gem,
             (in RenderFrame frame, RenderGraph graph, in None _) =>
@@ -52,14 +52,14 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             static _ => default
         );
 
-    public static RenderStep Create<TInput>(
+    public static RenderFeature Create<TInput>(
         object part,
         string gem,
         RendersFrom<TInput> render,
-        Func<StepInputs, TInput>? take
+        Func<FeatureInputs, TInput>? take
     )
         where TInput : struct =>
-        new RenderStep<TInput, None>(
+        new RenderFeature<TInput, None>(
             part,
             gem,
             (in RenderFrame frame, RenderGraph graph, in TInput input) =>
@@ -71,38 +71,38 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             take ?? (static inputs => inputs.Get<TInput>())
         );
 
-    public static RenderStep Create<TOutput>(object part, string gem, RendersInto<TOutput> render)
+    public static RenderFeature Create<TOutput>(object part, string gem, RendersInto<TOutput> render)
         where TOutput : struct =>
-        new RenderStep<None, TOutput>(
+        new RenderFeature<None, TOutput>(
             part,
             gem,
             (in RenderFrame frame, RenderGraph graph, in None _) => render(frame, graph),
             static _ => default
         );
 
-    public static RenderStep Create<TInput, TOutput>(
+    public static RenderFeature Create<TInput, TOutput>(
         object part,
         string gem,
         Renders<TInput, TOutput> render,
-        Func<StepInputs, TInput>? take
+        Func<FeatureInputs, TInput>? take
     )
         where TInput : struct
         where TOutput : struct =>
-        new RenderStep<TInput, TOutput>(part, gem, render, take ?? (static inputs => inputs.Get<TInput>()));
+        new RenderFeature<TInput, TOutput>(part, gem, render, take ?? (static inputs => inputs.Get<TInput>()));
 
     public abstract void Run(in RenderFrame frame, RenderGraph graph);
 
     // Reads from the steps of makers that run before it, and finds what it lacks.
-    public void Bind(IReadOnlyDictionary<Type, ImmutableArray<RenderStep>> makers)
+    public void Bind(IReadOnlyDictionary<Type, ImmutableArray<RenderFeature>> makers)
     {
         Missing = null;
-        ImmutableDictionary<Type, ImmutableArray<RenderStep>>.Builder bound = ImmutableDictionary.CreateBuilder<
+        ImmutableDictionary<Type, ImmutableArray<RenderFeature>>.Builder bound = ImmutableDictionary.CreateBuilder<
             Type,
-            ImmutableArray<RenderStep>
+            ImmutableArray<RenderFeature>
         >();
-        foreach ((Type type, bool isTaken) in StepInputs.Asked)
+        foreach ((Type type, bool isTaken) in FeatureInputs.Asked)
         {
-            ImmutableArray<RenderStep> before = GetMakers(makers, type);
+            ImmutableArray<RenderFeature> before = GetMakers(makers, type);
             bound[type] = before;
             if (before.IsEmpty && isTaken && Missing is null)
             {
@@ -111,14 +111,17 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
             }
         }
 
-        StepInputs.Bind(bound.ToImmutable());
+        FeatureInputs.Bind(bound.ToImmutable());
         ForgetMade();
     }
 
     // The steps of makers that make type before this one.
-    public ImmutableArray<RenderStep> GetMakers(IReadOnlyDictionary<Type, ImmutableArray<RenderStep>> makers, Type type)
+    public ImmutableArray<RenderFeature> GetMakers(
+        IReadOnlyDictionary<Type, ImmutableArray<RenderFeature>> makers,
+        Type type
+    )
     {
-        if (!makers.TryGetValue(type, out ImmutableArray<RenderStep> chain))
+        if (!makers.TryGetValue(type, out ImmutableArray<RenderFeature> chain))
             return [];
 
         int self = chain.IndexOf(this);
@@ -132,8 +135,9 @@ internal abstract class RenderStep(object part, string gem, StepInputs inputs)
     internal readonly record struct None;
 }
 
-// A RenderStep that makes a TOutput for the steps after it.
-internal abstract class RenderStep<TOutput>(object part, string gem, StepInputs inputs) : RenderStep(part, gem, inputs)
+// A RenderFeature that makes a TOutput for the steps after it.
+internal abstract class RenderFeature<TOutput>(object part, string gem, FeatureInputs inputs)
+    : RenderFeature(part, gem, inputs)
     where TOutput : struct
 {
     public override Type? Output => typeof(TOutput) == typeof(None) ? null : typeof(TOutput);
@@ -144,20 +148,20 @@ internal abstract class RenderStep<TOutput>(object part, string gem, StepInputs 
     protected override void ForgetMade() => Made = null;
 }
 
-// A RenderStep that takes a TInput and makes a TOutput.
-internal sealed class RenderStep<TInput, TOutput>(
+// A RenderFeature that takes a TInput and makes a TOutput.
+internal sealed class RenderFeature<TInput, TOutput>(
     object part,
     string gem,
     Renders<TInput, TOutput> render,
-    Func<StepInputs, TInput> take
-) : RenderStep<TOutput>(part, gem, StepInputs.Learn(take))
+    Func<FeatureInputs, TInput> take
+) : RenderFeature<TOutput>(part, gem, FeatureInputs.Learn(take))
     where TInput : struct
     where TOutput : struct
 {
     public override void Run(in RenderFrame frame, RenderGraph graph)
     {
         Made = null;
-        if (StepInputs.TryBuild(take, out TInput input))
+        if (FeatureInputs.TryBuild(take, out TInput input))
             Made = render(frame, graph, input);
     }
 }

@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;

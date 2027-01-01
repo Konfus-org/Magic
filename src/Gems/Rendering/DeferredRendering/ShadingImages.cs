@@ -1,5 +1,5 @@
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 
 namespace Magic.DeferredRendering;
 

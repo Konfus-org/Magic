@@ -3,7 +3,7 @@ using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering;
 using Magic.Graphics.Api;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Resources.Components;
@@ -30,7 +30,7 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoSkyDrawsNone()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = run.CreateWorld() with { Frame = run.CreateWorldFrame() };
 
         new Renderer(run.Assets).RenderSky(run.BeginFrame(), run.Graph, CreateInput(run, world));
@@ -41,7 +41,7 @@ public sealed class RendererTests
     [Fact]
     public void TheColorsOfTheMaterialAreScaledByTheirEnergy()
     {
-        using StepRun run = CreateRun(
+        using RenderTestRun run = CreateRun(
             new()
             {
                 ["skyTopColor"] = new Color(0.1f, 0.2f, 0.3f),
@@ -73,7 +73,7 @@ public sealed class RendererTests
     [Fact]
     public void ALightThatIsNoSunHasNoDisc()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run) with
         {
             Sun = CreateSun(FullSun) with { Mode = DirectionalLightMode.Default },
@@ -87,7 +87,7 @@ public sealed class RendererTests
     [Fact]
     public void TheDiscOfTheSunSpreadsItsLightOverItsAngle()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run) with { Sun = CreateSun(1000) with { AngularSize = 0.02f } };
 
         SkyConstants constants = DrawSky(run, world);
@@ -101,7 +101,7 @@ public sealed class RendererTests
     [InlineData(0, 0)]
     public void ACaptureViewHasNoDiscOfTheSun(int? captureOf, uint drawsDisc)
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
         SkyDrawInputs input = CreateInput(run, world);
@@ -118,7 +118,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialThatDidNotLoadFailsTheFrame()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run, material: 99);
 
         RenderFrame frame = SettleFailure(run, world);
@@ -129,7 +129,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialOfAnotherShaderFailsTheFrame()
     {
-        using StepRun run = CreateRun([], shader: 50);
+        using RenderTestRun run = CreateRun([], shader: 50);
         GpuWorld world = CreateWorld(run);
 
         RenderFrame frame = SettleFailure(run, world);
@@ -140,7 +140,7 @@ public sealed class RendererTests
     [Fact]
     public void TheLightOfTheSkyIsNotFilteredAgainWhileNothingChanges()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
 
@@ -154,7 +154,7 @@ public sealed class RendererTests
     [InlineData(0.05f, true)]
     public void TheLightOfTheSkyIsFilteredAgainWhenTheSunTurnedATexel(float radians, bool isFiltered)
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
 
@@ -176,7 +176,7 @@ public sealed class RendererTests
     [Fact]
     public void TheLightOfTheSkyIsFilteredAgainWhenItsBrightnessChanged()
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
 
@@ -188,7 +188,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialWhoseFileChangedDrawsTheSkyWithItsNewParams()
     {
-        using StepRun run = CreateRunOfFiles();
+        using RenderTestRun run = CreateRunOfFiles();
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
         run.WriteAsset<Material>("Blue.sky", MaterialId, "3");
@@ -201,7 +201,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialWhoseFileChangedFiltersTheLightOfTheSkyAgain()
     {
-        using StepRun run = CreateRunOfFiles();
+        using RenderTestRun run = CreateRunOfFiles();
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
         run.WriteAsset<Material>("Blue.sky", MaterialId, "3");
@@ -215,7 +215,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialWhoseFileIsGoneStaysInUse()
     {
-        using StepRun run = CreateRunOfFiles();
+        using RenderTestRun run = CreateRunOfFiles();
         GpuWorld world = CreateWorld(run);
         Renderer renderer = CreateReady(run, world);
         run.DeleteAsset("Blue.sky");
@@ -237,7 +237,7 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialWhoseFileComesAfterItFailedDrawsTheSky()
     {
-        using StepRun run = CreateRunOfFiles();
+        using RenderTestRun run = CreateRunOfFiles();
         GpuWorld world = CreateWorld(run, material: 99);
         Renderer renderer = new(run.Assets);
         SettleFailure(run, renderer, world);
@@ -249,7 +249,7 @@ public sealed class RendererTests
     }
 
     // A run with the shader of the sky and a material of it whose file holds its energy, which is 2.
-    private static StepRun CreateRunOfFiles() =>
+    private static RenderTestRun CreateRunOfFiles() =>
         new(
             [
                 new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "ProceduralSky"),
@@ -274,7 +274,7 @@ public sealed class RendererTests
         );
 
     // A run with the shader of the sky and a material of it that has the params.
-    private static StepRun CreateRun(MaterialParamDictionary values, ulong shader = SkyShaderId) =>
+    private static RenderTestRun CreateRun(MaterialParamDictionary values, ulong shader = SkyShaderId) =>
         new(
             [
                 new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "ProceduralSky"),
@@ -291,7 +291,7 @@ public sealed class RendererTests
     private static Sun CreateSun(float lux) => new(Vector3.UnitY, new Vector3(lux), 0.01f, DirectionalLightMode.Sun);
 
     // A world with the sky of the material under the full sun.
-    private static GpuWorld CreateWorld(StepRun run, float brightness = 1, ulong material = MaterialId)
+    private static GpuWorld CreateWorld(RenderTestRun run, float brightness = 1, ulong material = MaterialId)
     {
         run.Get<World>()
             .Entities.Create([new Sky { Material = new AssetHandle<Material>(material), Brightness = brightness }]);
@@ -303,13 +303,13 @@ public sealed class RendererTests
         };
     }
 
-    private static SkyDrawInputs CreateInput(StepRun run, in GpuWorld world) =>
+    private static SkyDrawInputs CreateInput(RenderTestRun run, in GpuWorld world) =>
         new(run.CreateGBuffer(run.CreateView(new(64, 32))), world);
 
     private static bool IsSky(GpuPass pass) => pass.Name == "Draw sky";
 
     // A renderer whose material has loaded, after a frame that filtered the light of the sky.
-    private static Renderer CreateReady(StepRun run, GpuWorld world)
+    private static Renderer CreateReady(RenderTestRun run, GpuWorld world)
     {
         Renderer renderer = new(run.Assets);
         Settle(run, renderer, world);
@@ -318,7 +318,7 @@ public sealed class RendererTests
     }
 
     // Runs frames until the light of the sky is there.
-    private static void Settle(StepRun run, Renderer renderer, GpuWorld world) =>
+    private static void Settle(RenderTestRun run, Renderer renderer, GpuWorld world) =>
         run.UpdateUntil(() =>
         {
             EnvironmentLight? light = renderer.RenderSkyLight(run.BeginFrame(), run.Graph, world);
@@ -328,9 +328,10 @@ public sealed class RendererTests
         });
 
     // Draws the sky of the world, and gives the constants of its pass.
-    private static SkyConstants DrawSky(StepRun run, in GpuWorld world) => DrawSky(run, CreateReady(run, world), world);
+    private static SkyConstants DrawSky(RenderTestRun run, in GpuWorld world) =>
+        DrawSky(run, CreateReady(run, world), world);
 
-    private static SkyConstants DrawSky(StepRun run, Renderer renderer, in GpuWorld world)
+    private static SkyConstants DrawSky(RenderTestRun run, Renderer renderer, in GpuWorld world)
     {
         renderer.RenderSky(run.BeginFrame(), run.Graph, CreateInput(run, world));
 
@@ -340,17 +341,17 @@ public sealed class RendererTests
     // The scale of the sky's light in a world with a part of the full sun.
     private static float GetLuminance(float sunShare, float brightness)
     {
-        using StepRun run = CreateRun([]);
+        using RenderTestRun run = CreateRun([]);
         GpuWorld world = CreateWorld(run, brightness) with { Sun = CreateSun(FullSun * sunShare) };
 
         return DrawSky(run, world).LuminanceMultiplier;
     }
 
     // The first frame that fails, as the material loads on another thread.
-    private static RenderFrame SettleFailure(StepRun run, GpuWorld world) =>
+    private static RenderFrame SettleFailure(RenderTestRun run, GpuWorld world) =>
         SettleFailure(run, new Renderer(run.Assets), world);
 
-    private static RenderFrame SettleFailure(StepRun run, Renderer renderer, GpuWorld world)
+    private static RenderFrame SettleFailure(RenderTestRun run, Renderer renderer, GpuWorld world)
     {
         RenderFrame frame = default;
         run.UpdateUntil(() =>

@@ -1,7 +1,7 @@
 using System.Linq;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
-using Magic.Graphics.Steps;
 using Magic.Testing;
 using Xunit;
 
@@ -21,7 +21,7 @@ public sealed class EnvironmentFilterTests
     [InlineData(3, 0.8660f)]
     public void ATexelOfALargerFaceSpansASmallerAngle(int faceSize, float cosine)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         float got = new EnvironmentFilter(run.Assets, "Sky", faceSize, hasDiffuse: true).TexelAngleCosine;
 
@@ -31,7 +31,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void EachMapHasAPass()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, filter.Whole);
@@ -50,7 +50,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void AFilterWithNoDiffuseLightMakesOnlyTheSpecularMaps()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Probe", 4, hasDiffuse: false);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, filter.Whole);
@@ -61,7 +61,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void OnlyTheSmallMapsAfterTheMirrorSplitTheirTexels()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Probe", 32, hasDiffuse: false);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, [new FilterPart(0, 0, 6), new FilterPart(1, 0, 6)]);
@@ -75,7 +75,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void AMapHasMoreSamplesForARougherSurface()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Probe", 4, hasDiffuse: false);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, filter.Whole);
@@ -93,7 +93,7 @@ public sealed class EnvironmentFilterTests
     [InlineData(128, 2)]
     public void AnEnvironmentOfMoreThanSevenLevelsIsDownsampledInTwoPasses(int faceSize, int count)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", faceSize, hasDiffuse: true);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, [], isDownsampled: true);
@@ -106,7 +106,7 @@ public sealed class EnvironmentFilterTests
     [InlineData(-1, 1, 1)]
     public void APartStaysInsideTheFacesOfItsMap(int firstFace, int faceCount, uint drawn)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, [new FilterPart(1, firstFace, faceCount)]);
@@ -117,7 +117,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void APartPastTheLastMapRecordsNothing()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
 
         IReadOnlyList<GpuPass> passes = Render(run, filter, [new FilterPart(4, 0, 6)]);
@@ -128,7 +128,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void TheLightIsNotStaleAfterAFrameThatFilteredIt()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
         filter.IsLightStale(run.BeginFrame(), run.Graph);
         Render(run, filter, filter.Whole);
@@ -141,7 +141,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void TheLightIsStaleWhenOneMapWasNotFiltered()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
         filter.IsLightStale(run.BeginFrame(), run.Graph);
         Render(run, filter, filter.Whole[..^1]);
@@ -154,7 +154,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void TheLightIsStaleAfterAFlush()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
         filter.IsLightStale(run.BeginFrame(), run.Graph);
         Render(run, filter, filter.Whole);
@@ -168,7 +168,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void AFilterIsNotReadyWhileOneOfItsShadersBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["GenerateIrradianceMap"] = GpuState.Loading;
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
 
@@ -180,7 +180,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void AFrameWithNoRoomForTheRowsGivesNoLight()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.IsUploadFull = true;
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
 
@@ -199,7 +199,7 @@ public sealed class EnvironmentFilterTests
     [Fact]
     public void APassThatReadsTheLightRunsAfterTheMapsAreFiltered()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         EnvironmentFilter filter = new(run.Assets, "Sky", 4, hasDiffuse: true);
         RenderFrame frame = run.BeginFrame();
         EnvironmentLight? light = filter.Render(
@@ -222,7 +222,7 @@ public sealed class EnvironmentFilterTests
     }
 
     private static IReadOnlyList<GpuPass> Render(
-        StepRun run,
+        RenderTestRun run,
         EnvironmentFilter filter,
         ReadOnlySpan<FilterPart> parts,
         bool isDownsampled = false

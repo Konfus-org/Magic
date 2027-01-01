@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 /// <summary>
 /// What a render step takes from the steps before it, by type: a gem builds the input of its step from it, as
@@ -11,18 +11,18 @@ namespace Magic.Graphics.Steps;
 /// Without a value for each <see cref="Get{T}"/>, the step does not run that frame. Keep the function to the calls of
 /// this class and a <c>new</c>.
 /// </remarks>
-public sealed class StepInputs
+public sealed class FeatureInputs
 {
     // The types that the function asks for, while Core learns them; null after.
     private List<(Type Type, bool IsTaken)>? _asked;
 
     // The steps that make each type, in the order that they run, which this step reads from.
-    private ImmutableDictionary<Type, ImmutableArray<RenderStep>> _makers = [];
+    private ImmutableDictionary<Type, ImmutableArray<RenderFeature>> _makers = [];
 
     // Whether a Get of the build that runs now had no value.
     private bool _isLacking;
 
-    private StepInputs() { }
+    private FeatureInputs() { }
 
     // Each type that the step asks for: taken for a Get, which the step cannot run without.
     internal ImmutableArray<(Type Type, bool IsTaken)> Asked { get; private set; } = [];
@@ -48,9 +48,9 @@ public sealed class StepInputs
         where T : struct => Read<T>(isTaken: false);
 
     // The inputs of the step that build makes its input with, with what it asks for.
-    internal static StepInputs Learn<TInput>(Func<StepInputs, TInput> build)
+    internal static FeatureInputs Learn<TInput>(Func<FeatureInputs, TInput> build)
     {
-        StepInputs inputs = new() { _asked = [] };
+        FeatureInputs inputs = new() { _asked = [] };
         build(inputs);
         inputs.Asked = [.. inputs._asked];
         inputs._asked = null;
@@ -59,12 +59,12 @@ public sealed class StepInputs
     }
 
     // What the last of makers that made a T this frame made, or null.
-    internal static T? ReadLast<T>(ImmutableArray<RenderStep> makers)
+    internal static T? ReadLast<T>(ImmutableArray<RenderFeature> makers)
         where T : struct
     {
         for (int i = makers.Length - 1; i >= 0; i--)
         {
-            if (makers[i] is RenderStep<T> { Made: { } made })
+            if (makers[i] is RenderFeature<T> { Made: { } made })
                 return made;
         }
 
@@ -74,7 +74,7 @@ public sealed class StepInputs
     // Builds the input of the step with build, or gives false when a Get had no
     // value.
     // When it gives false, the step does not run.
-    internal bool TryBuild<TInput>(Func<StepInputs, TInput> build, out TInput input)
+    internal bool TryBuild<TInput>(Func<FeatureInputs, TInput> build, out TInput input)
     {
         _isLacking = false;
         input = build(this);
@@ -83,7 +83,7 @@ public sealed class StepInputs
     }
 
     // Reads from makers from the next frame.
-    internal void Bind(ImmutableDictionary<Type, ImmutableArray<RenderStep>> makers) => _makers = makers;
+    internal void Bind(ImmutableDictionary<Type, ImmutableArray<RenderFeature>> makers) => _makers = makers;
 
     private T? Read<T>(bool isTaken)
         where T : struct

@@ -65,7 +65,7 @@ public sealed class Mesh
     /// The step is a power of two, and a mesh with a smaller half extent and a smaller reach never has a coarser step.
     /// So a vertex on the grid of this step is drawn at the same place by each such mesh that holds it.
     /// </remarks>
-    public static float GetPositionStep(float halfExtent, float reach) => PositionGrid.GetStep(halfExtent, reach);
+    public static float GetPositionStep(float halfExtent, float reach) => PositionPacking.GetStep(halfExtent, reach);
 }
 
 /// <summary>

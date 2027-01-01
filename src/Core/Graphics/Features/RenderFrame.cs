@@ -3,7 +3,7 @@ using Magic.Debugging;
 using Magic.Graphics.Output;
 using Magic.Worlds;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 /// <summary>
 /// One frame as a render step sees it: its clocks, the view that the step runs for, and what failed in it.
@@ -109,9 +109,8 @@ internal sealed class RenderState(Log log)
 
     private List<(RenderFailureKind Kind, string What)> _failedBefore = [];
 
-    private string? _lacksResource;
-
-    private string? _lacksShader;
+    // The feature that runs now, which names the failures of its asks.
+    private RenderFeature? _feature;
 
     internal ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => CollectionsMarshal.AsSpan(_failures);
 
@@ -124,18 +123,13 @@ internal sealed class RenderState(Log log)
         LacksResource = false;
     }
 
-    internal void BeginStep(string lacksResource, string lacksShader)
+    internal void BeginFeature(RenderFeature feature)
     {
         LacksResource = false;
-        _lacksResource = lacksResource;
-        _lacksShader = lacksShader;
+        _feature = feature;
     }
 
-    internal void EndStep()
-    {
-        _lacksResource = null;
-        _lacksShader = null;
-    }
+    internal void EndFeature() => _feature = null;
 
     internal void Fail(RenderFailureKind kind, string what, string reason)
     {
@@ -151,13 +145,13 @@ internal sealed class RenderState(Log log)
     internal void FailAsk(string reason)
     {
         LacksResource = true;
-        Fail(RenderFailureKind.Resource, _lacksResource ?? "The frame lacks a resource", reason);
+        Fail(RenderFailureKind.Resource, _feature?.LacksResource ?? "The frame lacks a resource", reason);
     }
 
     internal void FailShader() =>
         Fail(
             RenderFailureKind.Shader,
-            _lacksShader ?? "The frame lacks a shader",
+            _feature?.LacksShader ?? "The frame lacks a shader",
             "a shader that the step runs did not build."
         );
 

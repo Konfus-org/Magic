@@ -2,8 +2,8 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Output;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Resources.Components;
 using Magic.Testing;
@@ -20,8 +20,8 @@ public sealed class RendererTests
     [Fact]
     public void OnlyTheFirstDrawOfThePrepassClearsTheSurfaces()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque, "Wood"));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque, "Wood"));
 
         RenderSurfaces(run, Create(run), world);
 
@@ -35,7 +35,7 @@ public sealed class RendererTests
     [Fact]
     public void AViewWithNoBatchClearsTheSurfaces()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
 
         RenderSurfaces(run, Create(run), run.CreateWorld());
 
@@ -46,11 +46,11 @@ public sealed class RendererTests
     [Fact]
     public void ABatchWhoseShaderFailedLeavesTheOtherBatchesDrawn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawMaskedPrepassPixel"] = GpuState.Failed;
         GpuWorld world = run.CreateWorld(
-            StepRun.CreateBatch(BatchPhase.Masked, "Leaves"),
-            StepRun.CreateBatch(BatchPhase.Opaque, "Wood")
+            RenderTestRun.CreateBatch(BatchPhase.Masked, "Leaves"),
+            RenderTestRun.CreateBatch(BatchPhase.Opaque, "Wood")
         );
 
         RenderSurfaces(run, Create(run), world);
@@ -61,9 +61,9 @@ public sealed class RendererTests
     [Fact]
     public void ABatchWhoseShaderFailedFailsTheFrame()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawPrepassPixel"] = GpuState.Failed;
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
 
         RenderFrame frame = RenderSurfaces(run, Create(run), world);
 
@@ -73,9 +73,9 @@ public sealed class RendererTests
     [Fact]
     public void ABatchWhoseShaderBuildsIsNotDrawn()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ShaderStates["DrawPrepassPixel"] = GpuState.Loading;
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
 
         RenderSurfaces(run, Create(run), world);
 
@@ -85,8 +85,8 @@ public sealed class RendererTests
     [Fact]
     public void ATwoSidedMaterialDrawsBothSides()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque) with { IsDoubleSided = true });
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque) with { IsDoubleSided = true });
 
         RenderSurfaces(run, Create(run), world);
 
@@ -96,8 +96,8 @@ public sealed class RendererTests
     [Fact]
     public void AMaterialThatIsNotTransparentMakesNoLayers()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Opaque));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Opaque));
         Renderer renderer = Create(run);
 
         GBuffer? gbuffer = renderer.RenderSurfaces(run.BeginFrame(), run.Graph, CreateInput(run, world));
@@ -110,8 +110,8 @@ public sealed class RendererTests
     [InlineData(BatchPhase.Transparent)]
     public void ATransparentMaterialIsResolvedToLayersAfterItsDraws(BatchPhase phase)
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(phase));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(phase));
 
         RenderSurfaces(run, Create(run), world);
 
@@ -121,8 +121,8 @@ public sealed class RendererTests
     [Fact]
     public void ATransparentMaterialKeepsTheDepthOfWhatOccludes()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
 
         RenderSurfaces(run, Create(run), world);
 
@@ -133,8 +133,8 @@ public sealed class RendererTests
     [Fact]
     public void TheHeadsOfTheTransparencyAreClearedWhenTheyAreNew()
     {
-        using StepRun run = new();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        using RenderTestRun run = new();
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
         Renderer renderer = Create(run);
         RenderSurfaces(run, renderer, world);
         int first = CountClears(run.Present());
@@ -149,9 +149,9 @@ public sealed class RendererTests
     [Fact]
     public void ATransparencyListThatDroppedFragmentsWarns()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         run.Api.ReadBackBytes = MemoryMarshal.AsBytes<uint>([0, 7, 5]).ToArray();
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
         SurfaceDrawInputs input = CreateInput(run, world);
         // The counts are read in one frame of 60.
         input = input with
@@ -169,7 +169,7 @@ public sealed class RendererTests
     [InlineData(TargetLoad.Clear)]
     public void TheTargetsOfASurfacePassAllHaveItsLoad(TargetLoad load)
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GBuffer gbuffer = CreateGBuffer(run, Create(run), run.CreateWorld());
 
         GpuRenderTargets targets = gbuffer.GetTargets(load);
@@ -183,7 +183,7 @@ public sealed class RendererTests
     [Fact]
     public void ASurfacePassCannotDiscardTheSurfaces()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         GBuffer gbuffer = CreateGBuffer(run, Create(run), run.CreateWorld());
 
         Assert.Throws<ArgumentOutOfRangeException>(() => gbuffer.GetTargets(TargetLoad.Discard));
@@ -192,7 +192,7 @@ public sealed class RendererTests
     [Fact]
     public void ThePictureOfAViewIsWhatTheLightDrew()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -205,7 +205,7 @@ public sealed class RendererTests
     [Fact]
     public void TheLightClearsThePicture()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -219,7 +219,7 @@ public sealed class RendererTests
     [Fact]
     public void ADebugViewOfDataIsShownAsItIs()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -233,7 +233,7 @@ public sealed class RendererTests
     [Fact]
     public void ADebugViewOfLightGoesThroughThePostEffects()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -247,7 +247,7 @@ public sealed class RendererTests
     [Fact]
     public void TheMotionViewShowsTheMotionOfThePrepass()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -260,7 +260,7 @@ public sealed class RendererTests
     [Fact]
     public void TheShaderGetsTheNumberOfTheDebugView()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -275,9 +275,9 @@ public sealed class RendererTests
     [Fact]
     public void TheFarLayerIsLitBeforeTheNearLayer()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
 
         RenderLight(run, renderer, world, gbuffer);
@@ -291,9 +291,9 @@ public sealed class RendererTests
     [Fact]
     public void TheLayersAreNotLitWhileTheLightBuilds()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
-        GpuWorld world = run.CreateWorld(StepRun.CreateBatch(BatchPhase.Transparent));
+        GpuWorld world = run.CreateWorld(RenderTestRun.CreateBatch(BatchPhase.Transparent));
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
         run.Api.ShaderStates["DrawDeferredLightingPixel"] = GpuState.Loading;
 
@@ -305,7 +305,7 @@ public sealed class RendererTests
     [Fact]
     public void TheShadingGetsTheRoomLightOfTheFrameBefore()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         RenderLight(run, renderer, world, CreateGBuffer(run, renderer, world));
@@ -323,7 +323,7 @@ public sealed class RendererTests
     [Fact]
     public void TheFirstFrameHasNoRoomLight()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -337,7 +337,7 @@ public sealed class RendererTests
     [Fact]
     public void TheSunIsTheDirectionalLight()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld() with
         {
@@ -354,7 +354,7 @@ public sealed class RendererTests
     [Fact]
     public void AWorldWithNoSunHasNoDirectionalLight()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         Renderer renderer = Create(run);
         GpuWorld world = run.CreateWorld();
         GBuffer gbuffer = CreateGBuffer(run, renderer, world);
@@ -371,12 +371,12 @@ public sealed class RendererTests
             .SelectMany(static pass => pass.Commands.ToArray())
             .Count(static command => command.Kind == GpuCommandKind.FillBuffer);
 
-    private static Renderer Create(StepRun run) => new(new LightShadowSettings(), run.Assets, run.Log);
+    private static Renderer Create(RenderTestRun run) => new(new LightShadowSettings(), run.Assets, run.Log);
 
-    private static SurfaceDrawInputs CreateInput(StepRun run, in GpuWorld world) =>
+    private static SurfaceDrawInputs CreateInput(RenderTestRun run, in GpuWorld world) =>
         new(run.CreateView(new(64, 32)), world, run.CreateDraws(world));
 
-    private static RenderFrame RenderSurfaces(StepRun run, Renderer renderer, in GpuWorld world)
+    private static RenderFrame RenderSurfaces(RenderTestRun run, Renderer renderer, in GpuWorld world)
     {
         RenderFrame frame = run.BeginFrame();
         renderer.RenderSurfaces(frame, run.Graph, CreateInput(run, world));
@@ -385,7 +385,7 @@ public sealed class RendererTests
     }
 
     // The surfaces of a frame of their own, for the light of the next frame.
-    private static GBuffer CreateGBuffer(StepRun run, Renderer renderer, in GpuWorld world)
+    private static GBuffer CreateGBuffer(RenderTestRun run, Renderer renderer, in GpuWorld world)
     {
         GBuffer? gbuffer = renderer.RenderSurfaces(run.BeginFrame(), run.Graph, CreateInput(run, world));
         run.Present();
@@ -394,7 +394,7 @@ public sealed class RendererTests
     }
 
     private static Picture? RenderLight(
-        StepRun run,
+        RenderTestRun run,
         Renderer renderer,
         in GpuWorld world,
         in GBuffer gbuffer,
@@ -418,7 +418,7 @@ public sealed class RendererTests
         return picture;
     }
 
-    private static GpuLights GetLights(StepRun run)
+    private static GpuLights GetLights(RenderTestRun run)
     {
         ShadingConstants constants = run.Api.GetConstants<ShadingConstants>(run.GetPass("Light surfaces"));
 

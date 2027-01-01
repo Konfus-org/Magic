@@ -1,13 +1,13 @@
 using Magic.Gem;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Testing;
 using Xunit;
 
-namespace Magic.Tests.Graphics.Steps;
+namespace Magic.Tests.Graphics.Features;
 
 /// <summary>
 /// The render steps that gems register, as the frames of a run call them.

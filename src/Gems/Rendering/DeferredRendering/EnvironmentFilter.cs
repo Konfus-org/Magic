@@ -2,10 +2,10 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Media;
 
 namespace Magic.DeferredRendering;
@@ -213,7 +213,7 @@ public sealed class EnvironmentFilter(Assets assets, string name, int faceSize, 
             // One row for each level of the specular map, then the diffuse map's.
             Span<FilteringConstants> filterRows = stackalloc FilteringConstants[Levels + 1];
             FillRows(filterRows, environment, maps, sampler);
-            graph.Upload<FilteringConstants>(frame, rows, filterRows);
+            graph.Upload(frame, rows, filterRows);
         }
 
         if (frame.LacksResource)

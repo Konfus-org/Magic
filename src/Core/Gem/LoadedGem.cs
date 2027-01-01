@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using Magic.Debugging;
-using Magic.Graphics.Steps;
+using Magic.Graphics.Features;
 using Magic.Utils;
 using Magic.Worlds;
 
@@ -40,7 +40,7 @@ internal sealed class LoadedGem(
     public Dictionary<Metrics.Hook, ImmutableArray<FrameHook>> Hooks { get; set; } = [];
 
     // The render steps that it registered.
-    public ImmutableArray<RenderStep> Steps { get; set; } = [];
+    public ImmutableArray<RenderFeature> Steps { get; set; } = [];
 
     // The parts that hook into a save of the world, which register when every gem is made.
     public List<IHookIntoWorldSave> SaveHooks { get; } = [];

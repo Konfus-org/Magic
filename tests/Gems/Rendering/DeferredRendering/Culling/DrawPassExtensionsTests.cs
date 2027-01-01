@@ -16,8 +16,8 @@ public sealed class DrawPassExtensionsTests
     [Fact]
     public void ABatchDrawsFromTheArgumentsAndTheCountOfItsList()
     {
-        using StepRun run = new();
-        DrawBatch batch = StepRun.CreateBatch(BatchPhase.Opaque) with { FirstDraw = 3, MaxDraws = 2 };
+        using RenderTestRun run = new();
+        DrawBatch batch = RenderTestRun.CreateBatch(BatchPhase.Opaque) with { FirstDraw = 3, MaxDraws = 2 };
         DrawLists draws = run.CreateDraws(run.CreateWorld()) with { DrawCount = 10, BatchCount = 4 };
         run.BeginFrame();
         DrawPass pass = run.Graph.Draw("Draw", default, new GpuRenderTargets(), new GpuConstants(0), new(1));
@@ -32,7 +32,7 @@ public sealed class DrawPassExtensionsTests
     [Fact]
     public void TheProxyOfABatchHasItsArgumentsAndItsCountInTheList()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         DrawLists draws = run.CreateDraws(run.CreateWorld()) with { BatchCount = 4 };
 
         IndirectRange range = draws.GetProxyRange(list: 2, index: 1);

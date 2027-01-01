@@ -1,8 +1,8 @@
 using System.Linq;
 using System.Numerics;
 using Magic.Ecs.Components;
+using Magic.Graphics.Features;
 using Magic.Graphics.Shaders;
-using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 using Magic.Resources.Components;
@@ -24,7 +24,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void AnEffectWithNoContractIsACameraEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Get<World>().Entities.Create([CreateEffects()]);
 
         WorldEffects effects = Settle(run);
@@ -36,7 +36,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void AnEffectWithThePixelContractIsAPixelEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPixelEffect");
         run.Get<World>().Entities.Create([CreateEffects()]);
 
@@ -48,7 +48,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void AnEffectWithThePointContractIsAPointEffect()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPointEffect");
         run.Get<World>().Entities.Create([CreateEffects()]);
 
@@ -60,7 +60,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void AnEffectWhoseContractIsNotKnownFailsTheFrame()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Failure("The module does not parse.");
         run.Get<World>().Entities.Create([CreateEffects()]);
         VolumeEffects part = Create(run);
@@ -82,7 +82,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void APointEffectWithTooManyParamsDoesNotApply()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Compiler.Contracts[string.Empty] = Result.Success("IPointEffect");
         run.Compiler.Fields[string.Empty] = [new ShaderField("Tint", 0, 80, string.Empty)];
         run.Get<World>().Entities.Create([CreateEffects()]);
@@ -103,7 +103,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void TheVolumeOfTheHighestPriorityIsLast()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Get<World>().Entities.Create([CreateAmbiance(3), new Volume { Priority = 2 }, new Transform()]);
         run.Get<World>().Entities.Create([CreateAmbiance(1), new Volume { Priority = -1 }, new Transform()]);
         run.Get<World>().Entities.Create([CreateAmbiance(2), new Volume { Priority = 1 }, new Transform()]);
@@ -116,7 +116,7 @@ public sealed class WorldEffectsTests
     [Fact]
     public void AnAmbianceWhoseVolumeHasNoSizeDoesNotApply()
     {
-        using StepRun run = CreateRun();
+        using RenderTestRun run = CreateRun();
         run.Get<World>().Entities.Create([CreateAmbiance(1), new Volume(), new Transform { Scale = Vector3.Zero }]);
 
         WorldEffects effects = RenderWorld(run, Create(run));
@@ -125,7 +125,7 @@ public sealed class WorldEffectsTests
     }
 
     // A run with the material of an effect.
-    private static StepRun CreateRun() =>
+    private static RenderTestRun CreateRun() =>
         new(
             [new TestAsset("Fog.fog", Fog, nameof(Material))],
             FakeEcs.Register,
@@ -136,7 +136,7 @@ public sealed class WorldEffectsTests
                 ))
         );
 
-    private static VolumeEffects Create(StepRun run) => new(run.Materials, run.Compiler, run.Assets, run.Log);
+    private static VolumeEffects Create(RenderTestRun run) => new(run.Materials, run.Compiler, run.Assets, run.Log);
 
     private static PostProcess CreateEffects()
     {
@@ -148,10 +148,10 @@ public sealed class WorldEffectsTests
 
     private static Ambiance CreateAmbiance(float luminance) => new() { Luminance = luminance };
 
-    private static GpuWorld CreateWorld(StepRun run) => run.CreateWorld() with { Frame = run.CreateWorldFrame() };
+    private static GpuWorld CreateWorld(RenderTestRun run) => run.CreateWorld() with { Frame = run.CreateWorldFrame() };
 
     // The effects of the world once the material and its shader have loaded.
-    private static WorldEffects Settle(StepRun run)
+    private static WorldEffects Settle(RenderTestRun run)
     {
         VolumeEffects part = Create(run);
         WorldEffects effects = default;
@@ -165,7 +165,7 @@ public sealed class WorldEffectsTests
         return effects;
     }
 
-    private static WorldEffects RenderWorld(StepRun run, VolumeEffects part)
+    private static WorldEffects RenderWorld(RenderTestRun run, VolumeEffects part)
     {
         RenderFrame frame = run.BeginFrame();
         run.UpdateMaterials(frame);

@@ -1,7 +1,7 @@
 using System.Drawing;
 using Magic.Graphics.Views;
 
-namespace Magic.Graphics.Steps;
+namespace Magic.Graphics.Features;
 
 /// <summary>
 /// How many views the frame draws: each a camera drawn into a section of the window or into a render texture.

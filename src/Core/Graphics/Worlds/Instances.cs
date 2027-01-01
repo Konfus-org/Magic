@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Graphics.Api;
+using Magic.Graphics.Features;
 using Magic.Graphics.Gpu;
-using Magic.Graphics.Steps;
 using Magic.Media;
 using Magic.Resources.Components;
 

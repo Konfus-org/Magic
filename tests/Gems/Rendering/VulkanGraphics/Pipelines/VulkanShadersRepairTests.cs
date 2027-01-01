@@ -28,7 +28,7 @@ public sealed class VulkanShadersRepairTests
     [Fact]
     public void AFailedShaderIsLoadingWhileItsRepairCompiles()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         using VulkanShaders shaders = CreateShaders(run);
         ShaderEntry defaults = CreateDefaultsEntry(run);
         run.UpdateUntil(() => shaders.GetState(defaults) == GpuState.Failed);
@@ -42,7 +42,7 @@ public sealed class VulkanShadersRepairTests
     [Fact]
     public void AFailedShaderWhoseRepairDoesNotCompileFailsAgain()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         using VulkanShaders shaders = CreateShaders(run);
         ShaderEntry defaults = CreateDefaultsEntry(run);
         run.UpdateUntil(() => shaders.GetState(defaults) == GpuState.Failed);
@@ -58,7 +58,7 @@ public sealed class VulkanShadersRepairTests
     [Fact]
     public void ARepairedMaterialShaderIsReadyWithNoSecondEdit()
     {
-        using StepRun run = new();
+        using RenderTestRun run = new();
         using VulkanShaders shaders = CreateShaders(run);
         ShaderEntry defaults = CreateDefaultsEntry(run);
         AssetHandle<Shader> paint = new(PaintModule);
@@ -88,7 +88,7 @@ public sealed class VulkanShadersRepairTests
         }
     }
 
-    private static VulkanShaders CreateShaders(StepRun run) =>
+    private static VulkanShaders CreateShaders(RenderTestRun run) =>
         new(
             run.Compiler,
             new ComputePipelines(),
@@ -100,7 +100,7 @@ public sealed class VulkanShadersRepairTests
         );
 
     // The entry that writes the defaults of the paint, as the materials ask for it.
-    private static ShaderEntry CreateDefaultsEntry(StepRun run) =>
+    private static ShaderEntry CreateDefaultsEntry(RenderTestRun run) =>
         new()
         {
             Module = run.Assets.Find<Shader>("Magic/Shaders/Material/Materials.slang"),
@@ -110,7 +110,7 @@ public sealed class VulkanShadersRepairTests
         };
 
     // Makes the next compile run until the test gives its result.
-    private static TaskCompletionSource<Result<CompiledShader>> HoldCompile(StepRun run)
+    private static TaskCompletionSource<Result<CompiledShader>> HoldCompile(RenderTestRun run)
     {
         TaskCompletionSource<Result<CompiledShader>> held = new();
         run.Compiler.Compiles[WriteDefaults] = held.Task;

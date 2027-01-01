@@ -6,7 +6,7 @@ namespace Magic.Graphics.Gpu;
 
 // A vertex as the vertex pool holds it, 24 bytes where Vertex has 52.
 // The twin of GpuVertex in World/World.slang, which unpacks it.
-// The position is 3 values of 16 bits on the grid of the mesh (PositionGrid): each is the count of steps
+// The position is 3 values of 16 bits on the grid of the mesh (PositionPacking): each is the count of steps
 // from the center of its GpuMesh row, plus 32768. The normal and the tangent are octahedral, 2 snorm values of
 // 16 bits each: meshopt_encodeFilterOct of meshoptimizer with 16 bits. The high half of
 // PositionZFlags is the sign of the tangent in bit 15, and the occlusion in the other 15 bits, unorm.
@@ -34,11 +34,11 @@ internal struct GpuVertex
     private const uint ZeroOctahedral = 0x80008000u;
 
     // Packs vertex on the grid of its mesh.
-    public static GpuVertex Pack(in Vertex vertex, in PositionGrid grid)
+    public static GpuVertex Pack(in Vertex vertex, in PositionPacking grid)
     {
-        uint x = PositionGrid.GetCount(vertex.Position.X, grid.Center.X, grid.Steps.X);
-        uint y = PositionGrid.GetCount(vertex.Position.Y, grid.Center.Y, grid.Steps.Y);
-        uint z = PositionGrid.GetCount(vertex.Position.Z, grid.Center.Z, grid.Steps.Z);
+        uint x = PositionPacking.GetCount(vertex.Position.X, grid.Center.X, grid.Steps.X);
+        uint y = PositionPacking.GetCount(vertex.Position.Y, grid.Center.Y, grid.Steps.Y);
+        uint z = PositionPacking.GetCount(vertex.Position.Z, grid.Center.Z, grid.Steps.Z);
         uint occlusion = (uint)QuantizeSnorm(Math.Clamp(vertex.Occlusion, 0, 1), 16);
         uint signBit = vertex.Tangent.W < 0 ? 0x8000u : 0u;
 
