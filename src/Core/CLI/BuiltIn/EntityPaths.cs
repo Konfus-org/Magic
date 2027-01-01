@@ -13,22 +13,16 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// Reads and writes a value of an entity, named by a CLI path such as <c>player.transform.rotation.y</c>, and the
-/// members under any value that such a path names.
-/// </summary>
-/// <remarks>
-/// A path is <c>entity.component.member</c>, to any depth, and <c>entity.component</c> is the whole component. The
-/// entity is an id, or the name of a tag, which names each entity with that tag. A component or member is its name in
-/// any case, or the initials of its capitals (<c>fov</c> for <c>FieldOfView</c>). The query command of the CLI
-/// reads one, and its set command writes one.
-/// </remarks>
+// Reads and writes a value of an entity, named by a CLI path such as player.transform.rotation.y, and the
+// members under any value that such a path names.
+// A path is entity.component.member, to any depth, and entity.component is the whole component. The
+// entity is an id, or the name of a tag, which names each entity with that tag. A component or member is its name in
+// any case, or the initials of its capitals (fov for FieldOfView). The query command of the CLI
+// reads one, and its set command writes one.
 internal static class EntityPaths
 {
-    /// <summary>
-    /// The value at <paramref name="path"/> on each entity it names, each as the entity's id and the value in JSON, or
-    /// why there is none.
-    /// </summary>
+    // The value at path on each entity it names, each as the entity's id and the value in JSON, or
+    // why there is none.
     public static Result<JsonArray> Read(IEcs ecs, JsonFormat json, string path)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
@@ -49,14 +43,10 @@ internal static class EntityPaths
         return Result.Success(values);
     }
 
-    /// <summary>
-    /// Writes <paramref name="values"/> at <paramref name="path"/> on each entity that it names and that has the
-    /// component.
-    /// </summary>
-    /// <remarks>
-    /// A path that names a component and no member of it writes the whole component, as the JSON that
-    /// <see cref="Read"/> prints. It returns how many it wrote, or why it wrote none.
-    /// </remarks>
+    // Writes values at path on each entity that it names and that has the
+    // component.
+    // A path that names a component and no member of it writes the whole component, as the JSON that
+    // Read prints. It returns how many it wrote, or why it wrote none.
     public static Result<int> Write(IEcs ecs, JsonFormat json, string path, ReadOnlySpan<string> values)
     {
         Result<ImmutableArray<(Entity Entity, IComponent Component)>> found = FindComponents(ecs, path);
@@ -90,9 +80,7 @@ internal static class EntityPaths
         return Result.Success(found.Value.Length);
     }
 
-    /// <summary>
-    /// The value at <paramref name="members"/> under <paramref name="owner"/> as JSON, or why there is none.
-    /// </summary>
+    // The value at members under owner as JSON, or why there is none.
     public static Result<JsonNode?> ReadNode(JsonFormat json, object owner, Type type, string[] members)
     {
         Result<(object Value, Type Type)> member = ReadMembers(json, owner, type, members);
@@ -100,12 +88,8 @@ internal static class EntityPaths
         return member.Ok ? json.WriteNode(member.Value.Value, member.Value.Type) : Result.Failure(member.Error);
     }
 
-    /// <summary>
-    /// The value at <paramref name="members"/> under <paramref name="owner"/>, and its type; the owner itself for none.
-    /// </summary>
-    /// <remarks>
-    /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
-    /// </remarks>
+    // The value at members under owner, and its type; the owner itself for none.
+    // type is the type whose members the owner shows: its own, or an interface of it.
     public static Result<(object Value, Type Type)> ReadMembers(
         JsonFormat json,
         object owner,
@@ -132,14 +116,10 @@ internal static class EntityPaths
         return ReadMembers(json, value, value.GetType(), members[1..]);
     }
 
-    /// <summary>
-    /// Writes <paramref name="values"/> at <paramref name="members"/> under <paramref name="owner"/>, a box that it
-    /// changes.
-    /// </summary>
-    /// <remarks>
-    /// Each value type on the way is a copy, which it writes into the copy above it after the change.
-    /// <paramref name="type"/> is the type whose members the owner shows: its own, or an interface of it.
-    /// </remarks>
+    // Writes values at members under owner, a box that it
+    // changes.
+    // Each value type on the way is a copy, which it writes into the copy above it after the change.
+    // type is the type whose members the owner shows: its own, or an interface of it.
     public static Result WriteMembers(
         JsonFormat json,
         object owner,
@@ -181,10 +161,8 @@ internal static class EntityPaths
         return Result.Success();
     }
 
-    /// <summary>
-    /// The component that <paramref name="path"/> names on each entity that it names and that has the component, boxed
-    /// copies to read or write; or why there is none.
-    /// </summary>
+    // The component that path names on each entity that it names and that has the component, boxed
+    // copies to read or write; or why there is none.
     public static Result<ImmutableArray<(Entity Entity, IComponent Component)>> FindComponents(IEcs ecs, string path)
     {
         string[] parts = path.Split('.');
@@ -290,10 +268,8 @@ internal static class EntityPaths
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
-                if (!chunk.First[i].Has(tag))
-                    continue;
-
-                found.Add(chunk.Entities[i]);
+                if (chunk.First[i].Has(tag))
+                    found.Add(chunk.Entities[i]);
             }
         }
 
@@ -307,10 +283,8 @@ internal static class EntityPaths
         {
             foreach (Entity entity in chunk.Entities)
             {
-                if (entity.Id != id)
-                    continue;
-
-                return [entity];
+                if (entity.Id == id)
+                    return [entity];
             }
         }
 

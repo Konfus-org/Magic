@@ -146,11 +146,15 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    - Done, in review: the data types (`Material`, `MaterialParamDictionary`, `Texture`, `MeshParts`, `Model`, `Font`)
      and the gems `Landscape`, `DomainImporter`, `AssimpModelImporter` and `SdlTextureImporter` are read line by line.
      Two empty constructors went. The rest stays as it is.
-   - Slice 19 is complete. Next: slice 20.
+   - Slice 19 is complete.
    - Done, in review: the default domain is `Domains/Default.domain`, and the index has no rule for a default in a
      folder of its own. The test case `Built/Notes/Default/Default.note` of
      `AssetIndexTests.ABuiltInFileNamedDefaultIsTheDefaultOfItsType` went with the rule.
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
+   - Done, in review: only public API has XML docs. `CommandRunner` and `SetCommand` take the lifetime of the run,
+     not the whole `App`. `DomainQuery` and `DomainDigest` are instances that hold their parts, so no method passes
+     eight parts on. Each file is read line by line. Slice 20 is complete. Next: slice 21.
+   - For the naming pass: `query domain` prints the whole world, which holds many domains now.
 7. **Slice 21:** `src/Core/Graphics` (11,500 lines).
 8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).
 9. **Slice 23:** `DeferredRendering` (5,300 lines).

@@ -6,13 +6,9 @@ using Magic.Utils;
 
 namespace Magic.CLI;
 
-/// <summary>
-/// The terminal Magic runs in.
-/// </summary>
-/// <remarks>
-/// Use it from any thread. Standard output holds only what a command gives back, such as the values of <c>query</c> or
-/// a screenshot's path. The log, the status line and the prompt go to standard error, so a pipe never mixes the two.
-/// </remarks>
+// The terminal Magic runs in.
+// Use it from any thread. Standard output holds only what a command gives back, such as the values of query or
+// a screenshot's path. The log, the status line and the prompt go to standard error, so a pipe never mixes the two.
 [SuppressMessage(
     "ApiDesign",
     "RS0030:Do not use banned APIs",
@@ -46,9 +42,7 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
 
     private int _isReading;
 
-    /// <summary>
-    /// Shows the warnings and the errors of the log in the terminal until it is disposed.
-    /// </summary>
+    // Shows the warnings and the errors of the log in the terminal until it is disposed.
     public Terminal(App app, Log log)
     {
         _app = app;
@@ -58,18 +52,12 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         Track(log.Register(this));
     }
 
-    /// <summary>
-    /// Draws a command's progress as a bar of stars on the status line, each report over the last.
-    /// </summary>
+    // Draws a command's progress as a bar of stars on the status line, each report over the last.
     public IProgress<LoadProgress> Progress => this;
 
-    /// <summary>
-    /// The lines for the CLI: those that a person typed or that were piped in, and those that <see cref="Enter"/>
-    /// gave.
-    /// </summary>
-    /// <remarks>
-    /// The first use starts the reader and greets a person.
-    /// </remarks>
+    // The lines for the CLI: those that a person typed or that were piped in, and those that Enter
+    // gave.
+    // The first use starts the reader and greets a person.
     public ChannelReader<string> Lines
     {
         get
@@ -80,12 +68,8 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         }
     }
 
-    /// <summary>
-    /// The lines of the input while an owner holds it.
-    /// </summary>
-    /// <remarks>
-    /// The first use starts the reader.
-    /// </remarks>
+    // The lines of the input while an owner holds it.
+    // The first use starts the reader.
     public ChannelReader<string> OwnerMessages
     {
         get
@@ -96,12 +80,8 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         }
     }
 
-    /// <summary>
-    /// Writes <paramref name="line"/>, a command's result, to standard output, over any bar or prompt.
-    /// </summary>
-    /// <remarks>
-    /// When a person is typing, the prompt and the typed line are drawn again below it.
-    /// </remarks>
+    // Writes line, a command's result, to standard output, over any bar or prompt.
+    // When a person is typing, the prompt and the typed line are drawn again below it.
     public void WriteResult(string line)
     {
         // An owner holds the standard output, so the results go to standard error.
@@ -127,9 +107,7 @@ internal sealed class Terminal : Disposable, ITerminal, IProgress<LoadProgress>,
         }
     }
 
-    /// <summary>
-    /// Gives <paramref name="line"/> to <see cref="Lines"/>, as a typed line comes.
-    /// </summary>
+    // Gives line to Lines, as a typed line comes.
     public void Enter(string line) => _lines.Writer.TryWrite(line);
 
     private static string Colorize(Log.Level level, string text) =>

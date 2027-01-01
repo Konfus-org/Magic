@@ -7,10 +7,8 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>new asset</c>: makes a new asset file as a copy of the file of Magic's default asset of its type, gives it a
-/// <c>.meta</c>, and prints the id, the path and the type that it has as an asset.
-/// </summary>
+// new asset: makes a new asset file as a copy of the file of Magic's default asset of its type, gives it a
+// .meta, and prints the id, the path and the type that it has as an asset.
 internal static class AssetCommand
 {
     public static Command CreateCommand(IFileSystem files, Assets assets, Threads threads)

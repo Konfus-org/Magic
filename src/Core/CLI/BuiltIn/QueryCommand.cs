@@ -9,20 +9,14 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query</c>: prints what the run knows about a subject, or the value at a path that <c>set</c> takes, as one JSON
-/// object.
-/// </summary>
-/// <remarks>
-/// A subject is a command under it, as <c>query domain</c>. A first word that is no subject is a path: the key of a
-/// setting or a member of its value, a category of settings, a value of an entity or a value of an asset. A tool
-/// reads the JSON instead of working the values out again, and <c>--out</c> writes it to a file.
-/// </remarks>
+// query: prints what the run knows about a subject, or the value at a path that set takes, as one JSON
+// object.
+// A subject is a command under it, as query domain. A first word that is no subject is a path: the key of a
+// setting or a member of its value, a category of settings, a value of an entity or a value of an asset. A tool
+// reads the JSON instead of working the values out again, and --out writes it to a file.
 internal static class QueryCommand
 {
-    /// <summary>
-    /// The file that gets the answer in place of the terminal, which each command under <c>query</c> takes too.
-    /// </summary>
+    // The file that gets the answer in place of the terminal, which each command under query takes too.
     public static Parameter<string?> Output { get; } =
         new("--out", "Write the JSON to this file; without it, the JSON goes to standard output", null)
         {

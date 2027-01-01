@@ -5,9 +5,7 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>flush</c>: frees what the run keeps and does not need, so that a measure of memory starts from what the run uses.
-/// </summary>
+// flush: frees what the run keeps and does not need, so that a measure of memory starts from what the run uses.
 internal static class FlushCommand
 {
     public static Command CreateCommand(RenderGraph graph, World world, Threads threads, FrameHandoff frames) =>

@@ -11,12 +11,8 @@ using ParsedCommand = System.CommandLine.Command;
 
 namespace Magic.CLI;
 
-/// <summary>
-/// The commands of a run, those of the gems and then Core's own, and what runs a line against them.
-/// </summary>
-/// <remarks>
-/// It reads no terminal and writes to none. Game thread.
-/// </remarks>
+// The commands of a run, those of the gems and then Core's own, and what runs a line against them.
+// It reads no terminal and writes to none. Game thread.
 internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
 {
     // The name of the gem that the CLI is to a run.
@@ -30,12 +26,8 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
     // Made at the first line after a command came or went, because the gems register their commands one after another.
     private RootCommand? _root;
 
-    /// <summary>
-    /// Adds the commands that <paramref name="gem"/> gives, until the subscription is disposed when the gem ends.
-    /// </summary>
-    /// <remarks>
-    /// The first command of a name keeps it, and another one is an error.
-    /// </remarks>
+    // Adds the commands that gem gives, until the subscription is disposed when the gem ends.
+    // The first command of a name keeps it, and another one is an error.
     public Subscription Register(string gem, IEnumerable<Command> commands)
     {
         List<Registered> added = [];
@@ -69,14 +61,10 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
         });
     }
 
-    /// <summary>
-    /// Runs <paramref name="line"/>, and gives the text that answers it, which is empty when there is no answer, or
-    /// why it failed.
-    /// </summary>
-    /// <remarks>
-    /// A line that does not start with a command is options, which can leave out the leading --, or the - of a
-    /// one-letter option. The command stops when <paramref name="cancel"/> does, and then has no answer.
-    /// </remarks>
+    // Runs line, and gives the text that answers it, which is empty when there is no answer, or
+    // why it failed.
+    // A line that does not start with a command is options, which can leave out the leading --, or the - of a
+    // one-letter option. The command stops when cancel does, and then has no answer.
     public async Task<Result<string>> RunAsync(string line, CancellationToken cancel)
     {
         string[] words = SplitWords(line);
@@ -96,12 +84,8 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
         return GetAnswer(output, errors);
     }
 
-    /// <summary>
-    /// Runs the command line that Magic starts with, as <see cref="RunAsync"/> runs a line.
-    /// </summary>
-    /// <remarks>
-    /// It returns when the command ends: at launch nothing else runs yet.
-    /// </remarks>
+    // Runs the command line that Magic starts with, as RunAsync runs a line.
+    // It returns when the command ends: at launch nothing else runs yet.
     public Result<string> Run(string[] commandLine)
     {
         ParseResult parsed = Parse([.. commandLine]);
@@ -115,14 +99,10 @@ internal sealed class Commands(IFileSystem files, JsonFormat coreJson, Log log)
         return GetAnswer(output, errors);
     }
 
-    /// <summary>
-    /// The words of <paramref name="line"/>.
-    /// </summary>
-    /// <remarks>
-    /// Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
-    /// through whole: <c>set sun.scriptcontainer '[{"id":100421}]'</c>. A doubled quote inside a quoted word is one
-    /// quote of the word: <c>set player.name 'it''s'</c>.
-    /// </remarks>
+    // The words of line.
+    // Quotes hold a word together as in a shell, and single quotes keep double ones, so that a value in JSON comes
+    // through whole: set sun.scriptcontainer '[{"id":100421}]'. A doubled quote inside a quoted word is one
+    // quote of the word: set player.name 'it''s'.
     internal static string[] SplitWords(string line)
     {
         List<string> words = [];

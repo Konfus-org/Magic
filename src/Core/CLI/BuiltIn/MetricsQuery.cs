@@ -6,13 +6,9 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query metrics [category]</c>: prints what the meters measure over the next second.
-/// </summary>
-/// <remarks>
-/// With a category, such as gpu, it prints only each instrument whose name has the category in it. With
-/// <c>--every</c>, it logs the values each so many seconds instead, and 0 stops that log.
-/// </remarks>
+// query metrics [category]: prints what the meters measure over the next second.
+// With a category, such as gpu, it prints only each instrument whose name has the category in it. With
+// --every, it logs the values each so many seconds instead, and 0 stops that log.
 internal static class MetricsQuery
 {
     // How long one print measures for, so rates have something to be rates of.

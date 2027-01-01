@@ -3,12 +3,8 @@ using Magic.Setting;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// The line with no command: the options that say how the process runs, such as <c>--headless</c>.
-/// </summary>
-/// <remarks>
-/// Each option is also an option of each other command, and applies before the command of its line runs.
-/// </remarks>
+// The line with no command: the options that say how the process runs, such as --headless.
+// Each option is also an option of each other command, and applies before the command of its line runs.
 internal static class OptionsCommand
 {
     public static Command CreateCommand(App app)

@@ -8,27 +8,19 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>screenshot</c>: asks the part that draws the frame to save the next frame as a PNG under <c>Screenshots/</c>
-/// beside Magic; with <c>--hdr</c>, its lit light before the exposure, as a PFM.
-/// </summary>
-/// <remarks>
-/// The command ends when the renderer wrote the file or gave it up. So the line after it, such as <c>exit</c>, runs
-/// when the file is there.
-/// While the renderer draws no picture of the window, the command waits, because a later frame can draw one.
-/// </remarks>
+// screenshot: asks the part that draws the frame to save the next frame as a PNG under Screenshots/
+// beside Magic; with --hdr, its lit light before the exposure, as a PFM.
+// The command ends when the renderer wrote the file or gave it up. So the line after it, such as exit, runs
+// when the file is there.
+// While the renderer draws no picture of the window, the command waits, because a later frame can draw one.
 internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal terminal, Folders folders, TimeProvider time)
 {
     // The screenshots that a typed line waits for, by their paths. A command and the game thread both use it.
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _waits = new();
 
-    /// <summary>
-    /// Writes the path of each screenshot that the renderer saved as a result, also one that another part asked for,
-    /// and ends the wait of the line that asked for it.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
+    // Writes the path of each screenshot that the renderer saved as a result, also one that another part asked for,
+    // and ends the wait of the line that asked for it.
+    // Game thread.
     public void Update(in Frame frame)
     {
         foreach (ScreenshotSaved saved in frame.Events.Get<ScreenshotSaved>())
@@ -46,14 +38,9 @@ internal sealed class ScreenshotCommand(EventCoordinator events, ITerminal termi
         }
     }
 
-    /// <summary>
-    /// Where the screenshots go.
-    /// </summary>
+    // Where the screenshots go.
     internal static string GetFolder(Folders folders) => folders.RelativeToInstall("Screenshots");
 
-    /// <summary>
-    /// <c>screenshot</c>, which runs <see cref="TakeScreenshotAsync"/>.
-    /// </summary>
     internal Command CreateCommand()
     {
         Parameter<bool> hdr = new(

@@ -16,28 +16,22 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// The commands of Core's own features, such as <c>set</c> and <c>query</c>.
-/// </summary>
+// The commands of Core's own features, such as set and query.
 internal static class BuiltInCommands
 {
-    /// <summary>
-    /// The commands that change the app. They last for the process, so the command line that the process starts with
-    /// runs them before the first run, and a line of the CLI runs them during a run.
-    /// </summary>
+    // The commands that change the app. They last for the process, so the command line that the process starts with
+    // runs them before the first run, and a line of the CLI runs them during a run.
     public static Command[] CreateForApp(App app, IFileSystem files, JsonFormat coreJson) =>
         [OptionsCommand.CreateCommand(app), OpenCommand.CreateCommand(app, files, coreJson)];
 
-    /// <summary>
-    /// The commands of a run, which need its parts.
-    /// </summary>
+    // The commands of a run, which need its parts.
     public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new CommandRunner(
-                services.Get<App>(),
                 services.Get<Commands>(),
                 services.Get<World>(),
                 services.Get<ITerminal>(),
-                services.Get<Log>()
+                services.Get<Log>(),
+                services.Get<App>().Lifetime
             ))
             .Update(static services => services.Get<CommandRunner>().Update)
             .Provides(static services => new ScreenshotCommand(
@@ -48,7 +42,6 @@ internal static class BuiltInCommands
             ))
             .Update(static services => services.Get<ScreenshotCommand>().Update)
             .Provides(static services => new SetCommand(
-                services.Get<App>(),
                 services.Get<Settings>(),
                 services.Get<JsonFormat>(),
                 services.Get<Assets>(),
@@ -56,7 +49,8 @@ internal static class BuiltInCommands
                 services.Get<Threads>(),
                 services.Find<IShaderCompiler>(),
                 GetProgress(services),
-                services.Get<Log>()
+                services.Get<Log>(),
+                services.Get<App>().Lifetime
             ))
             .Update(static services => services.Get<SetCommand>().Update)
             .Command(static services =>
@@ -121,7 +115,7 @@ internal static class BuiltInCommands
             .Command(static services => CreateRestartCommand(services.Get<App>(), services.Get<Log>()))
             .Command(static services => GemsQuery.CreateCommand(services.Get<StartedGems>()))
             .Command(static services =>
-                DomainQuery.CreateCommand(
+                new DomainQuery(
                     GetProject(services),
                     services.Get<IFileSystem>(),
                     services.Get<Folders>(),
@@ -130,7 +124,7 @@ internal static class BuiltInCommands
                     services.Get<World>(),
                     services.Get<TagNames>(),
                     services.Get<Log>()
-                )
+                ).CreateCommand()
             )
             .Command(static services =>
                 ComponentsQuery.CreateCommand(

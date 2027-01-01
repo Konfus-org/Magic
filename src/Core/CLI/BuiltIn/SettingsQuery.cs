@@ -5,14 +5,10 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query settings</c>: prints the settings of each gem, of a category and the categories under it, or of one key.
-/// </summary>
-/// <remarks>
-/// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), whether a change
-/// restarts the run, whether only its gem changes it, and whether it is saved. <c>query</c> of a key or a category
-/// prints the same.
-/// </remarks>
+// query settings: prints the settings of each gem, of a category and the categories under it, or of one key.
+// Each holds its key, its value as the settings file holds it (null when JSON cannot hold it), whether a change
+// restarts the run, whether only its gem changes it, and whether it is saved. query of a key or a category
+// prints the same.
 internal static class SettingsQuery
 {
     public static Command CreateCommand(Settings settings, JsonFormat json)

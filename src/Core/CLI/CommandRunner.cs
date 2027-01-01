@@ -5,26 +5,24 @@ using Magic.Worlds;
 
 namespace Magic.CLI;
 
-/// <summary>
-/// Runs the lines of the terminal against the commands of the run, one at a time.
-/// </summary>
-/// <remarks>
-/// The host reads the command line that Magic starts with. This runs the lines that come after it, and holds them
-/// until the world has started. The end of the run cancels the command that runs. Game thread.
-/// </remarks>
-internal sealed class CommandRunner(App app, Commands commands, World world, ITerminal terminal, Log log) : Disposable
+// Runs the lines of the terminal against the commands of the run, one at a time.
+// The host reads the command line that Magic starts with. This runs the lines that come after it, and holds them
+// until the world has started. The end of the run cancels the command that runs. Game thread.
+internal sealed class CommandRunner(
+    Commands commands,
+    World world,
+    ITerminal terminal,
+    Log log,
+    CancellationToken lifetime
+) : Disposable
 {
     // No line runs while this runs.
     private Task _running = Task.CompletedTask;
 
     private string _runningLine = string.Empty;
 
-    /// <summary>
-    /// Runs the next line when the world has started and the command of the line before it has ended.
-    /// </summary>
-    /// <remarks>
-    /// It allocates nothing in a frame with no line.
-    /// </remarks>
+    // Runs the next line when the world has started and the command of the line before it has ended.
+    // It allocates nothing in a frame with no line.
     public void Update()
     {
         if (!_running.IsCompleted || !terminal.Lines.TryPeek(out string? line))
@@ -54,7 +52,7 @@ internal sealed class CommandRunner(App app, Commands commands, World world, ITe
     // The answer goes through the terminal, so the prompt comes back under it.
     private async Task RunAsync(string line)
     {
-        Result<string> answer = await commands.RunAsync(line, app.Lifetime).ConfigureAwait(false);
+        Result<string> answer = await commands.RunAsync(line, lifetime).ConfigureAwait(false);
         if (!answer.Ok)
             log.Error(answer.Error);
         else if (answer.Value.Length > 0)

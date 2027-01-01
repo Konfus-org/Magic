@@ -5,20 +5,14 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// Reads and writes a setting, or a member of its value, named by a CLI path such as <c>Window.Title</c> or
-/// <c>Rendering.Sky.Sun.DirectionToLight</c>.
-/// </summary>
-/// <remarks>
-/// The first words of a path are the key of the setting: its category, which can hold a dot, and its name. The words
-/// after them are members of its value, to any depth, each named as <see cref="EntityPaths"/> names a member.
-/// </remarks>
+// Reads and writes a setting, or a member of its value, named by a CLI path such as Window.Title or
+// Rendering.Sky.Sun.DirectionToLight.
+// The first words of a path are the key of the setting: its category, which can hold a dot, and its name. The words
+// after them are members of its value, to any depth, each named as EntityPaths names a member.
 internal static class SettingPaths
 {
-    /// <summary>
-    /// The setting that <paramref name="path"/> starts with, and the members after its key; null when no gem that runs
-    /// has the key.
-    /// </summary>
+    // The setting that path starts with, and the members after its key; null when no gem that runs
+    // has the key.
     public static (SettingProperty Property, string[] Members)? Find(Settings settings, string path)
     {
         string[] words = path.Split('.');
@@ -33,18 +27,14 @@ internal static class SettingPaths
         return null;
     }
 
-    /// <summary>
-    /// Whether <paramref name="category"/> is <paramref name="named"/> or a category under it, as
-    /// <c>Rendering.Shadows</c> is under <c>Rendering</c>.
-    /// </summary>
+    // Whether category is named or a category under it, as
+    // Rendering.Shadows is under Rendering.
     public static bool IsIn(string category, string named) =>
         category.StartsWith(named, StringComparison.OrdinalIgnoreCase)
         && (category.Length == named.Length || category[named.Length] == '.');
 
-    /// <summary>
-    /// The value of <paramref name="property"/>, or of the member that <paramref name="members"/> name, as JSON, or why
-    /// there is none.
-    /// </summary>
+    // The value of property, or of the member that members name, as JSON, or why
+    // there is none.
     public static Result<JsonNode?> Read(JsonFormat json, SettingProperty property, string[] members)
     {
         object? value = property.Value;
@@ -57,10 +47,8 @@ internal static class SettingPaths
         return EntityPaths.ReadNode(json, value, value.GetType(), members);
     }
 
-    /// <summary>
-    /// Writes <paramref name="values"/> into <paramref name="property"/>, or into the member that
-    /// <paramref name="members"/> name, or returns why not.
-    /// </summary>
+    // Writes values into property, or into the member that
+    // members name, or returns why not.
     public static Result Write(JsonFormat json, SettingProperty property, string[] members, ReadOnlySpan<string> values)
     {
         if (members.Length == 0)

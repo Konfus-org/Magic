@@ -14,17 +14,11 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>set</c>: sets a setting of a gem, by its key, or a member of its value, or a value of an entity, of a whole
-/// component of it or of an asset, named by a path, to a value.
-/// </summary>
-/// <remarks>
-/// <see cref="ValueText"/> reads the value (<c>1 2 3</c> for a position), <see cref="EntityPaths"/> reads the path of
-/// an entity, and <see cref="CommandLookups.FindAssetPath"/> the path of an asset. <c>export</c> writes a changed asset
-/// back to its own file.
-/// </remarks>
+// set: sets a setting of a gem, by its key, or a member of its value, or a value of an entity, of a whole
+// component of it or of an asset, named by a path, to a value.
+// ValueText reads the value (1 2 3 for a position), EntityPaths reads the path of
+// an entity, and CommandLookups.FindAssetPath the path of an asset.
 internal sealed class SetCommand(
-    App app,
     Settings settings,
     JsonFormat json,
     Assets assets,
@@ -32,20 +26,16 @@ internal sealed class SetCommand(
     Threads threads,
     IShaderCompiler? compiler,
     IProgress<LoadProgress> progress,
-    Log log
+    Log log,
+    CancellationToken lifetime
 )
 {
-    // The assets that set changed, held so that the GC frees none of them before an export writes it: an asset stays
-    // only while something holds it. One that was read again from its file lost its change, so it is let go. Game
-    // thread.
+    // The assets that set changed, held so that the GC frees none of them with its change: an asset stays only while
+    // something holds it. One that was read again from its file lost its change, so it is let go. Game thread.
     private readonly Dictionary<ulong, object> _changed = [];
 
-    /// <summary>
-    /// Lets go of each changed asset that was read again from its file, as after an export.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
+    // Lets go of each changed asset that was read again from its file.
+    // Game thread.
     public void Update(in Frame frame)
     {
         foreach (AssetChanged asset in frame.Events.Get<AssetChanged>())
@@ -55,9 +45,6 @@ internal sealed class SetCommand(
         }
     }
 
-    /// <summary>
-    /// <c>set</c>, which runs <see cref="SetAsync"/>.
-    /// </summary>
     internal Command CreateCommand()
     {
         Parameter<string> what = new(
@@ -171,7 +158,7 @@ internal sealed class SetCommand(
     // new one before this ran, and then the change stays held.
     private async Task DropReplacedAsync(ulong id)
     {
-        Result<object> loaded = await assets.LoadAsync(id, null, app.Lifetime).ConfigureAwait(false);
+        Result<object> loaded = await assets.LoadAsync(id, null, lifetime).ConfigureAwait(false);
         await threads.Enter(EngineThread.Game);
         if (_changed.TryGetValue(id, out object? held) && !(loaded.Ok && ReferenceEquals(loaded.Value, held)))
             _changed.Remove(id);

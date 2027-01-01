@@ -5,9 +5,7 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query gems</c>: prints each gem that the run started, with its version, its author and what it provides.
-/// </summary>
+// query gems: prints each gem that the run started, with its version, its author and what it provides.
 internal static class GemsQuery
 {
     public static Command CreateCommand(StartedGems gems) =>

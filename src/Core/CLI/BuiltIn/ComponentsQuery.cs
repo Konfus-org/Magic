@@ -10,14 +10,10 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query components</c>: prints each component type that the run knows, with each field's name, type and default
-/// value.
-/// </summary>
-/// <remarks>
-/// The domain query writes only what differs from a default, as a domain file does, so a tool reads the defaults
-/// from here instead of holding a copy of them. The types are Magic's own and those of each gem of the run.
-/// </remarks>
+// query components: prints each component type that the run knows, with each field's name, type and default
+// value.
+// The domain query writes only what differs from a default, as a domain file does, so a tool reads the defaults
+// from here instead of holding a copy of them. The types are Magic's own and those of each gem of the run.
 internal static class ComponentsQuery
 {
     public static Command CreateCommand(JsonFormat json, ComponentTypes types, Log log) =>

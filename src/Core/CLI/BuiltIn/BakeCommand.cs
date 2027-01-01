@@ -6,14 +6,10 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>bake [path]</c>: loads one asset, each asset under a folder, or every asset, so that what the importers and
-/// generators make of them is cached.
-/// </summary>
-/// <remarks>
-/// The command completes when the bake ends, so an <c>exit</c> after it leaves with full caches. It opens no domain,
-/// so what only drawing makes, such as a compiled shader, is cached when a domain first draws.
-/// </remarks>
+// bake [path]: loads one asset, each asset under a folder, or every asset, so that what the importers and
+// generators make of them is cached.
+// The command completes when the bake ends, so an exit after it leaves with full caches. It opens no domain,
+// so what only drawing makes, such as a compiled shader, is cached when a domain first draws.
 internal static class BakeCommand
 {
     public static Command CreateCommand(Assets assets, IProgress<LoadProgress> progress, Log log)

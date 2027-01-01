@@ -4,13 +4,9 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query resources</c>: prints what Core keeps on the GPU.
-/// </summary>
-/// <remarks>
-/// The answer comes from the render thread. When the run ends, that thread stops and does not run what waits for it, so
-/// the query ends with an error at the end of the run.
-/// </remarks>
+// query resources: prints what Core keeps on the GPU.
+// The answer comes from the render thread. When the run ends, that thread stops and does not run what waits for it, so
+// the query ends with an error at the end of the run.
 internal static class ResourcesQuery
 {
     public static Command CreateCommand(RenderGraph graph) =>

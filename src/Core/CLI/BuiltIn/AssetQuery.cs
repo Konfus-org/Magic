@@ -5,12 +5,8 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query asset</c>: prints the id, the path and the type of an asset, found by its path, its id or its name.
-/// </summary>
-/// <remarks>
-/// A tool that holds an id or a path reads the other from here, so that no tool reads a <c>.meta</c> itself.
-/// </remarks>
+// query asset: prints the id, the path and the type of an asset, found by its path, its id or its name.
+// A tool that holds an id or a path reads the other from here, so that no tool reads a .meta itself.
 internal static class AssetQuery
 {
     public static Command CreateCommand(Assets assets)
@@ -32,9 +28,7 @@ internal static class AssetQuery
         };
     }
 
-    /// <summary>
-    /// The id, the path and the type of <paramref name="asset"/>, as each command that names an asset prints them.
-    /// </summary>
+    // The id, the path and the type of asset, as each command that names an asset prints them.
     public static JsonObject Describe(IndexedFile asset) =>
         new()
         {

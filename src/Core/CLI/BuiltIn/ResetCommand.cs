@@ -7,14 +7,10 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>reset</c>: puts a setting of a gem, or each setting of a category, back at its default.
-/// </summary>
-/// <remarks>
-/// A setting that restarts the run restarts it when its value changes. A setting of a part that its gem makes, such as
-/// the window's title, has no default, and one that is read-only cannot change: for one key the command logs an
-/// error, and for a category it leaves them out.
-/// </remarks>
+// reset: puts a setting of a gem, or each setting of a category, back at its default.
+// A setting that restarts the run restarts it when its value changes. A setting of a part that its gem makes, such as
+// the window's title, has no default, and one that is read-only cannot change: for one key the command logs an
+// error, and for a category it leaves them out.
 internal static class ResetCommand
 {
     public static Command CreateCommand(Settings settings, JsonFormat json, Log log)

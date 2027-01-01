@@ -4,10 +4,8 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>wait drawn</c>: waits until a frame of the world as it is now is drawn, with each shader that its steps run
-/// built.
-/// </summary>
+// wait drawn: waits until a frame of the world as it is now is drawn, with each shader that its steps run
+// built.
 internal static class WaitDrawnCommand
 {
     public static Command CreateCommand(RenderGraph graph, FrameHandoff frames) =>

@@ -6,13 +6,9 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>wait</c>: waits for a number of frames, seconds ending in <c>s</c> or a loaded world.
-/// </summary>
-/// <remarks>
-/// With <c>loaded</c>, it waits until the world has content and does not load. <c>wait drawn</c> is a command under it
-/// (<see cref="WaitDrawnCommand"/>).
-/// </remarks>
+// wait: waits for a number of frames, seconds ending in s or a loaded world.
+// With loaded, it waits until the world has content and does not load. wait drawn is a command under it
+// (WaitDrawnCommand).
 internal static class WaitCommand
 {
     public static Command CreateCommand(World world, Threads threads, TimeProvider time)

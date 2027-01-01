@@ -7,9 +7,7 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>open</c>: runs a project, or opens a realm of the running project.
-/// </summary>
+// open: runs a project, or opens a realm of the running project.
 internal static class OpenCommand
 {
     public static Command CreateCommand(App app, IFileSystem files, JsonFormat coreJson)

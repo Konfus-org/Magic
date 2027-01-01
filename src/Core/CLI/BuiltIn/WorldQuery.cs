@@ -8,13 +8,9 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query world</c>: prints the world's domains and how many entities it holds.
-/// </summary>
-/// <remarks>
-/// The CLI path <c>World</c> gives what a path can give, as <c>query World.IsPaused</c>, and <c>wait loaded</c>
-/// holds a line until the world is there.
-/// </remarks>
+// query world: prints the world's domains and how many entities it holds.
+// The CLI path World gives what a path can give, as query World.IsPaused, and wait loaded
+// holds a line until the world is there.
 internal static class WorldQuery
 {
     public static Command CreateCommand(Assets assets, World world) =>

@@ -8,20 +8,14 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// What several commands look up the same way: an asset by its path, its id or its file's name, and a position typed as
-/// x y z.
-/// </summary>
+// What several commands look up the same way: an asset by its path, its id or its file's name, and a position typed as
+// x y z.
 internal static class CommandLookups
 {
-    /// <summary>
-    /// The asset at the path <paramref name="asked"/>, or the one with that id, or else the first whose file has that
-    /// name, as every command that names an asset takes one; or why there is none.
-    /// </summary>
-    /// <remarks>
-    /// With <paramref name="type"/>, only an asset of that type. The name is in any case and without its extension
-    /// (<c>Tree</c> for <c>Domains/Tree.domain</c>).
-    /// </remarks>
+    // The asset at the path asked, or the one with that id, or else the first whose file has that
+    // name, as every command that names an asset takes one; or why there is none.
+    // With type, only an asset of that type. The name is in any case and without its extension
+    // (Tree for Domains/Tree.domain).
     public static Result<IndexedFile> FindAsset(Assets assets, string asked, string? type = null)
     {
         IndexedFile? found =
@@ -34,16 +28,12 @@ internal static class CommandLookups
             : Result.Success(found);
     }
 
-    /// <summary>
-    /// The asset that the first parts of the CLI path <paramref name="path"/> name, and the members of it that the
-    /// parts after it name; null when no part of it names an asset.
-    /// </summary>
-    /// <remarks>
-    /// The asset is its path from the name of its project, its gem or Magic, or its id, as <c>query asset</c> names
-    /// one. The longest first parts that name an asset win, so that the dots of a path such as
-    /// <c>Samples/Materials/Carpet.mat</c> stay with it. At least one member follows the asset: <c>set</c> writes a
-    /// value of an asset, never the whole asset.
-    /// </remarks>
+    // The asset that the first parts of the CLI path path name, and the members of it that the
+    // parts after it name; null when no part of it names an asset.
+    // The asset is its path from the name of its project, its gem or Magic, or its id, as query asset names
+    // one. The longest first parts that name an asset win, so that the dots of a path such as
+    // Samples/Materials/Carpet.mat stay with it. At least one member follows the asset: set writes a
+    // value of an asset, never the whole asset.
     public static (IndexedFile Asset, string[] Members)? FindAssetPath(Assets assets, string path)
     {
         string[] parts = path.Split('.');
@@ -56,10 +46,8 @@ internal static class CommandLookups
         return null;
     }
 
-    /// <summary>
-    /// The <typeparamref name="T"/> at the path <paramref name="asked"/>, or the one with that id, or else the first
-    /// whose file has that name; or why there is none.
-    /// </summary>
+    // The T at the path asked, or the one with that id, or else the first
+    // whose file has that name; or why there is none.
     public static Result<AssetHandle<T>> FindAsset<T>(Assets assets, string asked)
         where T : IAsset<T>
     {
@@ -68,10 +56,8 @@ internal static class CommandLookups
         return found.Ok ? Result.Success(new AssetHandle<T>(found.Value.Id)) : Result.Failure(found.Error);
     }
 
-    /// <summary>
-    /// The three numbers of <paramref name="xyz"/>, each written in <paramref name="style"/>, as a position, or why
-    /// they are not one.
-    /// </summary>
+    // The three numbers of xyz, each written in style, as a position, or why
+    // they are not one.
     public static Result<Vector3> ParsePosition(ReadOnlySpan<string> xyz, NumberStyles style)
     {
         if (xyz.Length != 3)

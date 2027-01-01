@@ -13,9 +13,7 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>go-to</c>: moves the player to a position or named place, or opens a realm and moves there.
-/// </summary>
+// go-to: moves the player to a position or named place, or opens a realm and moves there.
 internal static class GoToCommand
 {
     public static Command CreateCommand(Assets assets, World world, Threads threads, IProgress<LoadProgress> progress)

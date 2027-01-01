@@ -27,9 +27,7 @@ public abstract class Parameter
     /// </summary>
     public string Description { get; }
 
-    /// <summary>
-    /// Whether the commands under the command take it too.
-    /// </summary>
+    // Whether the commands under the command take it too.
     internal bool IsShared { get; init; }
 
     // Other names of an option, as -v for --verbosity.

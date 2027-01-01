@@ -11,13 +11,9 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>spawn</c>: puts a domain, by its path, its id or its name, in the world at x y z, or a few metres in
-/// front of the player.
-/// </summary>
-/// <remarks>
-/// It holds <c>wait loaded</c> while the domain comes, and prints the ids of the entities that it made as JSON.
-/// </remarks>
+// spawn: puts a domain, by its path, its id or its name, in the world at x y z, or a few metres in
+// front of the player.
+// It holds wait loaded while the domain comes, and prints the ids of the entities that it made as JSON.
 internal static class SpawnCommand
 {
     // How far in front of the player a domain spawned without a place goes.

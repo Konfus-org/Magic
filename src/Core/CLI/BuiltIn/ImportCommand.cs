@@ -11,14 +11,10 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>import &lt;file&gt; [folder] [--replace] [--meta &lt;json&gt;]</c>: copies a file into a folder of the project,
-/// gives it its <c>.meta</c>, loads it one time, and prints the id, the path and the type that it has as an asset.
-/// </summary>
-/// <remarks>
-/// A file that the project holds already gets its <c>.meta</c> where it stands, with no copy. The command completes
-/// after the asset loads, so what its importer makes is cached before the next line runs.
-/// </remarks>
+// import <file> [folder] [--replace] [--meta <json>]: copies a file into a folder of the project,
+// gives it its .meta, loads it one time, and prints the id, the path and the type that it has as an asset.
+// A file that the project holds already gets its .meta where it stands, with no copy. The command completes
+// after the asset loads, so what its importer makes is cached before the next line runs.
 internal static class ImportCommand
 {
     public static Command CreateCommand(

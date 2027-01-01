@@ -15,30 +15,26 @@ using Magic.Worlds;
 
 namespace Magic.CLI.BuiltIn;
 
-/// <summary>
-/// <c>query domain</c>: prints the open domain as the engine resolves it, as one JSON object.
-/// </summary>
-/// <remarks>
-/// A tool that draws the same scene reads this file, so that no tool reads a domain, a material or a <c>.meta</c>
-/// itself. The values are Magic's own: left-handed, +Y up, metres, and the units of each component. Every entity of
-/// the live world is in it, with its world transform, its components as <c>query</c> prints them, and each handle as
-/// its id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
-/// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
-/// components of its domain part at its place in the world, and only the entities that the files placed. A gem that
-/// changes an entity as it runs, as Landscape gives a terrain entity its section, then changes nothing that it prints.
-/// </remarks>
-internal static class DomainQuery
+// query domain: prints the open domain as the engine resolves it, as one JSON object.
+// A tool that draws the same scene reads this file, so that no tool reads a domain, a material or a .meta
+// itself. The values are Magic's own: left-handed, +Y up, metres, and the units of each component. Every entity of
+// the live world is in it, with its world transform, its components as query prints them, and each handle as
+// its id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
+// components query prints the defaults. With --placed, each entity is as the domain's files placed it: the
+// components of its domain part at its place in the world, and only the entities that the files placed. A gem that
+// changes an entity as it runs, as Landscape gives a terrain entity its section, then changes nothing that it prints.
+internal sealed class DomainQuery(
+    Project project,
+    IFileSystem files,
+    Folders folders,
+    JsonFormat json,
+    Assets assets,
+    World world,
+    TagNames tagNames,
+    Log log
+)
 {
-    public static Command CreateCommand(
-        Project project,
-        IFileSystem files,
-        Folders folders,
-        JsonFormat json,
-        Assets assets,
-        World world,
-        TagNames tagNames,
-        Log log
-    )
+    public Command CreateCommand()
     {
         Parameter<string[]> names = new(
             "--names",
@@ -67,18 +63,10 @@ internal static class DomainQuery
             async (arguments, cancel) =>
                 Result.Success<JsonObject?>(
                     await DescribeAsync(
-                            project,
-                            files,
-                            folders,
-                            json,
-                            assets,
-                            world,
-                            tagNames,
                             arguments.Get(names),
                             arguments.Get(tags),
                             arguments.Get(placed),
                             arguments.Get(digest),
-                            log,
                             cancel
                         )
                         .ConfigureAwait(false)
@@ -89,9 +77,7 @@ internal static class DomainQuery
         };
     }
 
-    /// <summary>
-    /// The box of the vertices of <paramref name="model"/> in its own space; null for a model with no vertex.
-    /// </summary>
+    // The box of the vertices of model in its own space; null for a model with no vertex.
     internal static (Vector3 Min, Vector3 Max)? GetBox(Model model)
     {
         Vector3 min = new(float.MaxValue);
@@ -108,13 +94,9 @@ internal static class DomainQuery
         return min.X <= max.X ? (min, max) : null;
     }
 
-    /// <summary>
-    /// Each entity of <paramref name="world"/> with its components, boxed copies to print, and the part that placed
-    /// it.
-    /// </summary>
-    /// <remarks>
-    /// Game thread.
-    /// </remarks>
+    // Each entity of world with its components, boxed copies to print, and the part that placed
+    // it.
+    // Game thread.
     internal static ImmutableArray<Spawned> ReadWorld(World world)
     {
         Dictionary<Entity, PlacedPart> placed = world.GetPlaced();
@@ -139,13 +121,9 @@ internal static class DomainQuery
         ];
     }
 
-    /// <summary>
-    /// Each object under <paramref name="node"/> that holds the id of an asset, with the id.
-    /// </summary>
-    /// <remarks>
-    /// A handle is any object with an id, so the id of a script that a container holds is found as the id of a
-    /// material is. The caller can add fields to an object that it gets.
-    /// </remarks>
+    // Each object under node that holds the id of an asset, with the id.
+    // A handle is any object with an id, so the id of a script that a container holds is found as the id of a
+    // material is. The caller can add fields to an object that it gets.
     internal static IEnumerable<(JsonObject Holder, ulong Id)> FindHandles(JsonNode? node)
     {
         if (node is JsonObject held && held["id"] is JsonValue value && value.TryGetValue(out ulong id))
@@ -161,35 +139,6 @@ internal static class DomainQuery
         {
             yield return found;
         }
-    }
-
-    // The name of each tag of the entity that this run knows, so a tool reads a tag without the hash. A tag that
-    // only a saved world holds has no name and is left out; its id stays in the Tags component.
-    private static JsonArray DescribeTags(TagNames tagNames, Tags tags)
-    {
-        JsonArray names = [];
-        foreach (Tag tag in tags)
-        {
-            if (tagNames.Find(tag) is { } name)
-                names.Add(name);
-        }
-
-        return names;
-    }
-
-    // value as a JSON node of its own, with or without the defaults of its type, or null when JSON cannot hold it,
-    // which it logs.
-    private static JsonNode? WriteNode(JsonFormat json, object value, Type type, bool includesDefaults, Log log)
-    {
-        Result<JsonElement> written = json.Write(value, type, includesDefaults);
-        if (!written.Ok)
-        {
-            log.Error($"A {type.Name} is left out: {written.Error}");
-
-            return null;
-        }
-
-        return JsonNode.Parse(written.Value.GetRawText());
     }
 
     // value with each field that other holds the same left out; null when the two are the same. A field that the other
@@ -215,39 +164,57 @@ internal static class DomainQuery
         return left.Count > 0 ? left : null;
     }
 
-    private static async Task<JsonObject> DescribeAsync(
-        Project project,
-        IFileSystem files,
-        Folders folders,
-        JsonFormat json,
-        Assets assets,
-        World world,
-        TagNames tagNames,
+    // The name of each tag of the entity that this run knows, so a tool reads a tag without the hash. A tag that
+    // only a saved world holds has no name and is left out; its id stays in the Tags component.
+    private JsonArray DescribeTags(Tags tags)
+    {
+        JsonArray names = [];
+        foreach (Tag tag in tags)
+        {
+            if (tagNames.Find(tag) is { } name)
+                names.Add(name);
+        }
+
+        return names;
+    }
+
+    // value as a JSON node of its own, with or without the defaults of its type, or null when JSON cannot hold it,
+    // which it logs.
+    private JsonNode? WriteNode(object value, Type type, bool includesDefaults)
+    {
+        Result<JsonElement> written = json.Write(value, type, includesDefaults);
+        if (!written.Ok)
+        {
+            log.Error($"A {type.Name} is left out: {written.Error}");
+
+            return null;
+        }
+
+        return JsonNode.Parse(written.Value.GetRawText());
+    }
+
+    private async Task<JsonObject> DescribeAsync(
         string[] named,
         string[] tagged,
         bool isPlaced,
         bool isDigest,
-        Log log,
         CancellationToken cancel
     )
     {
         // The ECS is read on this thread; the assets that name and resolve what it holds are loaded after.
         ImmutableArray<Spawned> spawned = ReadWorld(world);
         if (isDigest)
-            return await DomainDigest.DescribeAsync(files, json, assets, spawned, log, cancel).ConfigureAwait(false);
+            return await new DomainDigest(files, json, assets, log)
+                .DescribeAsync(spawned, cancel)
+                .ConfigureAwait(false);
 
         // The entities come first: each material that a slot of theirs holds is resolved while they are walked,
         // and the materials block then holds each one time, however many entities draw with it.
         (JsonArray entities, Dictionary<ulong, Material> used, HashSet<ulong> drawn) = await DescribeEntitiesAsync(
-                json,
-                assets,
-                world.MaterialSets,
-                tagNames,
                 spawned,
                 named,
                 tagged,
                 isPlaced,
-                log,
                 cancel
             )
             .ConfigureAwait(false);
@@ -259,30 +226,25 @@ internal static class DomainQuery
                 ["name"] = project.Name,
                 ["path"] = project.Path,
                 ["screenshots"] = ScreenshotCommand.GetFolder(folders),
-                ["entryPoint"] = DescribeHandle(assets, project.EntryPoint.Id),
-                ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(assets, open.Asset.Id))]),
+                ["entryPoint"] = DescribeHandle(project.EntryPoint.Id),
+                ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(open.Asset.Id))]),
             },
             ["entities"] = entities,
-            ["materials"] = DescribeMaterials(json, assets, used, log),
-            ["models"] = await DescribeModelsAsync(json, assets, drawn, log, cancel).ConfigureAwait(false),
+            ["materials"] = DescribeMaterials(used),
+            ["models"] = await DescribeModelsAsync(drawn, cancel).ConfigureAwait(false),
         };
     }
 
     // Each entity that passes the filters, with the materials that their slots name and the models that they draw.
-    private static async Task<(
+    private async Task<(
         JsonArray Entities,
         Dictionary<ulong, Material> Used,
         HashSet<ulong> Drawn
     )> DescribeEntitiesAsync(
-        JsonFormat json,
-        Assets assets,
-        MaterialSets materialSets,
-        TagNames tagNames,
         ImmutableArray<Spawned> spawned,
         string[] named,
         string[] tagged,
         bool isPlaced,
-        Log log,
         CancellationToken cancel
     )
     {
@@ -319,12 +281,12 @@ internal static class DomainQuery
             {
                 ["id"] = entity.Id,
                 ["name"] = name,
-                ["components"] = DescribeComponents(json, assets, entity, log),
+                ["components"] = DescribeComponents(entity),
             };
-            if (DescribeTags(tagNames, tags) is { Count: > 0 } known)
+            if (DescribeTags(tags) is { Count: > 0 } known)
                 described["tags"] = known;
 
-            if (!isPlaced && part is { } placed && DescribeBase(json, assets, entity, placed, log) is { } held)
+            if (!isPlaced && part is { } placed && DescribeBase(entity, placed) is { } held)
                 described["base"] = held;
 
             Renderer? renderer = entity
@@ -336,7 +298,7 @@ internal static class DomainQuery
 
             if (
                 renderer is { } slotted
-                && await DescribeSlotsAsync(json, assets, materialSets.Get(slotted.Materials), used, log, cancel)
+                && await DescribeSlotsAsync(world.MaterialSets.Get(slotted.Materials), used, cancel)
                     .ConfigureAwait(false)
                     is { Count: > 0 } slots
             )
@@ -351,17 +313,17 @@ internal static class DomainQuery
     }
 
     // Each component of the entity, by its type's name, with only the fields that differ from the type's defaults.
-    private static JsonObject DescribeComponents(JsonFormat json, Assets assets, Spawned entity, Log log)
+    private JsonObject DescribeComponents(Spawned entity)
     {
         JsonObject components = [];
         foreach (IComponent component in entity.Components)
         {
             Type type = component.GetType();
-            if (WriteNode(json, component, type, includesDefaults: false, log) is not { } set)
+            if (WriteNode(component, type, includesDefaults: false) is not { } set)
                 continue;
 
             components[type.Name] = set;
-            Resolve(assets, set);
+            Resolve(set);
         }
 
         return components;
@@ -369,7 +331,7 @@ internal static class DomainQuery
 
     // What the domain holds where the live world holds something else: only the fields that differ, by the type's
     // name. A script that moves a light or an entity shows here as the value it started from.
-    private static JsonObject? DescribeBase(JsonFormat json, Assets assets, Spawned entity, PlacedPart part, Log log)
+    private JsonObject? DescribeBase(Spawned entity, PlacedPart part)
     {
         JsonObject held = [];
         foreach (IComponent component in part.Part.Components)
@@ -380,8 +342,8 @@ internal static class DomainQuery
             IComponent start = component is Transform ? part.At : component;
             if (
                 entity.Components.FirstOrDefault(live => live.GetType() == type) is not { } now
-                || WriteNode(json, start, type, includesDefaults: true, log) is not { } before
-                || WriteNode(json, now, type, includesDefaults: true, log) is not { } live
+                || WriteNode(start, type, includesDefaults: true) is not { } before
+                || WriteNode(now, type, includesDefaults: true) is not { } live
             )
             {
                 continue;
@@ -390,7 +352,7 @@ internal static class DomainQuery
             if (RemoveSame(before, live) is { } differs)
             {
                 held[type.Name] = differs;
-                Resolve(assets, held[type.Name]);
+                Resolve(held[type.Name]);
             }
         }
 
@@ -400,12 +362,9 @@ internal static class DomainQuery
     // What a slot of the renderer holds over its material, by the number of the slot: only the slots that override
     // a param, as the handle of each slot is in the Renderer component already. It reads each material the slots
     // name into used, for the materials block.
-    private static async Task<JsonArray> DescribeSlotsAsync(
-        JsonFormat json,
-        Assets assets,
+    private async Task<JsonArray> DescribeSlotsAsync(
         ImmutableArray<MaterialInstance> materials,
         Dictionary<ulong, Material> used,
-        Log log,
         CancellationToken cancel
     )
     {
@@ -413,9 +372,9 @@ internal static class DomainQuery
         int number = 0;
         foreach (MaterialInstance slot in materials)
         {
-            await ReadMaterialAsync(assets, slot.Handle, used, log, cancel).ConfigureAwait(false);
+            await ReadMaterialAsync(slot.Handle, used, cancel).ConfigureAwait(false);
 
-            if (WriteResolved(json, assets, slot.Overrides, typeof(MaterialOverrides), log) is { } overrides)
+            if (WriteResolved(slot.Overrides, typeof(MaterialOverrides)) is { } overrides)
                 slots.Add(new JsonObject { ["slot"] = number, ["overrides"] = overrides });
 
             number++;
@@ -425,11 +384,9 @@ internal static class DomainQuery
     }
 
     // Reads the material into used, one time however many slots name it.
-    private static async Task ReadMaterialAsync(
-        Assets assets,
+    private async Task ReadMaterialAsync(
         AssetHandle<Material> material,
         Dictionary<ulong, Material> used,
-        Log log,
         CancellationToken cancel
     )
     {
@@ -445,20 +402,15 @@ internal static class DomainQuery
 
     // Each material that the world draws with, one time, by its handle: the shader, the transparency, the sides
     // and the params of its shader's struct that it sets.
-    private static JsonArray DescribeMaterials(
-        JsonFormat json,
-        Assets assets,
-        Dictionary<ulong, Material> used,
-        Log log
-    )
+    private JsonArray DescribeMaterials(Dictionary<ulong, Material> used)
     {
         JsonArray materials = [];
         foreach (KeyValuePair<ulong, Material> pair in used.OrderBy(pair => pair.Key))
         {
-            if (WriteResolved(json, assets, pair.Value, typeof(Material), log) is not { } values)
+            if (WriteResolved(pair.Value, typeof(Material)) is not { } values)
                 continue;
 
-            materials.Add(new JsonObject { ["handle"] = DescribeHandle(assets, pair.Key), ["material"] = values });
+            materials.Add(new JsonObject { ["handle"] = DescribeHandle(pair.Key), ["material"] = values });
         }
 
         return materials;
@@ -467,13 +419,7 @@ internal static class DomainQuery
     // Each model that a printed renderer draws, one time: where its origin is, the box of its vertices in its own
     // space, and the material slot of each of its meshes, in the order that the model holds them. What the importer
     // did to the file's axes, units and texture coordinates is the importer's own, and its gem prints it.
-    private static async Task<JsonArray> DescribeModelsAsync(
-        JsonFormat json,
-        Assets assets,
-        HashSet<ulong> drawn,
-        Log log,
-        CancellationToken cancel
-    )
+    private async Task<JsonArray> DescribeModelsAsync(HashSet<ulong> drawn, CancellationToken cancel)
     {
         JsonArray models = [];
         foreach (ulong id in drawn.Order())
@@ -504,8 +450,8 @@ internal static class DomainQuery
             models.Add(
                 new JsonObject
                 {
-                    ["handle"] = DescribeHandle(assets, id),
-                    ["origin"] = WriteResolved(json, assets, loaded.Value.Origin, typeof(Vector3), log),
+                    ["handle"] = DescribeHandle(id),
+                    ["origin"] = WriteResolved(loaded.Value.Origin, typeof(Vector3)),
                     ["bounds"] = GetBox(loaded.Value) is { } box
                         ? new JsonObject
                         {
@@ -523,35 +469,35 @@ internal static class DomainQuery
 
     // value as JSON with only what differs from the defaults of its type, and each handle in it resolved; null
     // when it holds nothing but defaults.
-    private static JsonNode? WriteResolved(JsonFormat json, Assets assets, object value, Type type, Log log)
+    private JsonNode? WriteResolved(object value, Type type)
     {
-        if (WriteNode(json, value, type, includesDefaults: false, log) is not { } set || set is JsonObject { Count: 0 })
+        if (WriteNode(value, type, includesDefaults: false) is not { } set || set is JsonObject { Count: 0 })
             return null;
 
-        Resolve(assets, set);
+        Resolve(set);
 
         return set;
     }
 
     // Adds the path and the type of the asset to each handle under the node, which a file writes as its id alone.
-    private static void Resolve(Assets assets, JsonNode? node)
+    private void Resolve(JsonNode? node)
     {
         foreach ((JsonObject handle, ulong id) in FindHandles(node))
         {
-            AddAsset(assets, handle, id);
+            AddAsset(handle, id);
         }
     }
 
     // The asset with the id: its id, its path and its type; the id alone for one that no file has.
-    private static JsonObject DescribeHandle(Assets assets, ulong id)
+    private JsonObject DescribeHandle(ulong id)
     {
         JsonObject described = new() { ["id"] = id };
-        AddAsset(assets, described, id);
+        AddAsset(described, id);
 
         return described;
     }
 
-    private static void AddAsset(Assets assets, JsonObject handle, ulong id)
+    private void AddAsset(JsonObject handle, ulong id)
     {
         if (assets.FindFile(id) is not { } found)
             return;
@@ -561,9 +507,7 @@ internal static class DomainQuery
         handle["file"] = found.File;
     }
 
-    /// <summary>
-    /// One entity of the live world, read on the game thread: its id, its components, and the part that placed it,
-    /// for an entity that the files of a domain placed.
-    /// </summary>
+    // One entity of the live world, read on the game thread: its id, its components, and the part that placed it,
+    // for an entity that the files of a domain placed.
     internal sealed record Spawned(int Id, ImmutableArray<IComponent> Components, PlacedPart? Placed);
 }
