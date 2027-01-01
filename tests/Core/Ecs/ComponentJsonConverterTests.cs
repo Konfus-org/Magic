@@ -52,13 +52,17 @@ public sealed class ComponentJsonConverterTests
         Assert.False(read.Ok);
     }
 
-    // As a run makes it, over Core's own components.
+    // As a run makes it, over one component of Core.
     private static JsonFormat CreateFormat() =>
         new(
             [JsonTypes.Default],
             new HandleRecords(),
             new ComponentJsonConverter(
-                new ComponentTypes(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes)
+                new ComponentTypes(
+                    GemRegistration
+                        .Create(App.CoreName, static gem => gem.Component(JsonTypes.Default.Transform))
+                        .ComponentTypes
+                )
             )
         );
 }

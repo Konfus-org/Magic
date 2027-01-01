@@ -20,7 +20,7 @@ public sealed class ComponentTypes
     /// Makes the table with Core's own components, which Core's registration gives. The run adds those of each gem
     /// with <see cref="Register"/>.
     /// </summary>
-    internal ComponentTypes(IEnumerable<ComponentType> core) => _ = Register(Registration.CoreName, core);
+    internal ComponentTypes(IEnumerable<ComponentType> core) => _ = Register(App.CoreName, core);
 
     /// <summary>
     /// Each component type, in the order of the names.

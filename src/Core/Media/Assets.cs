@@ -127,7 +127,7 @@ public sealed class Assets : Disposable
         _log = log;
         _versions = Track(new SourceVersions(files, assetCache, time, log));
         AddDirectory(folders.Resources, BuiltInRoot);
-        Track(RegisterTypes(Registration.CoreName, coreTypes));
+        Track(RegisterTypes(App.CoreName, coreTypes));
     }
 
     /// <summary>

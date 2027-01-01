@@ -8,10 +8,12 @@ using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Events;
+using Magic.Gem;
 using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
+using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
@@ -31,6 +33,9 @@ namespace Magic.Graphics;
 /// </remarks>
 internal sealed class Rendering : IHookIntoDomainLoading
 {
+    // The name of the gem that Core's renderer is to a run.
+    internal const string Name = "Rendering";
+
     // The frames that a new world draws with all it needs before it counts as settled.
     private const int SettleFrames = 30;
 
@@ -240,6 +245,95 @@ internal sealed class Rendering : IHookIntoDomainLoading
                 stage
             )
             .DrawTriangle(Rectangle.Empty);
+
+    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
+    // run does not make it.
+    internal static void Register(GemRegistration gem) =>
+        gem.Provides(static services =>
+            {
+                RenderGraph graph = services.Get<RenderGraph>();
+                GpuResources gpu = new(
+                    services.Get<IGraphicsApi>(),
+                    services.Get<Threads>(),
+                    graph,
+                    services.Get<Metrics>()
+                );
+                graph.Gpu = gpu;
+
+                return gpu;
+            })
+            .Provides(static services => new GpuMeshes(
+                services.Get<Assets>(),
+                services.Get<GpuResources>(),
+                services.Get<RenderGraph>(),
+                services.Find<IExtraGeometry>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new GpuTextures(
+                services.Get<Assets>(),
+                services.Get<GpuResources>(),
+                services.Get<TextureSettings>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new GpuFailures(
+                services.Get<GpuResources>(),
+                services.Get<RenderGraph>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new GpuMaterials(
+                services.Get<Assets>(),
+                services.Get<GpuResources>(),
+                services.Get<RenderGraph>(),
+                services.Get<IShaderCompiler>(),
+                services.Get<GpuTextures>(),
+                services.Get<GpuFailures>(),
+                services.Get<Log>()
+            ))
+            .Provides(static services => new Cover(
+                services.Get<World>(),
+                services.Get<FrameHandoff>(),
+                services.Get<Threads>(),
+                services.Get<App>(),
+                services.Get<OutputSettings>(),
+                services.Get<TimeProvider>()
+            ))
+            .Provides(static services => new Rendering(
+                services.Get<Assets>(),
+                services.Get<World>(),
+                services.Get<FrameHandoff>(),
+                services.Get<Cover>(),
+                services.Get<GpuResources>(),
+                services.Get<GpuMeshes>(),
+                services.Get<GpuTextures>(),
+                services.Get<GpuMaterials>(),
+                services.Get<GpuFailures>(),
+                services.Get<ViewSettings>(),
+                services.Get<UpscalingSettings>(),
+                services.Get<OutputSettings>(),
+                services.Get<Log>()
+            ))
+            // The world goes to the render thread after the late hooks of the gems, which are made before this one.
+            .LateUpdate(static services => services.Get<Rendering>().Publish)
+            // The screenshots come before the end of the frame, which starts the hold of the window that they ask for.
+            .LateUpdate(static services => services.Get<Screenshots>().CaptureAsked)
+            .Render<Screenshots, ShownView>(static part => part.AppendToCapture)
+            .Render<Screenshots>(static part => part.FinalizeCapture)
+            .Render<Rendering>(static part => part.RenderEnd)
+            .Render<Rendering, GpuWorld>(static part => part.RenderWorld)
+            .Render<Rendering, ViewsInputs, RenderViews>(
+                static part => part.RenderViewList,
+                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
+            )
+            .Render<Rendering, ViewInputs, RenderView>(
+                static part => part.RenderViewDepth,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
+            )
+            .Render<Rendering, GpuWorld>(static part => part.RenderStart)
+            .Render<Rendering, ShowInputs, ShownView>(
+                static part => part.RenderShow,
+                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
+            )
+            .DebugView(static services => services.Get<Rendering>().DepthView);
 
     /// <summary>
     /// Publishes the world as it is after the late hooks of the gems, for the render thread to draw.

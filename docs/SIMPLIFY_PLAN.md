@@ -66,6 +66,9 @@ The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class shou
   what it runs in this run.
 - `GemRegistry` is the gems of one run: `App.Start` makes it and registers Core, the CLI, the renderer and then
   each gem with `Register`. `GemServices` and Core's `Registration` object are gone.
+- Core has no `Registration` class. The list of each of Core's gems is with its area: `App.RegisterCore` and
+  `App.RegisterStandIns`, `BuiltInCommands.Register` for the CLI, and `Rendering.Register`.
+  `App.RegisterCoreGems` registers them.
 - `GemDescription` is `GemRegistration`, and `LoadedGem.Given` is `LoadedGem.Registration`.
 - The code loader that had the name `GemRegistry` is `GemLoader.LoadCode`.
 - `AppContext.Gems` makes the linked gems new for each run.

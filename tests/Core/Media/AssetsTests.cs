@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Events;
 using Magic.Files;
-using Magic.Gem;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -863,7 +862,13 @@ public sealed class AssetsTests
                 Events,
                 Metrics,
                 _app,
-                GemRegistration.Create(Registration.CoreName, Registration.Register).AssetTypes,
+                [
+                    static assets => assets.CreateType<Curve>(),
+                    static assets => assets.CreateType<Material>(),
+                    static assets => assets.CreateType<Model>(),
+                    static assets => assets.CreateType<Shader>(),
+                    static assets => assets.CreateType<Texture>(),
+                ],
                 time,
                 log
             );

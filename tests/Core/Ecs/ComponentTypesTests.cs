@@ -14,7 +14,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameGivesAComponentOfCore()
     {
-        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
+        ComponentTypes types = CreateTypes();
 
         Result<ComponentType> found = types.Find(nameof(Transform));
 
@@ -24,7 +24,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameFailsForANameThatNothingDeclares()
     {
-        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
+        ComponentTypes types = CreateTypes();
 
         Result<ComponentType> found = types.Find("NoSuchComponent");
 
@@ -34,7 +34,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeGivesTheComponentTypeOfTheStruct()
     {
-        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
+        ComponentTypes types = CreateTypes();
 
         Result<ComponentType> found = types.Find(typeof(Transform));
 
@@ -44,7 +44,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeFailsForATypeThatNothingDeclares()
     {
-        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
+        ComponentTypes types = CreateTypes();
 
         Result<ComponentType> found = types.Find(typeof(ComponentTypesTests));
 
@@ -54,7 +54,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void VisitCallsTheVisitorWithTheTypeOfTheComponent()
     {
-        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
+        ComponentTypes types = CreateTypes();
         ComponentType type =
             types.Find(nameof(Transform)).Value ?? throw new InvalidOperationException("Core declares the transform.");
 
@@ -62,6 +62,14 @@ public sealed class ComponentTypesTests
 
         Assert.Equal(typeof(Transform), visited);
     }
+
+    // The table with one component of Core, as a run gives Core's own to it.
+    private static ComponentTypes CreateTypes() =>
+        new(
+            GemRegistration
+                .Create(App.CoreName, static gem => gem.Component(JsonTypes.Default.Transform))
+                .ComponentTypes
+        );
 
     private sealed class TypeOf : IComponentVisitor<Type>
     {
