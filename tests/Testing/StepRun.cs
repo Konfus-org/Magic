@@ -39,13 +39,13 @@ public sealed class StepRun : Disposable
     /// <summary>
     /// Starts a run with the gems that <paramref name="gems"/> register beside the GPU in memory.
     /// </summary>
-    public StepRun(params ReadOnlySpan<Action<GemDescription>> gems)
+    public StepRun(params ReadOnlySpan<Action<GemRegistration>> gems)
         : this([], gems) { }
 
     /// <summary>
     /// Starts a run whose project holds <paramref name="assets"/>.
     /// </summary>
-    public StepRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+    public StepRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemRegistration>> gems)
     {
         _run = new TestRun(
             assets,

@@ -12,13 +12,13 @@ using Magic.Worlds;
 
 namespace Magic.Gem;
 
-// The services of a run: the parts and settings of Core and of each gem join them, each to be made when it is first
-// asked for. So a part that another part takes is made before it.
+// The gems of one run. A gem joins the run with Register: its parts and settings join the services, each to be made
+// when it is first asked for. So a part that another part takes is made before it.
 //
-// A gem that provides what Core or another gem provides already is logged and left out. A part that cannot be made
-// fails its gem, and the others go on without it. The run ends in the reverse order of its start when this is
-// disposed, the log sinks last.
-internal sealed class GemServices : Disposable
+// A gem that provides what a gem before it provides is logged and refused, so Core's own gems register first. A part
+// that cannot be made fails its gem, and the others go on without it. Disposing it takes back each registration and
+// ends each part, in the reverse order of the run, the log sinks last.
+internal sealed class GemRegistry : Disposable
 {
     private readonly Services _services;
 
@@ -28,19 +28,14 @@ internal sealed class GemServices : Disposable
 
     private readonly Log _log;
 
+    private readonly List<LoadedGem> _gems = [];
+
     // Each part that Core took, so that a part that is provided as two types is taken one time.
     private readonly HashSet<object> _taken = [with(ReferenceEqualityComparer.Instance)];
 
     private readonly List<(ILogSink Sink, Subscription Registered)> _logSinks = [];
 
-    internal GemServices(
-        Registration core,
-        IReadOnlyList<LoadedGem> loaded,
-        Services services,
-        Settings settings,
-        App app,
-        Log log
-    )
+    internal GemRegistry(Services services, Settings settings, App app, Log log)
     {
         _services = services;
         _settings = settings;
@@ -49,50 +44,49 @@ internal sealed class GemServices : Disposable
 
         // Tracked before each part, so it runs after them as the run ends.
         Track(EndLogSinks);
-
-        // Core's come first, so they end last.
-        Core = Provide(core.Core);
-        Cli = Provide(core.Cli);
-        Rendering = Provide(core.Rendering);
-
-        List<LoadedGem> gems = [];
-        foreach (LoadedGem gem in loaded)
-        {
-            if (FindClash(gem) is { } clash)
-                _log.Error(clash);
-            else
-                gems.Add(Provide(gem));
-        }
-
-        Gems = gems;
-
-        // A part that no gem provides gets the stand-in of Core, which is made when a part first takes it.
-        LoadedGem standIns = core.StandIns;
-        foreach (ProvidedPart part in standIns.Given.Parts.Where(part => services.FindOwner(part.Type) is null))
-        {
-            Track(services.Add(part.Type, standIns.Name, parts => CreatePart(standIns, part, parts)));
-        }
-
-        // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
-        // services here: after the last gem, and before the first part that reads a file.
-        Track(
-            services.Add(
-                new JsonContexts([.. Core.Given.Contexts, .. gems.SelectMany(static gem => gem.Given.Contexts)])
-            )
-        );
     }
 
-    internal LoadedGem Core { get; }
-
-    internal LoadedGem Cli { get; }
-
-    internal LoadedGem Rendering { get; }
-
-    // The gems of the project that have no clash, in the order that the project lists them.
-    internal IReadOnlyList<LoadedGem> Gems { get; }
+    // Each gem of the run, in the order that they registered.
+    internal IReadOnlyList<LoadedGem> Gems => _gems;
 
     // Whether a part took the GPU that a gem provides.
     internal bool HasGpu => _taken.Any(static part => part is IGraphicsApi);
+
+    // Adds the gem to the run: what it makes joins the services, each part and its settings with their defaults and
+    // overrides. It returns false for a gem that provides what a gem of the run provides already.
+    internal bool Register(LoadedGem gem)
+    {
+        if (FindClash(gem) is { } clash)
+        {
+            _log.Error(clash);
+
+            return false;
+        }
+
+        foreach (ProvidedPart part in gem.Registration.Parts)
+        {
+            Track(_services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
+        }
+
+        foreach (StoredSettings stored in gem.Registration.StoredSettings)
+        {
+            Track(_services.Add(stored.Type, gem.Name, parts => CreateSettings(stored, parts)));
+        }
+
+        _gems.Add(gem);
+
+        return true;
+    }
+
+    // Adds only the parts of the gem that no gem of the run provides: what Core gives in place of them, so that no
+    // reader checks for null. Call it after the last gem.
+    internal void RegisterStandIns(LoadedGem standIns)
+    {
+        foreach (ProvidedPart part in standIns.Registration.Parts.Where(part => _services.FindOwner(part.Type) is null))
+        {
+            Track(_services.Add(part.Type, standIns.Name, parts => CreatePart(standIns, part, parts)));
+        }
+    }
 
     // Ends what a gem registered with the run, in the one order that the parts end in.
     internal void EndWithRun(Subscription registered) => Track(registered);
@@ -114,8 +108,8 @@ internal sealed class GemServices : Disposable
     private string? FindClash(LoadedGem gem)
     {
         IEnumerable<Type> types = gem
-            .Given.Parts.Select(part => part.Type)
-            .Concat(gem.Given.StoredSettings.Select(stored => stored.Type));
+            .Registration.Parts.Select(part => part.Type)
+            .Concat(gem.Registration.StoredSettings.Select(stored => stored.Type));
         HashSet<Type> own = [];
         foreach (Type type in types)
         {
@@ -129,22 +123,6 @@ internal sealed class GemServices : Disposable
         }
 
         return null;
-    }
-
-    // Adds what the gem makes to the services: each part, and its settings with their defaults and overrides.
-    private LoadedGem Provide(LoadedGem gem)
-    {
-        foreach (ProvidedPart part in gem.Given.Parts)
-        {
-            Track(_services.Add(part.Type, gem.Name, parts => CreatePart(gem, part, parts)));
-        }
-
-        foreach (StoredSettings stored in gem.Given.StoredSettings)
-        {
-            Track(_services.Add(stored.Type, gem.Name, parts => CreateSettings(stored, parts)));
-        }
-
-        return gem;
     }
 
     private object CreateSettings(StoredSettings stored, Services parts)

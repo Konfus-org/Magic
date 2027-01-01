@@ -17,7 +17,7 @@ internal sealed class LoadedGem(
     string author,
     string description,
     Version version,
-    GemDescription given,
+    GemRegistration registration,
     IReadOnlyList<string> references,
     string? resources
 )
@@ -30,7 +30,7 @@ internal sealed class LoadedGem(
 
     public Version Version => version;
 
-    public GemDescription Given => given;
+    public GemRegistration Registration => registration;
 
     public IReadOnlyList<string> References => references;
 

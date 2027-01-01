@@ -11,13 +11,13 @@ namespace Magic.Scripting;
 /// <remarks>
 /// <para>
 /// An entity has a script when its <see cref="ScriptContainer"/> component holds the handle of the script. Each entity
-/// gets its own copy. The gem of the script's language makes the copy (<see cref="Media.Script.Create"/>). The gem
+/// gets its own copy. The gem of the script's language makes the copy (<see cref="Script.Create"/>). The gem
 /// that runs scripts sets the values of the slot on it, calls <see cref="Start"/>, then the hooks of
 /// <see cref="IBehavior"/> or <see cref="ISystem"/>, and <see cref="Stop"/> when the copy ends.
 /// </para>
 /// <para>
 /// A copy takes the parts and the settings that it needs in its constructor, which the declaration of the script calls
-/// (<see cref="Gem.GemDescription.Script{T}(Func{Gem.Services, T})"/>). JSON reads and sets the members of a copy, and
+/// (<see cref="Gem.GemRegistration.Script{T}(Func{Gem.Services, T})"/>). JSON reads and sets the members of a copy, and
 /// never makes one.
 /// </para>
 /// </remarks>

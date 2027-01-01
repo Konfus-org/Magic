@@ -81,7 +81,7 @@ public sealed class CoverTests
         Assert.Equal([1f], GetOpacities(frames).Distinct());
     }
 
-    private static TestRun CreateRun(FakeGraphicsApi api, Action<GemDescription> window)
+    private static TestRun CreateRun(FakeGraphicsApi api, Action<GemRegistration> window)
     {
         TestRun run = new(
             [.. Scene.Assets, new TestAsset("Field.domain", FieldId, nameof(Domain))],

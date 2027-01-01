@@ -9,7 +9,7 @@ namespace Magic.ImGuiDebugUI;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.ImGuiDebugUISettings, "Debug")
             .Provides(static _ => new ScreenText())
             .Provides(static services => new DebugUI(

@@ -186,7 +186,7 @@ public sealed class WatcherTests
     {
         return new TestRun([.. Scene.Assets, .. more], Register);
 
-        void Register(GemDescription gem) => gem.Update(_ => Collect);
+        void Register(GemRegistration gem) => gem.Update(_ => Collect);
 
         void Collect(in Frame frame)
         {

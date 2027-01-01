@@ -123,13 +123,6 @@ public sealed class ScriptContainerJsonConverterTests
     {
         ScriptValueSets sets = new();
 
-        return (
-            sets,
-            new JsonFormat(
-                new Registration().Core.Given.Contexts,
-                new HandleRecords(),
-                new ScriptContainerJsonConverter(sets)
-            )
-        );
+        return (sets, new JsonFormat([JsonTypes.Default], new HandleRecords(), new ScriptContainerJsonConverter(sets)));
     }
 }

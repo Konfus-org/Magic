@@ -22,7 +22,7 @@ internal sealed record GemSource(string Name)
     [
         ReadModule(typeof(object).Assembly),
         ReadModule(Assembly.Load("System.Runtime")),
-        ReadModule(typeof(GemDescription).Assembly),
+        ReadModule(typeof(GemRegistration).Assembly),
     ];
 
     private static readonly ImmutableArray<AssemblyMetadata> _assemblies =
@@ -76,7 +76,7 @@ internal sealed record GemSource(string Name)
                 {
                     internal sealed class EntryAttribute() : Magic.Gem.GemEntryAttribute("{{Resources}}"{{needs}})
                     {
-                        public override void Register(Magic.Gem.GemDescription gem)
+                        public override void Register(Magic.Gem.GemRegistration gem)
                         {
                             {{Register}}
                         }

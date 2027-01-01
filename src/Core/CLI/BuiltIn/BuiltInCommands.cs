@@ -31,7 +31,7 @@ internal static class BuiltInCommands
     /// <summary>
     /// The commands of a run, which need its parts.
     /// </summary>
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new CommandRunner(
                 services.Get<App>(),
                 services.Get<Commands>(),

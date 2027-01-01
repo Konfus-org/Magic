@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Magic.Events;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media;
 using Magic.Media.Pipeline;
 using Magic.Projects;
@@ -856,13 +857,13 @@ public sealed class AssetsTests
             Assets = new Assets(
                 files,
                 folders,
-                new JsonFormat(new Registration().Core.Given.Contexts, Handles),
+                new JsonFormat([JsonTypes.Default], Handles),
                 Handles,
                 new AssetCache(files, folders, _app, time, log),
                 Events,
                 Metrics,
                 _app,
-                new Registration().Core.Given.AssetTypes,
+                GemRegistration.Create(Registration.CoreName, Registration.Register).AssetTypes,
                 time,
                 log
             );

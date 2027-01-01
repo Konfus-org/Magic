@@ -20,20 +20,20 @@ public sealed class CliRun : Disposable
     /// <summary>
     /// Starts the run with the gems that <paramref name="gems"/> register.
     /// </summary>
-    public CliRun(params ReadOnlySpan<Action<GemDescription>> gems)
+    public CliRun(params ReadOnlySpan<Action<GemRegistration>> gems)
         : this([], gems) { }
 
     /// <summary>
     /// Starts the run with <paramref name="assets"/> in its project and the gems that <paramref name="gems"/>
     /// register.
     /// </summary>
-    public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+    public CliRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemRegistration>> gems)
         : this(new TestProject { Assets = assets }, gems) { }
 
     /// <summary>
     /// Starts the run with <paramref name="project"/> open and the gems that <paramref name="gems"/> register.
     /// </summary>
-    public CliRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
+    public CliRun(TestProject project, params ReadOnlySpan<Action<GemRegistration>> gems)
     {
         Run = new TestRun(project, [FakeEcs.Register, .. gems, gem => gem.Command(_ => CreateDone())]);
         Track(Run);

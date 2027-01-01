@@ -194,7 +194,7 @@ public sealed class DebugLinesTests
         return run;
     }
 
-    private static void ProvideUI(GemDescription gem) =>
+    private static void ProvideUI(GemRegistration gem) =>
         gem.Provides<IDebugUI>(static _ => new FakeDebugUI())
             .DebugView(static _ => new DebugView("Output", "Depth", "How far each pixel is."))
             .DebugView(static _ => new DebugView("Output", "Normals", "Where each pixel faces."));

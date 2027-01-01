@@ -22,7 +22,7 @@ namespace Magic.Gem;
 // does not start without it. Disposing it ends the run of the gems, their services with them.
 internal sealed class StartedGems : IDisposable
 {
-    private readonly GemServices _provided;
+    private readonly GemRegistry _registry;
 
     private readonly Services _services;
 
@@ -41,9 +41,14 @@ internal sealed class StartedGems : IDisposable
     // In the order that they were made.
     private readonly List<LoadedGem> _started = [];
 
-    // The gems are made in the order of the project. A part that another part takes is made before it.
+    // The run makes Core first, then the gems in the order of the project, then the CLI and the renderer. A part that
+    // another part takes is made before it.
     internal StartedGems(
-        GemServices provided,
+        GemRegistry registry,
+        LoadedGem core,
+        IReadOnlyList<LoadedGem> gems,
+        LoadedGem cli,
+        LoadedGem rendering,
         Services services,
         Settings settings,
         Commands commands,
@@ -56,7 +61,7 @@ internal sealed class StartedGems : IDisposable
         Log log
     )
     {
-        _provided = provided;
+        _registry = registry;
         _services = services;
         _settings = settings;
         _commands = commands;
@@ -66,7 +71,7 @@ internal sealed class StartedGems : IDisposable
         _log = log;
 
         // For the query that names the gems of the run.
-        provided.EndWithRun(services.Add(this));
+        registry.EndWithRun(services.Add(this));
 
         // The project's folder comes first, as the first winning a path two directories have, with its asset paths
         // under the project's name.
@@ -75,32 +80,32 @@ internal sealed class StartedGems : IDisposable
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
         // constructor finds them. Core's own are there from the start.
-        foreach (LoadedGem gem in provided.Gems)
+        foreach (LoadedGem gem in gems)
         {
             if (gem.Resources is { } resources)
                 assets.AddDirectory(resources, gem.Name);
 
-            provided.EndWithRun(assets.RegisterTypes(gem.Name, gem.Given.AssetTypes));
-            gem.Components = componentTypes.Register(gem.Name, gem.Given.ComponentTypes);
+            registry.EndWithRun(assets.RegisterTypes(gem.Name, gem.Registration.AssetTypes));
+            gem.Components = componentTypes.Register(gem.Name, gem.Registration.ComponentTypes);
         }
 
         // A constructor may load an asset of a type that a part made after it reads. Core's renderer is made after
         // the gems, as it needs the GPU that one of them provides.
         using (assets.ExpectImporters())
         {
-            CreateParts(provided.Core);
-            foreach (LoadedGem gem in provided.Gems)
+            CreateParts(core);
+            foreach (LoadedGem gem in gems)
             {
                 CreateParts(gem);
             }
 
-            CreateParts(provided.Cli);
-            if (provided.HasGpu)
-                CreateParts(provided.Rendering);
+            CreateParts(cli);
+            if (registry.HasGpu)
+                CreateParts(rendering);
         }
 
         // The run cannot go on without a part of Core.
-        if (provided.Core.HasFailed || provided.Cli.HasFailed || provided.Rendering.HasFailed)
+        if (core.HasFailed || cli.HasFailed || rendering.HasFailed)
             throw new InvalidOperationException("Core was not started, so the run cannot start.");
 
         // The world gets the hooks of each gem that was made. Once every gem renders, a gem that must take what no
@@ -128,7 +133,7 @@ internal sealed class StartedGems : IDisposable
 
     internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; }
 
-    public void Dispose() => _provided.Dispose();
+    public void Dispose() => _registry.Dispose();
 
     // Makes each part of the gem that no other part asked for yet, and sets up what the gem runs each frame.
     [SuppressMessage(
@@ -138,36 +143,36 @@ internal sealed class StartedGems : IDisposable
     )]
     private void CreateParts(LoadedGem gem)
     {
-        GemDescription given = gem.Given;
+        GemRegistration registration = gem.Registration;
         try
         {
-            foreach (StoredSettings stored in given.StoredSettings)
+            foreach (StoredSettings stored in registration.StoredSettings)
             {
                 _ = _services.Find(stored.Type);
             }
 
-            foreach (ProvidedPart part in given.Parts)
+            foreach (ProvidedPart part in registration.Parts)
             {
                 _ = _services.Find(part.Type);
             }
 
-            foreach (Func<Services, Settings, Subscription> register in given.PartSettings)
+            foreach (Func<Services, Settings, Subscription> register in registration.PartSettings)
             {
-                _provided.EndWithRun(register(_services, _settings));
+                _registry.EndWithRun(register(_services, _settings));
             }
 
-            gem.Hooks = given
+            gem.Hooks = registration
                 .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(_services))
                 .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
-            gem.Steps = [.. given.Steps.Select(step => step(_services))];
-            DebugView[] views = [.. given.DebugViews.Select(create => create(_services))];
-            Command[] commands = [.. given.Commands.Select(create => create(_services))];
-            _provided.EndWithRun(_debugViews.Register(views));
-            _provided.EndWithRun(_commands.Register(gem.Name, commands));
+            gem.Steps = [.. registration.Steps.Select(step => step(_services))];
+            DebugView[] views = [.. registration.DebugViews.Select(create => create(_services))];
+            Command[] commands = [.. registration.Commands.Select(create => create(_services))];
+            _registry.EndWithRun(_debugViews.Register(views));
+            _registry.EndWithRun(_commands.Register(gem.Name, commands));
         }
         catch (Exception ex)
         {
-            _provided.Fail(gem, ex);
+            _registry.Fail(gem, ex);
 
             return;
         }
@@ -175,13 +180,15 @@ internal sealed class StartedGems : IDisposable
         if (gem.HasFailed)
             return;
 
-        _provided.EndWithRun(gem.Components);
-        _provided.EndWithRun(_scriptTypes.Register(gem.Name, given.ScriptTypes.Select(create => create(_services))));
+        _registry.EndWithRun(gem.Components);
+        _registry.EndWithRun(
+            _scriptTypes.Register(gem.Name, registration.ScriptTypes.Select(create => create(_services)))
+        );
 
         // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
         try
         {
-            _provided.EndWithRun(_renderSteps.Register(gem.Steps));
+            _registry.EndWithRun(_renderSteps.Register(gem.Steps));
         }
         catch (InvalidOperationException ex)
         {

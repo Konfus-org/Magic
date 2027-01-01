@@ -26,5 +26,5 @@ public abstract class GemEntryAttribute(string resources, params string[] needs)
     /// <summary>
     /// Calls the gem's <c>Registration.Register</c>.
     /// </summary>
-    public abstract void Register(GemDescription gem);
+    public abstract void Register(GemRegistration gem);
 }

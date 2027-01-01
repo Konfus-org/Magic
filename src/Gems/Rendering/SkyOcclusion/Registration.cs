@@ -10,7 +10,7 @@ namespace Magic.SkyOcclusion;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.SkyOcclusionSettings, "Rendering.SkyOcclusion")
             .Provides(static services => new Renderer(services.Get<SkyOcclusionSettings>(), services.Get<Assets>()))
             .DebugView(static _ => new SurfaceDebugView(

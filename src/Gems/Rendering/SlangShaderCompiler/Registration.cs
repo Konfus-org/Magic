@@ -7,7 +7,7 @@ namespace Magic.SlangShaderCompiler;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.SlangShaderCompilerSettings, "Rendering")
             .Provides(static services => new ShaderCompiler(
                 services.Get<App>(),

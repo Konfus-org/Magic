@@ -3,6 +3,7 @@ using System.Text.Json;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Gem;
 using Magic.Media.Pipeline;
 using Magic.Utils;
 using Xunit;
@@ -54,8 +55,10 @@ public sealed class ComponentJsonConverterTests
     // As a run makes it, over Core's own components.
     private static JsonFormat CreateFormat() =>
         new(
-            new Registration().Core.Given.Contexts,
+            [JsonTypes.Default],
             new HandleRecords(),
-            new ComponentJsonConverter(new ComponentTypes(new Registration().Core.Given.ComponentTypes))
+            new ComponentJsonConverter(
+                new ComponentTypes(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes)
+            )
         );
 }

@@ -9,7 +9,7 @@ namespace Magic.TemporalAntiAliasing;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new Renderer(services.Get<Assets>()))
             .Render<Renderer, RenderViews, TemporalJitter>(static _ => Renderer.RenderJitter)
             .Render<Renderer, TaaInputs, Picture>(

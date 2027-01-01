@@ -1,5 +1,6 @@
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Gem;
 using Magic.Utils;
 using Xunit;
 
@@ -13,7 +14,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameGivesAComponentOfCore()
     {
-        ComponentTypes types = new(new Registration().Core.Given.ComponentTypes);
+        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
 
         Result<ComponentType> found = types.Find(nameof(Transform));
 
@@ -23,7 +24,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameFailsForANameThatNothingDeclares()
     {
-        ComponentTypes types = new(new Registration().Core.Given.ComponentTypes);
+        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
 
         Result<ComponentType> found = types.Find("NoSuchComponent");
 
@@ -33,7 +34,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeGivesTheComponentTypeOfTheStruct()
     {
-        ComponentTypes types = new(new Registration().Core.Given.ComponentTypes);
+        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
 
         Result<ComponentType> found = types.Find(typeof(Transform));
 
@@ -43,7 +44,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeFailsForATypeThatNothingDeclares()
     {
-        ComponentTypes types = new(new Registration().Core.Given.ComponentTypes);
+        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
 
         Result<ComponentType> found = types.Find(typeof(ComponentTypesTests));
 
@@ -53,7 +54,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void VisitCallsTheVisitorWithTheTypeOfTheComponent()
     {
-        ComponentTypes types = new(new Registration().Core.Given.ComponentTypes);
+        ComponentTypes types = new(GemRegistration.Create(Registration.CoreName, Registration.Register).ComponentTypes);
         ComponentType type =
             types.Find(nameof(Transform)).Value ?? throw new InvalidOperationException("Core declares the transform.");
 

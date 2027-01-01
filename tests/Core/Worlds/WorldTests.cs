@@ -1274,7 +1274,7 @@ public sealed class WorldTests
         new() { ChunkSize = ChunkSize, Chunks = chunks };
 
     // A run with the ECS, whose project holds the files of the scene and a second domain file.
-    private static TestRun CreateRun(Prefab tree, Domain yard, params ReadOnlySpan<Action<GemDescription>> gems) =>
+    private static TestRun CreateRun(Prefab tree, Domain yard, params ReadOnlySpan<Action<GemRegistration>> gems) =>
         new(
             [.. Scene.Assets, new TestAsset("Field.domain", FieldId, nameof(Domain))],
             [
@@ -1287,7 +1287,7 @@ public sealed class WorldTests
         );
 
     // A run with the ECS, whose project holds the files of the scene.
-    private static TestRun CreateSceneRun(params ReadOnlySpan<Action<GemDescription>> gems) =>
+    private static TestRun CreateSceneRun(params ReadOnlySpan<Action<GemRegistration>> gems) =>
         new(Scene.Assets, [FakeEcs.Register, Scene.Register, .. gems]);
 
     // A run that can save, with the tree in one chunk of the yard.
@@ -1307,7 +1307,7 @@ public sealed class WorldTests
         TestProject project,
         string yard,
         string field,
-        params ReadOnlySpan<Action<GemDescription>> gems
+        params ReadOnlySpan<Action<GemRegistration>> gems
     ) =>
         new(
             project with

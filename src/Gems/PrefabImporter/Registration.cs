@@ -9,7 +9,7 @@ namespace Magic.PrefabImporter;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Json(JsonTypes.Default)
             .Provides(static services => new Importer(
                 services.Get<Assets>(),

@@ -32,7 +32,7 @@ public sealed class FakeEcs(Threads threads, ComponentTypes componentTypes) : IE
     /// <summary>
     /// A gem that provides the world.
     /// </summary>
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides<IEcs>(static services => new FakeEcs(services.Get<Threads>(), services.Get<ComponentTypes>()));
 
     public Entity Create(ReadOnlySpan<IComponent> components)

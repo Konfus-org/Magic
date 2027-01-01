@@ -62,7 +62,7 @@ The rules:
 
 [Gems](GEMS.md) says what a gem is and how its parts work together. These are the rules for its code:
 
-- `Register(GemDescription gem)` says in plain code what the gem adds. It holds no state, and nothing is found by
+- `Register(GemRegistration gem)` says in plain code what the gem adds. It holds no state, and nothing is found by
   reflection.
 - A part is an `internal` class with one job. It holds the state of the gem for one run, and its constructor takes
   each thing that it depends on.

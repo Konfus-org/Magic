@@ -3,7 +3,7 @@ using Magic.Utils;
 namespace Magic.Gem;
 
 /// <summary>
-/// What Core and the gems provide, by type, for a gem's parts to take (<see cref="GemDescription.Provides{T}"/>).
+/// What Core and the gems provide, by type, for a gem's parts to take (<see cref="GemRegistration.Provides{T}"/>).
 /// </summary>
 /// <remarks>
 /// A part is made when it is first asked for, so the parts are made in the order of what they take. Game thread.

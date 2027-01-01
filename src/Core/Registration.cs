@@ -1,4 +1,3 @@
-using Magic.CLI.BuiltIn;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
@@ -25,61 +24,24 @@ using Magic.Worlds;
 namespace Magic;
 
 /// <summary>
-/// What Core itself gives a run, described as a gem describes itself: its parts, its components, its asset types and
+/// What Core itself gives a run, registered as a gem registers itself: its parts, its components, its asset types and
 /// its settings.
 /// </summary>
 /// <remarks>
-/// A run makes them in this order: <see cref="Core"/>, the gems of the project, <see cref="Cli"/>, then
-/// <see cref="Rendering"/>. Each ends in the reverse order, so Core ends after the gems. Each run makes its own, as
-/// it loads its gems new, so no gem carries what the run before left.
+/// Core is three gems to a run, which the run starts in this order: Core, the gems of the project, the CLI, then
+/// the renderer. Each ends in the reverse order, so Core ends after the gems.
 /// </remarks>
-internal sealed class Registration
+internal static class Registration
 {
     public const string CoreName = "Core";
 
     public const string CliName = "CLI";
 
-    public Registration()
-    {
-        Version version = typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0);
-
-        Core = CreateGem(CoreName, "The engine itself.", version, Register);
-        Cli = CreateGem(
-            CliName,
-            "The commands of Core's features, and what runs each typed line.",
-            version,
-            BuiltInCommands.Register
-        );
-        Rendering = CreateGem("Rendering", "Core's renderer of the world.", version, RegisterRendering);
-        StandIns = CreateGem(
-            CoreName,
-            "Core's stand-ins for the parts of a platform gem and for the ECS.",
-            version,
-            static gem =>
-                gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
-                    .Provides<IInput>(static _ => new NoInput())
-                    .Provides<IClipboard>(static _ => new AppClipboard())
-                    .Provides<IEcs>(static services => new NoEcs(services.Get<Log>()))
-        );
-    }
-
-    // Core as the first gem of each run: what each gem can take.
-    public LoadedGem Core { get; }
-
-    // The CLI and the commands of Core's features. It comes after the gems, so that the commands run after the
-    // updates of the gems, and the commands of the gems come first.
-    public LoadedGem Cli { get; }
-
-    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
-    // run does not make it.
-    public LoadedGem Rendering { get; }
-
-    // What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
-    public LoadedGem StandIns { get; }
+    public const string RenderingName = "Rendering";
 
     // A part is made when another part first takes it, or else in the order of this list. So each part is below
     // the parts that it takes.
-    private static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         // The loggers get the lines from before they are made, so their place in the list changes nothing.
         gem.Provides(static services => new FileLogger(
                 services.Get<LogFileSettings>(),
@@ -213,37 +175,16 @@ internal sealed class Registration
             .Settings(static services => services.Get<World>(), JsonTypes.Default.IWorldSettings, "World")
             .Update(RefuseScreenshots);
 
-    // In a run with no GPU provider, Core's renderer is not made, so nothing would answer a request for a screenshot,
-    // and the part that asked would wait with no end. The hook gives each request its failure.
-    private static FrameHook RefuseScreenshots(Services services)
-    {
-        EventCoordinator events = services.Get<EventCoordinator>();
-        RenderGraph graph = services.Get<RenderGraph>();
-        Log log = services.Get<Log>();
+    // What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
+    public static void RegisterStandIns(GemRegistration gem) =>
+        gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
+            .Provides<IInput>(static _ => new NoInput())
+            .Provides<IClipboard>(static _ => new AppClipboard())
+            .Provides<IEcs>(static services => new NoEcs(services.Get<Log>()));
 
-        return (in frame) =>
-        {
-            foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
-            {
-                // The gems are made after Core, so whether the graph has a GPU is asked when a request comes.
-                if (graph.Gpu is not null)
-                    return;
-
-                const string Error = "this run has no GPU provider";
-                log.Error($"The screenshot {asked.Path} was not saved: {Error}.");
-                events.Publish(new ScreenshotFailed(asked.Path, Error));
-            }
-        };
-    }
-
-    private static LoadedGem CreateGem(
-        string name,
-        string description,
-        Version version,
-        Action<GemDescription> register
-    ) => new(name, "Magic", description, version, GemDescription.Describe(name, register), [], null);
-
-    private static void RegisterRendering(GemDescription gem) =>
+    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
+    // run does not make it.
+    public static void RegisterRendering(GemRegistration gem) =>
         gem.Provides(static services =>
             {
                 RenderGraph graph = services.Get<RenderGraph>();
@@ -329,4 +270,27 @@ internal sealed class Registration
                 static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
             )
             .DebugView(static services => services.Get<Rendering>().DepthView);
+
+    // In a run with no GPU provider, Core's renderer is not made, so nothing would answer a request for a screenshot,
+    // and the part that asked would wait with no end. The hook gives each request its failure.
+    private static FrameHook RefuseScreenshots(Services services)
+    {
+        EventCoordinator events = services.Get<EventCoordinator>();
+        RenderGraph graph = services.Get<RenderGraph>();
+        Log log = services.Get<Log>();
+
+        return (in frame) =>
+        {
+            foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
+            {
+                // The gems are made after Core, so whether the graph has a GPU is asked when a request comes.
+                if (graph.Gpu is not null)
+                    return;
+
+                const string Error = "this run has no GPU provider";
+                log.Error($"The screenshot {asked.Path} was not saved: {Error}.");
+                events.Publish(new ScreenshotFailed(asked.Path, Error));
+            }
+        };
+    }
 }

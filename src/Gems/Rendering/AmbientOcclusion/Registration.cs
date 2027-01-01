@@ -7,7 +7,7 @@ namespace Magic.AmbientOcclusion;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.AmbientOcclusionSettings, "Rendering.AmbientOcclusion")
             .Provides(static services => new Renderer(services.Get<AmbientOcclusionSettings>(), services.Get<Assets>()))
             .DebugView(static _ => new SurfaceDebugView(

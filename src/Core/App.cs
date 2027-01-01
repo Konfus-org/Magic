@@ -343,13 +343,49 @@ public sealed class App : Disposable
         }
     }
 
-    // Starts the gems of a run. Their registrations join the services first. Then each part is made, with the parts
-    // of Core that the registrations of a gem go to.
+    // Starts the gems of a run. Each gem registers with the run first. Then each part is made, with the parts of
+    // Core that the registrations of a gem go to.
     internal StartedGems Start(IReadOnlyList<LoadedGem> gems)
     {
-        GemServices provided = new(new Registration(), gems, Services, _settings, this, _log);
+        LoadedGem core = CreateCoreGem(Registration.CoreName, "The engine itself.", Registration.Register);
+        LoadedGem cli = CreateCoreGem(
+            Registration.CliName,
+            "The commands of Core's features, and what runs each typed line.",
+            BuiltInCommands.Register
+        );
+        LoadedGem rendering = CreateCoreGem(
+            Registration.RenderingName,
+            "Core's renderer of the world.",
+            Registration.RegisterRendering
+        );
+        LoadedGem standIns = CreateCoreGem(
+            Registration.CoreName,
+            "Core's stand-ins for the parts of a platform gem and for the ECS.",
+            Registration.RegisterStandIns
+        );
+
+        // Core's three gems register first, so a gem that provides what one of them provides is refused.
+        GemRegistry registry = new(Services, _settings, this, _log);
+        registry.Register(core);
+        registry.Register(cli);
+        registry.Register(rendering);
+        List<LoadedGem> registered = [.. gems.Where(registry.Register)];
+        registry.RegisterStandIns(standIns);
+
+        // The JSON format of the run reads the types of each gem and never changes, so what it is made from joins the
+        // services here: after the last gem, and before the first part that reads a file.
+        registry.EndWithRun(
+            Services.Add(
+                new JsonContexts([.. registry.Gems.SelectMany(static gem => gem.Registration.Contexts).Distinct()])
+            )
+        );
+
         StartedGems started = new(
-            provided,
+            registry,
+            core,
+            registered,
+            cli,
+            rendering,
             Services,
             _settings,
             _commands,
@@ -369,6 +405,18 @@ public sealed class App : Disposable
 
         return started;
     }
+
+    // One of the gems that Core is to a run, made new for each run.
+    private static LoadedGem CreateCoreGem(string name, string description, Action<GemRegistration> register) =>
+        new(
+            name,
+            "Magic",
+            description,
+            typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0),
+            GemRegistration.Create(name, register),
+            [],
+            null
+        );
 
     // One run, until its lifetime ends. The world starts from the bytes of the run before a reload, or from the entry
     // point of the project.

@@ -209,7 +209,7 @@ public sealed class GemOrderTests
             "Tests",
             string.Empty,
             new Version(1, 2, 3),
-            GemDescription.Describe(name, static _ => { }),
+            GemRegistration.Create(name, static _ => { }),
             needs,
             null
         );

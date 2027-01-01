@@ -20,7 +20,7 @@ public static class Registration
         "RS0030:Do not use banned APIs",
         Justification = "The owner's protocol is the process's own standard output."
     )]
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new Link(
                 services.Get<App>(),
                 services.Get<ITerminal>(),

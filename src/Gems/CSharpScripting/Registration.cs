@@ -9,7 +9,7 @@ namespace Magic.CSharpScripting;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.PacingSettings, "Scripts.Pacing")
             .Provides(static services => new Importer(services.Get<ScriptTypes>()))
             .Provides(static services => new Streamer(

@@ -1,7 +1,7 @@
 # Gems
 
 A gem is a plugin: a part of the engine that a project adds or replaces. A project runs a gem when its `.magic` file
-lists the name of the gem. A gem has a `public static class Registration` with `Register(GemDescription gem)`, which
+lists the name of the gem. A gem has a `public static class Registration` with `Register(GemRegistration gem)`, which
 says what the gem gives. The build writes the code that calls it, so a gem cannot forget it or get it wrong. A gem
 keeps its state for one run in parts, which it makes with `gem.Provides(...)`. A gem that gives only data, such as
 settings or scripts, has no part. To make a gem, use the gem template ([Templates](TOOLS.md#templates)).

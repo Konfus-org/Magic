@@ -21,6 +21,6 @@ public sealed class GemEntryAttributeTests
     // The build writes such an entry in the assembly of a gem.
     private sealed class GardenEntry(string resources) : GemEntryAttribute(resources)
     {
-        public override void Register(GemDescription gem) { }
+        public override void Register(GemRegistration gem) { }
     }
 }

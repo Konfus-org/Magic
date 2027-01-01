@@ -18,7 +18,7 @@ namespace Magic.Tests.Development;
 /// Each gem is compiled in memory and written where Magic finds gems, in a file system in memory. A gem says what code
 /// it runs by the text of its part.
 /// </remarks>
-public sealed class GemRegistryTests
+public sealed class GemLoaderTests
 {
     private const string GardenPath = "Magic/Projects/Garden/Garden.dll";
 
@@ -254,7 +254,7 @@ public sealed class GemRegistryTests
     private static List<string> GetNames(List<LoadedGem> gems) => gems.ConvertAll(static gem => gem.Name);
 
     private static ProvidedPart GetPart(List<LoadedGem> gems, string name) =>
-        gems.Single(gem => gem.Name == name).Given.Parts.Single();
+        gems.Single(gem => gem.Name == name).Registration.Parts.Single();
 
     private static string? GetPartText(List<LoadedGem> gems, string name) =>
         GetPart(gems, name).Create(new Services()).ToString();
@@ -325,7 +325,7 @@ public sealed class GemRegistryTests
             string? projectCode,
             Log log
         ) =>
-            GemRegistry.Load(
+            GemLoader.LoadCode(
                 Files,
                 TestFolders.Create(),
                 new NativeLibraries(),

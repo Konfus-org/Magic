@@ -9,7 +9,7 @@ namespace Magic.SaveFiles;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new SaveSerializer(services.Get<JsonFormat>(), services.Get<Log>()))
             .Provides<ISaveSerializer>(static services => services.Get<SaveSerializer>())
             .Command(static services =>

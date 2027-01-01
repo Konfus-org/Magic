@@ -25,7 +25,7 @@ internal static class GemsQuery
                                 ["version"] = gem.Version.ToString(3),
                                 ["author"] = gem.Author,
                                 ["provides"] = new JsonArray([
-                                    .. gem.Given.Parts.Select(static part =>
+                                    .. gem.Registration.Parts.Select(static part =>
                                         JsonValue.Create(Services.FormatName(part.Type))
                                     ),
                                 ]),

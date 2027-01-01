@@ -10,7 +10,7 @@ namespace Magic.CascadedShadows;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.CascadedShadowsSettings, "Rendering.Shadows")
             .Provides(static services => new Renderer(services.Get<CascadedShadowsSettings>(), services.Get<Assets>()))
             .DebugView(static _ => Renderer.CascadesView)

@@ -181,9 +181,9 @@ public sealed partial class SettingPropertyTests
         Assert.Contains(GetFile(), Assert.Single(run.Logged.Warnings), StringComparison.Ordinal);
     }
 
-    private static void RegisterLamp(GemDescription gem) => gem.Settings(LampJson.Default.Lamp, "Lamp");
+    private static void RegisterLamp(GemRegistration gem) => gem.Settings(LampJson.Default.Lamp, "Lamp");
 
-    private static void RegisterLantern(GemDescription gem) =>
+    private static void RegisterLantern(GemRegistration gem) =>
         gem.Provides(static _ => new Lantern { Oil = 7 })
             .Settings(static services => services.Get<Lantern>(), LampJson.Default.Lantern, "Lantern");
 

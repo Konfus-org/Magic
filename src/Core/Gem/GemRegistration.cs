@@ -26,9 +26,9 @@ public delegate void FrameHook(in Frame frame);
 /// </summary>
 /// <remarks>
 /// <para>
-/// A gem has <c>public static class Registration</c> with <c>public static void Register(GemDescription gem)</c> in
+/// A gem has <c>public static class Registration</c> with <c>public static void Register(GemRegistration gem)</c> in
 /// its root namespace. The build finds it there, so a gem that has none does not build. Nothing makes a
-/// <c>Registration</c>: it only describes, and each call returns the description, so the calls chain.
+/// <c>Registration</c>: it only registers, and each call returns the registration, so the calls chain.
 /// </para>
 /// <para>
 /// A part is one of the gem's own classes, and it holds the gem's state for one run. <see cref="Provides{T}"/> says
@@ -40,9 +40,9 @@ public delegate void FrameHook(in Frame frame);
 /// A gem that takes a part of its own, directly or through other gems, is a cycle, and is not started.
 /// </para>
 /// </remarks>
-public sealed class GemDescription
+public sealed class GemRegistration
 {
-    internal GemDescription(string name) => Name = name;
+    internal GemRegistration(string name) => Name = name;
 
     internal string Name { get; }
 
@@ -77,7 +77,7 @@ public sealed class GemDescription
     /// A part that others use through an interface is provided as the interface:
     /// <c>gem.Provides&lt;IWindow&gt;(static services =&gt; services.Get&lt;Window&gt;())</c>.
     /// </remarks>
-    public GemDescription Provides<T>(Func<Services, T> create)
+    public GemRegistration Provides<T>(Func<Services, T> create)
         where T : class
     {
         Parts.Add(new ProvidedPart(typeof(T), create));
@@ -93,7 +93,7 @@ public sealed class GemDescription
     /// The hooks of each kind run on the game thread, over the gems in the order that the project lists them, and in
     /// a gem in the order of its calls.
     /// </remarks>
-    public GemDescription Update(Func<Services, FrameHook> hook)
+    public GemRegistration Update(Func<Services, FrameHook> hook)
     {
         Hooks.Add((Metrics.Hook.Update, hook));
 
@@ -103,7 +103,7 @@ public sealed class GemDescription
     /// <summary>
     /// Runs a hook that does not read the frame, as <see cref="Update(Func{Services, FrameHook})"/> does.
     /// </summary>
-    public GemDescription Update(Func<Services, Action> hook) => Update(services => IgnoreFrame(hook(services)));
+    public GemRegistration Update(Func<Services, Action> hook) => Update(services => IgnoreFrame(hook(services)));
 
     /// <summary>
     /// Runs the hook that <paramref name="hook"/> gives for deterministic work that does not depend on the frame
@@ -113,7 +113,7 @@ public sealed class GemDescription
     /// It runs after the update hooks, as many times a frame as the clock owes, up to its limit. Each run gets one
     /// step's clocks and no messages.
     /// </remarks>
-    public GemDescription FixedUpdate(Func<Services, FrameHook> hook)
+    public GemRegistration FixedUpdate(Func<Services, FrameHook> hook)
     {
         Hooks.Add((Metrics.Hook.FixedUpdate, hook));
 
@@ -124,7 +124,7 @@ public sealed class GemDescription
     /// Runs the hook that <paramref name="hook"/> gives for what follows from the frame's work: transforms,
     /// listeners, and what goes back to where it came from.
     /// </summary>
-    public GemDescription LateUpdate(Func<Services, FrameHook> hook)
+    public GemRegistration LateUpdate(Func<Services, FrameHook> hook)
     {
         Hooks.Add((Metrics.Hook.LateUpdate, hook));
 
@@ -134,7 +134,7 @@ public sealed class GemDescription
     /// <summary>
     /// Runs a hook that does not read the frame, as <see cref="LateUpdate(Func{Services, FrameHook})"/> does.
     /// </summary>
-    public GemDescription LateUpdate(Func<Services, Action> hook) =>
+    public GemRegistration LateUpdate(Func<Services, Action> hook) =>
         LateUpdate(services => IgnoreFrame(hook(services)));
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed class GemDescription
     /// The step takes nothing from the other steps and makes nothing for them.
     /// </remarks>
     /// <param name="step">The method of the part that is the step, as <c>static part => part.DrawOverlay</c>.</param>
-    public GemDescription Render<TPart>(Func<TPart, Renders> step)
+    public GemRegistration Render<TPart>(Func<TPart, Renders> step)
         where TPart : class
     {
         AddStep<TPart>(part => RenderStep.Create(part, Name, step(part)));
@@ -161,7 +161,7 @@ public sealed class GemDescription
     /// How the input is built from what the steps before it made, for an input that is a record of other steps'
     /// outputs. Left out, the input is one output of another step.
     /// </param>
-    public GemDescription Render<TPart, TInput>(
+    public GemRegistration Render<TPart, TInput>(
         Func<TPart, RendersFrom<TInput>> step,
         Func<StepInputs, TInput>? inputs = null
     )
@@ -178,7 +178,7 @@ public sealed class GemDescription
     /// other steps.
     /// </summary>
     /// <param name="step">The method of the part that is the step.</param>
-    public GemDescription Render<TPart, TOutput>(Func<TPart, RendersInto<TOutput>> step)
+    public GemRegistration Render<TPart, TOutput>(Func<TPart, RendersInto<TOutput>> step)
         where TPart : class
         where TOutput : struct
     {
@@ -199,7 +199,7 @@ public sealed class GemDescription
     /// A part with more than one render step has one call for each:
     /// <c>gem.Render&lt;Renderer, GBuffer, Picture&gt;(static part => part.RenderLight)</c>.
     /// </remarks>
-    public GemDescription Render<TPart, TInput, TOutput>(
+    public GemRegistration Render<TPart, TInput, TOutput>(
         Func<TPart, Renders<TInput, TOutput>> step,
         Func<StepInputs, TInput>? inputs = null
     )
@@ -218,7 +218,7 @@ public sealed class GemDescription
     /// <remarks>
     /// The first command of a name keeps it. The commands of Core come after those of the gems.
     /// </remarks>
-    public GemDescription Command(Func<Services, Command> create)
+    public GemRegistration Command(Func<Services, Command> create)
     {
         Commands.Add(create);
 
@@ -228,7 +228,7 @@ public sealed class GemDescription
     /// <summary>
     /// Adds the debug view that <paramref name="view"/> gives to the views that the user can show, until the gem ends.
     /// </summary>
-    public GemDescription DebugView(Func<Services, DebugView> view)
+    public GemRegistration DebugView(Func<Services, DebugView> view)
     {
         DebugViews.Add(view);
 
@@ -243,7 +243,7 @@ public sealed class GemDescription
     /// A call that takes a JSON type, such as <see cref="Settings{TSettings}(JsonTypeInfo{TSettings}, string)"/>, adds
     /// the context of that type itself.
     /// </remarks>
-    public GemDescription Json(JsonSerializerContext context)
+    public GemRegistration Json(JsonSerializerContext context)
     {
         Contexts.Add(context);
 
@@ -260,7 +260,7 @@ public sealed class GemDescription
     /// What comes before the name of each property in its key, as <c>Rendering.Shadows</c> in
     /// <c>Rendering.Shadows.MapSize</c>.
     /// </param>
-    public GemDescription Settings<TSettings>(JsonTypeInfo<TSettings> jsonType, string category)
+    public GemRegistration Settings<TSettings>(JsonTypeInfo<TSettings> jsonType, string category)
         where TSettings : class, new() => Settings(jsonType, category, static _ => new TSettings());
 
     /// <summary>
@@ -272,7 +272,7 @@ public sealed class GemDescription
     /// <param name="create">
     /// Makes the settings with their defaults. The store also calls it for the defaults that it compares with.
     /// </param>
-    public GemDescription Settings<TSettings>(
+    public GemRegistration Settings<TSettings>(
         JsonTypeInfo<TSettings> jsonType,
         string category,
         Func<Log, TSettings> create
@@ -298,7 +298,7 @@ public sealed class GemDescription
     /// <param name="jsonType">The JSON type of <typeparamref name="TSettings"/>, which lists its
     /// properties.</param>
     /// <param name="category">What comes before the name of each property in its key, as <c>Window</c>.</param>
-    public GemDescription Settings<TSettings>(
+    public GemRegistration Settings<TSettings>(
         Func<Services, TSettings> part,
         JsonTypeInfo<TSettings> jsonType,
         string category
@@ -319,7 +319,7 @@ public sealed class GemDescription
     /// <remarks>
     /// The gem gives an importer for it.
     /// </remarks>
-    public GemDescription Asset<TAsset>()
+    public GemRegistration Asset<TAsset>()
         where TAsset : class, IAsset<TAsset>
     {
         AssetTypes.Add(static assets => assets.CreateType<TAsset>());
@@ -331,7 +331,7 @@ public sealed class GemDescription
     /// Declares the component struct <typeparamref name="T"/>, which files name by the name of the struct.
     /// </summary>
     /// <param name="jsonType">The type's property of the gem's JSON context, as <c>JsonTypes.Default.Spin</c>.</param>
-    public GemDescription Component<T>(JsonTypeInfo<T> jsonType)
+    public GemRegistration Component<T>(JsonTypeInfo<T> jsonType)
         where T : unmanaged, IComponent
     {
         AddContext(jsonType);
@@ -348,7 +348,7 @@ public sealed class GemDescription
     /// A published game cannot find a class by its name, so the code of a compiled language declares each class. The
     /// gem of the language makes the copies, and the gem that runs scripts runs them.
     /// </remarks>
-    public GemDescription Script<T>()
+    public GemRegistration Script<T>()
         where T : class, IScript, new() => Script(static _ => new T());
 
     /// <summary>
@@ -363,7 +363,7 @@ public sealed class GemDescription
     /// Make the constructor <c>internal</c>. The JSON code that .NET generates for the script reads the types of the
     /// parameters of a public constructor, and a part is no JSON.
     /// </remarks>
-    public GemDescription Script<T>(Func<Services, T> create)
+    public GemRegistration Script<T>(Func<Services, T> create)
         where T : class, IScript
     {
         ScriptTypes.Add(services => new ScriptType(typeof(T).Name, () => create(services)));
@@ -371,9 +371,9 @@ public sealed class GemDescription
         return this;
     }
 
-    internal static GemDescription Describe(string name, Action<GemDescription> register)
+    internal static GemRegistration Create(string name, Action<GemRegistration> register)
     {
-        GemDescription gem = new(name);
+        GemRegistration gem = new(name);
         register(gem);
 
         return gem;

@@ -414,7 +414,7 @@ public sealed class GpuMaterialsTests
 
     private static StepRun CreateStepRun() => new([_paint], ProvidePaint);
 
-    private static void ProvidePaint(GemDescription gem) =>
+    private static void ProvidePaint(GemRegistration gem) =>
         gem.Provides(static _ => new TextImporter<Material>(".paint", ReadPaint))
             .Provides(static _ => new FixedImporter<Texture>(
                 ".tex",

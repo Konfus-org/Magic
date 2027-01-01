@@ -14,7 +14,7 @@ namespace Magic.ErrorReport;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.ErrorReportSettings, "Debug.ErrorReport")
             .Provides(static services => new ErrorReportWriter(
                 services.Get<ErrorReportSettings>(),

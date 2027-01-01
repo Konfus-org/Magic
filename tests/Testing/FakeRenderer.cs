@@ -36,7 +36,7 @@ public sealed class FakeRenderer
     /// <summary>
     /// Registers the renderer as a gem does.
     /// </summary>
-    public void Register(GemDescription gem) =>
+    public void Register(GemRegistration gem) =>
         gem.Provides(_ => this)
             .Render<FakeRenderer, GpuWorld, CaptureViews>(static part => part.AskForCapture)
             .Render<FakeRenderer, RenderView, Picture>(static part => part.Paint);

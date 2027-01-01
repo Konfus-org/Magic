@@ -158,7 +158,7 @@ public sealed class RendersTests
     private static TestRun CreateRun(
         FakeGraphicsApi api,
         Lines lines,
-        params ReadOnlySpan<Action<GemDescription>> gems
+        params ReadOnlySpan<Action<GemRegistration>> gems
     ) =>
         new([
             gem =>

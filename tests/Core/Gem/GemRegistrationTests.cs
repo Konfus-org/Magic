@@ -18,7 +18,7 @@ namespace Magic.Tests.Gem;
 /// <summary>
 /// What a run does with each thing that a gem registers.
 /// </summary>
-public sealed class GemDescriptionTests
+public sealed class GemRegistrationTests
 {
     [Fact]
     public void AnUpdateHookGetsTheFrame()
@@ -180,7 +180,7 @@ public sealed class GemDescriptionTests
 
         Assert.Equal(["water"], calls);
 
-        void Register(GemDescription gem) => gem.Command(_ => CreateWater(calls));
+        void Register(GemRegistration gem) => gem.Command(_ => CreateWater(calls));
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class GemDescriptionTests
             painter.Register
         );
 
-    private static void RegisterSoil(GemDescription gem) =>
+    private static void RegisterSoil(GemRegistration gem) =>
         gem.DebugView(static _ => new DebugView("Garden", "Soil", "How wet the soil is"));
 
     private static Command CreateWater(List<string> calls) =>
@@ -285,7 +285,7 @@ public sealed class GemDescriptionTests
         run.Wait(commands.RunAsync(line, CancellationToken.None));
 
     // A gem whose part reads a file of the project, and does not start without it.
-    private static void RegisterPlot(GemDescription gem) =>
+    private static void RegisterPlot(GemRegistration gem) =>
         gem.Provides(static services =>
         {
             Result<byte[]> read = services.Get<IFileSystem>().ReadBytes("Tests/Plot.txt");
@@ -295,7 +295,7 @@ public sealed class GemDescriptionTests
                 : throw new InvalidOperationException(read.Error);
         });
 
-    private static void RegisterDebtor(GemDescription gem) =>
+    private static void RegisterDebtor(GemRegistration gem) =>
         gem.Provides(static _ => new Lender()).Script(static services => new Debtor(services.Get<Lender>()));
 
     private static Debtor CreateDebtor(TestRun run) =>

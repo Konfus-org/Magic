@@ -57,7 +57,7 @@ public sealed class TestRun : Disposable
     /// <summary>
     /// Starts a run with the gems that <paramref name="gems"/> register, in that order.
     /// </summary>
-    public TestRun(params ReadOnlySpan<Action<GemDescription>> gems)
+    public TestRun(params ReadOnlySpan<Action<GemRegistration>> gems)
         : this([], gems) { }
 
     /// <summary>
@@ -68,14 +68,14 @@ public sealed class TestRun : Disposable
     /// The files are there before the run indexes its project, as the files of a project are on the disk before a run
     /// starts. So they are no change, as a file of <see cref="WriteAsset{T}(string, ulong, string)"/> is.
     /// </remarks>
-    public TestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemDescription>> gems)
+    public TestRun(ImmutableArray<TestAsset> assets, params ReadOnlySpan<Action<GemRegistration>> gems)
         : this(new TestProject { Assets = assets }, gems) { }
 
     /// <summary>
     /// Starts a run that opens <paramref name="project"/>, with the gems that <paramref name="gems"/> register, in that
     /// order.
     /// </summary>
-    public TestRun(TestProject project, params ReadOnlySpan<Action<GemDescription>> gems)
+    public TestRun(TestProject project, params ReadOnlySpan<Action<GemRegistration>> gems)
     {
         ArgumentNullException.ThrowIfNull(project);
         _context = new FakeContext(project.Files);
@@ -96,7 +96,7 @@ public sealed class TestRun : Disposable
             _context.Gems.Add(() => CreateGem(gem, static _ => { }, gem));
         }
 
-        foreach (Action<GemDescription> register in gems)
+        foreach (Action<GemRegistration> register in gems)
         {
             string name = $"Gem{_context.Gems.Count + 1}";
             _context.Gems.Add(() => CreateGem(name, register));
@@ -361,8 +361,8 @@ public sealed class TestRun : Disposable
     }
 
     // A gem as a run takes it. Its parts are what register gives, and resources is its folder of assets.
-    internal static LoadedGem CreateGem(string name, Action<GemDescription> register, string? resources = null) =>
-        new(name, "Tests", string.Empty, new Version(1, 0, 0), GemDescription.Describe(name, register), [], resources);
+    internal static LoadedGem CreateGem(string name, Action<GemRegistration> register, string? resources = null) =>
+        new(name, "Tests", string.Empty, new Version(1, 0, 0), GemRegistration.Create(name, register), [], resources);
 
     // Hands the frame to the thread that draws, which this thread is too. With no GPU, nothing is drawn.
     private void Draw(in Frame frame)

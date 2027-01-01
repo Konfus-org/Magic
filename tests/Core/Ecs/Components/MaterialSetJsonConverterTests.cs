@@ -90,13 +90,6 @@ public sealed class MaterialSetJsonConverterTests
     {
         MaterialSets sets = new(new FakeTime());
 
-        return (
-            sets,
-            new JsonFormat(
-                new Registration().Core.Given.Contexts,
-                new HandleRecords(),
-                new MaterialSetJsonConverter(sets)
-            )
-        );
+        return (sets, new JsonFormat([JsonTypes.Default], new HandleRecords(), new MaterialSetJsonConverter(sets)));
     }
 }

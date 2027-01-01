@@ -38,7 +38,7 @@ public static class Scene
     /// <summary>
     /// A gem that gives the tree for each <c>.prefab</c> file and the yard for each <c>.domain</c> file.
     /// </summary>
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static _ => new FixedImporter<Prefab>(
                 ".prefab",
                 new Prefab

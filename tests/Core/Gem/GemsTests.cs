@@ -19,7 +19,7 @@ namespace Magic.Tests.Gem;
 /// The gems of one run: what a run makes from their registrations, what it runs each frame, and what ends with it.
 /// </summary>
 /// <remarks>
-/// Each test makes a run over Core's own registration and the gems that it describes, with a file system in memory
+/// Each test makes a run over Core's own registration and the gems that it registers, with a file system in memory
 /// and no GPU.
 /// </remarks>
 public sealed partial class GemsTests

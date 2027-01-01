@@ -100,12 +100,12 @@ public sealed class CodeLoadContextTests
     [Fact]
     public void AnAssemblyThatMagicCarriesComesFromMagic()
     {
-        AssemblyName core = typeof(GemDescription).Assembly.GetName();
+        AssemblyName core = typeof(GemRegistration).Assembly.GetName();
         CodeLoadContext context = CreateContextWithItsOwnCopy(core);
 
         Assembly loaded = context.LoadFromAssemblyName(core);
 
-        Assert.Same(typeof(GemDescription).Assembly, loaded);
+        Assert.Same(typeof(GemRegistration).Assembly, loaded);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class CodeLoadContextTests
     {
         MemoryFileSystem files = new();
         files.WriteBytes(LampPath, new GemSource("Lamp").Compile());
-        files.WriteBytes("Magic/Magic.Core.dll", CompileCore(typeof(GemDescription).Assembly.GetName()));
+        files.WriteBytes("Magic/Magic.Core.dll", CompileCore(typeof(GemRegistration).Assembly.GetName()));
         files.WriteBytes("Magic/Gems/Lamp/Magic.Core.dll", CompileCore(copy));
 
         CodeLoadContext context = CreateContext(

@@ -14,7 +14,7 @@ public static class Registration
 {
     // The SDL window is made before the parts that use SDL, so it ends after them. Each frame, the window paces the
     // frame, then the input becomes the frame's input.
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.WindowSettings, "Window")
             .Settings(JsonTypes.Default.InputSettings, "Input")
             .Provides(static services => new WindowHandoff(hasWindow: !services.Get<App>().IsHeadless))

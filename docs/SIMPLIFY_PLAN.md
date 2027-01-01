@@ -56,7 +56,7 @@ Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line
 | `2c1a2810` | `Debugging` and `Gem`, and `Subscription.None` |
 | `dc26f433` | `Gems` is `GemServices`, `StartedGems` and `FrameHooks`, with `App.Render` and `TypeRegistry<T>` |
 | `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved, its run checks are open |
-| `cb4f9e9` and next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. `Registration` is an object of a run |
+| `cb4f9e9` and next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. Then `GemRegistry` of a run and `GemRegistration` |
 
 ### In work: one `LoadedGem`
 
@@ -64,7 +64,10 @@ The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class shou
 
 - `RegisteredGem` and `StartedGem` are one class, `LoadedGem`: what the gem is, what its registration gave, and
   what it runs in this run.
-- `Registration` is an object. Each run makes one, which describes Core new, and `GemServices` takes it by name.
+- `GemRegistry` is the gems of one run: `App.Start` makes it and registers Core, the CLI, the renderer and then
+  each gem with `Register`. `GemServices` and Core's `Registration` object are gone.
+- `GemDescription` is `GemRegistration`, and `LoadedGem.Given` is `LoadedGem.Registration`.
+- The code loader that had the name `GemRegistry` is `GemLoader.LoadCode`.
 - `AppContext.Gems` makes the linked gems new for each run.
 - `ComponentTypes` and `Assets` take Core's own types from Core's description of their run.
 
@@ -123,6 +126,9 @@ The owner's rule: the same pattern has the same names in the entire codebase.
 - The same holds for each other pattern: one verb for a factory, one for a lookup, one suffix for one role.
 
 Known cases from the work so far:
+
+- To decide: `GemRegistry.Register` has no `Unregister`, as each other registry. Its `Dispose` takes back each
+  registration of the run. Pick one rule for all registries: a `Subscription`, or an `Unregister`.
 
 - The registries have many names and many add methods: `TypeRegistry<T>`, `ComponentTypes`, `ScriptTypes`,
   `DebugViews`, `Commands`, `RenderSteps`, `Services`, `GemRegistry`, `TagNames`, `MaterialSets`,
@@ -190,6 +196,8 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   queue of the renderer.
 - `Subscription.None` is new public API.
 - `Project.Read` is no longer public API.
+- `GemDescription` has the name `GemRegistration`: each gem and each project with a `Registration.cs` changes one
+  word.
 
 Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
 `ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,
@@ -236,8 +244,7 @@ in work, so lines in `src/Core/Gem` can be off. Check each case again before a c
   `World.EnterTurnAsync`, `Threads.Enter`. `IEcs` adds with `Set` and removes with `Remove`.
 
 **Factory verbs.** `Create` is the rule (140). `Make`, `New` and `Build` are not used for a factory. The cases
-that differ: `GpuFrustum.FromClipFromWorld`, `GpuVertex.Pack`, `PositionGrid.Fit`, `GemDescription.Describe` (each
-other `Describe` returns JSON or text), `TagNames.Add` beside `Tag.Create`, and `RenderGraph.GetTexture`,
+that differ: `GpuFrustum.FromClipFromWorld`, `GpuVertex.Pack`, `PositionGrid.Fit`, `TagNames.Add` beside `Tag.Create`, and `RenderGraph.GetTexture`,
 `GetKept`, `GetConstants` and `GetRows`, which make or fetch.
 
 **Lookup verbs.** `Services` has a rule: `Find` returns null, `Get` throws. The rest does not keep it.

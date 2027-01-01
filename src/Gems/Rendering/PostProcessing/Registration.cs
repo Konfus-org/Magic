@@ -12,7 +12,7 @@ namespace Magic.PostProcessing;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new VolumeEffects(
                 services.Get<GpuMaterials>(),
                 services.Get<IShaderCompiler>(),

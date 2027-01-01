@@ -8,7 +8,7 @@ namespace Magic.Terrain;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Component(JsonTypes.Default.Terrain)
             .Provides(static services => new Sections(services.Get<Log>()))
             .Provides(static services => new SectionLoader(

@@ -10,7 +10,7 @@ namespace Magic.DeferredRendering;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem)
+    public static void Register(GemRegistration gem)
     {
         foreach (DebugView view in DeferredDebugViews.Views)
         {

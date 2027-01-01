@@ -8,7 +8,7 @@ namespace Magic.Sky;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new SkyState(services.Get<IEcs>()))
             .Settings(static services => services.Get<SkyState>(), JsonTypes.Default.SkyState, "Rendering.Sky")
             .Provides(static services => new Renderer(services.Get<Assets>()))

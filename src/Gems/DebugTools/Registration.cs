@@ -10,7 +10,7 @@ public static class Registration
 {
     // It needs the gem that gives the debug UI. A project lists it after that gem, so that its lines are the first of
     // each frame.
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.DebugToolsSettings, "Debug.Tools")
             .Provides(static services => new DebugLines(
                 services.Get<DebugToolsSettings>(),

@@ -38,7 +38,7 @@ internal sealed class ReportRun : Disposable
         Settings.IsHdrScreenshotIncluded = false;
         Settings.IsEachDebugViewIncluded = false;
 
-        void Register(GemDescription gem) =>
+        void Register(GemRegistration gem) =>
             gem.Settings(JsonTypes.Default.ErrorReportSettings, "Debug.ErrorReport")
                 .DebugView(static _ => new DebugView("Output", "Depth", "How far each pixel is."))
                 .DebugView(static _ => new DebugView("Output", "Normals", "Where each pixel faces."))

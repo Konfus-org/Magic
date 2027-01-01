@@ -9,7 +9,7 @@ namespace Magic.LevelsOfDetail;
 
 public static class Registration
 {
-    public static void Register(GemDescription gem) =>
+    public static void Register(GemRegistration gem) =>
         gem.Provides(static services => new LevelsGenerator(services.Get<Log>()))
             .Provides(static services => new Renderer(services.Get<Assets>(), services.Get<Log>()))
             .Provides<IExtraGeometry>(static services => services.Get<Renderer>())
