@@ -55,7 +55,8 @@ Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line
 | `dec8b56b` | `Setting` and `Files` |
 | `2c1a2810` | `Debugging` and `Gem`, and `Subscription.None` |
 | `dc26f433` | `Gems` is `GemServices`, `StartedGems` and `FrameHooks`, with `App.Render` and `TypeRegistry<T>` |
-| next | One `LoadedGem`, no static registration (see "In work") |
+| `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved, its run checks are open |
+| next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name |
 
 ### In work: one `LoadedGem`
 
@@ -67,7 +68,6 @@ The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class shou
   Core new for each run.
 - `AppContext.Gems` makes the linked gems new for each run.
 - `ComponentTypes` and `Assets` take Core's own types from Core's description of their run.
-- Not done: `JsonFormat.Core` is still a static (see the queue).
 
 Checked in the cloud session, on Linux with no GPU:
 
@@ -94,8 +94,8 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 ## Queue, in order
 
 1. **Finish one `LoadedGem`:** the owner's review, and the run checks on the owner's machine.
-2. **`JsonFormat.Core` is not a static.** `App` makes Core's format one time and holds it. 22 places read the
-   static, 17 of them tests.
+2. **`JsonFormat.Core` is not a static:** done, for the owner's review. `Project.Read` takes Core's format and is
+   `internal` now, because code outside Core cannot make that format.
 3. **Type ids through the asset system** (the owner's decision). A file names a component type, a script type and
    an asset type by a stable id, not by the name of the class. A component is an asset with a `.meta`, as a script
    is, and the `.meta` holds the id. `TypeRegistry<T>` can go if nothing else needs it.
@@ -190,6 +190,7 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   view gets one frame. The window holds its picture during a capture. A canceled capture leaves its asks in the
   queue of the renderer.
 - `Subscription.None` is new public API.
+- `Project.Read` is no longer public API.
 
 Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
 `ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,
@@ -277,8 +278,7 @@ other `Describe` returns JSON or text), `TagNames.Add` beside `Tag.Create`, and 
 - **Pass-through:** 28 members that only forward. `ScriptTypes` only forwards to `TypeRegistry`, and
   `ComponentTypes` adds one method. Others: `RenderFrame.Fail*` (4), `GpuResources.GetDescription`,
   `ReadBackAsync` and `IsLeftOut`, `Assets.GetDependencies` and `FindFile`.
-- **Static and hidden:** no mutable static field. `JsonFormat.Core` is a static that holds a `HandleRecords`, and
-  `HandleRecords` uses `AsyncLocal`. `DateTime.UtcNow` and `Guid.NewGuid` are each used one time, in `FileSystem`.
+- **Static and hidden:** no mutable static field. `HandleRecords` uses `AsyncLocal`. `DateTime.UtcNow` and `Guid.NewGuid` are each used one time, in `FileSystem`.
   `Environment` is read in `Assert`, `FileLogger`, `ProcessMemory`, `Slang`, `VulkanDevice` and two registrations.
 - **"And" in a name:** `ReportWindow.CaptureAndWriteAsync`, `VulkanTransients.WaitAndUnplace`.
 - **`Services.Get` outside a registration:** 31. `App` 17, `OpenCommand` 4, `OptionsCommand` 2, the gem start 7,

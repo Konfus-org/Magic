@@ -78,7 +78,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonFormat json = JsonFormat.Core;
+        JsonFormat json = JsonFormat.CreateCore();
 
         Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialSet));
 

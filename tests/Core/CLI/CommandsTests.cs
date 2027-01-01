@@ -1,4 +1,5 @@
 using Magic.CLI;
+using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Testing;
 using Magic.Utils;
@@ -156,7 +157,7 @@ public sealed class CommandsTests
         Log log = new(new FakeTime());
         Lines lines = new();
         using Subscription sink = log.Register(lines);
-        Commands commands = new(new MemoryFileSystem(), log);
+        Commands commands = new(new MemoryFileSystem(), JsonFormat.CreateCore(), log);
         using Subscription shed = commands.Register("Shed", [new Command("ping", "The first", _ => Command.Done)]);
 
         using Subscription barn = commands.Register("Barn", [new Command("ping", "The second", _ => Command.Done)]);
@@ -188,7 +189,7 @@ public sealed class CommandsTests
 
     private static Commands CreateCommands(params IEnumerable<Command> given)
     {
-        Commands commands = new(new MemoryFileSystem(), new Log(new FakeTime()));
+        Commands commands = new(new MemoryFileSystem(), JsonFormat.CreateCore(), new Log(new FakeTime()));
         _ = commands.Register("Tests", given);
 
         return commands;

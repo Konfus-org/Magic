@@ -14,7 +14,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void TagsAreWrittenAsTheIdsOfTheTagsHeld()
     {
-        JsonFormat json = JsonFormat.Core;
+        JsonFormat json = JsonFormat.CreateCore();
         Tags tags = default;
         tags.Add(new Tag(5));
         tags.Add(new Tag(9));
@@ -27,7 +27,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void TagsAreReadFromTheirIds()
     {
-        JsonFormat json = JsonFormat.Core;
+        JsonFormat json = JsonFormat.CreateCore();
 
         Result<Tags> read = json.Read<Tags>("[5, 9]"u8);
 
@@ -37,7 +37,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnArray()
     {
-        JsonFormat json = JsonFormat.Core;
+        JsonFormat json = JsonFormat.CreateCore();
 
         Result<Tags> read = json.Read<Tags>("5"u8);
 

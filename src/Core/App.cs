@@ -7,6 +7,7 @@ using Magic.Debugging;
 using Magic.Development;
 using Magic.Ecs;
 using Magic.Events;
+using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
 using Magic.Graphics.Graph;
@@ -77,8 +78,11 @@ public sealed class App : Disposable
         _gemLoader = new GemLoader(context.Files, context.Folders, context.Gems);
         _time = context.Time;
         _log = new Log(_time);
-        _settings = new Settings(this, context.Files, context.Folders, context.IsDebug, _log);
-        _commands = new Commands(context.Files, _log);
+
+        // The format of Core's own types, for what outlasts a run. A run makes its own, with the types of its gems.
+        JsonFormat coreJson = JsonFormat.CreateCore();
+        _settings = new Settings(this, context.Files, context.Folders, coreJson, context.IsDebug, _log);
+        _commands = new Commands(context.Files, coreJson, _log);
 
         // An exit ends the lifetime of each run.
         _exiting = Track(new CancellationTokenSource());
@@ -110,7 +114,7 @@ public sealed class App : Disposable
 
         // The command line that the process starts with runs as the CLI runs a line: open and a project, with the
         // options that say how the process runs.
-        Track(_commands.Register(Registration.CoreName, BuiltInCommands.CreateForApp(this)));
+        Track(_commands.Register(Registration.CoreName, BuiltInCommands.CreateForApp(this, context.Files, coreJson)));
         _log.Verbose($"Command line args: {string.Join(", ", commandLine)}");
         Result<string> answer = _commands.Run(commandLine);
         if (!answer.Ok)

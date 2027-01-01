@@ -46,12 +46,13 @@ public readonly record struct Project
     /// Reads the project in the <c>.magic</c> file at <paramref name="path"/>, or returns why it does not open.
     /// </summary>
     /// <remarks>
-    /// The file holds only Core's types, because it says which gems run.
+    /// The file holds only Core's types, because it says which gems run, so <paramref name="coreJson"/> is the format
+    /// of Core's own types.
     /// </remarks>
-    public static Result<Project> Read(IFileSystem files, string path)
+    internal static Result<Project> Read(IFileSystem files, JsonFormat coreJson, string path)
     {
         Result<byte[]> bytes = files.ReadBytes(path);
-        Result<Project> read = bytes.Ok ? JsonFormat.Core.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
+        Result<Project> read = bytes.Ok ? coreJson.Read<Project>(bytes.Value) : Result.Failure(bytes.Error);
         if (!read.Ok)
             return read;
 

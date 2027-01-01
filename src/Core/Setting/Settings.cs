@@ -48,6 +48,10 @@ public sealed class Settings
 
     private readonly Folders _folders;
 
+    // The format of Core's own types. The file is in it, as the store outlives the run: the table holds each value
+    // of a gem as JSON already, written with the format of the run that made the gem.
+    private readonly JsonFormat _coreJson;
+
     // Whether a new value of a setting that requires a restart restarts the run.
     private readonly bool _canRestart;
 
@@ -66,11 +70,12 @@ public sealed class Settings
     // The keys that are not saved: the table keeps them, but the file does not.
     private readonly HashSet<string> _notSaved = [with(StringComparer.OrdinalIgnoreCase)];
 
-    internal Settings(App app, IFileSystem files, Folders folders, bool canRestart, Log log)
+    internal Settings(App app, IFileSystem files, Folders folders, JsonFormat coreJson, bool canRestart, Log log)
     {
         _app = app;
         _files = files;
         _folders = folders;
+        _coreJson = coreJson;
         _canRestart = canRestart;
         _log = log;
     }
@@ -110,13 +115,11 @@ public sealed class Settings
                 saved[key] = value;
         }
 
-        // The file is in Core's format, as the store outlives the run: the table holds each value of a gem as JSON
-        // already, written with the format of the run that made the gem.
         string file = GetFile(project);
         Result written = Result.Success();
         if (saved.Count > 0)
         {
-            byte[] json = JsonSerializer.SerializeToUtf8Bytes(saved, JsonFormat.Core.Indented);
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(saved, _coreJson.Indented);
             written = await _files.WriteBytesAsync(file, json, cancel).ConfigureAwait(false);
         }
         else if (_files.FileExists(file))
@@ -283,7 +286,7 @@ public sealed class Settings
 
         Result<byte[]> bytes = _files.ReadBytes(file);
         Result<Dictionary<string, JsonElement>> read = bytes.Ok
-            ? JsonFormat.Core.Read<Dictionary<string, JsonElement>>(bytes.Value)
+            ? _coreJson.Read<Dictionary<string, JsonElement>>(bytes.Value)
             : Result.Failure(bytes.Error);
         if (!read.Ok)
         {

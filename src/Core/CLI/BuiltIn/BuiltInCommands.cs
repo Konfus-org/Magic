@@ -25,8 +25,8 @@ internal static class BuiltInCommands
     /// The commands that change the app. They last for the process, so the command line that the process starts with
     /// runs them before the first run, and a line of the CLI runs them during a run.
     /// </summary>
-    public static Command[] CreateForApp(App app) =>
-        [OptionsCommand.CreateCommand(app), OpenCommand.CreateCommand(app)];
+    public static Command[] CreateForApp(App app, IFileSystem files, JsonFormat coreJson) =>
+        [OptionsCommand.CreateCommand(app), OpenCommand.CreateCommand(app, files, coreJson)];
 
     /// <summary>
     /// The commands of a run, which need its parts.

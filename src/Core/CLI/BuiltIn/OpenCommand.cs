@@ -12,7 +12,7 @@ namespace Magic.CLI.BuiltIn;
 /// </summary>
 internal static class OpenCommand
 {
-    public static Command CreateCommand(App app)
+    public static Command CreateCommand(App app, IFileSystem files, JsonFormat coreJson)
     {
         Parameter<string> project = new(
             "project",
@@ -22,7 +22,7 @@ internal static class OpenCommand
         return new Command(
             "open",
             "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world",
-            (arguments, cancel) => OpenAsync(app, arguments.Get(project), cancel)
+            (arguments, cancel) => OpenAsync(app, files, coreJson, arguments.Get(project), cancel)
         )
         {
             Parameters = [project],
@@ -31,7 +31,13 @@ internal static class OpenCommand
 
     // The task ends when a domain is open, which wait loaded waits for. A project that does not read is an error, and
     // whatever runs goes on.
-    private static async Task<Result<JsonObject?>> OpenAsync(App app, string path, CancellationToken cancel)
+    private static async Task<Result<JsonObject?>> OpenAsync(
+        App app,
+        IFileSystem files,
+        JsonFormat coreJson,
+        string path,
+        CancellationToken cancel
+    )
     {
         // Only a run has a world and its domains.
         if (app.Services.Find<World>() is { } world)
@@ -50,7 +56,7 @@ internal static class OpenCommand
                 return Result.Failure($"{path} did not open: {domain.Error}");
         }
 
-        Result<Project> read = Project.Read(app.Services.Get<IFileSystem>(), path);
+        Result<Project> read = Project.Read(files, coreJson, path);
         if (!read.Ok)
             return Result.Failure($"The project {path} did not open: {read.Error}");
 
