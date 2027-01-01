@@ -69,19 +69,31 @@ The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class shou
 - `ComponentTypes` and `Assets` take Core's own types from Core's description of their run.
 - Not done: `JsonFormat.Core` is still a static (see the queue).
 
-To check before its review: the build, `Core.Tests`, `ErrorReport.Tests`, `DebugTools.Tests`,
-`DeferredRendering.Tests`, a headless run with `query gems`, a screenshot and a `restart`, and a window run with a
-bug report.
+Checked in the cloud session, on Linux with no GPU:
 
-### Tests that fail on `dev` too
+- The build passes with no warning. One test file needed Core's component types: `ComponentTypesTests`.
+- `Core.Tests` (1,155), `ErrorReport.Tests`, `DebugTools.Tests` and `DeferredRendering.Tests` pass.
+- A headless run of the samples starts each gem and loads the world, but it does not leave "Settling": the
+  software GPU of the cloud is too slow for the samples. A run of the commit before this change was not made there.
+- Not checked: `query gems`, a screenshot and `restart` in a run, and a window run with a bug report. They need the
+  owner's machine.
+
+### Tests that fail on the owner's machine on `dev` too
 
 All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsItsAssetsFrom`, three of
 `ScreenshotCommandTests`, two of `ImportCommandTests`, three of `GemRegistryTests`, and
-`CodeLoadContextTests.ADamagedAssemblyOfMagicIsLoggedWithItsPath`.
+`CodeLoadContextTests.ADamagedAssemblyOfMagicIsLoggedWithItsPath`. They pass on Linux in the cloud session.
+
+### The cloud session
+
+- It needs the .NET SDK of `global.json`, `pwsh`, and the X11, Wayland and Mesa packages that the SDL build asks
+  for. The first build makes the native libraries from source, which takes about 20 minutes.
+- Set `DOTNET_ROOT` to the SDK folder before a run of Magic.
+- `plannotator` is not there: the owner reviews a commit in the chat or on GitHub.
 
 ## Queue, in order
 
-1. **Finish one `LoadedGem`:** the checks above, the commit and its review.
+1. **Finish one `LoadedGem`:** the owner's review, and the run checks on the owner's machine.
 2. **`JsonFormat.Core` is not a static.** `App` makes Core's format one time and holds it. 22 places read the
    static, 17 of them tests.
 3. **Type ids through the asset system** (the owner's decision). A file names a component type, a script type and

@@ -13,7 +13,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameGivesAComponentOfCore()
     {
-        ComponentTypes types = new();
+        ComponentTypes types = new(Registration.CreateCore().Given.ComponentTypes);
 
         Result<ComponentType> found = types.Find(nameof(Transform));
 
@@ -23,7 +23,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByNameFailsForANameThatNothingDeclares()
     {
-        ComponentTypes types = new();
+        ComponentTypes types = new(Registration.CreateCore().Given.ComponentTypes);
 
         Result<ComponentType> found = types.Find("NoSuchComponent");
 
@@ -33,7 +33,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeGivesTheComponentTypeOfTheStruct()
     {
-        ComponentTypes types = new();
+        ComponentTypes types = new(Registration.CreateCore().Given.ComponentTypes);
 
         Result<ComponentType> found = types.Find(typeof(Transform));
 
@@ -43,7 +43,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void FindByTypeFailsForATypeThatNothingDeclares()
     {
-        ComponentTypes types = new();
+        ComponentTypes types = new(Registration.CreateCore().Given.ComponentTypes);
 
         Result<ComponentType> found = types.Find(typeof(ComponentTypesTests));
 
@@ -53,7 +53,7 @@ public sealed class ComponentTypesTests
     [Fact]
     public void VisitCallsTheVisitorWithTheTypeOfTheComponent()
     {
-        ComponentTypes types = new();
+        ComponentTypes types = new(Registration.CreateCore().Given.ComponentTypes);
         ComponentType type =
             types.Find(nameof(Transform)).Value ?? throw new InvalidOperationException("Core declares the transform.");
 
