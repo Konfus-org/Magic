@@ -19,13 +19,14 @@ namespace Magic.Worlds;
 /// <remarks>
 /// Its entities are in the ECS that a gem gives (<see cref="Entities"/>). The world loads nothing by itself but the
 /// entry point of the project: a script or a gem loads and unloads each other domain. Make each call on the game
-/// thread, but <see cref="LoadAsync"/>, <see cref="OpenAsync"/>, <see cref="SpawnAsync"/> and <see cref="RestoreAsync"/>, which any thread can
-/// call.
+/// thread, but <see cref="LoadAsync"/>, <see cref="OpenAsync"/>, <see cref="SpawnAsync"/> and
+/// <see cref="RestoreAsync"/>, which any thread can call.
 /// </remarks>
 public sealed class World : IWorldSettings
 {
     private const string NoPersistence =
-        "no gem that the project lists keeps the world (IWorldPersistence), so nothing is saved and a restart keeps no world state.";
+        "no gem that the project lists keeps the world (IWorldPersistence), so nothing is saved and a restart keeps "
+        + "no world state.";
 
     private readonly Assets _assets;
 
@@ -41,11 +42,11 @@ public sealed class World : IWorldSettings
 
     private readonly Log _log;
 
-    // The loads that run now. Any thread.
-    private int _loading;
-
     // The load of each domain that is on its way, by the domain and its position. Under its own lock.
     private readonly Dictionary<(AssetHandle<Domain>, Vector3), Task<Result<LoadedDomain>>> _loads = [];
+
+    // The loads that run now. Any thread.
+    private int _loading;
 
     internal World(
         Assets assets,
@@ -125,9 +126,6 @@ public sealed class World : IWorldSettings
         set => field = Math.Max(value, 0);
     } = 1;
 
-    // Whether the time of the world stands still in the next frame.
-    internal bool IsTimeStill => IsPaused;
-
     // How fast the time of the world runs in the next frame.
     internal float FrameTimeScale => IsPaused ? 0 : TimeScale;
 
@@ -160,8 +158,13 @@ public sealed class World : IWorldSettings
                     return Task.FromResult(Result.Success(loaded));
             }
 
-            if (!_loads.TryGetValue((domain, position), out Task<Result<LoadedDomain>>? load))
-                _loads[(domain, position)] = load = LoadNewAsync(domain, position, progress, cancel);
+            if (_loads.TryGetValue((domain, position), out Task<Result<LoadedDomain>>? load))
+                return load;
+
+            // A load that ended at once took itself out of _loads before this line, so it does not go in.
+            load = LoadNewAsync(domain, position, progress, cancel);
+            if (!load.IsCompleted)
+                _loads[(domain, position)] = load;
 
             return load;
         }
@@ -264,7 +267,12 @@ public sealed class World : IWorldSettings
             hook.OnWorldSaving();
         }
 
-        return persistence.Save(this);
+        Result<byte[]> saved = persistence.Save(this);
+
+        // The hooks gave each script a new set of values, so the sets of the save before are held by no entity now.
+        Flush();
+
+        return saved;
     }
 
     /// <summary>
@@ -291,7 +299,7 @@ public sealed class World : IWorldSettings
         foreach (LoadedDomain domain in Domains)
         {
             ImmutableArray<PlacedPart> parts = Placement.PlaceParts(domain.Parts, ToTransform(domain.Position));
-            for (int i = 0; i < Math.Min(parts.Length, domain.Entities.Length); i++)
+            for (int i = 0; i < parts.Length; i++)
             {
                 placed[domain.Entities[i]] = parts[i];
             }
@@ -360,8 +368,6 @@ public sealed class World : IWorldSettings
         CancellationToken cancel
     )
     {
-        // The load ends after LoadAsync put it in _loads, also when the asset is there at once: its end takes it out.
-        await Task.Yield();
         long start = _metrics.WorldLoadDurations.Start(_time);
         Interlocked.Increment(ref _loading);
         try

@@ -175,8 +175,6 @@ public interface IEcs
 // nothing.
 internal sealed class NoEcs(Log log) : IEcs
 {
-    private readonly Log _log = log;
-
     private bool _hasWarned;
 
     public Entity Create(ReadOnlySpan<IComponent> components)
@@ -252,7 +250,7 @@ internal sealed class NoEcs(Log log) : IEcs
             return;
 
         _hasWarned = true;
-        _log.Warn("No gem that the project lists provides the ECS (IEcs), so the world holds no entities.");
+        log.Warn("No gem that the project lists provides the ECS (IEcs), so the world holds no entities.");
     }
 
     // A chunk is a ref struct, which no array or list holds, so the empty walk is a type of its own.

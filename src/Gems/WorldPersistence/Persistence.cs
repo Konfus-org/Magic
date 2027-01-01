@@ -69,14 +69,18 @@ internal sealed class Persistence(SaveSerializer serializer, ComponentTypes type
         await threads.Enter(EngineThread.Game);
         world.UnloadAll();
         ecs.DestroyMany([.. ListEntities(ecs)]);
-        foreach (SavedDomain domain in saved.Domains)
+
+        // All the loads run at the same time, so the domains arrive in one frame or two.
+        Task<Result<LoadedDomain>>[] loads =
+        [
+            .. saved.Domains.Select(domain => world.LoadAsync(domain.Asset, domain.Position, progress, cancel)),
+        ];
+        for (int i = 0; i < loads.Length; i++)
         {
-            Result<LoadedDomain> loaded = await world
-                .LoadAsync(domain.Asset, domain.Position, progress, cancel)
-                .ConfigureAwait(false);
+            Result<LoadedDomain> loaded = await loads[i].ConfigureAwait(false);
             await threads.Enter(EngineThread.Game);
             if (loaded.Ok)
-                Apply(ecs, loaded.Value.Entities, domain);
+                Apply(ecs, loaded.Value.Entities, saved.Domains[i]);
             else
                 log.Error($"The save goes without a domain that did not load: {loaded.Error}");
         }

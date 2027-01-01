@@ -675,11 +675,7 @@ public sealed class App : Disposable
                 new KeyValuePair<string, object?>(Metrics.StepTag, "World")
             );
 
-            frame = frame.Next(_time, world.FrameTimeScale) with
-            {
-                IsPaused = world.IsTimeStill,
-                Events = events.Take(),
-            };
+            frame = frame.Next(_time, world.FrameTimeScale) with { IsPaused = world.IsPaused, Events = events.Take() };
 
             // The time before the first frame is the load's, not a frame's.
             if (frame.Index > 0)

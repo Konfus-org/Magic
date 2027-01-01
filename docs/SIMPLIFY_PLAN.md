@@ -110,7 +110,8 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 4. **Slice 18:** `src/Core/Ecs` and `src/Core/Worlds`, with `ArchEcs` and `SaveFiles` (6,000 lines).
    - Done, in review: `Placement` holds what the files of a domain or of a spawn make, out of `World`. In the files
      of the slice, only public API has XML docs.
-   - Next: read `ArchEcs/Ecs.cs`, `IEcs`, `MaterialSets`, `MaterialOverrides` and `ScriptValueSets` line by line.
+   - Done, in review: `ArchEcs/Ecs.cs`, `IEcs`, `MaterialSets` and `ScriptValueSets` are read line by line. They
+     stay as they are. `World` lost the alias `IsTimeStill`, and a restore loads its domains at the same time.
    - Done, in review: `EntityComponentCollection` is the one name for the components of an entity as values.
    - For the SOLID pass: `World` still does four things: the turn, a replace, a save, and a reopen.
    - **Agreed with the owner: the world gets the shape of Simple-Magic** (`Konfus-org/Simple-Magic`, branch `dev`,

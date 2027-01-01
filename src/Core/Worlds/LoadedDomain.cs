@@ -9,7 +9,7 @@ namespace Magic.Worlds;
 /// One load of a domain into the world: which domain, where, and the entities that it made.
 /// </summary>
 /// <remarks>
-/// Two loads of one domain are two of these. <see cref="World.Unload"/> takes it.
+/// One domain at two positions is two of these. <see cref="World.Unload"/> takes it.
 /// </remarks>
 public sealed class LoadedDomain
 {
