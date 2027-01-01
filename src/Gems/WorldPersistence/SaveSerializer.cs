@@ -16,7 +16,7 @@ internal sealed class SaveSerializer(JsonFormat json, ComponentTypes types, Log 
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.
-    private const int Version = 3;
+    private const int Version = 4;
 
     private static readonly byte[] _magic = "MSAV"u8.ToArray();
 

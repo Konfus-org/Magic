@@ -18,7 +18,7 @@ namespace Magic.Worlds;
 /// </summary>
 /// <remarks>
 /// Its entities are in the ECS that a gem gives (<see cref="Entities"/>). The world loads nothing by itself but the
-/// entry point of the project: a script or a gem loads and unloads each other domain. Make each call on the game
+/// domains without bounds of the realm that it opens: a script or a gem loads and unloads each other domain. Make each call on the game
 /// thread, but <see cref="LoadAsync"/>, <see cref="OpenAsync"/>, <see cref="SpawnAsync"/> and
 /// <see cref="RestoreAsync"/>, which any thread can call.
 /// </remarks>
@@ -89,6 +89,11 @@ public sealed class World : IWorldSettings
     public ScriptValueSets ScriptValueSets { get; }
 
     /// <summary>
+    /// The realm that is open; null when none is.
+    /// </summary>
+    public LoadedRealm? Realm { get; private set; }
+
+    /// <summary>
     /// The domains that are loaded, in the order that they came.
     /// </summary>
     public ImmutableArray<LoadedDomain> Domains { get; private set; } = [];
@@ -105,7 +110,7 @@ public sealed class World : IWorldSettings
     /// The start of the run's world: the world that the last run saved, or the entry point.
     /// </summary>
     /// <remarks>
-    /// It ends when the first domain is loaded, so a CLI can hold the typed lines until then.
+    /// It ends when the first realm is open, so a CLI can hold the typed lines until then.
     /// </remarks>
     public Task Started { get; private set; } = Task.CompletedTask;
 
@@ -171,26 +176,41 @@ public sealed class World : IWorldSettings
     }
 
     /// <summary>
-    /// Loads <paramref name="domain"/> at the origin in place of each loaded domain.
+    /// Opens <paramref name="realm"/> in place of the open realm and of each loaded domain.
     /// </summary>
     /// <remarks>
-    /// The entities that the game made stay, and so does each global. It returns why not when the domain does not load.
-    /// Then the world stays as it was.
+    /// It loads each domain of the realm that has no bounds, at the origin. A gem that streams the world loads the
+    /// ones with bounds. The entities that the game made stay, and so does each global. It returns why not when the
+    /// realm does not load. Then the world stays as it was. A domain of the realm that does not load is logged.
     /// </remarks>
-    public async Task<Result<LoadedDomain>> OpenAsync(
-        AssetHandle<Domain> domain,
+    public async Task<Result> OpenAsync(
+        AssetHandle<Realm> realm,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
-        Result<Domain> read = await _assets.LoadAsync(domain, progress, cancel).ConfigureAwait(false);
+        Result<Realm> read = await _assets.LoadAsync(realm, progress, cancel).ConfigureAwait(false);
         if (!read.Ok)
             return Result.Failure(read.Error);
 
         await _threads.Enter(EngineThread.Game);
         UnloadAll();
+        Realm = new LoadedRealm(realm, read.Value.Domains);
+        AssetHandle<Domain>[] always =
+        [
+            .. Realm.Domains.Where(static domain => domain.Bounds is null).Select(static domain => domain.Domain),
+        ];
+        Result<LoadedDomain>[] loaded = await Task.WhenAll(
+                always.Select(domain => LoadAsync(domain, Vector3.Zero, progress, cancel))
+            )
+            .ConfigureAwait(false);
+        for (int i = 0; i < loaded.Length; i++)
+        {
+            if (!loaded[i].Ok)
+                _log.Error($"{_assets.GetPath(always[i]) ?? "A domain"} of the realm did not load: {loaded[i].Error}");
+        }
 
-        return await LoadAsync(domain, Vector3.Zero, progress, cancel).ConfigureAwait(false);
+        return Result.Success();
     }
 
     /// <summary>
@@ -218,10 +238,11 @@ public sealed class World : IWorldSettings
     }
 
     /// <summary>
-    /// Unloads each domain. The entities that the game made stay, and so does each global.
+    /// Closes the realm and unloads each domain. The entities that the game made stay, and so does each global.
     /// </summary>
     public void UnloadAll()
     {
+        Realm = null;
         foreach (LoadedDomain domain in Domains)
         {
             Unload(domain);
@@ -334,6 +355,10 @@ public sealed class World : IWorldSettings
     {
         foreach (AssetChanged asset in _events.GetTaken<AssetChanged>())
         {
+            // A changed realm opens again, so its domains are those of the file.
+            if (asset.Type == typeof(Realm) && Realm?.Asset.Id == asset.Id)
+                OpenAsync(Realm.Asset, null, CancellationToken.None).FireAndForget(_log);
+
             if (asset.Type != typeof(Domain))
                 continue;
 
@@ -350,7 +375,7 @@ public sealed class World : IWorldSettings
     // loads when the project names no entry point or its own does not load.
     internal void Start(
         Result<byte[]>? saved,
-        AssetHandle<Domain> entryPoint,
+        AssetHandle<Realm> entryPoint,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
@@ -402,7 +427,7 @@ public sealed class World : IWorldSettings
 
     private async Task StartAsync(
         Result<byte[]>? saved,
-        AssetHandle<Domain> entryPoint,
+        AssetHandle<Realm> entryPoint,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
@@ -421,20 +446,19 @@ public sealed class World : IWorldSettings
                 _log.Warn($"The world starts from the entry point: it was not put back: {restored.Error}");
             }
 
-            AssetHandle<Domain> fallback = _assets.GetDefault<Domain>();
-            AssetHandle<Domain> first = entryPoint == AssetHandle<Domain>.None ? fallback : entryPoint;
-            Result<LoadedDomain> loaded = await LoadAsync(first, Vector3.Zero, progress, cancel).ConfigureAwait(false);
-            if (loaded.Ok)
+            AssetHandle<Realm> fallback = _assets.GetDefault<Realm>();
+            AssetHandle<Realm> first = entryPoint == AssetHandle<Realm>.None ? fallback : entryPoint;
+            Result opened = await OpenAsync(first, progress, cancel).ConfigureAwait(false);
+            if (opened.Ok)
                 return;
 
-            _log.Error($"{_assets.GetPath(first) ?? "The entry point"} did not load: {loaded.Error}");
+            _log.Error($"{_assets.GetPath(first) ?? "The entry point"} did not open: {opened.Error}");
             if (first == fallback)
                 return;
 
-            Result<LoadedDomain> second = await LoadAsync(fallback, Vector3.Zero, progress, cancel)
-                .ConfigureAwait(false);
+            Result second = await OpenAsync(fallback, progress, cancel).ConfigureAwait(false);
             if (!second.Ok)
-                _log.Error($"The default domain did not load either: {second.Error}");
+                _log.Error($"The default realm did not open either: {second.Error}");
         }
         finally
         {

@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/WorldStreaming/WorldStreaming.dll when a project lists WorldStreaming. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Loads the domain of each chunk that the player is near, and unloads the ones that the player is far from.</Description>
+    <Description>Loads each domain of the open realm that a camera is near or sees, and unloads the ones that it left.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
     <!-- Copies the gem's own NuGet dependencies next to it, where its load context finds them. -->

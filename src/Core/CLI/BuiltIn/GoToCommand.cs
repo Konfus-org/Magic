@@ -14,7 +14,7 @@ using Magic.Worlds;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>go-to</c>: moves the player to a position or named place, or opens a domain and moves there.
+/// <c>go-to</c>: moves the player to a position or named place, or opens a realm and moves there.
 /// </summary>
 internal static class GoToCommand
 {
@@ -22,13 +22,13 @@ internal static class GoToCommand
     {
         Parameter<string[]> place = new(
             "place",
-            "A position x y z; the path, the id or the name of a domain, and then x y z in it when wanted; an entity id; or the name of a place",
+            "A position x y z; the path, the id or the name of a realm, and then x y z in it when wanted; an entity id; or the name of a place",
             []
         );
 
         return new Command(
             "go-to",
-            "Goes to a position, domain, entity id or named place",
+            "Goes to a position, realm, entity id or named place",
             (arguments, cancel) => GoToAsync(arguments.Get(place), cancel)
         )
         {
@@ -48,15 +48,15 @@ internal static class GoToCommand
                 return MovePlayer(world, position.Value, null);
             }
 
-            // After a domain, a number can have a group separator, as 1,000.
+            // After a realm, a number can have a group separator, as 1,000.
             const NumberStyles Grouped = NumberStyles.Float | NumberStyles.AllowThousands;
             if (place.Length == 4 && CommandLookups.ParsePosition(place.AsSpan(1), Grouped) is { Ok: true } there)
             {
-                Result<AssetHandle<Domain>> named = CommandLookups.FindAsset<Domain>(assets, place[0]);
+                Result<AssetHandle<Realm>> named = CommandLookups.FindAsset<Realm>(assets, place[0]);
                 if (!named.Ok)
                     return Result.Failure($"The player was not moved: {named.Error}");
 
-                Result<JsonObject?> opened = await OpenDomainAsync(world, progress, named.Value, place[0], cancel)
+                Result<JsonObject?> opened = await OpenRealmAsync(world, progress, named.Value, place[0], cancel)
                     .ConfigureAwait(false);
                 if (!opened.Ok)
                     return opened;
@@ -68,17 +68,17 @@ internal static class GoToCommand
 
             if (place.Length != 1)
                 return Result.Failure(
-                    "go-to takes x y z, a domain, a domain followed by x y z, an entity id or the name of a place."
+                    "go-to takes x y z, a realm, a realm followed by x y z, an entity id or the name of a place."
                 );
 
             string asked = place[0];
             bool isNumber = int.TryParse(asked, CultureInfo.InvariantCulture, out int id);
 
-            // A number is the id of an entity first, so a domain with that id does not take its place.
+            // A number is the id of an entity first, so a realm with that id does not take its place.
             ImmutableArray<DomainQuery.Spawned> spawned = DomainQuery.ReadWorld(world);
             DomainQuery.Spawned? found = isNumber ? spawned.FirstOrDefault(item => item.Id == id) : null;
-            if (found is null && CommandLookups.FindAsset<Domain>(assets, asked) is { Ok: true } domain)
-                return await OpenDomainAsync(world, progress, domain.Value, asked, cancel).ConfigureAwait(false);
+            if (found is null && CommandLookups.FindAsset<Realm>(assets, asked) is { Ok: true } realm)
+                return await OpenRealmAsync(world, progress, realm.Value, asked, cancel).ConfigureAwait(false);
 
             // Else an entity by the name of its part.
             found ??= spawned.FirstOrDefault(item =>
@@ -86,7 +86,7 @@ internal static class GoToCommand
                 && name.Equals(asked, StringComparison.OrdinalIgnoreCase)
             );
             if (found is null)
-                return Result.Failure($"The player was not moved: there is no domain, entity or place named {asked}.");
+                return Result.Failure($"The player was not moved: there is no realm, entity or place named {asked}.");
 
             await threads.Enter(EngineThread.Game);
             Transform at = found.Components.OfType<Transform>().FirstOrDefault();
@@ -95,15 +95,15 @@ internal static class GoToCommand
         }
     }
 
-    private static async Task<Result<JsonObject?>> OpenDomainAsync(
+    private static async Task<Result<JsonObject?>> OpenRealmAsync(
         World world,
         IProgress<LoadProgress> progress,
-        AssetHandle<Domain> domain,
+        AssetHandle<Realm> realm,
         string name,
         CancellationToken cancel
     )
     {
-        Result<LoadedDomain> opened = await world.OpenAsync(domain, progress, cancel).ConfigureAwait(false);
+        Result opened = await world.OpenAsync(realm, progress, cancel).ConfigureAwait(false);
 
         return opened.Ok ? Command.Done : Result.Failure($"{name} did not open: {opened.Error}");
     }

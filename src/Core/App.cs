@@ -546,6 +546,8 @@ public sealed class App : Disposable
             .Provides(static services => new JsonAssetFile<Material>(services.Get<JsonFormat>(), ".mat"))
             .Asset<Model>()
             .Asset<Prefab>()
+            .Asset<Realm>()
+            .Provides(static services => new JsonAssetFile<Realm>(services.Get<JsonFormat>(), ".realm"))
             .Asset<RenderTexture>()
             .Provides(static services => new JsonAssetFile<RenderTexture>(services.Get<JsonFormat>(), ".rtex"))
             .Asset<Script>()
@@ -619,7 +621,7 @@ public sealed class App : Disposable
             EngineThread.Render,
             () => PumpRenderThread(steps, graph, screenshots, threads, frames, metrics)
         );
-        world.Start(worldBytes, Project?.EntryPoint ?? AssetHandle<Domain>.None, _terminal.Progress, Lifetime);
+        world.Start(worldBytes, Project?.EntryPoint ?? AssetHandle<Realm>.None, _terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
             () => PumpGameThread(gems, threads, world, events, frames, metrics)

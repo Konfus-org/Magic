@@ -1,11 +1,10 @@
 using System.Text.Json.Serialization;
-using Magic.WorldStreaming.Resources.Components;
 
 namespace Magic.WorldStreaming;
 
 /// <summary>
-/// The gem's own types that the settings store and the files hold as JSON, with the code that .NET generates for them.
+/// The gem's own types that the settings store holds as JSON, with the code that .NET generates for them.
 /// </summary>
-[JsonSourceGenerationOptions(IncludeFields = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
-[JsonSerializable(typeof(Chunk))]
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(StreamingSettings))]
 internal sealed partial class JsonTypes : JsonSerializerContext;

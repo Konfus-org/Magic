@@ -8,7 +8,7 @@ using Magic.Worlds;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>open</c>: runs a project, or opens a domain of the running project.
+/// <c>open</c>: runs a project, or opens a realm of the running project.
 /// </summary>
 internal static class OpenCommand
 {
@@ -16,12 +16,12 @@ internal static class OpenCommand
     {
         Parameter<string> project = new(
             "project",
-            "The .magic file to run; or the path, the id or the name of a domain of the running project"
+            "The .magic file to run; or the path, the id or the name of a realm of the running project"
         );
 
         return new Command(
             "open",
-            "Opens the project at the given path and runs it, ending the run of any other; or opens a domain of the running project in place of the world",
+            "Opens the project at the given path and runs it, ending the run of any other; or opens a realm of the running project in place of the open one",
             (arguments, cancel) => OpenAsync(app, files, coreJson, arguments.Get(project), cancel)
         )
         {
@@ -29,7 +29,7 @@ internal static class OpenCommand
         };
     }
 
-    // The task ends when a domain is open, which wait loaded waits for. A project that does not read is an error, and
+    // The task ends when a realm is open, which wait loaded waits for. A project that does not read is an error, and
     // whatever runs goes on.
     private static async Task<Result<JsonObject?>> OpenAsync(
         App app,
@@ -39,21 +39,21 @@ internal static class OpenCommand
         CancellationToken cancel
     )
     {
-        // Only a run has a world and its domains.
+        // Only a run has a world and its realms.
         if (app.Services.Find<World>() is { } world)
         {
-            Result<AssetHandle<Domain>> domain = CommandLookups.FindAsset<Domain>(app.Services.Get<Assets>(), path);
-            if (domain.Ok)
+            Result<AssetHandle<Realm>> realm = CommandLookups.FindAsset<Realm>(app.Services.Get<Assets>(), path);
+            if (realm.Ok)
             {
-                Result<LoadedDomain> opened = await world
-                    .OpenAsync(domain.Value, app.Services.Get<ITerminal>().Progress, cancel)
+                Result opened = await world
+                    .OpenAsync(realm.Value, app.Services.Get<ITerminal>().Progress, cancel)
                     .ConfigureAwait(false);
 
                 return opened.Ok ? Command.Done : Result.Failure($"{path} did not open: {opened.Error}");
             }
 
-            if (path.EndsWith(".domain", StringComparison.OrdinalIgnoreCase))
-                return Result.Failure($"{path} did not open: {domain.Error}");
+            if (path.EndsWith(".realm", StringComparison.OrdinalIgnoreCase))
+                return Result.Failure($"{path} did not open: {realm.Error}");
         }
 
         Result<Project> read = Project.Read(files, coreJson, path);

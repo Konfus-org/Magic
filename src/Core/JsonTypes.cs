@@ -60,6 +60,7 @@ namespace Magic;
 [JsonSerializable(typeof(Audio))]
 [JsonSerializable(typeof(Curve))]
 [JsonSerializable(typeof(Domain))]
+[JsonSerializable(typeof(Realm))]
 [JsonSerializable(typeof(Font))]
 [JsonSerializable(typeof(Icon))]
 [JsonSerializable(typeof(Material))]

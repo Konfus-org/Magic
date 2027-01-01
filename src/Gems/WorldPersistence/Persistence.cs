@@ -50,7 +50,9 @@ internal sealed class Persistence(SaveSerializer serializer, ComponentTypes type
             .. ListEntities(ecs).Where(entity => !placed.Contains(entity)).Select(entity => Copy(ecs, entity)),
         ];
 
-        return serializer.Write(new SaveData(domains.ToImmutable(), made, world.IsPaused, world.TimeScale));
+        AssetHandle<Realm> realm = world.Realm?.Asset ?? AssetHandle<Realm>.None;
+
+        return serializer.Write(new SaveData(realm, domains.ToImmutable(), made, world.IsPaused, world.TimeScale));
     }
 
     public async Task<Result> RestoreAsync(
@@ -69,8 +71,15 @@ internal sealed class Persistence(SaveSerializer serializer, ComponentTypes type
         await threads.Enter(EngineThread.Game);
         world.UnloadAll();
         ecs.DestroyMany([.. ListEntities(ecs)]);
+        if (saved.Realm != AssetHandle<Realm>.None)
+        {
+            Result opened = await world.OpenAsync(saved.Realm, progress, cancel).ConfigureAwait(false);
+            if (!opened.Ok)
+                log.Error($"The save goes without its realm, which did not open: {opened.Error}");
+        }
 
-        // All the loads run at the same time, so the domains arrive in one frame or two.
+        // All the loads run at the same time, so the domains arrive in one frame or two. A domain that the realm
+        // loaded is the one that the world gives here.
         Task<Result<LoadedDomain>>[] loads =
         [
             .. saved.Domains.Select(domain => world.LoadAsync(domain.Asset, domain.Position, progress, cancel)),

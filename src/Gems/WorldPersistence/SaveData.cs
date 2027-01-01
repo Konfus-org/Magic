@@ -5,8 +5,9 @@ using Magic.Media;
 
 namespace Magic.WorldPersistence;
 
-// A game save: each loaded domain with how its entities differ from its file, the entities of no domain, and the time.
+// A game save: the open realm, each loaded domain with how its entities differ from its file, the entities of no domain, and the time.
 internal sealed record SaveData(
+    AssetHandle<Realm> Realm,
     ImmutableArray<SavedDomain> Domains,
     ImmutableArray<EntityComponentCollection> Made,
     bool IsPaused,

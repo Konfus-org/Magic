@@ -19,10 +19,9 @@ public readonly record struct Project
     public required ImmutableArray<string> Gems { get; init; }
 
     /// <summary>
-    /// The domain that the run loads first; none loads the default one. Its scripts and gems load what else the game
-    /// needs.
+    /// The realm that the run opens first; none opens the default one.
     /// </summary>
-    public AssetHandle<Domain> EntryPoint { get; init; }
+    public AssetHandle<Realm> EntryPoint { get; init; }
 
     /// <summary>
     /// The <c>.magic</c> file that the project was read from.
