@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Ecs;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 
 namespace Magic.ImGuiDebugUI;
 

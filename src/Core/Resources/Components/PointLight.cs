@@ -1,6 +1,7 @@
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// Light from a small sphere at the position of its entity, that shines in all directions.

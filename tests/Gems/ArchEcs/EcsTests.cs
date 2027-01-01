@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Ecs.Components;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Xunit;
 

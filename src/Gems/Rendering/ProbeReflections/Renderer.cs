@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.DeferredRendering;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
@@ -12,6 +11,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Threading;
 
 namespace Magic.ProbeReflections;

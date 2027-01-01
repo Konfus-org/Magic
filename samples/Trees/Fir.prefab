@@ -2,9 +2,9 @@
     "entities": [
         {
             "name": "Fir",
-            "components": {
-                "Transform": {},
-                "Renderer": {
+            "components": [
+                {"id": 7018, "values": {}},
+                {"id": 7011, "values": {
                     "model": {
                         "id": 300002
                     },
@@ -16,8 +16,8 @@
                             "id": 300013
                         }
                     ]
-                }
-            }
+                }}
+            ]
         }
     ]
 }

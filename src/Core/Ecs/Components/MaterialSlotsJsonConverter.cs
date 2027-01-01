@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Magic.Media;
+using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 

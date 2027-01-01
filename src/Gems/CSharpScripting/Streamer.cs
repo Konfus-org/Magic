@@ -9,6 +9,7 @@ using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Files;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Scripting;
 using Magic.Threading;
 using Magic.Utils;

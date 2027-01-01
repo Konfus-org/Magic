@@ -1,4 +1,6 @@
-namespace Magic.Ecs.Components;
+using Magic.Ecs;
+
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// The effects that change the picture, in the order that they run.

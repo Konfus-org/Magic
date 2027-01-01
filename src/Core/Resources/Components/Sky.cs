@@ -1,6 +1,7 @@
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// What the sky looks like: the material that draws it, whose shader is a sky, not a surface, lit by the sun.

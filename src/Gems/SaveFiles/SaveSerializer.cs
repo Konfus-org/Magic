@@ -20,7 +20,7 @@ internal sealed class SaveSerializer(JsonFormat json, Log log) : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
     // not fit.
-    private const int Version = 1;
+    private const int Version = 2;
 
     private static readonly byte[] _magic = "MSAV"u8.ToArray();
 

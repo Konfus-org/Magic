@@ -7,9 +7,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;

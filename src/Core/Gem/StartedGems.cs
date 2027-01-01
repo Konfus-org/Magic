@@ -8,6 +8,7 @@ using Magic.Files;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Projects;
 using Magic.Scripting;
 using Magic.Setting;
@@ -79,14 +80,15 @@ internal sealed class StartedGems : IDisposable
             assets.AddDirectory(IFileSystem.GetParent(opened.Path), opened.Name);
 
         // A gem's asset directory, asset types and components register now, before any part of a gem is made, so a
-        // constructor finds them. Core's own are there from the start.
+        // constructor finds them. Core's own directory and asset types are there from the start.
+        core.Components = RegisterComponents(core, assets, componentTypes);
         foreach (LoadedGem gem in gems)
         {
             if (gem.Resources is { } resources)
                 assets.AddDirectory(resources, gem.Name);
 
             registry.EndWithRun(assets.RegisterTypes(gem.Name, gem.Registration.AssetTypes));
-            gem.Components = componentTypes.Register(gem.Name, gem.Registration.ComponentTypes);
+            gem.Components = RegisterComponents(gem, assets, componentTypes);
         }
 
         // A constructor may load an asset of a type that a part made after it reads. Core's renderer is made after
@@ -134,6 +136,27 @@ internal sealed class StartedGems : IDisposable
     internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; }
 
     public void Dispose() => _registry.Dispose();
+
+    // Registers the components of the gem, each with the id of its asset: the file with the name of its struct. A
+    // component with no such file is an error, and it is in no file.
+    private Subscription RegisterComponents(LoadedGem gem, Assets assets, ComponentTypes componentTypes) =>
+        componentTypes.Register(
+            gem.Registration.ComponentTypes.Select(type =>
+            {
+                string file = $"{type.Name}.cs";
+                ImmutableArray<IndexedFile> found = assets.FindFiles<Component>(file);
+                if (found.Length == 1)
+                    return (type, (ulong?)found[0].Id);
+
+                string why =
+                    found.Length == 0
+                        ? $"no asset directory has a {file} with a .meta of the type {nameof(Component)}"
+                        : $"more than one asset is a {file}: {string.Join(" and ", found.Select(one => one.Path))}";
+                _log.Error($"No file can name the component {type.Name} of {gem.Name}: {why}.");
+
+                return (type, null);
+            })
+        );
 
     // Makes each part of the gem that no other part asked for yet, and sets up what the gem runs each frame.
     [SuppressMessage(

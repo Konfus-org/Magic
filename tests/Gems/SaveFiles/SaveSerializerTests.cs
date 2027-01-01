@@ -3,8 +3,8 @@ using System.Linq;
 using System.Numerics;
 using System.Text;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
@@ -21,7 +21,7 @@ namespace Magic.SaveFiles.Tests;
 public sealed class SaveSerializerTests
 {
     // A component that fits, in the JSON of an entity.
-    private const string Tagged = """ "Tags": { "type": "Tags", "values": [] } """;
+    private const string Tagged = """ "Tags": { "id": 7017, "values": [] } """;
 
     [Fact]
     public void ReadGivesTheDomainsThatWereWritten()
@@ -73,7 +73,7 @@ public sealed class SaveSerializerTests
 
         byte[] bytes = Write(serializer, Create([]));
 
-        Assert.Equal("MSAV\u0001\0\0\0"u8, bytes.AsSpan(0, 8));
+        Assert.Equal("MSAV\u0002\0\0\0"u8, bytes.AsSpan(0, 8));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Contains("format version 2", read.Error, StringComparison.Ordinal);
+        Assert.Contains("format version 3", read.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class SaveSerializerTests
     {
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
-        byte[] bytes = CreateBytes(made: """{ "PointLight": { "type": "PointLight", "values": { "range": 3 } } }""");
+        byte[] bytes = CreateBytes(made: """{ "PointLight": { "id": 7007, "values": { "range": 3 } } }""");
 
         Result<SaveData> read = serializer.Read(bytes);
 
@@ -149,7 +149,7 @@ public sealed class SaveSerializerTests
         using TestRun run = new(Registration.Register);
         ISaveSerializer serializer = run.Get<ISaveSerializer>();
         byte[] bytes = CreateBytes(
-            made: $$"""{ {{CreateMisfit(type, values)}} }, { "PointLight": { "type": "PointLight", "values": { "range": 7 } } }"""
+            made: $$"""{ {{CreateMisfit(type, values)}} }, { "PointLight": { "id": 7007, "values": { "range": 7 } } }"""
         );
 
         Result<SaveData> read = serializer.Read(bytes);
@@ -202,13 +202,13 @@ public sealed class SaveSerializerTests
     }
 
     private static string CreateMisfit(string type, string values) =>
-        $$""" "{{type}}": { "type": "{{type}}", "values": {{values}} } """;
+        $$""" "{{type}}": { "id": {{(type == nameof(PointLight) ? 7007 : 1)}}, "values": {{values}} } """;
 
-    // A save of format version 1 with the JSON of its entities: those with no owner, and the changed and the added by
+    // A save of format version 2 with the JSON of its entities: those with no owner, and the changed and the added by
     // their keys.
     private static byte[] CreateBytes(string made = "", string changed = "", string added = "") =>
         [
-            .. "MSAV\u0001\0\0\0"u8,
+            .. "MSAV\u0002\0\0\0"u8,
             .. Encoding.UTF8.GetBytes(
                 $$"""
                 {

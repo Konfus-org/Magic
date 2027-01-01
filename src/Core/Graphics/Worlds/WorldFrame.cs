@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Worlds;
 
 namespace Magic.Graphics.Worlds;
@@ -52,7 +52,7 @@ public sealed class WorldFrame
         CollectionsMarshal.AsSpan(_postProcessings);
 
     /// <summary>
-    /// Each <see cref="Ecs.Components.Ambiance"/> that has a <see cref="Volume"/>, with the volume and the transform of
+    /// Each <see cref="Resources.Components.Ambiance"/> that has a <see cref="Volume"/>, with the volume and the transform of
     /// its entity when it has one.
     /// </summary>
     public ReadOnlySpan<(Ambiance Ambiance, Volume Volume, Transform? Transform)> Ambiances =>
@@ -61,7 +61,7 @@ public sealed class WorldFrame
     public Sky? Sky { get; private set; }
 
     /// <summary>
-    /// The world's ambiance: the last <see cref="Ecs.Components.Ambiance"/> with no <see cref="Volume"/>, or one with
+    /// The world's ambiance: the last <see cref="Resources.Components.Ambiance"/> with no <see cref="Volume"/>, or one with
     /// the defaults, which gives no light and no floor, when the world has none.
     /// </summary>
     public Ambiance Ambiance { get; private set; } = new();

@@ -5,8 +5,8 @@
             "tags": [
                 "spawn"
             ],
-            "components": {
-                "Transform": {
+            "components": [
+                { "id": 7018, "values": {
                     "position": {
                         "x": -6761.601,
                         "y": 1410.349,
@@ -18,45 +18,45 @@
                         "z": -0.04776,
                         "w": 0.79091
                     }
-                }
-            }
+                } }
+            ]
         },
         {
             "name": "Sky",
-            "components": {
-                "Sky": {
+            "components": [
+                { "id": 7013, "values": {
                     "material": {
                         "id": 4569236087865836549
                     }
-                }
-            }
+                } }
+            ]
         },
         {
             "name": "Ambiance",
             "tags": [
                 "ambiance"
             ],
-            "components": {
-                "Ambiance": {
+            "components": [
+                { "id": 7001, "values": {
                     "share": 0.0095
-                }
-            }
+                } }
+            ]
         },
         {
             "name": "Sun",
             "tags": [
                 "sun"
             ],
-            "components": {
-                "Transform": {
+            "components": [
+                { "id": 7018, "values": {
                     "rotation": {
                         "x": 0,
                         "y": -0.13053,
                         "z": 0,
                         "w": 0.99144
                     }
-                },
-                "DirectionalLight": {
+                } },
+                { "id": 7004, "values": {
                     "mode": "sun",
                     "color": {
                         "r": 1,
@@ -64,9 +64,9 @@
                         "b": 0.9
                     },
                     "intensity": 120000
-                },
-                "ScriptContainer": [ { "id": 100421, "hour": 16, "hoursPerMinute": 1 } ]
-            }
+                } },
+                { "id": 7012, "values": [ { "id": 100421, "hour": 16, "hoursPerMinute": 1 } ] }
+            ]
         }
     ]
 }

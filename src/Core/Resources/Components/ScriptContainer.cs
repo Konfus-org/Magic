@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
+using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Utils;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// The scripts of an entity, in any language, by their <see cref="Script"/> assets, inline so the component stays

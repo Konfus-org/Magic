@@ -12,6 +12,7 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;

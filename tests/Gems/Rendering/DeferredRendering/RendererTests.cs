@@ -1,11 +1,11 @@
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Xunit;
 

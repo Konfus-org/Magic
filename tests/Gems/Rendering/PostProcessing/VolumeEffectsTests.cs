@@ -7,6 +7,7 @@ using Magic.Graphics.Api;
 using Magic.Graphics.Views;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;

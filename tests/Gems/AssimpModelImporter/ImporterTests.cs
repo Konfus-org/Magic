@@ -1,9 +1,9 @@
 using System.Linq;
 using System.Numerics;
 using System.Text;
-using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Resources.Components;
 using Magic.Utils;
 using Xunit;
 

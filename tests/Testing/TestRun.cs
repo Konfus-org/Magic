@@ -34,6 +34,9 @@ public sealed class TestRun : Disposable
     /// </summary>
     public const string ProjectFolder = "Tests";
 
+    // The id of the first component of a gem of the test: above each id that a test gives an asset.
+    private const ulong FirstComponentId = 9_000_000_000;
+
     // More frames than work on another thread needs to end on any machine, and few enough that a fault shows soon.
     private const int FrameLimit = 10_000;
 
@@ -119,7 +122,9 @@ public sealed class TestRun : Disposable
         Track(_app.Services.Get<Debugging.Log>().Register(Logged));
 
         // A new project ends the run that was. The next run starts here, as the app starts it.
-        _gems = _app.Start([.. _context.Gems.Select(static create => create())]);
+        ImmutableArray<LoadedGem> loaded = [.. _context.Gems.Select(static create => create())];
+        WriteComponents(loaded);
+        _gems = _app.Start(loaded);
         Track(_gems);
         _hooks = new FrameHooks(_gems.Started, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
         _renderSteps = Get<RenderSteps>();
@@ -379,6 +384,17 @@ public sealed class TestRun : Disposable
         foreach (EngineThread thread in Enum.GetValues<EngineThread>())
         {
             threads.Pump(thread);
+        }
+    }
+
+    // A component is an asset, so each component of a gem of the test gets its file in the project, with an id that
+    // no asset of a test has.
+    private void WriteComponents(ImmutableArray<LoadedGem> gems)
+    {
+        ulong id = FirstComponentId;
+        foreach (ComponentType type in gems.SelectMany(static gem => gem.Registration.ComponentTypes))
+        {
+            Write(ProjectFolder, new TestAsset($"Components/{type.Name}.cs", id++, nameof(Component), string.Empty));
         }
     }
 

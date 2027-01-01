@@ -1,6 +1,6 @@
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Worlds;
 
 namespace Magic.Scripting;

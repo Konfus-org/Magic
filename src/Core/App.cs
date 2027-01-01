@@ -546,8 +546,7 @@ public sealed class App : Disposable
             .Provides(static services => new FrameHandoff(services.Get<Threads>()))
             // The types and values that a file can name, then the JSON format that reads them.
             .Provides(static _ => new HandleRecords())
-            // Core's own components and asset types are in this description, so their tables take them from it.
-            .Provides(_ => new ComponentTypes(gem.ComponentTypes))
+            .Provides(static _ => new ComponentTypes())
             .Provides(static _ => new ScriptTypes())
             .Provides(static _ => new TagNames())
             .Provides(static services => new MaterialSets(services.Get<TimeProvider>()))
@@ -632,6 +631,7 @@ public sealed class App : Disposable
             .Component(JsonTypes.Default.Transform)
             .Component(JsonTypes.Default.Volume)
             .Asset<Audio>()
+            .Asset<Component>()
             .Asset<Curve>()
             .Provides(static services => new JsonAssetFile<Curve>(services.Get<JsonFormat>(), ".curve"))
             .Asset<Domain>()

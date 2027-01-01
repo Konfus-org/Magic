@@ -1,12 +1,12 @@
 using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering.Culling;
-using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Xunit;
 

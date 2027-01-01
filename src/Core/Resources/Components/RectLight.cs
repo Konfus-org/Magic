@@ -1,6 +1,7 @@
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// Light from a rectangle, like a window or a panel, that faces along the +Z of its entity.

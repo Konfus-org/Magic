@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Numerics;
 using System.Threading.Channels;
 using Magic.Ecs;
-using Magic.Ecs.Components;
-using RendererComponent = Magic.Ecs.Components.Renderer;
+using Magic.Resources.Components;
+using RendererComponent = Magic.Resources.Components.Renderer;
 
 namespace Magic.Graphics.Worlds;
 

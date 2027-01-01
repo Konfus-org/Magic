@@ -22,8 +22,7 @@ internal sealed class PrefabFile
 /// One entity of a file: its name in messages, its tags, its components, and the entities under it.
 /// </summary>
 /// <remarks>
-/// Each component is its type's name and that type's JSON. When the entity names a prefab, the prefab's parts go under
-/// it too.
+/// When the entity names a prefab, the prefab's parts go under it too.
 /// </remarks>
 [SuppressMessage(
     "Performance",
@@ -38,8 +37,22 @@ internal sealed class PrefabFileEntity
 
     public ImmutableArray<string> Tags { get; set; } = [];
 
-    public IReadOnlyDictionary<string, JsonElement> Components { get; set; } =
-        new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+    public ImmutableArray<PrefabFileComponent> Components { get; set; } = [];
 
     public ImmutableArray<PrefabFileEntity> Children { get; set; } = [];
+}
+
+/// <summary>
+/// One component of an entity of a file: the id of its type's asset, and that type's JSON.
+/// </summary>
+[SuppressMessage(
+    "Performance",
+    "CA1812:Avoid uninstantiated internal classes",
+    Justification = "The serializer makes it as it reads a file."
+)]
+internal sealed class PrefabFileComponent
+{
+    public required ulong Id { get; set; }
+
+    public required JsonElement Values { get; set; }
 }

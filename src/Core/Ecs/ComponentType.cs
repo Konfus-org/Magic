@@ -13,7 +13,7 @@ public abstract class ComponentType
     private protected ComponentType(Type type) => Type = type;
 
     /// <summary>
-    /// The name that files give the component: the name of its struct.
+    /// The name of its struct, which a person reads and types. A file names the component by the id of its asset.
     /// </summary>
     public string Name => Type.Name;
 

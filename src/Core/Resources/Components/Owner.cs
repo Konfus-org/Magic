@@ -1,6 +1,7 @@
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// The domain whose files made an entity: the domain, the prefab, and how many entities that prefab made before it.

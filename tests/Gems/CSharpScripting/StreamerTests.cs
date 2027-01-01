@@ -7,6 +7,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Scripting;
 using Magic.Testing;
 using Magic.Utils;

@@ -12,6 +12,7 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Utils;
 
 namespace Magic.PostProcessing;
@@ -26,7 +27,7 @@ namespace Magic.PostProcessing;
 /// components that have a <see cref="Volume"/> at each surface of the view into the images that the shading reads.
 /// </para>
 /// <para>
-/// An effect is a material of a <see cref="Ecs.Components.PostProcessing"/>. One whose shader implements
+/// An effect is a material of a <see cref="Resources.Components.PostProcessing"/>. One whose shader implements
 /// <c>IPointEffect</c> is a point effect. Each other one holds at the camera: a pixel effect, whose shader implements
 /// <c>IPixelEffect</c>, or a camera effect. The volumes apply in order of priority, the lowest first, and in the
 /// order of the world where two have the same: each moves the params towards its own by its weight at the camera, as
@@ -118,7 +119,9 @@ internal sealed class VolumeEffects
         _pointRows.Clear();
         int order = 0;
         foreach (
-            (Ecs.Components.PostProcessing effects, Volume? shape, Transform? transform) in world.Frame.PostProcessings
+            (Resources.Components.PostProcessing effects, Volume? shape, Transform? transform) in world
+                .Frame
+                .PostProcessings
         )
         {
             if (PostVolume.Create(shape, transform) is not { } volume)
@@ -436,7 +439,7 @@ internal sealed class VolumeEffects
         return pointRow[Unsafe.SizeOf<GpuVolume>()..];
     }
 
-    // One effect material of one volume, or one Ecs.Components.Ambiance: its shader, or
+    // One effect material of one volume, or one Resources.Components.Ambiance: its shader, or
     // ViewPointEffects.AmbianceRows for an ambiance, its name for the log, its place in the world's order, its volume,
     // the material, whether it is a pixel effect, and the values of an ambiance.
     internal readonly record struct Row(

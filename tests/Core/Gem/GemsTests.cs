@@ -211,7 +211,7 @@ public sealed partial class GemsTests
     }
 
     [Fact]
-    public void AComponentOfAGemIsFoundByItsNameWhileTheRunLives()
+    public void AComponentOfAGemIsFoundWhileTheRunLives()
     {
         using App app = CreateApp();
         LoadedGem gem = TestRun.CreateGem("Marking", gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
@@ -219,7 +219,7 @@ public sealed partial class GemsTests
 
         using StartedGems gems = app.Start([gem]);
 
-        Assert.True(services.Get<ComponentTypes>().Find(nameof(GemsTestsMark)).Ok);
+        Assert.True(services.Get<ComponentTypes>().Find(typeof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed partial class GemsTests
 
         gems.Dispose();
 
-        Assert.False(types.Find(nameof(GemsTestsMark)).Ok);
+        Assert.False(types.Find(typeof(GemsTestsMark)).Ok);
     }
 
     [Fact]
@@ -412,13 +412,13 @@ public sealed partial class GemsTests
     }
 
     [Theory]
-    [InlineData(nameof(GemsTestsMark), true)]
-    [InlineData(nameof(GemsTestsFlag), false)]
-    public void ARunKnowsOnlyTheComponentsThatItsGemsDeclare(string name, bool isKnown)
+    [InlineData(typeof(GemsTestsMark), true)]
+    [InlineData(typeof(GemsTestsFlag), false)]
+    public void ARunKnowsOnlyTheComponentsThatItsGemsDeclare(Type type, bool isKnown)
     {
         using TestRun run = new(static gem => gem.Component(GemsTestsJson.Default.GemsTestsMark));
 
-        Result<ComponentType> found = run.Get<ComponentTypes>().Find(name);
+        Result<ComponentType> found = run.Get<ComponentTypes>().Find(type);
 
         Assert.Equal(isKnown, found.Ok);
     }

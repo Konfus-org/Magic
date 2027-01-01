@@ -1,5 +1,5 @@
 using System.Drawing;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 using Xunit;
 
 namespace Magic.Tests.Ecs.Components;

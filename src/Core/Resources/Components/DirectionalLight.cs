@@ -1,6 +1,7 @@
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// What a <see cref="DirectionalLight"/> is to the world's sky.

@@ -1,7 +1,8 @@
 using System.Drawing;
+using Magic.Ecs;
 using Magic.Media;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// A section of the window a camera draws into: all of it, a half, or a quarter.

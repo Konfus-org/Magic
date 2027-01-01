@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;
@@ -22,7 +23,9 @@ public sealed class ImporterTests
         Result<Prefab> prefab = Load(
             run,
             """
-            { "entities": [ { "components": { "Transform": { "position": { "x": 3 } }, "Camera": {} } } ] }
+            { "entities": [ { "components": [
+                { "id": 7018, "values": { "position": { "x": 3 } } }, { "id": 7002, "values": {} }
+            ] } ] }
             """
         );
 
@@ -61,7 +64,10 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(run, """{ "entities": [ { "components": { "Unknown": {}, "Camera": {} } } ] }""");
+        Result<Prefab> prefab = Load(
+            run,
+            """{ "entities": [ { "components": [ { "id": 1, "values": {} }, { "id": 7002, "values": {} } ] } ] }"""
+        );
 
         Assert.Equal([new Camera()], Assert.Single(prefab.Value?.Parts ?? []).Components);
     }
@@ -71,11 +77,11 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Load(run, """{ "entities": [ { "name": "Lamp", "components": { "Unknown": {} } } ] }""");
+        Load(run, """{ "entities": [ { "name": "Lamp", "components": [ { "id": 1, "values": {} } ] } ] }""");
 
         Assert.Single(
             run.Logged.Messages,
-            line => line.Contains("Lamp goes without component Unknown", StringComparison.Ordinal)
+            line => line.Contains("Lamp goes without component 1:", StringComparison.Ordinal)
         );
     }
 
@@ -84,7 +90,10 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Load(run, """{ "entities": [ { "name": "Lamp", "components": { "Transform": { "size": 1 } } } ] }""");
+        Load(
+            run,
+            """{ "entities": [ { "name": "Lamp", "components": [ { "id": 7018, "values": { "size": 1 } } ] } ] }"""
+        );
 
         Assert.Single(
             run.Logged.Messages,

@@ -8,6 +8,7 @@ using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Utils;
 
 namespace Magic.Worlds;

@@ -1,8 +1,9 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Magic.Ecs;
 using Magic.Utils;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// Where a <see cref="Contact"/> is in its life; <see cref="None"/> is an empty slot.

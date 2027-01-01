@@ -1,13 +1,14 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
+using TerrainComponent = Magic.Terrain.Resources.Components.Terrain;
 
 namespace Magic.Terrain.Tests;
 
@@ -110,7 +111,7 @@ public sealed class SectionLoaderTests
         Read(
             run,
             [
-                new Terrain { Source = new AssetHandle<Model>(HillId), Chunks = 1 },
+                new TerrainComponent { Source = new AssetHandle<Model>(HillId), Chunks = 1 },
                 new Owner { Domain = new AssetHandle<Domain>(Scene.YardId), Prefab = new AssetHandle<Prefab>(99) },
             ]
         );
@@ -124,7 +125,7 @@ public sealed class SectionLoaderTests
         using TestRun run = CreateRun(2, 0, 3);
         AssetHandle<Model> plain = run.WriteAsset<Model>("Plain.glb", 4, string.Empty);
 
-        Read(run, [new Terrain { Source = plain, Chunks = 1 }, CreateOwner()]);
+        Read(run, [new TerrainComponent { Source = plain, Chunks = 1 }, CreateOwner()]);
 
         Assert.Contains(run.Logged.Messages, line => line.Contains("has no tag terrain", StringComparison.Ordinal));
     }
@@ -184,7 +185,7 @@ public sealed class SectionLoaderTests
 
     // The components that the read of the yard gives for its terrain.
     private static ImmutableArray<IComponent> GetPlaced(int chunks) =>
-        [new Terrain { Source = new AssetHandle<Model>(HillId), Chunks = chunks }, CreateOwner()];
+        [new TerrainComponent { Source = new AssetHandle<Model>(HillId), Chunks = chunks }, CreateOwner()];
 
     private static Owner CreateOwner() =>
         new() { Domain = new AssetHandle<Domain>(Scene.YardId), Prefab = new AssetHandle<Prefab>(Scene.TreeId) };

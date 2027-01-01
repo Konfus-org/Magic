@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Xunit;
 
 namespace Magic.Tests.Ecs.Components;

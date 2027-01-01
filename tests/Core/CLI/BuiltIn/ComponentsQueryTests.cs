@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Text.Json.Nodes;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Xunit;
 

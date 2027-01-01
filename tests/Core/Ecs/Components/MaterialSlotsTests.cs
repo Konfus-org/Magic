@@ -3,6 +3,7 @@ using System.Text.Json;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Xunit;

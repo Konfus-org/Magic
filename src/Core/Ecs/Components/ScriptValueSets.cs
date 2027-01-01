@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
+using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 

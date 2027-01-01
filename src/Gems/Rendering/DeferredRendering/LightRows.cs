@@ -1,6 +1,6 @@
 using System.Numerics;
-using Magic.Ecs.Components;
 using Magic.Graphics.Worlds;
+using Magic.Resources.Components;
 
 namespace Magic.DeferredRendering;
 

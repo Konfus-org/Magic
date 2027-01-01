@@ -7,6 +7,7 @@ using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Resources.Components;
 
 namespace Magic.Graphics.Worlds;
 

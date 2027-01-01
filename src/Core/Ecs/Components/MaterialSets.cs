@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Utils;
 
 namespace Magic.Ecs.Components;

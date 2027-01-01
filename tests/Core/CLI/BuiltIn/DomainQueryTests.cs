@@ -1,5 +1,5 @@
 using System.Linq;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;

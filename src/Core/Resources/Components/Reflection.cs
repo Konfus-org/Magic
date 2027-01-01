@@ -1,6 +1,7 @@
 using System.Numerics;
+using Magic.Ecs;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// A reflection probe: the surfaces inside the probe's box reflect a cube of light that the renderer draws from the

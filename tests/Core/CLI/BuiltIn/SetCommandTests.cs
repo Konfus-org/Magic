@@ -1,11 +1,11 @@
 using System.Drawing;
 using System.Numerics;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Graphics.Output;
 using Magic.Graphics.Shaders;
 using Magic.Graphics.Views;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;

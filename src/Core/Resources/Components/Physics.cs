@@ -1,6 +1,7 @@
 using System.Numerics;
+using Magic.Ecs;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// How a <see cref="Physics"/> body moves.

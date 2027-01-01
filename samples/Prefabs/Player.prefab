@@ -3,11 +3,11 @@
         {
             "name": "Player",
             "tags": [ "player" ],
-            "components": {
-                "Transform": {},
-                "Camera": {},
-                "ScriptContainer": [ { "id": 100411 }, { "id": 100412, "spin": { "id": 100411 } } ]
-            }
+            "components": [
+                { "id": 7018, "values": {} },
+                { "id": 7002, "values": {} },
+                { "id": 7012, "values": [ { "id": 100411 }, { "id": 100412, "spin": { "id": 100411 } } ] }
+            ]
         }
     ]
 }

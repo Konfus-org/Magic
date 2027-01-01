@@ -1,11 +1,11 @@
 using System.Numerics;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
-using SkyComponent = Magic.Ecs.Components.Sky;
+using SkyComponent = Magic.Resources.Components.Sky;
 
 namespace Magic.Sky.Tests;
 

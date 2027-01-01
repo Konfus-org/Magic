@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Magic.Ecs;
+using Magic.Ecs.Components;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// The tags of an entity, inline so the component stays plain unmanaged data.

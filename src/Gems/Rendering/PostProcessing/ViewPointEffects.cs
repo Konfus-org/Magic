@@ -10,7 +10,7 @@ namespace Magic.PostProcessing;
 /// <remarks>
 /// <para>
 /// There is a row for each effect material of each volume in sight, with where the volume is and the params of the
-/// material, and a row for each Core <see cref="Ecs.Components.Ambiance"/> with a volume in sight.
+/// material, and a row for each Core <see cref="Resources.Components.Ambiance"/> with a volume in sight.
 /// </para>
 /// <para>
 /// It holds for the steps of its view in its frame. The rows of one effect shader are together, the lowest priority
@@ -21,7 +21,7 @@ namespace Magic.PostProcessing;
 public readonly record struct ViewPointEffects
 {
     /// <summary>
-    /// The key of the rows of Core's <see cref="Ecs.Components.Ambiance"/> components, in place of an effect shader.
+    /// The key of the rows of Core's <see cref="Resources.Components.Ambiance"/> components, in place of an effect shader.
     /// </summary>
     /// <remarks>
     /// No shader has it, as 0 is the id of no asset (<see cref="AssetHandle{T}.None"/>).

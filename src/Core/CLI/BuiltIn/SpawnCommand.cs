@@ -4,8 +4,8 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Utils;
 using Magic.Worlds;
 

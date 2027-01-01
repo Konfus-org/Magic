@@ -2,16 +2,16 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Magic.DeferredRendering;
-using Magic.Ecs.Components;
 using Magic.Graphics.Api;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using SkyComponent = Magic.Ecs.Components.Sky;
+using SkyComponent = Magic.Resources.Components.Sky;
 
 namespace Magic.Sky.Tests;
 

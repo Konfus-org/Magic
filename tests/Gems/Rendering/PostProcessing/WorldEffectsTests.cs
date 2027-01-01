@@ -5,11 +5,12 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using PostProcessingComponent = Magic.Ecs.Components.PostProcessing;
+using PostProcessingComponent = Magic.Resources.Components.PostProcessing;
 
 namespace Magic.PostProcessing.Tests;
 

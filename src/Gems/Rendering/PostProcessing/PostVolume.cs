@@ -1,5 +1,5 @@
 using System.Numerics;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 
 namespace Magic.PostProcessing;
 
@@ -7,7 +7,7 @@ namespace Magic.PostProcessing;
 /// Where the components of one entity hold.
 /// </summary>
 /// <remarks>
-/// It has the row of the entity's <see cref="Ecs.Components.Volume"/>, the sphere around it, its priority, and the
+/// It has the row of the entity's <see cref="Resources.Components.Volume"/>, the sphere around it, its priority, and the
 /// volume and the transform of the entity. An entity with no volume holds everywhere, with a sphere of no end.
 /// </remarks>
 internal readonly record struct PostVolume(
@@ -57,5 +57,5 @@ internal readonly record struct PostVolume(
     /// <summary>
     /// Gets how much of the components holds at <paramref name="point"/> of the world, from 0 to 1.
     /// </summary>
-    public float GetWeight(Vector3 point) => Ecs.Components.Volume.GetWeight(Shape, Transform, point);
+    public float GetWeight(Vector3 point) => Resources.Components.Volume.GetWeight(Shape, Transform, point);
 }

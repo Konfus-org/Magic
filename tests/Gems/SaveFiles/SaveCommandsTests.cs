@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Text;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
@@ -117,7 +117,7 @@ public sealed class SaveCommandsTests
         World world = cli.Run.Get<World>();
         world.Entities.Create([new Transform(), new Sound()]);
         cli.Enter("save First");
-        ReplaceInSave(cli, "\"type\":\"Sound\"", "\"type\":\"RemovedType\"");
+        ReplaceInSave(cli, "\"id\":7014,", "\"id\":1,");
         world.Entities.Destroy(cli.Run.GetEntities()[0]);
 
         cli.Enter("load First");

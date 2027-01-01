@@ -1,8 +1,8 @@
 using System.Linq;
 using System.Numerics;
-using Magic.Ecs.Components;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Xunit;
 
 namespace Magic.Tests.Graphics.Worlds;

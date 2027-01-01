@@ -2,11 +2,12 @@ using System.Collections.Immutable;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;
+using TerrainComponent = Magic.Terrain.Resources.Components.Terrain;
 
 namespace Magic.Terrain;
 
@@ -145,13 +146,13 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     }
 
     // The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
-    private static (Terrain Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
+    private static (TerrainComponent Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
     {
-        Terrain? terrain = null;
+        TerrainComponent? terrain = null;
         Owner? owner = null;
         foreach (IComponent component in components)
         {
-            if (component is Terrain held)
+            if (component is TerrainComponent held)
                 terrain = held;
             else if (component is Owner placed)
                 owner = placed;
@@ -165,7 +166,7 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     {
         HashSet<AssetHandle<Model>> models = [];
         List<(Entity Entity, Renderer Renderer)> changes = [];
-        foreach (EcsChunk<Terrain, Renderer> chunk in _world.Entities.Query<Terrain, Renderer>())
+        foreach (EcsChunk<TerrainComponent, Renderer> chunk in _world.Entities.Query<TerrainComponent, Renderer>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
@@ -195,5 +196,9 @@ internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
     }
 
     // A terrain in one chunk of a domain: which section it draws.
-    private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
+    private readonly record struct SectionKey(
+        AssetHandle<Domain> Domain,
+        AssetHandle<Prefab> Prefab,
+        TerrainComponent Terrain
+    );
 }

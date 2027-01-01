@@ -1,8 +1,8 @@
 using System.Numerics;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Input;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Scripting;
 using Magic.Worlds;
 

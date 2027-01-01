@@ -12,6 +12,7 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Utils;
 

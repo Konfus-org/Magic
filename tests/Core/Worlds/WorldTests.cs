@@ -8,6 +8,7 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;

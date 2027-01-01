@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Utils;
 using Magic.Worlds;

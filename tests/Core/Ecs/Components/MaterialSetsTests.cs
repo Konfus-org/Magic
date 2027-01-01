@@ -4,6 +4,7 @@ using System.Linq;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Testing;
 using Xunit;
 

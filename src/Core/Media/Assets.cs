@@ -560,6 +560,11 @@ public sealed class Assets : Disposable
     /// </summary>
     internal string? GetPath(ulong id) => Index.FindFile(id)?.Path;
 
+    // Each file with the name that its .meta gives the asset type T, in any asset directory.
+    internal ImmutableArray<IndexedFile> FindFiles<T>(string name)
+        where T : class, IAsset<T> =>
+        [.. Index.ById.Values.Where(file => file.Type == typeof(T).Name && Path.GetFileName(file.Path) == name)];
+
     /// <summary>
     /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under
     /// <paramref name="root"/>, and indexes them again.

@@ -1,10 +1,12 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Magic.Ecs;
+using Magic.Ecs.Components;
 using Magic.Media;
 using Magic.Utils;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// Draws a model at the <see cref="Transform"/> of its entity, each mesh with the material in the slot that the mesh

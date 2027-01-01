@@ -2,9 +2,9 @@
     "entities": [
         {
             "name": "Aspen",
-            "components": {
-                "Transform": {},
-                "Renderer": {
+            "components": [
+                {"id": 7018, "values": {}},
+                {"id": 7011, "values": {
                     "model": {
                         "id": 300004
                     },
@@ -16,8 +16,8 @@
                             "id": 300015
                         }
                     ]
-                }
-            }
+                }}
+            ]
         }
     ]
 }

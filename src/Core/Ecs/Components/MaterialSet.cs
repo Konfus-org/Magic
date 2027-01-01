@@ -1,4 +1,5 @@
 using Magic.Media;
+using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 

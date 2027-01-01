@@ -1,32 +1,35 @@
+using System.Linq;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Gem;
+using Magic.Resources.Components;
 using Magic.Utils;
 using Xunit;
 
 namespace Magic.Tests.Ecs;
 
 /// <summary>
-/// The component types that Core and the gems declare, found by name and by type.
+/// The component types that Core and the gems declare, found by id and by type.
 /// </summary>
 public sealed class ComponentTypesTests
 {
+    private const ulong TransformId = 7;
+
     [Fact]
-    public void FindByNameGivesAComponentOfCore()
+    public void FindByIdGivesAComponentOfCore()
     {
         ComponentTypes types = CreateTypes();
 
-        Result<ComponentType> found = types.Find(nameof(Transform));
+        Result<ComponentType> found = types.Find(TransformId);
 
         Assert.Equal(typeof(Transform), found.Value?.Type);
     }
 
     [Fact]
-    public void FindByNameFailsForANameThatNothingDeclares()
+    public void FindByIdFailsForAnIdThatNothingDeclares()
     {
         ComponentTypes types = CreateTypes();
 
-        Result<ComponentType> found = types.Find("NoSuchComponent");
+        Result<ComponentType> found = types.Find(TransformId + 1);
 
         Assert.False(found.Ok);
     }
@@ -56,20 +59,25 @@ public sealed class ComponentTypesTests
     {
         ComponentTypes types = CreateTypes();
         ComponentType type =
-            types.Find(nameof(Transform)).Value ?? throw new InvalidOperationException("Core declares the transform.");
+            types.Find(TransformId).Value ?? throw new InvalidOperationException("Core declares the transform.");
 
         Type visited = type.Visit(new TypeOf());
 
         Assert.Equal(typeof(Transform), visited);
     }
 
-    // The table with one component of Core, as a run gives Core's own to it.
-    private static ComponentTypes CreateTypes() =>
-        new(
+    // The table with one component of Core, with an id as a run gives it from the component's asset.
+    private static ComponentTypes CreateTypes()
+    {
+        ComponentTypes types = new();
+        _ = types.Register(
             GemRegistration
                 .Create(App.CoreName, static gem => gem.Component(JsonTypes.Default.Transform))
-                .ComponentTypes
+                .ComponentTypes.Select(static type => (type, (ulong?)TransformId))
         );
+
+        return types;
+    }
 
     private sealed class TypeOf : IComponentVisitor<Type>
     {

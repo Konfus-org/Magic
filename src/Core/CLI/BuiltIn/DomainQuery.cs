@@ -9,6 +9,7 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Projects;
+using Magic.Resources.Components;
 using Magic.Utils;
 using Magic.Worlds;
 

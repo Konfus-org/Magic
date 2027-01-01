@@ -11,6 +11,7 @@ using Magic.Graphics.Views;
 using Magic.Media;
 using Magic.Platform;
 using Magic.Projects;
+using Magic.Resources.Components;
 using Magic.Worlds;
 
 namespace Magic;

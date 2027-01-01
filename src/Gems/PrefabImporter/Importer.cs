@@ -1,12 +1,13 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
-using System.Text.Json;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Resources.Components;
 using Magic.Utils;
 
 namespace Magic.PrefabImporter;
@@ -15,7 +16,7 @@ namespace Magic.PrefabImporter;
 /// Reads <c>.prefab</c> files into <see cref="Prefab"/>s, with each entity as a part.
 /// </summary>
 /// <remarks>
-/// A part has its components, read as their types by name, its tags as a <see cref="Tags"/>, and the entities under
+/// A part has its components, read as their types by id, its tags as a <see cref="Tags"/>, and the entities under
 /// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
@@ -118,20 +119,23 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
         return string.Empty;
     }
 
+    private static string FindName(Result<ComponentType> type, PrefabFileComponent component) =>
+        type.Ok ? type.Value.Name : component.Id.ToString(CultureInfo.InvariantCulture);
+
     // The parts of the prefab that it places come first, before the parts under it. A component that no code declares,
     // or whose values do not fit it, logs an error, and the part goes without it.
     private Result<PrefabPart> ReadPart(PrefabFileEntity entity, AssetFile file, Dictionary<ulong, Prefab> placed)
     {
         string name = entity.Name.Length > 0 ? entity.Name : "an entity";
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
-        foreach ((string component, JsonElement values) in entity.Components)
+        foreach (PrefabFileComponent component in entity.Components)
         {
-            Result<ComponentType> type = types.Find(component);
-            Result<object> read = type.Ok ? json.Read(values, type.Value.Type) : Result.Failure(type.Error);
+            Result<ComponentType> type = types.Find(component.Id);
+            Result<object> read = type.Ok ? json.Read(component.Values, type.Value.Type) : Result.Failure(type.Error);
             if (read is { Ok: true, Value: IComponent made })
                 components.Add(made);
             else
-                log.Error($"{file.Path}'s {name} goes without component {component}: {read.Error}");
+                log.Error($"{file.Path}'s {name} goes without component {FindName(type, component)}: {read.Error}");
         }
 
         // Its tags, as one component; an empty name or one past the capacity is left out.

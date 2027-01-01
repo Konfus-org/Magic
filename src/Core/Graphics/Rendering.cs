@@ -6,7 +6,6 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Magic.Debugging;
 using Magic.Ecs;
-using Magic.Ecs.Components;
 using Magic.Events;
 using Magic.Gem;
 using Magic.Graphics.Api;
@@ -18,9 +17,10 @@ using Magic.Graphics.Steps;
 using Magic.Graphics.Views;
 using Magic.Graphics.Worlds;
 using Magic.Media;
+using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Worlds;
-using RendererComponent = Magic.Ecs.Components.Renderer;
+using RendererComponent = Magic.Resources.Components.Renderer;
 
 namespace Magic.Graphics;
 

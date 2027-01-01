@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using Magic.Ecs;
-using Magic.Ecs.Components;
+using Magic.Resources.Components;
 
 namespace Magic.Media;
 

@@ -1,3 +1,5 @@
+using Magic.Resources.Components;
+
 namespace Magic.Ecs.Components;
 
 /// <summary>

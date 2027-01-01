@@ -2,17 +2,17 @@
     "entities": [
         {
             "name": "Camera",
-            "components": {
-                "Transform": {},
-                "Camera": {}
-            }
+            "components": [
+                { "id": 7018, "values": {} },
+                { "id": 7002, "values": {} }
+            ]
         },
         {
             "name": "Darkness",
-            "components": {
-                "Transform": {},
-                "DirectionalLight": { "intensity": 0 }
-            }
+            "components": [
+                { "id": 7018, "values": {} },
+                { "id": 7004, "values": { "intensity": 0 } }
+            ]
         }
     ]
 }

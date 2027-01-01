@@ -37,7 +37,7 @@ internal sealed class SavedComponentsJsonConverter(JsonFormat json, Log log)
             reader.Read();
             Result<object> component = json.Read(JsonElement.ParseValue(ref reader), typeof(IComponent));
             if (component.Ok)
-                components[type] = (IComponent)component.Value;
+                components[component.Value.GetType().Name] = (IComponent)component.Value;
             else if (_logged.Add(type))
                 log.Error($"Each {type} that does not fit its type is left out of the save: {component.Error}");
         }

@@ -1,6 +1,7 @@
 using System.Numerics;
+using Magic.Ecs;
 
-namespace Magic.Ecs.Components;
+namespace Magic.Resources.Components;
 
 /// <summary>
 /// Where an entity is, which way it faces and how big it is, in metres.

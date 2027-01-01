@@ -51,8 +51,13 @@ A part that reads or writes JSON takes the `JsonFormat` of the run from the serv
 `services.Get<JsonFormat>()`. Magic makes it one time for each run, from the contexts of Core and of each gem that
 the run has, so a run does not know the types of a gem of another run. Do not keep it after the run ends.
 
-A part that finds a component type by its name, or by its struct, takes the `ComponentTypes` of the run the same
+A part that finds a component type by its id, or by its struct, takes the `ComponentTypes` of the run the same
 way.
+
+A component is an asset, as a script is. Put the file of its struct in `Resources/Components` of the gem, with the
+name of the struct, and give the file a `.meta` with an id and `"type": "Component"`. A file names the component by
+that id, so the struct can get a new name with its file. A component with no such file logs an error when the run
+starts, and no file can hold it.
 
 A part that logs takes the `Log` the same way. The `App` makes it one time for the process, so its lines and its
 counts of errors go on after a restart. A part that is an `ILogSink` gets each line, with the lines from before it
@@ -282,6 +287,7 @@ Reads `.prefab`, `.chunk` and `.global` files. Provides `IAssetImporter<Prefab>`
 
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
   can name a prefab. The parts of the prefab then go under it.
+- A component is `{ "id": 7018, "values": { ... } }`: the id from the `.meta` of the component, and its values.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it.
 - If a prefab that a file names does not load, the file fails.
 
