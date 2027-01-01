@@ -78,7 +78,7 @@ public sealed class MaterialSetJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
 
         Result<object> read = json.Read(JsonElement.Parse("[]"), typeof(MaterialSet));
 
@@ -93,7 +93,7 @@ public sealed class MaterialSetJsonConverterTests
         return (
             sets,
             new JsonFormat(
-                Registration.CreateCore().Given.Contexts,
+                new Registration().Core.Given.Contexts,
                 new HandleRecords(),
                 new MaterialSetJsonConverter(sets)
             )

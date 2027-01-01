@@ -14,6 +14,7 @@ using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
 using Magic.Graphics.Steps;
 using Magic.Media;
+using Magic.Media.Pipeline;
 using Magic.Platform;
 using Magic.Projects;
 using Magic.Scripting;
@@ -80,7 +81,7 @@ public sealed class App : Disposable
         _log = new Log(_time);
 
         // The format of Core's own types, for what outlasts a run. A run makes its own, with the types of its gems.
-        JsonFormat coreJson = JsonFormat.CreateCore();
+        JsonFormat coreJson = new([JsonTypes.Default], new HandleRecords());
         _settings = new Settings(this, context.Files, context.Folders, coreJson, context.IsDebug, _log);
         _commands = new Commands(context.Files, coreJson, _log);
 
@@ -346,7 +347,7 @@ public sealed class App : Disposable
     // of Core that the registrations of a gem go to.
     internal StartedGems Start(IReadOnlyList<LoadedGem> gems)
     {
-        GemServices provided = new(gems, Services, _settings, this, _log);
+        GemServices provided = new(new Registration(), gems, Services, _settings, this, _log);
         StartedGems started = new(
             provided,
             Services,

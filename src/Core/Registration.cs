@@ -25,50 +25,61 @@ using Magic.Worlds;
 namespace Magic;
 
 /// <summary>
-/// What Core itself gives the engine, described as a gem describes itself: its parts, its components, its asset types
-/// and its settings.
+/// What Core itself gives a run, described as a gem describes itself: its parts, its components, its asset types and
+/// its settings.
 /// </summary>
 /// <remarks>
-/// A run makes them in this order: <see cref="CreateCore"/>, the gems of the project, <see cref="CreateCli"/>,
-/// then <see cref="CreateRendering"/>. Each ends in the reverse order, so Core ends after the gems. Each run
-/// describes them new, as it loads its gems new, so no gem carries what the run before left.
+/// A run makes them in this order: <see cref="Core"/>, the gems of the project, <see cref="Cli"/>, then
+/// <see cref="Rendering"/>. Each ends in the reverse order, so Core ends after the gems. Each run makes its own, as
+/// it loads its gems new, so no gem carries what the run before left.
 /// </remarks>
-internal static class Registration
+internal sealed class Registration
 {
     public const string CoreName = "Core";
 
     public const string CliName = "CLI";
 
-    private static readonly Version _version = typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0);
+    public Registration()
+    {
+        Version version = typeof(Registration).Assembly.GetName().Version ?? new Version(1, 0, 0);
 
-    // Core as the first gem of each run: what each gem can take.
-    public static LoadedGem CreateCore() => CreateGem(CoreName, "The engine itself.", Register);
-
-    // The CLI and the commands of Core's features. It comes after the gems, so that the commands run after the
-    // updates of the gems, and the commands of the gems come first.
-    public static LoadedGem CreateCli() =>
-        CreateGem(CliName, "The commands of Core's features, and what runs each typed line.", BuiltInCommands.Register);
-
-    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
-    // run does not make it.
-    public static LoadedGem CreateRendering() =>
-        CreateGem("Rendering", "Core's renderer of the world.", RegisterRendering);
-
-    // What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
-    public static LoadedGem CreateStandIns() =>
-        CreateGem(
+        Core = CreateGem(CoreName, "The engine itself.", version, Register);
+        Cli = CreateGem(
+            CliName,
+            "The commands of Core's features, and what runs each typed line.",
+            version,
+            BuiltInCommands.Register
+        );
+        Rendering = CreateGem("Rendering", "Core's renderer of the world.", version, RegisterRendering);
+        StandIns = CreateGem(
             CoreName,
             "Core's stand-ins for the parts of a platform gem and for the ECS.",
+            version,
             static gem =>
                 gem.Provides<IOsEvents>(static services => new NoOsEvents(services.Get<App>()))
                     .Provides<IInput>(static _ => new NoInput())
                     .Provides<IClipboard>(static _ => new AppClipboard())
                     .Provides<IEcs>(static services => new NoEcs(services.Get<Log>()))
         );
+    }
+
+    // Core as the first gem of each run: what each gem can take.
+    public LoadedGem Core { get; }
+
+    // The CLI and the commands of Core's features. It comes after the gems, so that the commands run after the
+    // updates of the gems, and the commands of the gems come first.
+    public LoadedGem Cli { get; }
+
+    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
+    // run does not make it.
+    public LoadedGem Rendering { get; }
+
+    // What Core gives in place of a part that no gem of the run provides, so that no reader checks for null.
+    public LoadedGem StandIns { get; }
 
     // A part is made when another part first takes it, or else in the order of this list. So each part is below
     // the parts that it takes.
-    public static void Register(GemDescription gem) =>
+    private static void Register(GemDescription gem) =>
         // The loggers get the lines from before they are made, so their place in the list changes nothing.
         gem.Provides(static services => new FileLogger(
                 services.Get<LogFileSettings>(),
@@ -225,8 +236,12 @@ internal static class Registration
         };
     }
 
-    private static LoadedGem CreateGem(string name, string description, Action<GemDescription> register) =>
-        new(name, "Magic", description, _version, GemDescription.Describe(name, register), [], null);
+    private static LoadedGem CreateGem(
+        string name,
+        string description,
+        Version version,
+        Action<GemDescription> register
+    ) => new(name, "Magic", description, version, GemDescription.Describe(name, register), [], null);
 
     private static void RegisterRendering(GemDescription gem) =>
         gem.Provides(static services =>

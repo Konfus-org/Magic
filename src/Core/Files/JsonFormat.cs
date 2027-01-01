@@ -194,16 +194,6 @@ public sealed class JsonFormat
         }
     }
 
-    /// <summary>
-    /// Makes the format of Core's own types, for code with no run, such as the read of the project file that says
-    /// which gems run.
-    /// </summary>
-    /// <remarks>
-    /// It refuses a component by its name, and one whose value a run holds. Code of a run takes the format that the
-    /// services give.
-    /// </remarks>
-    internal static JsonFormat CreateCore() => new(Registration.CreateCore().Given.Contexts, new HandleRecords());
-
     // The generator lists the properties of a type from a compiled library by name, not in the order that the type
     // declares them, so a size has its height first. The CLI reads and writes the parts of a value in the order
     // of its JSON type, as "2560 1440" for a width and a height.

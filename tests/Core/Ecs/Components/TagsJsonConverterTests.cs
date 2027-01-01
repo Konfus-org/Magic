@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Magic.Ecs.Components;
 using Magic.Files;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -14,7 +15,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void TagsAreWrittenAsTheIdsOfTheTagsHeld()
     {
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
         Tags tags = default;
         tags.Add(new Tag(5));
         tags.Add(new Tag(9));
@@ -27,7 +28,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void TagsAreReadFromTheirIds()
     {
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
 
         Result<Tags> read = json.Read<Tags>("[5, 9]"u8);
 
@@ -37,7 +38,7 @@ public sealed class TagsJsonConverterTests
     [Fact]
     public void AReadFailsForAValueThatIsNotAnArray()
     {
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
 
         Result<Tags> read = json.Read<Tags>("5"u8);
 

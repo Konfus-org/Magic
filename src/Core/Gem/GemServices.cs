@@ -33,7 +33,14 @@ internal sealed class GemServices : Disposable
 
     private readonly List<(ILogSink Sink, Subscription Registered)> _logSinks = [];
 
-    internal GemServices(IReadOnlyList<LoadedGem> loaded, Services services, Settings settings, App app, Log log)
+    internal GemServices(
+        Registration core,
+        IReadOnlyList<LoadedGem> loaded,
+        Services services,
+        Settings settings,
+        App app,
+        Log log
+    )
     {
         _services = services;
         _settings = settings;
@@ -44,9 +51,9 @@ internal sealed class GemServices : Disposable
         Track(EndLogSinks);
 
         // Core's come first, so they end last.
-        Core = Provide(Registration.CreateCore());
-        Cli = Provide(Registration.CreateCli());
-        Rendering = Provide(Registration.CreateRendering());
+        Core = Provide(core.Core);
+        Cli = Provide(core.Cli);
+        Rendering = Provide(core.Rendering);
 
         List<LoadedGem> gems = [];
         foreach (LoadedGem gem in loaded)
@@ -60,7 +67,7 @@ internal sealed class GemServices : Disposable
         Gems = gems;
 
         // A part that no gem provides gets the stand-in of Core, which is made when a part first takes it.
-        LoadedGem standIns = Registration.CreateStandIns();
+        LoadedGem standIns = core.StandIns;
         foreach (ProvidedPart part in standIns.Given.Parts.Where(part => services.FindOwner(part.Type) is null))
         {
             Track(services.Add(part.Type, standIns.Name, parts => CreatePart(standIns, part, parts)));

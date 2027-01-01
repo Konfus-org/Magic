@@ -3,6 +3,7 @@ using Magic.Ecs.Components;
 using Magic.Files;
 using Magic.Media;
 using Magic.Media.Pipeline;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -110,7 +111,7 @@ public sealed class ScriptContainerJsonConverterTests
     [Fact]
     public void AReadWithNoRunFails()
     {
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
 
         Result<ScriptContainer> read = json.Read<ScriptContainer>("[]"u8);
 
@@ -125,7 +126,7 @@ public sealed class ScriptContainerJsonConverterTests
         return (
             sets,
             new JsonFormat(
-                Registration.CreateCore().Given.Contexts,
+                new Registration().Core.Given.Contexts,
                 new HandleRecords(),
                 new ScriptContainerJsonConverter(sets)
             )

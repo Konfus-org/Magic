@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Magic.Files;
 using Magic.Media;
+using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
@@ -17,7 +18,7 @@ public sealed class MaterialTests
     {
         const string Params =
             """{"color":{"r":1},"roughness":{"x":1},"metalness":{"x":1},"emissive":{"x":2},"clarity":{"x":3}}""";
-        JsonFormat json = JsonFormat.CreateCore();
+        JsonFormat json = TestJson.Create();
         byte[] file = Encoding.UTF8.GetBytes($$"""{"shader":{"id":10001},"params":{{Params}}}""");
         Material material = Assert.IsType<Material>(json.Read<Material>(file).Value);
 
@@ -31,7 +32,7 @@ public sealed class MaterialTests
     {
         byte[] file = """{"shader":{"id":10001},"params":{"color":{"r":1},"color":{"r":0.5}}}"""u8.ToArray();
 
-        Material? material = JsonFormat.CreateCore().Read<Material>(file).Value;
+        Material? material = TestJson.Create().Read<Material>(file).Value;
 
         Assert.Equal(0.5f, material?.Params["color"].R);
     }
@@ -41,7 +42,7 @@ public sealed class MaterialTests
     {
         byte[] file = """{"shader":{"id":10001},"params":{"color":null}}"""u8.ToArray();
 
-        Result<Material> read = JsonFormat.CreateCore().Read<Material>(file);
+        Result<Material> read = TestJson.Create().Read<Material>(file);
 
         Assert.Contains("color", read.Error, StringComparison.Ordinal);
     }

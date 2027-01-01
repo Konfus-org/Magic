@@ -56,7 +56,7 @@ Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line
 | `2c1a2810` | `Debugging` and `Gem`, and `Subscription.None` |
 | `dc26f433` | `Gems` is `GemServices`, `StartedGems` and `FrameHooks`, with `App.Render` and `TypeRegistry<T>` |
 | `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved, its run checks are open |
-| next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name |
+| `cb4f9e9` and next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. `Registration` is an object of a run |
 
 ### In work: one `LoadedGem`
 
@@ -64,8 +64,7 @@ The owner's note on `dc26f433`: `StartedGem` is a wrong name, and one class shou
 
 - `RegisteredGem` and `StartedGem` are one class, `LoadedGem`: what the gem is, what its registration gave, and
   what it runs in this run.
-- `Registration` has no static gems. `CreateCore`, `CreateCli`, `CreateRendering` and `CreateStandIns` describe
-  Core new for each run.
+- `Registration` is an object. Each run makes one, which describes Core new, and `GemServices` takes it by name.
 - `AppContext.Gems` makes the linked gems new for each run.
 - `ComponentTypes` and `Assets` take Core's own types from Core's description of their run.
 
