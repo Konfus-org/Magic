@@ -209,6 +209,8 @@ All code runs on Windows, Linux and macOS.
 - Core is one project, the API that the gems compile against. A new area is a new folder, never a new project.
 - The host is `Program.cs` alone. It makes the `App` and runs it. A gem never references it.
 - A file has the name of its main type. Small types that belong with it can share the file.
+- A component or a script is the main type of its file, and no second one shares the file (MG0004): the name of the
+  file links its `.meta` to the type.
 - A folder exists only when it holds something. Split a big folder into a subfolder for each area. Do not give a
   subfolder the name of a type in it.
 - `Resources/` is reserved: the engine loads the assets of a gem, and of Core, from that folder.

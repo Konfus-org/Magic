@@ -104,8 +104,8 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 2. **Done:** `JsonFormat.Core` is not a static.
 3. **In review:** a file names a component by the id of its asset. Each component struct is in `Resources/Components`
    of Core or of its gem, with a `.meta`. The build and all tests pass in the cloud. The run checks of item 1 cover it.
-   - Open for slice 18: a save still has the name of the struct as the key of each component, and in the list of
-     the removed components of an entity. `World` and `WorldChanges` make both.
+   - A save names each component by its id too: the world holds the components of an entity by type.
+   - The rule MG0004 fails the build for a component or a script in a file with another name.
    - Open for the owner: a Release build copies `Resources/**`, so it now copies the `.cs` file of each component.
      The index needs the file beside its `.meta`.
    - Not done, by the plan that the owner agreed to: a `.meta` still names its asset type by the name of the class,
@@ -213,6 +213,8 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   `Magic.Terrain.Resources.Components`. `ComponentTypes.Find` takes an id, not a name. `Component` is a new asset
   type.
 - The save format has version 2. A save of version 1 does not load.
+- `EntityChange` and `WorldChanges` hold the components of an entity by `Type`, not by the name of the struct.
+- The analyzer rule MG0004 is new: a component or a script is in a file with its own name.
 
 Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
 `ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,

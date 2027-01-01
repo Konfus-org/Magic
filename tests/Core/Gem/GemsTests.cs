@@ -525,19 +525,3 @@ public sealed partial class GemsTests
     [JsonSerializable(typeof(GemsTestsFlag))]
     private sealed partial class GemsTestsJson : JsonSerializerContext;
 }
-
-/// <summary>
-/// A component of a gem in <see cref="GemsTests"/>.
-/// </summary>
-internal struct GemsTestsMark : IComponent
-{
-    public int Value;
-}
-
-/// <summary>
-/// A component of another gem in <see cref="GemsTests"/>.
-/// </summary>
-internal struct GemsTestsFlag : IComponent
-{
-    public int Value;
-}
