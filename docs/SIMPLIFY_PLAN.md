@@ -55,8 +55,9 @@ Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line
 | `dec8b56b` | `Setting` and `Files` |
 | `2c1a2810` | `Debugging` and `Gem`, and `Subscription.None` |
 | `dc26f433` | `Gems` is `GemServices`, `StartedGems` and `FrameHooks`, with `App.Render` and `TypeRegistry<T>` |
-| `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved, its run checks are open |
-| `cb4f9e9` and next | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. Then `GemRegistry` of a run and `GemRegistration` |
+| `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved |
+| `cb4f9e9`, `a461e9d` | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. Approved |
+| `e592974`, `2bb3ef8` | `GemRegistry` of a run, `GemRegistration`, and Core's gems register in their own area. Approved |
 
 ### In work: one `LoadedGem`
 
@@ -98,9 +99,9 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 
 ## Queue, in order
 
-1. **Finish one `LoadedGem`:** the owner's review, and the run checks on the owner's machine.
-2. **`JsonFormat.Core` is not a static:** done, for the owner's review. `Project.Read` takes Core's format and is
-   `internal` now, because code outside Core cannot make that format.
+1. **The run checks on the owner's machine,** for the commits from `51bbce08` to `2bb3ef8`: a headless run with
+   `query gems`, a screenshot and a `restart`, and a window run with a bug report. The cloud has no GPU.
+2. **Done:** `JsonFormat.Core` is not a static.
 3. **Type ids through the asset system** (the owner's decision). A file names a component type, a script type and
    an asset type by a stable id, not by the name of the class. A component is an asset with a `.meta`, as a script
    is, and the `.meta` holds the id. `TypeRegistry<T>` can go if nothing else needs it.
@@ -129,6 +130,9 @@ The owner's rule: the same pattern has the same names in the entire codebase.
 - The same holds for each other pattern: one verb for a factory, one for a lookup, one suffix for one role.
 
 Known cases from the work so far:
+
+- The owner keeps the `Registration` class of each gem for now. The other form is `Register` on the main class of
+  the gem, which the gem names in its project file.
 
 - To decide: `GemRegistry.Register` has no `Unregister`, as each other registry. Its `Dispose` takes back each
   registration of the run. Pick one rule for all registries: a `Subscription`, or an `Unregister`.
