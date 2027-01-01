@@ -298,17 +298,19 @@ use, and adds the CLI commands `save` and `load`.
 
 ### WorldStreaming
 
-Loads the domains near the player, and unloads the ones that are far from the player.
+Loads the domains of the open realm that a camera is near or sees, and unloads the ones that it left. Provides
+`IWorldStreaming`.
 
-- A `Chunk` component names a domain, a size and a distance. Its entity also has a `Transform`.
-- The chunk is a cube of the size. The transform has its corner with the lowest numbers, and the positions of the
-  domain start there.
-- The domain loads when the entity with the tag `player` is nearer to the cube than the distance. It unloads at
-  1.25 times the distance.
-- Put the chunks in a domain that the game loads, such as the entry point of the project. When that domain
-  unloads, the domains of its chunks unload too.
-- A change of the entities of a chunk is lost when the chunk unloads.
-- The gem starts one load in each frame, the nearest chunk first.
+- A `.realm` file lists the domains of a world. A domain with `bounds` streams. A domain without bounds is loaded
+  while the realm is open, and the gem does not touch it.
+- The positions of a domain start at the `min` of its bounds.
+- A domain loads when a camera is nearer to its bounds than `World.Streaming.Distance`, or when a camera sees its
+  bounds. A camera sees as far as its `far`, so a camera with no far limit loads each domain in front of it.
+- Only a camera that draws into the window counts.
+- A domain unloads when no camera was near it or saw it for `World.Streaming.UnloadSec`.
+- A change of the entities of a domain is lost when the domain unloads.
+- The gem starts one load in each frame, the nearest domain first.
+- A project that does not list the gem loads each domain of the realm when the realm opens.
 
 ### ErrorReport
 

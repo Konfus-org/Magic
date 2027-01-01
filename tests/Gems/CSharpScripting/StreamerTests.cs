@@ -708,11 +708,12 @@ public sealed partial class StreamerTests
         return new TestRun(
             new TestProject
             {
-                EntryPoint = new AssetHandle<Domain>(3),
+                EntryPoint = new AssetHandle<Realm>(4),
                 Assets =
                 [
                     new TestAsset("Counter.script", 1, nameof(Script)),
                     new TestAsset("Yard.domain", 3, nameof(Domain), scripts),
+                    new TestAsset("Yard.realm", 4, nameof(Realm), """{ "domains": [ { "domain": { "id": 3 } } ] }"""),
                 ],
             },
             ArchEcs.Registration.Register,

@@ -28,6 +28,9 @@ public sealed class WorldTests
 
     private const ulong BushId = 4;
 
+    // The realm that holds only the field.
+    private const ulong FieldRealmId = 5;
+
     private const ulong ScriptId = 9;
 
     [Fact]
@@ -89,7 +92,7 @@ public sealed class WorldTests
         using TestRun run = CreateTextRun(new TestProject(), yard: "7", field: "9");
         Load(run, Scene.YardId, Vector3.Zero);
 
-        Open(run, FieldId);
+        Open(run, FieldRealmId);
 
         Assert.Equal(
             [new AssetHandle<Domain>(FieldId)],
@@ -98,7 +101,7 @@ public sealed class WorldTests
     }
 
     [Fact]
-    public void OpenOfAMissingDomainLeavesTheWorld()
+    public void OpenOfAMissingRealmLeavesTheWorld()
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: "7", field: string.Empty);
         LoadedDomain yard = Load(run, Scene.YardId, Vector3.Zero);
@@ -253,10 +256,10 @@ public sealed class WorldTests
     }
 
     [Fact]
-    public void StartLoadsTheEntryPointOfTheProject()
+    public void StartOpensTheEntryPointOfTheProject()
     {
         using TestRun run = CreateTextRun(
-            new TestProject { EntryPoint = new AssetHandle<Domain>(FieldId) },
+            new TestProject { EntryPoint = new AssetHandle<Realm>(FieldRealmId) },
             yard: string.Empty,
             field: "7"
         );
@@ -272,13 +275,17 @@ public sealed class WorldTests
     [Theory]
     [InlineData(0)]
     [InlineData(99)]
-    public void StartLoadsTheDefaultDomainWhenTheEntryPointDoesNotLoad(ulong entryPoint)
+    public void StartOpensTheDefaultRealmWhenTheEntryPointDoesNotOpen(ulong entryPoint)
     {
         using TestRun run = CreateTextRun(
             new TestProject
             {
-                EntryPoint = new AssetHandle<Domain>(entryPoint),
-                BuiltIn = [new TestAsset("Domains/Default.domain", 50, nameof(Domain))],
+                EntryPoint = new AssetHandle<Realm>(entryPoint),
+                BuiltIn =
+                [
+                    new TestAsset("Domains/Default.domain", 50, nameof(Domain)),
+                    new TestAsset("Realms/Default.realm", 51, nameof(Realm), CreateRealm(50)),
+                ],
             },
             yard: string.Empty,
             field: string.Empty
@@ -348,6 +355,7 @@ public sealed class WorldTests
                     new TestAsset("Yard.domain", Scene.YardId, nameof(Domain), yard),
                     new TestAsset("Field.domain", FieldId, nameof(Domain), field),
                     new TestAsset("Bush.prefab", BushId, nameof(Prefab), "7"),
+                    new TestAsset("Field.realm", FieldRealmId, nameof(Realm), CreateRealm(FieldId)),
                 ],
             },
             [
@@ -414,8 +422,11 @@ public sealed class WorldTests
             ? loaded
             : throw new InvalidOperationException("The domain did not load.");
 
-    private static void Open(TestRun run, ulong domain) =>
-        Finish(run, run.Get<World>().OpenAsync(new AssetHandle<Domain>(domain), null, CancellationToken.None));
+    private static void Open(TestRun run, ulong realm) =>
+        Finish(run, run.Get<World>().OpenAsync(new AssetHandle<Realm>(realm), null, CancellationToken.None));
+
+    // The file of a realm that holds only the domain.
+    private static string CreateRealm(ulong domain) => $$"""{ "domains": [ { "domain": { "id": {{domain}} } } ] }""";
 
     // Runs the frames of the world until the task ends, and gives its result.
     private static T Finish<T>(TestRun run, Task<T> task)

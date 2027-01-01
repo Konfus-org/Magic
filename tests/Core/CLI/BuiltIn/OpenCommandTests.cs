@@ -29,7 +29,7 @@ public sealed class OpenCommandTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
-        cli.Enter("open Tests/Yard.domain");
+        cli.Enter("open Tests/Yard.realm");
 
         Assert.Equal(
             [new AssetHandle<Domain>(Scene.YardId)],
@@ -38,13 +38,13 @@ public sealed class OpenCommandTests
     }
 
     [Fact]
-    public void OpenOfADomainThatTheProjectDoesNotHaveFailsWithItsName()
+    public void OpenOfARealmThatTheProjectDoesNotHaveFailsWithItsName()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
-        cli.Enter("open Field.domain");
+        cli.Enter("open Field.realm");
 
-        Assert.Contains("Field.domain", Assert.Single(cli.Errors), StringComparison.Ordinal);
+        Assert.Contains("Field.realm", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]

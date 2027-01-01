@@ -24,9 +24,9 @@ public sealed record TestProject
     public MemoryFileSystem Files { get; init; } = new();
 
     /// <summary>
-    /// The domain that <see cref="TestRun.StartWorld"/> loads; none loads the default one.
+    /// The realm that <see cref="TestRun.StartWorld"/> opens; none opens the default one.
     /// </summary>
-    public AssetHandle<Domain> EntryPoint { get; init; }
+    public AssetHandle<Realm> EntryPoint { get; init; }
 
     /// <summary>
     /// Whether the run has no window.

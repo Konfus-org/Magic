@@ -72,7 +72,7 @@ public sealed class SaveSerializerTests
 
         byte[] bytes = Write(serializer, Create([]));
 
-        Assert.Equal("MSAV\u0003\0\0\0"u8, bytes.AsSpan(0, 8));
+        Assert.Equal("MSAV\u0004\0\0\0"u8, bytes.AsSpan(0, 8));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class SaveSerializerTests
 
         Result<SaveData> read = serializer.Read(bytes);
 
-        Assert.Contains("format version 4", read.Error, StringComparison.Ordinal);
+        Assert.Contains("format version 5", read.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -193,14 +193,15 @@ public sealed class SaveSerializerTests
     private static string CreateMisfit(string type, string values) =>
         $$""" { "id": {{(type == nameof(PointLight) ? 7007 : 1)}}, "values": {{values}} } """;
 
-    // A save of format version 3 with the JSON of its entities: those of no domain, and the changed ones of one
+    // A save of format version 4 with the JSON of its entities: those of no domain, and the changed ones of one
     // domain by their places.
     private static byte[] CreateBytes(string made = "", string changed = "") =>
         [
-            .. "MSAV\u0003\0\0\0"u8,
+            .. "MSAV\u0004\0\0\0"u8,
             .. Encoding.UTF8.GetBytes(
                 $$"""
                 {
+                    "realm": { "id": 0 },
                     "domains": [
                         {
                             "asset": { "id": 2 },
@@ -223,6 +224,7 @@ public sealed class SaveSerializerTests
         params ImmutableArray<EntityComponentCollection> made
     ) =>
         new(
+            AssetHandle<Realm>.None,
             [
                 .. domains.Select(static domain => new SavedDomain(
                     domain,

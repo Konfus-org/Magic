@@ -61,13 +61,13 @@ An editor such as Wizard hosts Magic through the Bridge gem ([Bridge](docs/GEMS.
 
 ## Samples
 
-The samples show what Magic does. They are one project, `samples/Samples.magic`, and each sample is a domain of it.
+The samples show what Magic does. They are one project, `samples/Samples.magic`, and each sample is a realm of it.
 The code of the samples is a gem of the project ([A project's code is a gem](docs/GEMS.md#a-projects-code-is-a-gem)).
 
 - To open the samples headless, a person runs `dotnet run --project samples`. This command builds Magic first. To
   end the run, type `exit`.
 - To open the samples with a window, do the steps of [Build and run](#build-and-run) with `samples/Samples.magic`.
-- To open another domain, type `open <Domain>` into the terminal, as `open Volumes`.
+- To open another realm, type `open <Realm>` into the terminal, as `open Volumes`.
 
 ## Contributing
 

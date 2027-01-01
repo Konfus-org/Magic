@@ -350,7 +350,9 @@ public sealed class ErrorReportWriterTests
     }
 
     private static void OpenYard(ReportRun report) =>
-        report.Wait(report.World.OpenAsync(new AssetHandle<Domain>(Scene.YardId), null, CancellationToken.None));
+        report.Wait(
+            report.World.LoadAsync(new AssetHandle<Domain>(Scene.YardId), Vector3.Zero, null, CancellationToken.None)
+        );
 
     // The name in the zip and the text of each screenshot in the work folder.
     private static IEnumerable<(string Entry, string View)> ReadScreenshots(

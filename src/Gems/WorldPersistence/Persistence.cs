@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Magic.Debugging;
 using Magic.Ecs;
+using Magic.Media;
 using Magic.Resources.Components;
 using Magic.Threading;
 using Magic.Utils;

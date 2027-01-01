@@ -53,10 +53,9 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithADomainThatDoesNotOpenKeepsThePlayerInItsPlace()
+    public void GoToWithARealmThatDoesNotOpenKeepsThePlayerInItsPlace()
     {
-        // No gem of the run reads a domain, so the yard does not open.
-        using CliRun cli = new(Scene.Assets);
+        using CliRun cli = new([new TestAsset("Yard.realm", Scene.YardRealmId, nameof(Realm), "no realm")]);
         World world = cli.Run.Get<World>();
         Entity player = Scene.CreatePlayer(world, new Transform());
 
@@ -66,10 +65,9 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithADomainThatDoesNotOpenFailsWithItsName()
+    public void GoToWithARealmThatDoesNotOpenFailsWithItsName()
     {
-        // No gem of the run reads a domain, so the yard does not open.
-        using CliRun cli = new(Scene.Assets);
+        using CliRun cli = new([new TestAsset("Yard.realm", Scene.YardRealmId, nameof(Realm), "no realm")]);
         Scene.CreatePlayer(cli.Run.Get<World>(), new Transform());
 
         cli.Enter("go-to Yard 1 2 3");
@@ -78,7 +76,7 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithADomainThatIsNotThereFailsWithItsName()
+    public void GoToWithARealmThatIsNotThereFailsWithItsName()
     {
         using CliRun cli = new();
         Scene.CreatePlayer(cli.Run.Get<World>(), new Transform());
@@ -100,7 +98,7 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithADomainAndAPositionOpensTheDomain()
+    public void GoToWithARealmAndAPositionOpensTheRealm()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
@@ -126,11 +124,11 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithANumberOpensTheDomainWithThatIdWhenNoEntityHasIt()
+    public void GoToWithANumberOpensTheRealmWithThatIdWhenNoEntityHasIt()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
-        cli.Enter($"go-to {Scene.YardId}");
+        cli.Enter($"go-to {Scene.YardRealmId}");
 
         Assert.Equal(
             [new AssetHandle<Domain>(Scene.YardId)],
@@ -139,15 +137,15 @@ public sealed class GoToCommandTests
     }
 
     [Fact]
-    public void GoToWithANumberOpensNoDomainWhenAnEntityHasThatId()
+    public void GoToWithANumberOpensNoRealmWhenAnEntityHasThatId()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         World world = cli.Run.Get<World>();
         Scene.CreatePlayer(world, new Transform());
         Entity other = Enumerable
-            .Range(0, (int)Scene.YardId)
+            .Range(0, (int)Scene.YardRealmId)
             .Select(_ => world.Entities.Create([new Transform()]))
-            .Single(static entity => (ulong)entity.Id == Scene.YardId);
+            .Single(static entity => (ulong)entity.Id == Scene.YardRealmId);
 
         cli.Enter($"go-to {other.Id}");
 

@@ -486,7 +486,7 @@ public sealed class App : Disposable
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
-            // The world is made from the ECS and the persistence that the gems provide, so a part that takes the
+            // The world is made from the ECS, the persistence and the streaming that the gems provide, so a part that takes the
             // world is made after them.
             .Provides(static services => new World(
                 services.Get<Assets>(),
@@ -497,6 +497,7 @@ public sealed class App : Disposable
                 services.Get<ScriptValueSets>(),
                 services.Get<IEcs>(),
                 services.Find<IWorldPersistence>(),
+                services.Find<IWorldStreaming>() ?? new LoadAllStreaming(services.Get<Log>()),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
@@ -678,6 +679,8 @@ public sealed class App : Disposable
             );
 
             frame = frame.Next(_time, world.FrameTimeScale) with { IsPaused = world.IsPaused, Events = events.Take() };
+
+            world.Stream(frame);
 
             // The time before the first frame is the load's, not a frame's.
             if (frame.Index > 0)

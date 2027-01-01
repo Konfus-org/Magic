@@ -130,6 +130,10 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    - Done, in review: step 2. The entry domain of each sample has one `Chunk` for each old chunk file, with a
      distance of the width of the world, so each of them loads and the picture stays. The landscape of the Mountain
      domain stays in `Mountain.domain`. The gem has no tests: the owner asked for none.
+   - Done, in review: **a realm takes the place of the `Chunk` component,** as the owner asked. A `.realm` file lists
+     the domains of a world, each with optional bounds. `World.OpenAsync` opens a realm and loads its domains
+     without bounds. `IWorldStreaming` decides on the ones with bounds: Core loads each of them, and the
+     `WorldStreaming` gem loads by distance and by view. The samples have one realm each in `samples/Realms`.
    - The owner's three decisions: the loading screen, its fades and the settle wait leave `World`, and a project
      shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
      `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
@@ -255,6 +259,12 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
     `Loading...` and no step.
   - `Project.Player` and the automatic spawn of the player are gone. The entry domain of each sample places the
     player prefab at its spawn.
+  - `Realm`, `RealmDomain`, `Bounds`, `LoadedRealm`, `World.Realm` and `IWorldStreaming` are new public API, and
+    `.realm` is a new file type. `World.OpenAsync`, `Project.EntryPoint` and the commands `open` and `go-to` take a
+    realm, not a domain. The save format has version 4: a save holds the open realm.
+  - The `Chunk` component of the `WorldStreaming` gem is gone. The gem streams by the distance to a camera
+    (`World.Streaming.Distance`, 256 m) and by the view of a camera, and unloads after `World.Streaming.UnloadSec`
+    (10 s). The sample cameras have no far limit, so each domain in front of the camera loads.
   - A changed `.domain` file makes its entities again: the changes of the game to them are lost. An entity that
     was spawned from a prefab no longer follows the file of the prefab.
   - `IHookIntoDomainLoading`, `Owner`, `SpawnedPart`, `ISaveSerializer`, `SaveData`, `WorldChanges`, `EntityChange`

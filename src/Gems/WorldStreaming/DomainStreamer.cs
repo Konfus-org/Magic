@@ -26,7 +26,7 @@ namespace Magic.WorldStreaming;
 /// thread.
 /// </para>
 /// </remarks>
-internal sealed class DomainStreamer(World world, StreamingSettings settings, IWindow? window, Log log)
+internal sealed class DomainStreamer(StreamingSettings settings, IWindow? window, Log log) : IWorldStreaming
 {
     // The loads that run, by the domain and the place where it goes.
     private readonly Dictionary<(AssetHandle<Domain>, Vector3), Task<Result<LoadedDomain>>> _loads = [];
@@ -50,16 +50,16 @@ internal sealed class DomainStreamer(World world, StreamingSettings settings, IW
 
     private LoadedRealm? _realm;
 
-    public void Update(in Frame frame)
+    public void Update(World world, in Frame frame)
     {
         if (!ReferenceEquals(world.Realm, _realm))
             SetRealm(world.Realm);
 
-        EndLoads();
+        EndLoads(world);
         if (_realm is null)
             return;
 
-        ReadViews();
+        ReadViews(world.Entities);
         _loaded.Clear();
         foreach (LoadedDomain domain in world.Domains)
         {
@@ -118,7 +118,7 @@ internal sealed class DomainStreamer(World world, StreamingSettings settings, IW
     }
 
     // Takes each load that ended out of _loads. A domain that arrives after its realm closed is unloaded.
-    private void EndLoads()
+    private void EndLoads(World world)
     {
         foreach (((AssetHandle<Domain>, Vector3) key, Task<Result<LoadedDomain>> load) in _loads)
         {
@@ -126,8 +126,8 @@ internal sealed class DomainStreamer(World world, StreamingSettings settings, IW
                 continue;
 
             _ended.Add(key);
-            Result<LoadedDomain> loaded = load.IsCompletedSuccessfully
-                ? load.Result
+            Result<LoadedDomain> loaded = load is { IsCompletedSuccessfully: true, Result: { } result }
+                ? result
                 : Result.Failure(load.Exception?.Message ?? "The load was cancelled.");
             if (!loaded.Ok)
             {
@@ -146,12 +146,12 @@ internal sealed class DomainStreamer(World world, StreamingSettings settings, IW
         _ended.Clear();
     }
 
-    private void ReadViews()
+    private void ReadViews(IEcs ecs)
     {
         // A headless run has no window: its cameras see as into a 16:9 one.
         Size size = window is null ? new Size(16, 9) : new Size(window.Width, window.Height);
         _views.Clear();
-        foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())
+        foreach (EcsChunk<Transform, Camera> chunk in ecs.Query<Transform, Camera>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {

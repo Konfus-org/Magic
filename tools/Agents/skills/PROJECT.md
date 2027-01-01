@@ -287,7 +287,7 @@ tools/Scripts/Screenshot.ps1 -Size 1600, 900 -Commands `
 - The first line leaves the player only its controller, so the camera does not turn.
 - The fire and the lantern lines hold the two lights still. Only the Cabin domain has them: leave them out in
   another domain.
-- For a view of another domain, send `open <domain>` and `wait loaded` first.
+- For a view of another realm, send `open <realm>` and `wait loaded` first.
 - The last line waits for the light and the exposure to settle at the view.
 - **Before:** run it in a worktree that holds the merge target, built there, or in your worktree before the first
   edit. **After:** run the same line on the change.
