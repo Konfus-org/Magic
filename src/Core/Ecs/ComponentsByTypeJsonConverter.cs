@@ -3,13 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace Magic.Ecs;
 
-/// <summary>
-/// Reads and writes the components of one entity, held by their types, as JSON: a list of the components.
-/// </summary>
-/// <remarks>
-/// The JSON is <c>[ { "id": 7018, "values": {} } ]</c>, each component as <see cref="ComponentJsonConverter"/> writes
-/// it. So the JSON names no struct, and it outlives a new name of one. A component that does not fit fails the read.
-/// </remarks>
+// Reads and writes the components of one entity, held by their types, as JSON: a list of the components. The JSON is [
+// { "id": 7018, "values": {} } ], each component as ComponentJsonConverter writes it. So the JSON names no struct, and
+// it outlives a new name of one. A component that does not fit fails the read.
 internal sealed class ComponentsByTypeJsonConverter : JsonConverter<IReadOnlyDictionary<Type, IComponent>>
 {
     public override IReadOnlyDictionary<Type, IComponent> Read(

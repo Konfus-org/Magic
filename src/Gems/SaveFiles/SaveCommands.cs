@@ -8,20 +8,13 @@ using Magic.Worlds;
 
 namespace Magic.SaveFiles;
 
-/// <summary>
-/// The CLI commands <c>save &lt;name&gt;</c> and <c>load &lt;name&gt;</c>.
-/// </summary>
-/// <remarks>
-/// A save is <c>Magic/&lt;project&gt;/Saves/&lt;name&gt;.save</c> under the local application data of the user. Each
-/// command has <c>wait loaded</c> wait for its work on the world. The snapshot of a save is taken when its command
-/// runs. The CLI runs one command at a time and <c>save</c> ends when its file is written, so <c>save a</c> then
-/// <c>load a</c> in two lines loads what the first saved.
-/// </remarks>
+// The CLI commands save <name> and load <name>. A save is Magic/<project>/Saves/<name>.save under the local application
+// data of the user. Each command has wait loaded wait for its work on the world. The snapshot of a save is taken when
+// its command runs. The CLI runs one command at a time and save ends when its file is written, so save a then load a in
+// two lines loads what the first saved.
 internal static class SaveCommands
 {
-    /// <summary>
-    /// <c>save</c>, which runs <see cref="SaveAsync"/>.
-    /// </summary>
+    // save, which runs SaveAsync.
     internal static Command CreateSaveCommand(Project project, World world, IFileSystem files, Folders folders, Log log)
     {
         Parameter<string> name = new("name", "The save's name");
@@ -36,9 +29,7 @@ internal static class SaveCommands
         };
     }
 
-    /// <summary>
-    /// <c>load</c>, which runs <see cref="LoadAsync"/>.
-    /// </summary>
+    // load, which runs LoadAsync.
     internal static Command CreateLoadCommand(
         Project project,
         World world,

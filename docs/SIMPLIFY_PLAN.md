@@ -58,6 +58,9 @@ Part 1 (the root) and part 2 (the cuts) are done. Part 3 (each area line by line
 | `51bbce08`, `3ab339a` | One `LoadedGem`, no static registration. Approved |
 | `cb4f9e9`, `a461e9d` | `JsonFormat.Core` is gone: `App` makes Core's format and gives it by name. Approved |
 | `e592974`, `2bb3ef8` | `GemRegistry` of a run, `GemRegistration`, and Core's gems register in their own area. Approved |
+| `ff19f4f`, `6a8c6b9`, `423b912` | A file and a save name a component by the id of its asset. Approved |
+| `bd84845` | The rule MG0004: a component or a script is in a file with its own name. Approved |
+| `ed60900`, `50921b9` | The gems `Landscape` and `ProceduralSky`, and the component `PostProcess`. Approved |
 
 ### In work: one `LoadedGem`
 
@@ -99,17 +102,17 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 
 ## Queue, in order
 
-1. **The run checks on the owner's machine,** for the commits from `51bbce08` to `2bb3ef8`: a headless run with
+1. **The run checks on the owner's machine,** for the commits from `51bbce08` to `50921b9`: a headless run with
    `query gems`, a screenshot and a `restart`, and a window run with a bug report. The cloud has no GPU.
 2. **Done:** `JsonFormat.Core` is not a static.
-3. **In review:** a file names a component by the id of its asset. Each component struct is in `Resources/Components`
-   of Core or of its gem, with a `.meta`. The build and all tests pass in the cloud. The run checks of item 1 cover it.
-   - A save names each component by its id too: the world holds the components of an entity by type.
-   - The rule MG0004 fails the build for a component or a script in a file with another name.
-   - A Release build ships the `.meta` of a component with no `.cs` file: the index reads that `.meta` alone.
-   - Not done, by the plan that the owner agreed to: a `.meta` still names its asset type by the name of the class,
-     and a script links to its class by the name of its file. `TypeRegistry<T>` stays for both.
+3. **Done:** a file and a save name a component by the id of its asset. A `.meta` still names its asset type by
+   the name of the class, and a script links to its class by the name of its file, so `TypeRegistry<T>` stays.
 4. **Slice 18:** `src/Core/Ecs` and `src/Core/Worlds`, with `ArchEcs` and `SaveFiles` (6,000 lines).
+   - Done, in review: `Placement` holds what the files of a domain or of a spawn make, out of `World`. In the files
+     of the slice, only public API has XML docs.
+   - Next: read `ArchEcs/Ecs.cs`, `IEcs`, `MaterialSets`, `MaterialOverrides` and `ScriptValueSets` line by line.
+   - To ask: one name for `IReadOnlyDictionary<Type, IComponent>`, which `World` and `WorldChanges` write 40 times.
+     `WorldChanges` is public API. `World` still does four things: the turn, a replace, a save, and a reopen.
 5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
 7. **Slice 21:** `src/Core/Graphics` (11,500 lines).

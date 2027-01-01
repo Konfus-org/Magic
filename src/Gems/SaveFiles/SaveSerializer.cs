@@ -8,15 +8,11 @@ using Magic.Worlds;
 
 namespace Magic.SaveFiles;
 
-/// <summary>
-/// The save serializer: a header, then the changes of the world as JSON.
-/// </summary>
-/// <remarks>
-/// The header is the four bytes <c>MSAV</c> and the version as a little-endian 32-bit number. The JSON names the types
-/// of its components, and holds only the components that differ from what the files of the domains and of the spawned
-/// prefabs make. A file whose header does not say the version that this class reads is refused with the reason. A
-/// component that does not fit its type is left out, and the rest is read.
-/// </remarks>
+// The save serializer: a header, then the changes of the world as JSON. The header is the four bytes MSAV and the
+// version as a little-endian 32-bit number. The JSON names the types of its components, and holds only the components
+// that differ from what the files of the domains and of the spawned prefabs make. A file whose header does not say the
+// version that this class reads is refused with the reason. A component that does not fit its type is left out, and the
+// rest is read.
 internal sealed class SaveSerializer(JsonFormat json, ComponentTypes types, Log log) : ISaveSerializer
 {
     // The version that this class writes and reads. Change it when the JSON changes in a way that an older file does
@@ -27,7 +23,6 @@ internal sealed class SaveSerializer(JsonFormat json, ComponentTypes types, Log 
 
     private static readonly int _headerSize = _magic.Length + sizeof(int);
 
-    /// <inheritdoc/>
     public Result<byte[]> Write(SaveData data)
     {
         try
@@ -47,7 +42,6 @@ internal sealed class SaveSerializer(JsonFormat json, ComponentTypes types, Log 
         }
     }
 
-    /// <inheritdoc/>
     public Result<SaveData> Read(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < _headerSize || !bytes[.._magic.Length].SequenceEqual(_magic))

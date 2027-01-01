@@ -5,13 +5,9 @@ using Magic.Utils;
 
 namespace Magic.Ecs;
 
-/// <summary>
-/// Reads and writes a list of component types as JSON: the id of each, such as <c>[ 7018, 7002 ]</c>.
-/// </summary>
-/// <remarks>
-/// The id is the id of the <see cref="Media.Component"/> asset of the type, so the JSON outlives a new name of the
-/// struct. An id that no gem declares is left out of the read, as its type is gone. A type with no id fails the write.
-/// </remarks>
+// Reads and writes a list of component types as JSON: the id of each, such as [ 7018, 7002 ]. The id is the id of the
+// Media.Component asset of the type, so the JSON outlives a new name of the struct. An id that no gem declares is left
+// out of the read, as its type is gone. A type with no id fails the write.
 internal sealed class ComponentTypeListJsonConverter(ComponentTypes types) : JsonConverter<ImmutableArray<Type>>
 {
     public override ImmutableArray<Type> Read(

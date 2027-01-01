@@ -5,13 +5,9 @@ using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 
-/// <summary>
-/// Reads and writes material slots as JSON: an array of instances by slot, in the order of the component.
-/// </summary>
-/// <remarks>
-/// A prefab lists the materials of a model in the order that its meshes name them. The empty slots after the last
-/// filled slot are left out.
-/// </remarks>
+// Reads and writes material slots as JSON: an array of instances by slot, in the order of the component. A prefab lists
+// the materials of a model in the order that its meshes name them. The empty slots after the last filled slot are left
+// out.
 internal sealed class MaterialSlotsJsonConverter : JsonConverter<MaterialSlots>
 {
     public override MaterialSlots Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

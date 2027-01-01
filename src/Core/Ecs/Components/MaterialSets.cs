@@ -101,18 +101,12 @@ public sealed class MaterialSets
         return Add(slots);
     }
 
-    /// <summary>
-    /// The set of <paramref name="instances"/> as a file gives them, kept until the run ends.
-    /// </summary>
+    // The set of instances as a file gives them, kept until the run ends.
     internal MaterialSet AddFromFile(ReadOnlySpan<MaterialInstance> instances) => Add(instances, Stored.Kept);
 
-    /// <summary>
-    /// Frees the lists made in code that no live renderer held since the sweep before.
-    /// </summary>
-    /// <remarks>
-    /// It sweeps a few times a second and at least 3 frames apart, so no frame that is still in drawing holds a freed
-    /// list. Call it on the game thread, once a frame, between the hooks of the gems.
-    /// </remarks>
+    // Frees the lists made in code that no live renderer held since the sweep before. It sweeps a few times a second
+    // and at least 3 frames apart, so no frame that is still in drawing holds a freed list. Call it on the game thread,
+    // once a frame, between the hooks of the gems.
     internal void SweepIfDue(IEcs ecs)
     {
         _framesSinceSweep++;

@@ -52,13 +52,8 @@ public sealed class ComponentTypes
                 $"the component type {type.Name} has no {type.Name}.cs with a .meta, so no file names it."
             );
 
-    /// <summary>
-    /// Adds the component types that a gem declares, each with the id of its asset or with null when it has none,
-    /// until the subscription is disposed when the gem ends.
-    /// </summary>
-    /// <remarks>
-    /// Call it on the game thread.
-    /// </remarks>
+    // Adds the component types that a gem declares, each with the id of its asset or with null when it has none, until
+    // the subscription is disposed when the gem ends. Call it on the game thread.
     internal Subscription Register(IEnumerable<(ComponentType Type, ulong? Id)> types)
     {
         ImmutableArray<(ComponentType Type, ulong? Id)> added = [.. types];

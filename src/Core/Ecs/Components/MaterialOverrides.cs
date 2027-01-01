@@ -153,12 +153,8 @@ public struct MaterialOverrides : IEquatable<MaterialOverrides>
     }
 }
 
-/// <summary>
-/// One param that a <see cref="MaterialOverrides"/> sets: the value of a <see cref="MaterialParam"/>, and its name.
-/// </summary>
-/// <remarks>
-/// The name is ASCII bytes, zero-padded. A free place has no name.
-/// </remarks>
+// One param that a MaterialOverrides sets: the value of a MaterialParam, and its name. The name is ASCII bytes,
+// zero-padded. A free place has no name.
 internal struct MaterialOverride
 {
     public const int NameBytes = 16;
@@ -201,10 +197,7 @@ internal struct MaterialOverride
             Texture = Texture,
         };
 
-    /// <summary>
-    /// A set place named <paramref name="name"/>, as <see cref="TryEncodeName"/> encodes it, holding
-    /// <paramref name="param"/>.
-    /// </summary>
+    // A set place named name, as TryEncodeName encodes it, holding param.
     public static MaterialOverride Create(ReadOnlySpan<byte> name, MaterialParam param)
     {
         MaterialOverride made = new()
@@ -224,10 +217,7 @@ internal struct MaterialOverride
         return made;
     }
 
-    /// <summary>
-    /// Writes <paramref name="name"/> into <paramref name="encoded"/>'s <see cref="NameBytes"/> bytes, zero-padded;
-    /// false when it is empty, longer or not ASCII.
-    /// </summary>
+    // Writes name into encoded's NameBytes bytes, zero-padded; false when it is empty, longer or not ASCII.
     public static bool TryEncodeName(string name, Span<byte> encoded)
     {
         if (name.Length == 0 || name.Length > NameBytes || !Ascii.IsValid(name))

@@ -6,10 +6,8 @@ using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 
-/// <summary>
-/// Reads and writes <see cref="ScriptContainer"/> as an array of scripts, each the handle of the script with its
-/// values beside it, with the free slots left out.
-/// </summary>
+// Reads and writes ScriptContainer as an array of scripts, each the handle of the script with its values beside it,
+// with the free slots left out.
 internal sealed class ScriptContainerJsonConverter(ScriptValueSets sets) : JsonConverter<ScriptContainer>
 {
     public override ScriptContainer Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

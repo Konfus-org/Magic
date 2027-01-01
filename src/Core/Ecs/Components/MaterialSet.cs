@@ -20,9 +20,7 @@ public readonly struct MaterialSet : IEquatable<MaterialSet>
 
     public static MaterialSet None => default;
 
-    /// <summary>
-    /// The number of the list in the run, which a file never holds; 0 for <see cref="None"/>.
-    /// </summary>
+    // The number of the list in the run, which a file never holds; 0 for None.
     internal int Id { get; }
 
     public static bool operator ==(MaterialSet left, MaterialSet right) => left.Equals(right);

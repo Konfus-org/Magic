@@ -15,9 +15,7 @@ public readonly struct ScriptValues : IEquatable<ScriptValues>
 
     public static ScriptValues None => default;
 
-    /// <summary>
-    /// The number of the values in the run, which a file never holds; 0 for none.
-    /// </summary>
+    // The number of the values in the run, which a file never holds; 0 for none.
     internal int Id { get; }
 
     public static bool operator ==(ScriptValues left, ScriptValues right) => left.Equals(right);

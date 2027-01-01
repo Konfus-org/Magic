@@ -54,13 +54,9 @@ public readonly record struct Frame
     // The timestamp of the first frame of the thread, which the times count from. Null before the first frame.
     private long? StartTimestamp { get; init; }
 
-    /// <summary>
-    /// The frame after this one on the clock of its thread. The frame after <c>default</c> is the first one: it has
-    /// the index 0, and the time of the thread starts with it.
-    /// </summary>
-    /// <remarks>
-    /// The simulation moves by the real time since this frame, times <paramref name="timeScale"/>.
-    /// </remarks>
+    // The frame after this one on the clock of its thread. The frame after default is the first one: it has the index
+    // 0, and the time of the thread starts with it. The simulation moves by the real time since this frame, times
+    // timeScale.
     internal Frame Next(TimeProvider time, float timeScale)
     {
         if (StartTimestamp is not { } start)

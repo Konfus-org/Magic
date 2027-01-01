@@ -46,13 +46,8 @@ public sealed record WorldChanges(
 {
     private static readonly IReadOnlyDictionary<Type, IComponent> _noComponents = new Dictionary<Type, IComponent>();
 
-    /// <summary>
-    /// How the placed entities <paramref name="now"/> differ from <paramref name="was"/>, by key, with nothing made, no
-    /// pause and a time scale of 1.
-    /// </summary>
-    /// <remarks>
-    /// Call it from any thread. It compares the entities in parallel.
-    /// </remarks>
+    // How the placed entities now differ from was, by key, with nothing made, no pause and a time scale of 1. Call it
+    // from any thread. It compares the entities in parallel.
     internal static WorldChanges Compare(
         IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> now
@@ -96,16 +91,15 @@ public sealed record WorldChanges(
         return new WorldChanges(changed, added, gone.ToImmutable(), [], IsPaused: false, TimeScale: 1);
     }
 
-    /// <summary>
-    /// These changes to <paramref name="was"/>, for files that now make <paramref name="files"/>: each changed component
-    /// takes from the files each field that still holds what it had in <paramref name="was"/>.
-    /// </summary>
-    /// <remarks>
-    /// A component that the files no longer make goes, also when it changed. The scripts of an entity take the values of
-    /// the files in the same way, value by value. The fields are the members of the JSON type of the component, so one
-    /// that a converter of its own reads, such as the tags, keeps its change as a whole. It writes to the components of
-    /// these changes.
-    /// </remarks>
+    // The components of one entity by their types, as these changes hold and compare them.
+    internal static Dictionary<Type, IComponent> ToByType(IEnumerable<IComponent> components) =>
+        components.ToDictionary(static component => component.GetType());
+
+    // These changes to was, for files that now make files: each changed component takes from the files each field that
+    // still holds what it had in was. A component that the files no longer make goes, also when it changed. The scripts
+    // of an entity take the values of the files in the same way, value by value. The fields are the members of the JSON
+    // type of the component, so one that a converter of its own reads, such as the tags, keeps its change as a whole.
+    // It writes to the components of these changes.
     internal WorldChanges TakeFrom(
         IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> was,
         IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> files,
@@ -142,14 +136,9 @@ public sealed record WorldChanges(
         };
     }
 
-    /// <summary>
-    /// The entities that the <paramref name="placed"/> entities make with these changes made on them: the placed first,
-    /// then the added, then the made.
-    /// </summary>
-    /// <remarks>
-    /// A change to an entity that <paramref name="placed"/> does not hold, because its files no longer make it, is
-    /// skipped. Safe from any thread.
-    /// </remarks>
+    // The entities that the placed entities make with these changes made on them: the placed first, then the added,
+    // then the made. A change to an entity that placed does not hold, because its files no longer make it, is skipped.
+    // Safe from any thread.
     internal ImmutableArray<ImmutableArray<IComponent>> ApplyTo(
         IReadOnlyDictionary<string, IReadOnlyDictionary<Type, IComponent>> placed
     )

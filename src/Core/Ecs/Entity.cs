@@ -17,9 +17,7 @@ namespace Magic.Ecs;
 [JsonConverter(typeof(EntityJsonConverter))]
 public readonly record struct Entity(int Id, int EcsWorld, int Version);
 
-/// <summary>
-/// Writes an entity as its id, and reads it back as no entity, because an id has no meaning after its run.
-/// </summary>
+// Writes an entity as its id, and reads it back as no entity, because an id has no meaning after its run.
 internal sealed class EntityJsonConverter : JsonConverter<Entity>
 {
     public override Entity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>

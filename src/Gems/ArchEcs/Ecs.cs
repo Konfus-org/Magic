@@ -15,14 +15,10 @@ using Entity = Magic.Ecs.Entity;
 
 namespace Magic.ArchEcs;
 
-/// <summary>
-/// The entity world in one Arch world, on the game thread.
-/// </summary>
-/// <remarks>
-/// Entities are Arch's, bit for bit, and components live in Arch's chunks, so a query gives spans over them and
-/// allocates nothing. Arch trusts its caller. Thus this part throws for what Arch would let go wrong silently: a dead
-/// entity, a structural change during a loop, or a call from another thread.
-/// </remarks>
+// The entity world in one Arch world, on the game thread. Entities are Arch's, bit for bit, and components live in
+// Arch's chunks, so a query gives spans over them and allocates nothing. Arch trusts its caller. Thus this part throws
+// for what Arch would let go wrong silently: a dead entity, a structural change during a loop, or a call from another
+// thread.
 internal sealed class Ecs : Disposable, IEcs
 {
     private readonly ArchWorld _world;

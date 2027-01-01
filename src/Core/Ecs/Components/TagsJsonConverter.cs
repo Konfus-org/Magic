@@ -4,12 +4,8 @@ using Magic.Resources.Components;
 
 namespace Magic.Ecs.Components;
 
-/// <summary>
-/// Reads and writes the tags of an entity as JSON: an array of their ids, as a saved world holds them.
-/// </summary>
-/// <remarks>
-/// The serializer has no form for an inline array. The tags after <see cref="Tags.Capacity"/> are left out.
-/// </remarks>
+// Reads and writes the tags of an entity as JSON: an array of their ids, as a saved world holds them. The serializer
+// has no form for an inline array. The tags after Tags.Capacity are left out.
 internal sealed class TagsJsonConverter : JsonConverter<Tags>
 {
     public override Tags Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
