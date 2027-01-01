@@ -113,6 +113,21 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    - Next: read `ArchEcs/Ecs.cs`, `IEcs`, `MaterialSets`, `MaterialOverrides` and `ScriptValueSets` line by line.
    - Done, in review: `EntityComponentCollection` is the one name for the components of an entity as values.
    - For the SOLID pass: `World` still does four things: the turn, a replace, a save, and a reopen.
+   - **Agreed with the owner: the world gets the shape of Simple-Magic** (`Konfus-org/Simple-Magic`, branch `dev`,
+     `src/core/ecs/domains.c3` and `src/gems/world_streaming`). The steps, each one commit for review:
+     1. `Domain` is a flat list of entities, as a chunk file is now: no `Chunks`, `Globals` or `ChunkSize`. `World` has
+        `LoadAsync(domain, position)`, `Unload(loaded)` and `UnloadAll()`. One domain can load many times. An entity
+        with the `Global` tag stays through `UnloadAll`. A script migrates the files.
+     2. A `WorldStreaming` gem with a `Chunk` component: a domain, a size and a distance. The samples get one
+        `start.domain` with a `Chunk` for each old chunk file.
+     3. The gem `SaveFiles` becomes `WorldPersistence` and takes the saves, for each loaded domain. `WorldChanges`
+        moves into it. Core has no save logic.
+     4. The replace, its six hooks, the turn and `Owner` go. Landscape, the CLI commands and the error report use the
+        new calls.
+     5. The docs and the tests follow.
+   - The owner's three decisions: the loading screen, its fades and the settle wait leave `World`, and a project
+     shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
+     `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
 5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
 7. **Slice 21:** `src/Core/Graphics` (11,500 lines).
