@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Sky gem contains ports of the code below. It fills the constants that Core's shading module
+The ProceduralSky gem contains ports of the code below. It fills the constants that Core's shading module
 `DeferredRendering/EnvironmentLight.slang` reads, whose notices are in Core's `Shading` folder.
 
 ## Godot Engine

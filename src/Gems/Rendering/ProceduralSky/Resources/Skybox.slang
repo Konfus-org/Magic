@@ -6,7 +6,7 @@
 // Changes from the source:
 // - The vertex stage is Core's full-screen triangle (DrawFullscreenVertex in Core/Output.slang), which is at depth 0 as
 //   Bevy's skybox_vertex is. The fragment reads only the position of it.
-// - The fragment evaluates Godot's sky (Sky/ProceduralSky.slang) along the ray, with the light's disc, where Bevy
+// - The fragment evaluates Godot's sky (ProceduralSky/ProceduralSky.slang) along the ray, with the light's disc, where Bevy
 //   samples a cube texture. So the disc is as sharp as the view's pixels. A view that captures the light round a point
 //   has no disc, as the sky's cube has none: the directional light already gives the disc's light to what the capture
 //   lights, so a disc in the capture would count the sun twice.
@@ -16,10 +16,10 @@
 // - The exposed light is clamped to HALF_MAX, as the color target is a half float and the disc of the sun is brighter.
 // - The view and the sky's constants come from the heap: the pass header holds the sky's constants in x, the view's
 //   row in y, and in z 1 where the view draws the disc.
-module "Sky/Skybox";
+module "ProceduralSky/Skybox";
 import Magic.Core.Pass;
 import Magic.View.View;
-import Sky.ProceduralSky;
+import ProceduralSky.ProceduralSky;
 
 public struct VertexOutput
 {

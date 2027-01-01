@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Magic.Graphics.Api;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 /// <summary>
 /// The twin of <c>SkyConstants</c> in <c>Sky/ProceduralSky.slang</c>: Godot's uniforms, the light, and the cube.

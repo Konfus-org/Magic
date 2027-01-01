@@ -43,7 +43,7 @@ namespace Magic;
 [JsonSerializable(typeof(Owner))]
 [JsonSerializable(typeof(Physics))]
 [JsonSerializable(typeof(PointLight))]
-[JsonSerializable(typeof(PostProcessing))]
+[JsonSerializable(typeof(PostProcess))]
 [JsonSerializable(typeof(RectLight))]
 [JsonSerializable(typeof(Reflection))]
 [JsonSerializable(typeof(Renderer))]

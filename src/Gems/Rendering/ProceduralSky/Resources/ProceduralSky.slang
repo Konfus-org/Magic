@@ -20,7 +20,7 @@
 // - The sky cube has no disc (draws_disc false): the directional light already gives the light of the disc, so a disc
 //   in the sky's light would count the sun twice. In the disc, the cube has the halo's color.
 // - The sky cover texture and the debanding are not ported.
-module "Sky/ProceduralSky";
+module "ProceduralSky/ProceduralSky";
 import Magic.Core.Heap;
 import Magic.Core.Pass;
 import DeferredRendering.CubeFaces;

@@ -323,7 +323,7 @@ internal sealed class Renderer
     // Whether a probe draws its cube again: it has none, it moved, the world's instances were made again or changed
     // in count, its sun turned more than a texel of the cube (EnvironmentFilter.TexelAngleCosine), so
     // that the light and the shadows in the cube moved by a texel, or its sun changed in another way. It is the rule
-    // of the sky's light (SkyLight.Render of the Sky gem). The moon at midnight stands where the sun
+    // of the sky's light (SkyLight.Render of the ProceduralSky gem). The moon at midnight stands where the sun
     // stood at noon, so the direction alone does not tell a new light.
     private static bool IsOld(ProbeCube cube, Sun? sun, (int Count, uint Version) instances)
     {

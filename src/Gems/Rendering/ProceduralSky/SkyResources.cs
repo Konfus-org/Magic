@@ -1,6 +1,6 @@
 using Magic.Graphics.Api;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 /// <summary>
 /// The textures and buffers that the gem makes.

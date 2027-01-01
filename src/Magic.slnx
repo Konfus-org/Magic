@@ -38,7 +38,7 @@
     <Project Path="Gems/Rendering/ProbeReflections/ProbeReflections.csproj" />
     <Project Path="Gems/Rendering/RenderDoc/RenderDoc.csproj" />
     <Project Path="Gems/Rendering/ShadowMaps/ShadowMaps.csproj" />
-    <Project Path="Gems/Rendering/Sky/Sky.csproj" />
+    <Project Path="Gems/Rendering/ProceduralSky/ProceduralSky.csproj" />
     <Project Path="Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />
     <Project Path="Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.csproj" />
     <Project Path="Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.csproj" />
@@ -78,7 +78,7 @@
     <Project Path="../tests/Gems/Rendering/ProbeReflections/ProbeReflections.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/RenderDoc/RenderDoc.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/ShadowMaps/ShadowMaps.Tests.csproj" />
-    <Project Path="../tests/Gems/Rendering/Sky/Sky.Tests.csproj" />
+    <Project Path="../tests/Gems/Rendering/ProceduralSky/ProceduralSky.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/SkyOcclusion/SkyOcclusion.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.Tests.csproj" />

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of the Sky gem: one class each. -->
+  <!-- The tests of the ProceduralSky gem: one class each. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -11,7 +11,7 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/Sky/Sky.csproj" />
+    <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/ProceduralSky/ProceduralSky.csproj" />
     <!-- The gem whose data its steps take. -->
     <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />

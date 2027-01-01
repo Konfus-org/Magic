@@ -5,9 +5,8 @@ using Magic.Resources.Components;
 using Magic.Testing;
 using Magic.Worlds;
 using Xunit;
-using SkyComponent = Magic.Resources.Components.Sky;
 
-namespace Magic.Sky.Tests;
+namespace Magic.ProceduralSky.Tests;
 
 /// <summary>
 /// The state of the sky, as the CLI shows it.
@@ -60,7 +59,7 @@ public sealed class SkyStateTests
     public void TheBrightnessIsThatOfTheSkyOfTheWorld()
     {
         using StepRun run = new(FakeEcs.Register);
-        run.Get<World>().Entities.Create([new SkyComponent { Brightness = 0.25f }]);
+        run.Get<World>().Entities.Create([new Sky { Brightness = 0.25f }]);
 
         float brightness = new SkyState(run.Get<IEcs>()).Brightness;
 

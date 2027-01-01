@@ -4,7 +4,7 @@ using Magic.Gem;
 using Magic.Graphics.Worlds;
 using Magic.Media;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 public static class Registration
 {

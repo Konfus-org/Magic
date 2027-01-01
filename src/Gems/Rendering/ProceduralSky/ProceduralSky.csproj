@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- A gem: Magic loads it from Gems/Sky/Sky.dll when a project lists Sky. -->
+  <!-- A gem: Magic loads it from Gems/ProceduralSky/ProceduralSky.dll when a project lists ProceduralSky. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
     <Description>The sky and its light: Godot's ProceduralSkyMaterial and Bevy's GeneratedEnvironmentMapLight, ported. It draws the sky behind each view, with the disc of the sun or the moon. Each time the sky changes, it filters the sky in all directions into the diffuse and specular light that the surfaces get from the sky.</Description>
@@ -9,7 +9,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Sky.Tests" />
+    <InternalsVisibleTo Include="ProceduralSky.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its interfaces. -->

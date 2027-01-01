@@ -23,10 +23,11 @@ namespace Magic.Resources.Components;
 /// <para>
 /// A room whose floor is a small share of the world's light, with a soft edge 10 cm deep:
 /// <code>
-/// { "Transform": { "scale": { "x": 8, "y": 3, "z": 6 } },
-///   "Volume": { "blendDistance": 0.1 },
-///   "Ambiance": { "share": 0.001 } }
+/// [ { "id": 7018, "values": { "scale": { "x": 8, "y": 3, "z": 6 } } },
+///   { "id": 7019, "values": { "blendDistance": 0.1 } },
+///   { "id": 7001, "values": { "share": 0.001 } } ]
 /// </code>
+/// The ids are those of the transform, the volume and the ambiance.
 /// </para>
 /// </remarks>
 public record struct Ambiance : IComponent

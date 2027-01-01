@@ -26,7 +26,7 @@ public sealed class WorldFrame
 
     private readonly List<(Transform Transform, DirectionalLight Light)> _directionalLights = [];
 
-    private readonly List<(PostProcessing Effects, Volume? Volume, Transform? Transform)> _postProcessings = [];
+    private readonly List<(PostProcess Effects, Volume? Volume, Transform? Transform)> _postProcesses = [];
 
     private readonly List<(Ambiance Ambiance, Volume Volume, Transform? Transform)> _ambiances = [];
 
@@ -46,10 +46,10 @@ public sealed class WorldFrame
         CollectionsMarshal.AsSpan(_directionalLights);
 
     /// <summary>
-    /// Each <see cref="PostProcessing"/>, with the volume and the transform of its entity when it has them.
+    /// Each <see cref="PostProcess"/>, with the volume and the transform of its entity when it has them.
     /// </summary>
-    public ReadOnlySpan<(PostProcessing Effects, Volume? Volume, Transform? Transform)> PostProcessings =>
-        CollectionsMarshal.AsSpan(_postProcessings);
+    public ReadOnlySpan<(PostProcess Effects, Volume? Volume, Transform? Transform)> PostProcesses =>
+        CollectionsMarshal.AsSpan(_postProcesses);
 
     /// <summary>
     /// Each <see cref="Resources.Components.Ambiance"/> that has a <see cref="Volume"/>, with the volume and the transform of
@@ -121,7 +121,7 @@ public sealed class WorldFrame
         _spotLights.Clear();
         _rectLights.Clear();
         _directionalLights.Clear();
-        _postProcessings.Clear();
+        _postProcesses.Clear();
         _ambiances.Clear();
         Sky = null;
         Ambiance = new Ambiance();
@@ -137,7 +137,7 @@ public sealed class WorldFrame
         AddPlaced(world.Entities, _spotLights);
         AddPlaced(world.Entities, _rectLights);
         AddPlaced(world.Entities, _directionalLights);
-        AddInVolumes(world.Entities, _postProcessings);
+        AddInVolumes(world.Entities, _postProcesses);
 
         foreach (EcsChunk<Ambiance> chunk in world.Entities.Query<Ambiance>())
         {

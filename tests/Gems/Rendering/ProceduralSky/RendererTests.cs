@@ -11,9 +11,8 @@ using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using SkyComponent = Magic.Resources.Components.Sky;
 
-namespace Magic.Sky.Tests;
+namespace Magic.ProceduralSky.Tests;
 
 /// <summary>
 /// The sky of the world: the picture behind the surfaces, and its light on them, both from the material of the sky and
@@ -253,7 +252,7 @@ public sealed class RendererTests
     private static StepRun CreateRunOfFiles() =>
         new(
             [
-                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "Sky"),
+                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "ProceduralSky"),
                 new TestAsset("Blue.sky", MaterialId, nameof(Material), "2"),
             ],
             FakeEcs.Register,
@@ -278,7 +277,7 @@ public sealed class RendererTests
     private static StepRun CreateRun(MaterialParamDictionary values, ulong shader = SkyShaderId) =>
         new(
             [
-                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "Sky"),
+                new TestAsset("ProceduralSky.slang", SkyShaderId, nameof(Shader), Gem: "ProceduralSky"),
                 new TestAsset("Blue.sky", MaterialId, nameof(Material)),
             ],
             FakeEcs.Register,
@@ -295,9 +294,7 @@ public sealed class RendererTests
     private static GpuWorld CreateWorld(StepRun run, float brightness = 1, ulong material = MaterialId)
     {
         run.Get<World>()
-            .Entities.Create([
-                new SkyComponent { Material = new AssetHandle<Material>(material), Brightness = brightness },
-            ]);
+            .Entities.Create([new Sky { Material = new AssetHandle<Material>(material), Brightness = brightness }]);
 
         return run.CreateWorld() with
         {

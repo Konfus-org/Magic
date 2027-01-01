@@ -10,7 +10,6 @@ using Magic.Testing;
 using Magic.Utils;
 using Magic.Worlds;
 using Xunit;
-using PostProcessingComponent = Magic.Resources.Components.PostProcessing;
 
 namespace Magic.PostProcessing.Tests;
 
@@ -139,9 +138,9 @@ public sealed class WorldEffectsTests
 
     private static VolumeEffects Create(StepRun run) => new(run.Materials, run.Compiler, run.Assets, run.Log);
 
-    private static PostProcessingComponent CreateEffects()
+    private static PostProcess CreateEffects()
     {
-        PostProcessingComponent effects = new();
+        PostProcess effects = new();
         effects.Effects[0] = new MaterialInstance { Handle = new AssetHandle<Material>(Fog) };
 
         return effects;

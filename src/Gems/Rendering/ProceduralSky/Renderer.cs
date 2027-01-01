@@ -11,7 +11,7 @@ using Magic.Media.Pipeline;
 using Magic.Resources.Components;
 using Magic.Utils;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 /// <summary>
 /// Draws the world's sky with Godot's ProceduralSkyMaterial, behind each view and into the light that the surfaces get
@@ -82,9 +82,9 @@ internal sealed class Renderer
     internal Renderer(Assets assets)
     {
         _assets = assets;
-        _shader = assets.Find<Shader>("Sky/ProceduralSky.slang");
-        _defaultMaterial = assets.Find<Material>("Sky/Materials/Sky.mat");
-        _shaders = DrawShaders.CreateFullscreen(assets, "Sky/Skybox", "DrawSkyboxPixel") with
+        _shader = assets.Find<Shader>("ProceduralSky/ProceduralSky.slang");
+        _defaultMaterial = assets.Find<Material>("ProceduralSky/Materials/Sky.mat");
+        _shaders = DrawShaders.CreateFullscreen(assets, "ProceduralSky/Skybox", "DrawSkyboxPixel") with
         {
             Depth = DepthMode.Test,
         };
@@ -223,7 +223,7 @@ internal sealed class Renderer
 
         if (loaded.Value.Shader != _shader)
         {
-            frame.Fail(RenderFailureKind.Pass, NotDrawn, "its material's shader is not Sky/ProceduralSky.");
+            frame.Fail(RenderFailureKind.Pass, NotDrawn, "its material's shader is not ProceduralSky/ProceduralSky.");
 
             return false;
         }

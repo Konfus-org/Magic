@@ -31,11 +31,12 @@ namespace Magic.Resources.Components;
 /// A probe in the middle of a room 8 m by 6 m and 2.8 m high with walls 0.3 m thick. Its box ends in the middle of
 /// the walls, and its light fades over the outer 0.15 m of the box, which is 0.15 over the size along each axis:
 /// <code>
-/// { "Transform": { "position": { "x": 0, "y": 1.85, "z": 0 } },
-///   "Reflection": { "size": { "x": 8.3, "y": 3.1, "z": 6.3 },
-///                   "falloff": { "x": 0.018, "y": 0.048, "z": 0.024 },
-///                   "reflectedSize": { "x": 8, "y": 2.8, "z": 6 } } }
+/// [ { "id": 7018, "values": { "position": { "x": 0, "y": 1.85, "z": 0 } } },
+///   { "id": 7010, "values": { "size": { "x": 8.3, "y": 3.1, "z": 6.3 },
+///                             "falloff": { "x": 0.018, "y": 0.048, "z": 0.024 },
+///                             "reflectedSize": { "x": 8, "y": 2.8, "z": 6 } } } ]
 /// </code>
+/// The ids are those of the transform and the reflection.
 /// </para>
 /// </remarks>
 public record struct Reflection : IComponent

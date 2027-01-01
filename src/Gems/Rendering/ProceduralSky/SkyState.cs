@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Resources.Components;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 /// <summary>
 /// The light that lights the world, as a tool reads it.
@@ -53,7 +53,7 @@ internal sealed class SkyState
     }
 
     /// <summary>
-    /// What the sky's light is multiplied by: the <see cref="Resources.Components.Sky.Brightness"/> of the world's sky, or 1
+    /// What the sky's light is multiplied by: the <see cref="Sky.Brightness"/> of the world's sky, or 1
     /// with no sky.
     /// </summary>
     /// <remarks>
@@ -63,7 +63,7 @@ internal sealed class SkyState
     {
         get
         {
-            foreach (EcsChunk<Resources.Components.Sky> chunk in _ecs.Query<Resources.Components.Sky>())
+            foreach (EcsChunk<Sky> chunk in _ecs.Query<Sky>())
             {
                 if (chunk.First.Length > 0)
                     return chunk.First[0].Brightness;

@@ -12,7 +12,7 @@ namespace Magic.Resources.Components;
 /// volumes do. A pixel effect (<c>IPixelEffect</c>) changes the picture, and a camera effect (<c>ICameraEffect</c>)
 /// sets values of a gem, such as the bloom's: both fade in as the camera goes into a volume.
 /// </remarks>
-public record struct PostProcessing : IComponent
+public record struct PostProcess : IComponent
 {
     public MaterialSlots Effects;
 }

@@ -213,6 +213,10 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   type.
 - The gem `Terrain` has the name `Landscape`, so its component keeps the name `Terrain`: each project that lists the
   gem changes one word.
+- The gem `Sky` has the name `ProceduralSky`, so the `Sky` component needs no alias. Its asset paths start with
+  `ProceduralSky/`, and each project that lists the gem changes one word. The setting keys `Rendering.Sky.*` stay.
+- The component `PostProcessing` has the name `PostProcess`, and `WorldFrame.PostProcessings` is `PostProcesses`. A
+  CLI path such as `room.postprocessing` is now `room.postprocess`.
 - The save format has version 2. A save of version 1 does not load.
 - `EntityChange` and `WorldChanges` hold the components of an entity by `Type`, not by the name of the struct.
 - The analyzer rule MG0004 is new: a component or a script is in a file with its own name.

@@ -23,9 +23,9 @@ public sealed class MaterialSlotsTests
     {
         using TestRun run = new();
         JsonFormat json = run.Get<JsonFormat>();
-        PostProcessing read = json.Read<PostProcessing>(Encoding.UTF8.GetBytes(file)).Value;
+        PostProcess read = json.Read<PostProcess>(Encoding.UTF8.GetBytes(file)).Value;
 
-        Result<JsonElement> written = json.Write(read, typeof(PostProcessing), includesDefaults: false);
+        Result<JsonElement> written = json.Write(read, typeof(PostProcess), includesDefaults: false);
 
         Assert.Equal(file, written.Value.GetRawText());
     }
@@ -37,7 +37,7 @@ public sealed class MaterialSlotsTests
         byte[] file =
             """{"effects":[{"id":1},{"id":2},{"id":3},{"id":4},{"id":5},{"id":6},{"id":7},{"id":8},{"id":9}]}"""u8.ToArray();
 
-        Result<PostProcessing> read = run.Get<JsonFormat>().Read<PostProcessing>(file);
+        Result<PostProcess> read = run.Get<JsonFormat>().Read<PostProcess>(file);
 
         Assert.Contains($"at most {MaterialSlots.Capacity}", read.Error, StringComparison.Ordinal);
     }

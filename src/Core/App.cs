@@ -620,7 +620,7 @@ public sealed class App : Disposable
             .Component(JsonTypes.Default.Owner)
             .Component(JsonTypes.Default.Physics)
             .Component(JsonTypes.Default.PointLight)
-            .Component(JsonTypes.Default.PostProcessing)
+            .Component(JsonTypes.Default.PostProcess)
             .Component(JsonTypes.Default.RectLight)
             .Component(JsonTypes.Default.Reflection)
             .Component(JsonTypes.Default.Renderer)

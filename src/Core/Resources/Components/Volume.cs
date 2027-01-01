@@ -24,7 +24,7 @@ public enum VolumeShape : byte
 }
 
 /// <summary>
-/// A shape in space where the other components of the entity hold, such as a <see cref="PostProcessing"/>.
+/// A shape in space where the other components of the entity hold, such as a <see cref="PostProcess"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,10 +43,11 @@ public enum VolumeShape : byte
 /// A room that the sky must not light, with a soft edge 10 cm deep at its door, where the material's shader is the
 /// renderer's effect that scales the sky's light:
 /// <code>
-/// { "Transform": { "scale": { "x": 8, "y": 3, "z": 6 } },
-///   "Volume": { "blendDistance": 0.1 },
-///   "PostProcessing": { "effects": [ { "id": 1234 } ] } }
+/// [ { "id": 7018, "values": { "scale": { "x": 8, "y": 3, "z": 6 } } },
+///   { "id": 7019, "values": { "blendDistance": 0.1 } },
+///   { "id": 7008, "values": { "effects": [ { "id": 1234 } ] } } ]
 /// </code>
+/// The ids are those of the transform, the volume and the post process.
 /// A round volume 4 m across: <c>"shape": "sphere"</c> with a scale of 4.
 /// </para>
 /// </remarks>

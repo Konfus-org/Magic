@@ -27,7 +27,7 @@ namespace Magic.PostProcessing;
 /// components that have a <see cref="Volume"/> at each surface of the view into the images that the shading reads.
 /// </para>
 /// <para>
-/// An effect is a material of a <see cref="Resources.Components.PostProcessing"/>. One whose shader implements
+/// An effect is a material of a <see cref="PostProcess"/>. One whose shader implements
 /// <c>IPointEffect</c> is a point effect. Each other one holds at the camera: a pixel effect, whose shader implements
 /// <c>IPixelEffect</c>, or a camera effect. The volumes apply in order of priority, the lowest first, and in the
 /// order of the world where two have the same: each moves the params towards its own by its weight at the camera, as
@@ -118,11 +118,7 @@ internal sealed class VolumeEffects
         _cameraRows.Clear();
         _pointRows.Clear();
         int order = 0;
-        foreach (
-            (Resources.Components.PostProcessing effects, Volume? shape, Transform? transform) in world
-                .Frame
-                .PostProcessings
-        )
+        foreach ((PostProcess effects, Volume? shape, Transform? transform) in world.Frame.PostProcesses)
         {
             if (PostVolume.Create(shape, transform) is not { } volume)
                 continue;

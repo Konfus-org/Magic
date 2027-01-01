@@ -7,7 +7,7 @@ using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
 using Magic.Media;
 
-namespace Magic.Sky;
+namespace Magic.ProceduralSky;
 
 /// <summary>
 /// Draws the sky cube and filters it into the light that the surfaces get from the sky.
@@ -42,7 +42,7 @@ internal sealed class SkyLight
 
     internal SkyLight(Assets assets)
     {
-        _renderCube = ShaderEntry.Create(assets, "Sky/ProceduralSky", "RenderSkyCube");
+        _renderCube = ShaderEntry.Create(assets, "ProceduralSky/ProceduralSky", "RenderSkyCube");
         _filter = new EnvironmentFilter(assets, "Sky light", CubeFaceSize, true);
     }
 

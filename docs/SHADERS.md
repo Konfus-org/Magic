@@ -46,14 +46,14 @@ To add a pixel effect, which changes the picture and fades in as the camera goes
 
 1. Write a struct that implements `IPixelEffect`, in a module with the name of the struct. Its fields are the params
    of the effect: numbers only. Its `Apply` returns the color of a pixel after the effect.
-2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing`: on an entity with a
+2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcess`: on an entity with a
    `Volume` to hold inside it, or with no `Volume` to hold everywhere.
 
 To add a point effect, which holds at each point inside a volume:
 
 1. Write a struct that implements `IPointEffect`, in a module with the name of the struct. Its fields are the params
    of the effect: numbers only, 64 bytes at most.
-2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcessing` on an entity with a
+2. Make a `.mat` that names the module and sets the params. Put it in a `PostProcess` on an entity with a
    `Volume`.
 3. In the shader that applies the effect, call `GetPointEffect` with the struct and the world point. Mix its `value`
    into the value that holds outside by its `weight`.
