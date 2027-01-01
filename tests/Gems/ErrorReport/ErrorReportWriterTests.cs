@@ -32,7 +32,7 @@ public sealed class ErrorReportWriterTests
     public void TheNameHasTheOpenDomainInTheLettersThatEachOsTakes()
     {
         using ReportRun report = new([
-            new TestAsset("Tree.prefab", Scene.TreeId, nameof(Prefab)),
+            new TestAsset("Tree.domain", Scene.TreeId, nameof(Domain)),
             new TestAsset("My Yard.domain", Scene.YardId, nameof(Domain)),
         ]);
         OpenYard(report);

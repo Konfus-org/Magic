@@ -12,9 +12,9 @@ namespace Magic.Samples.Code.Scripts;
 /// below the horizon at night.
 /// </summary>
 /// <remarks>
-/// The rotation of the prefab faces west, where the sun sets, and the sun rises opposite it. At noon the sun stands
+/// The rotation of the domain faces west, where the sun sets, and the sun rises opposite it. At noon the sun stands
 /// toward the south, the left of that facing, as high as <see cref="Latitude"/> lets it. Its color and its
-/// intensity stay as they are, and the sky follows its direction. A prefab sets the hour it starts at and how fast the
+/// intensity stay as they are, and the sky follows its direction. A domain sets the hour it starts at and how fast the
 /// day goes beside the handle of the script. While <see cref="Day.Hour"/> is set, the sun stays at that hour and the
 /// moon 12 hours from it.
 /// </remarks>
@@ -50,7 +50,7 @@ public sealed class DayCycle : IBehavior
     /// </remarks>
     public float Latitude { get; set; } = 35;
 
-    // The rotation that the entity has at noon, which the rotation of the prefab gives.
+    // The rotation that the entity has at noon, which the rotation of the domain gives.
     [JsonInclude]
     private Quaternion Noon { get; set; }
 
@@ -64,7 +64,7 @@ public sealed class DayCycle : IBehavior
 
     public void Start(Entity owner, World world)
     {
-        // A copy from a save has the path of the sun already: the entity has turned away from the prefab's rotation.
+        // A copy from a save has the path of the sun already: the entity has turned away from the domain's rotation.
         if (Axis != Vector3.Zero)
             return;
 
@@ -77,7 +77,7 @@ public sealed class DayCycle : IBehavior
         Axis = ground.Length() > 0 ? Vector3.Normalize(Vector3.Cross(Vector3.UnitY, ground)) : Vector3.UnitX;
         West = Vector3.Cross(Axis, Vector3.UnitY);
 
-        // At the equator the sun is straight overhead at noon, so the rotation at noon there is the one of the prefab
+        // At the equator the sun is straight overhead at noon, so the rotation at noon there is the one of the domain
         // turned until its light goes straight down.
         Noon = Turn(rotation, MathF.Acos(Math.Clamp(-travel.Y, -1, 1)));
     }

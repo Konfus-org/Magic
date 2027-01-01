@@ -217,7 +217,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// The paths of the assets directly in the folder of <paramref name="file"/>, as <see cref="Find{T}"/> takes them,
-    /// such as the prefabs of a domain.
+    /// such as the domains of a domain.
     /// </summary>
     /// <remarks>
     /// Call it from the <see cref="IAssetImporter{T}"/> that makes <paramref name="file"/>. The asset is then made

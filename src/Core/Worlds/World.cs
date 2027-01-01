@@ -251,20 +251,20 @@ public sealed class World : IWorldSettings
     }
 
     /// <summary>
-    /// Loads <paramref name="prefab"/>, puts it in the world at <paramref name="at"/>, and returns its entities.
+    /// Loads <paramref name="domain"/>, puts it in the world at <paramref name="at"/>, and returns its entities.
     /// </summary>
     /// <remarks>
     /// The caller destroys the entities. They belong to no domain, so no unload takes them. It returns why not when the
-    /// prefab does not load. For a single entity, use <see cref="IEcs.Create"/>.
+    /// domain does not load. For a single entity, use <see cref="IEcs.Create"/>.
     /// </remarks>
     public async Task<Result<ImmutableArray<Entity>>> SpawnAsync(
-        AssetHandle<Prefab> prefab,
+        AssetHandle<Domain> domain,
         Transform at,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
-        Result<Prefab> loaded = await _assets.LoadAsync(prefab, progress, cancel).ConfigureAwait(false);
+        Result<Domain> loaded = await _assets.LoadAsync(domain, progress, cancel).ConfigureAwait(false);
         if (!loaded.Ok)
             return Result.Failure(loaded.Error);
 

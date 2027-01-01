@@ -735,7 +735,7 @@ public sealed partial class StreamerTests
         Result<ScriptContainer> scripts = json.Read<ScriptContainer>(Encoding.UTF8.GetBytes(text));
 
         return scripts.Ok
-            ? Result.Success(new Domain { Parts = [new PrefabPart { Components = [scripts.Value] }] })
+            ? Result.Success(new Domain { Parts = [new DomainPart { Components = [scripts.Value] }] })
             : Result.Failure(scripts.Error);
     }
 

@@ -19,12 +19,12 @@ namespace Magic.CLI.BuiltIn;
 /// <c>query domain</c>: prints the open domain as the engine resolves it, as one JSON object.
 /// </summary>
 /// <remarks>
-/// A tool that draws the same scene reads this file, so that no tool reads a prefab, a material or a <c>.meta</c>
+/// A tool that draws the same scene reads this file, so that no tool reads a domain, a material or a <c>.meta</c>
 /// itself. The values are Magic's own: left-handed, +Y up, metres, and the units of each component. Every entity of
 /// the live world is in it, with its world transform, its components as <c>query</c> prints them, and each handle as
 /// its id, path, type and file. A field that holds the default of its type is left out, as a file leaves it out; the
 /// components query prints the defaults. With <c>--placed</c>, each entity is as the domain's files placed it: the
-/// components of its prefab part at its place in the world, and only the entities that the files placed. A gem that
+/// components of its domain part at its place in the world, and only the entities that the files placed. A gem that
 /// changes an entity as it runs, as Landscape gives a terrain entity its section, then changes nothing that it prints.
 /// </remarks>
 internal static class DomainQuery
@@ -298,7 +298,7 @@ internal static class DomainQuery
             if (isPlaced && part is null)
                 continue;
 
-            // A placed entity is as its prefab part placed it: the part's components, with its transform where the
+            // A placed entity is as its domain part placed it: the part's components, with its transform where the
             // domain put it.
             Spawned entity =
                 isPlaced && part is { } from
@@ -367,7 +367,7 @@ internal static class DomainQuery
         return components;
     }
 
-    // What the prefab holds where the live world holds something else: only the fields that differ, by the type's
+    // What the domain holds where the live world holds something else: only the fields that differ, by the type's
     // name. A script that moves a light or an entity shows here as the value it started from.
     private static JsonObject? DescribeBase(JsonFormat json, Assets assets, Spawned entity, PlacedPart part, Log log)
     {
@@ -376,7 +376,7 @@ internal static class DomainQuery
         {
             Type type = component.GetType();
 
-            // The part holds its transform in the prefab; the world holds it where the domain put the prefab.
+            // The part holds its transform in the domain; the world holds it where the domain put the domain.
             IComponent start = component is Transform ? part.At : component;
             if (
                 entity.Components.FirstOrDefault(live => live.GetType() == type) is not { } now

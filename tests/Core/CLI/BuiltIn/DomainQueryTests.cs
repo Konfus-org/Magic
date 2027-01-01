@@ -7,7 +7,7 @@ using Xunit;
 namespace Magic.Tests.CLI.BuiltIn;
 
 /// <summary>
-/// <c>query domain</c> prints each entity of the world, with the name of the prefab part that placed it.
+/// <c>query domain</c> prints each entity of the world, with the name of the domain part that placed it.
 /// </summary>
 public sealed class DomainQueryTests
 {

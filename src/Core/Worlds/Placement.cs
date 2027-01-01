@@ -7,7 +7,7 @@ using Magic.Resources.Components;
 namespace Magic.Worlds;
 
 /// <summary>
-/// What the parts of a domain or of a prefab make when they are put at a place.
+/// What the parts of a domain or of a domain make when they are put at a place.
 /// </summary>
 public static class Placement
 {
@@ -18,7 +18,7 @@ public static class Placement
     /// It is the order in which the world makes the entities, so the place of a part in the list is the place of its
     /// entity in <see cref="LoadedDomain.Entities"/>.
     /// </remarks>
-    public static ImmutableArray<PlacedPart> PlaceParts(ImmutableArray<PrefabPart> parts, Transform at)
+    public static ImmutableArray<PlacedPart> PlaceParts(ImmutableArray<DomainPart> parts, Transform at)
     {
         ImmutableArray<PlacedPart>.Builder placed = ImmutableArray.CreateBuilder<PlacedPart>();
         AddPlaced(parts, at, placed);
@@ -30,17 +30,17 @@ public static class Placement
     /// The components of one entity for each part, as <see cref="PlaceParts"/> orders and places them.
     /// </summary>
     public static ImmutableArray<ImmutableArray<IComponent>> GetEntities(
-        ImmutableArray<PrefabPart> parts,
+        ImmutableArray<DomainPart> parts,
         Transform at
     ) => [.. PlaceParts(parts, at).Select(ToComponents)];
 
     private static void AddPlaced(
-        ImmutableArray<PrefabPart> parts,
+        ImmutableArray<DomainPart> parts,
         Transform parent,
         ImmutableArray<PlacedPart>.Builder placed
     )
     {
-        foreach (PrefabPart part in parts)
+        foreach (DomainPart part in parts)
         {
             // The part's transform under its parent's, or its parent's place when the part has none.
             Transform? own = part.Components.OfType<Transform>().Cast<Transform?>().FirstOrDefault();

@@ -10,7 +10,7 @@ namespace Magic.Analyzers;
 /// MG0004: a component or a script is in a file with its own name.
 /// </summary>
 /// <remarks>
-/// A component and a script are assets: the <c>.meta</c> of the file gives the id that a prefab or a save names them
+/// A component and a script are assets: the <c>.meta</c> of the file gives the id that a domain or a save names them
 /// by, and the name of the file is the link from that id to the type. So a second component or script in the file, or
 /// one with another name, has no id (GEMS.md).
 /// </remarks>

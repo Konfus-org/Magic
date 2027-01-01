@@ -13,9 +13,9 @@ public sealed class AssetQueryTests
     public void QueryAssetFindsAnAssetByItsPath()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Prefab>("Tree.prefab", 7, string.Empty);
+        cli.Run.WriteAsset<Domain>("Tree.domain", 7, string.Empty);
 
-        cli.Enter("query asset Tests/Tree.prefab");
+        cli.Enter("query asset Tests/Tree.domain");
 
         Assert.Equal(7UL, (ulong?)cli.LastResult?["id"]);
     }
@@ -24,7 +24,7 @@ public sealed class AssetQueryTests
     public void QueryAssetFindsAnAssetByTheNameOfItsFile()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Prefab>("Tree.prefab", 7, string.Empty);
+        cli.Run.WriteAsset<Domain>("Tree.domain", 7, string.Empty);
 
         cli.Enter("query asset Tree");
 
@@ -35,22 +35,22 @@ public sealed class AssetQueryTests
     public void QueryAssetFindsAnAssetByItsId()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Prefab>("Tree.prefab", 7, string.Empty);
+        cli.Run.WriteAsset<Domain>("Tree.domain", 7, string.Empty);
 
         cli.Enter("query asset --id 7");
 
-        Assert.Equal("Tests/Tree.prefab", (string?)cli.LastResult?["path"]);
+        Assert.Equal("Tests/Tree.domain", (string?)cli.LastResult?["path"]);
     }
 
     [Fact]
     public void QueryAssetPrintsTheTypeOfTheAsset()
     {
         using CliRun cli = new();
-        cli.Run.WriteAsset<Prefab>("Tree.prefab", 7, string.Empty);
+        cli.Run.WriteAsset<Domain>("Tree.domain", 7, string.Empty);
 
         cli.Enter("query asset --id 7");
 
-        Assert.Equal(nameof(Prefab), (string?)cli.LastResult?["type"]);
+        Assert.Equal(nameof(Domain), (string?)cli.LastResult?["type"]);
     }
 
     [Fact]

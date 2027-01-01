@@ -266,7 +266,7 @@ The scene leans to stylized realism. The sky fill, the fire and the lantern are 
 | Value | Where |
 | --- | --- |
 | The sky's light | `Brightness` of the `Sky` component in the `.domain` file of the domain. `query Rendering.Sky.Brightness` prints it |
-| The fire and the lantern | The cabin's prefab |
+| The fire and the lantern | The domain of the cabin's house, `House.domain` |
 
 The fire and the lantern each hold a `Flicker` script, which moves their intensity each frame. Before a still
 picture, take the script off and set each intensity ([Pictures for the user](#pictures-for-the-user)).

@@ -20,7 +20,7 @@ internal static class CommandLookups
     /// </summary>
     /// <remarks>
     /// With <paramref name="type"/>, only an asset of that type. The name is in any case and without its extension
-    /// (<c>Tree</c> for <c>Prefabs/Tree.prefab</c>).
+    /// (<c>Tree</c> for <c>Domains/Tree.domain</c>).
     /// </remarks>
     public static Result<IndexedFile> FindAsset(Assets assets, string asked, string? type = null)
     {

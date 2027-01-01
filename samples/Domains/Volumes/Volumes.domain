@@ -1,7 +1,7 @@
 {
     "entities": [
         // The player, at the spawn of the domain.
-        {"prefab": {"id": 100401}, "components": [{"id": 7018, "values": {"position": {"x": 0, "y": 2.5, "z": -16}}}]},
+        {"domain": {"id": 100401}, "components": [{"id": 7018, "values": {"position": {"x": 0, "y": 2.5, "z": -16}}}]},
         // A stage for the volumes: a floor with a row of shapes, seen from outside the volumes. Each volume changes
         // what holds inside it through its Ambiance or the effect materials of its PostProcessing.
         {"name": "Spawn", "tags": ["spawn"], "components": [{"id": 7018, "values": {"position": {"x": 0, "y": 2.5, "z": -16}}}]},

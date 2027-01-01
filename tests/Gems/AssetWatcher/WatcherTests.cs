@@ -29,7 +29,7 @@ public sealed class WatcherTests
         List<ulong> changed = [];
         using TestRun run = CreateRun(changed);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
 
         run.Time.Advance(_settleTime);
@@ -43,7 +43,7 @@ public sealed class WatcherTests
     {
         using TestRun run = CreateRun([]);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
 
         run.Time.Advance(_settleTime - TimeSpan.FromMilliseconds(1));
@@ -57,10 +57,10 @@ public sealed class WatcherTests
         List<ulong> changed = [];
         using TestRun run = CreateRun(changed);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
         run.Time.Advance(TimeSpan.FromMilliseconds(200));
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
 
         run.Time.Advance(TimeSpan.FromMilliseconds(100));
 
@@ -85,7 +85,7 @@ public sealed class WatcherTests
         };
         listener.SetMeasurementEventCallback<double>((_, _, _, _) => Interlocked.Increment(ref reloadCount));
         listener.Start();
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         Write(run, "Yard.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
 
@@ -101,7 +101,7 @@ public sealed class WatcherTests
         List<ulong> changed = [];
         using TestRun run = CreateRun(changed);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
         run.Time.Advance(_settleTime);
         run.UpdateUntil(() => changed.Count > 0);
@@ -155,7 +155,7 @@ public sealed class WatcherTests
         using TestRun run = CreateRun(changed);
         run.Files.Delete(run.Folders.Resources, recursive: true);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
 
         run.Time.Advance(_settleTime);
@@ -169,7 +169,7 @@ public sealed class WatcherTests
     {
         using TestRun run = CreateRun([]);
         using Watcher watcher = CreateWatcher(run);
-        Write(run, "Tree.prefab");
+        Write(run, "Tree.domain");
         run.UpdateUntil(() => run.Time.HasTimer);
 
         watcher.Dispose();

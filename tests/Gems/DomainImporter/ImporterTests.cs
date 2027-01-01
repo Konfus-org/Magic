@@ -8,10 +8,10 @@ using Magic.Testing;
 using Magic.Utils;
 using Xunit;
 
-namespace Magic.PrefabImporter.Tests;
+namespace Magic.DomainImporter.Tests;
 
 /// <summary>
-/// A <c>.prefab</c> file as a prefab: a part for each entity, with its components, its tags and what is under it.
+/// A <c>.domain</c> file as a domain: a part for each entity, with its components, its tags and what is under it.
 /// </summary>
 public sealed class ImporterTests
 {
@@ -20,7 +20,7 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
             """
             { "entities": [ { "components": [
@@ -29,7 +29,7 @@ public sealed class ImporterTests
             """
         );
 
-        PrefabPart part = Assert.Single(prefab.Value?.Parts ?? []);
+        DomainPart part = Assert.Single(domain.Value?.Parts ?? []);
         Assert.Equal([new Transform { Position = new Vector3(3, 0, 0) }, new Camera()], part.Components);
     }
 
@@ -38,12 +38,12 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(run, """{ "entities": [ { "tags": ["lamp", "player", "lamp"] } ] }""");
+        Result<Domain> domain = Load(run, """{ "entities": [ { "tags": ["lamp", "player", "lamp"] } ] }""");
 
         Tags expected = default;
         expected.Add(Tag.Player);
         expected.Add(Tag.Create("lamp"));
-        Assert.Equal([expected], Assert.Single(prefab.Value?.Parts ?? []).Components);
+        Assert.Equal([expected], Assert.Single(domain.Value?.Parts ?? []).Components);
     }
 
     [Fact]
@@ -64,12 +64,12 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
             """{ "entities": [ { "components": [ { "id": 1, "values": {} }, { "id": 7002, "values": {} } ] } ] }"""
         );
 
-        Assert.Equal([new Camera()], Assert.Single(prefab.Value?.Parts ?? []).Components);
+        Assert.Equal([new Camera()], Assert.Single(domain.Value?.Parts ?? []).Components);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
             """
             { "entities": [ { "name": "Table", "children": [
@@ -114,36 +114,36 @@ public sealed class ImporterTests
             """
         );
 
-        Assert.Equal(["Table", "Table/Leg", "Table/Leg/Foot", "Table/Top"], GetPaths(prefab.Value?.Parts ?? []));
+        Assert.Equal(["Table", "Table/Leg", "Table/Leg/Foot", "Table/Top"], GetPaths(domain.Value?.Parts ?? []));
     }
 
     [Fact]
-    public void ThePartsOfAPlacedPrefabComeBeforeTheChildrenOfTheEntity()
+    public void ThePartsOfAPlacedDomainComeBeforeTheChildrenOfTheEntity()
     {
         using TestRun run = new(Registration.Register);
-        run.WriteAsset<Prefab>("Lamp.prefab", 7, """{ "entities": [ { "name": "Bulb" } ] }""");
+        run.WriteAsset<Domain>("Lamp.domain", 7, """{ "entities": [ { "name": "Bulb" } ] }""");
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
             """
-            { "entities": [ { "name": "Room", "prefab": { "id": 7 }, "children": [ { "name": "Door" } ] } ] }
+            { "entities": [ { "name": "Room", "domain": { "id": 7 }, "children": [ { "name": "Door" } ] } ] }
             """
         );
 
-        Assert.Equal(["Room", "Room/Bulb", "Room/Door"], GetPaths(prefab.Value?.Parts ?? []));
+        Assert.Equal(["Room", "Room/Bulb", "Room/Door"], GetPaths(domain.Value?.Parts ?? []));
     }
 
     [Fact]
-    public void APlacedPrefabThatDoesNotLoadFailsWithTheEntityThatPlacesIt()
+    public void APlacedDomainThatDoesNotLoadFailsWithTheEntityThatPlacesIt()
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
-            """{ "entities": [ { "children": [ { "name": "Shelf", "prefab": { "id": 99 } } ] } ] }"""
+            """{ "entities": [ { "children": [ { "name": "Shelf", "domain": { "id": 99 } } ] } ] }"""
         );
 
-        Assert.Contains("Shelf places a prefab that does not load", prefab.Error, StringComparison.Ordinal);
+        Assert.Contains("Shelf places a domain that does not load", domain.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -151,9 +151,9 @@ public sealed class ImporterTests
     {
         using TestRun run = new(Registration.Register);
 
-        Result<Prefab> prefab = Load(run, "{ \"entities\": [");
+        Result<Domain> domain = Load(run, "{ \"entities\": [");
 
-        Assert.Contains("$.entities", prefab.Error, StringComparison.Ordinal);
+        Assert.Contains("$.entities", domain.Error, StringComparison.Ordinal);
     }
 
     // A file of so many entities is read on more than one thread.
@@ -163,37 +163,37 @@ public sealed class ImporterTests
         using TestRun run = new(Registration.Register);
         ImmutableArray<string> names = [.. Enumerable.Range(0, 500).Select(static index => $"Tree {index}")];
 
-        Result<Prefab> prefab = Load(
+        Result<Domain> domain = Load(
             run,
             $$"""{ "entities": [ {{string.Join(',', names.Select(name => $$"""{ "name": "{{name}}" }"""))}} ] }"""
         );
 
-        Assert.Equal(names, GetPaths(prefab.Value?.Parts ?? []));
+        Assert.Equal(names, GetPaths(domain.Value?.Parts ?? []));
     }
 
     [Fact]
-    public void AChangeOfAPlacedPrefabComesWithTheNextLoad()
+    public void AChangeOfAPlacedDomainComesWithTheNextLoad()
     {
         using TestRun run = new(Registration.Register);
-        run.WriteAsset<Prefab>("Lamp.prefab", 7, """{ "entities": [ { "name": "Bulb" } ] }""");
-        Load(run, """{ "entities": [ { "name": "Room", "prefab": { "id": 7 } } ] }""");
-        run.WriteAsset<Prefab>("Lamp.prefab", 7, """{ "entities": [ { "name": "Candle" } ] }""");
+        run.WriteAsset<Domain>("Lamp.domain", 7, """{ "entities": [ { "name": "Bulb" } ] }""");
+        Load(run, """{ "entities": [ { "name": "Room", "domain": { "id": 7 } } ] }""");
+        run.WriteAsset<Domain>("Lamp.domain", 7, """{ "entities": [ { "name": "Candle" } ] }""");
 
-        Result<Prefab> after = run.Wait(
-            run.Get<Assets>().LoadAsync(new AssetHandle<Prefab>(1), null, CancellationToken.None)
+        Result<Domain> after = run.Wait(
+            run.Get<Assets>().LoadAsync(new AssetHandle<Domain>(1), null, CancellationToken.None)
         );
 
         Assert.Equal(["Room", "Room/Candle"], GetPaths(after.Value?.Parts ?? []));
     }
 
-    private static Result<Prefab> Load(TestRun run, string text)
+    private static Result<Domain> Load(TestRun run, string text)
     {
-        AssetHandle<Prefab> room = run.WriteAsset<Prefab>("Room.prefab", 1, text);
+        AssetHandle<Domain> room = run.WriteAsset<Domain>("Room.domain", 1, text);
 
         return run.Wait(run.Get<Assets>().LoadAsync(room, null, CancellationToken.None));
     }
 
     // The name of each part after the names of the parts over it, a part before those under it.
-    private static IEnumerable<string> GetPaths(ImmutableArray<PrefabPart> parts, string over = "") =>
+    private static IEnumerable<string> GetPaths(ImmutableArray<DomainPart> parts, string over = "") =>
         parts.SelectMany(part => GetPaths(part.Children, over + part.Name + "/").Prepend(over + part.Name));
 }

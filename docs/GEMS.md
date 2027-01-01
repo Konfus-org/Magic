@@ -202,7 +202,7 @@ Reloads an asset when its file changes on disk, while Magic runs. It is for deve
 folder, and a changed file loads at the next restart.
 
 - It reads the changes after the files are left alone for a short time, so a save or a copy of many files reads once.
-- The entities of an open domain, the entities that the game spawned from a prefab and the player take what changes in
+- The entities of an open domain, the entities that the game spawned from a domain and the player take what changes in
   their files. What the game changed in them stays.
 - A gem or a tool that changes files without a watch gives the full paths to `Assets.Reload`.
 - Each changed asset gets `AssetChanged`, also one that nothing on the CPU holds, such as a texture that only the GPU
@@ -243,7 +243,7 @@ script:
 2. In the `Registration.Register` of the code that holds it, declare the class with `gem.Script<T>()`. A published game
    cannot find a class by its name. A class that takes parts or settings in its constructor needs a function that
    makes it: `gem.Script(static services => new DayCycle(services.Get<Day>()))`.
-3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a prefab can hold its values.
+3. Add the class to the `[JsonSerializable]` list of its assembly, so a save and a domain file can hold its values.
 4. Give the file a `.meta` file with an id and `"type": "Script"`.
 5. Give an entity the script in its `ScriptContainer`. Write the values of the script beside its id. The gem sets
    each one on the public settable property of that name.
@@ -271,17 +271,17 @@ How the gem runs the copies:
   no gem makes copies of goes to the log one time.
 - A save holds the values of each copy.
 
-### PrefabImporter
+### DomainImporter
 
-Reads `.prefab` and `.domain` files. Provides `IAssetImporter<Prefab>` and `IAssetImporter<Domain>`.
+Reads `.domain` files. Provides `IAssetImporter<Domain>`.
 
-- The two kinds of file have one form. A prefab is what the game spawns. A domain is what the world loads and
-  unloads: its positions start at the place where it loads.
+- A domain is a bundle of entities, such as a tree, a house or a level. The world loads it at a place and unloads
+  it as one, or spawns a copy of it. Its positions start at the place where it is put.
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
-  can name a prefab. The parts of the prefab then go under it.
+  can name a domain with `"domain": { "id": N }`. The parts of that domain then go under it.
 - A component is `{ "id": 7018, "values": { ... } }`: the id from the `.meta` of the component, and its values.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it.
-- If a prefab that a file names does not load, the file fails.
+- If a domain that a file names does not load, the file fails.
 
 ### WorldPersistence
 

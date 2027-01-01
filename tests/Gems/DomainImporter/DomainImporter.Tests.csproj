@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of the PrefabImporter gem: one class each. -->
+  <!-- The tests of the DomainImporter gem: one class each. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -11,7 +11,7 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MagicRoot)src/Gems/PrefabImporter/PrefabImporter.csproj" />
+    <ProjectReference Include="$(MagicRoot)src/Gems/DomainImporter/DomainImporter.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

@@ -22,7 +22,7 @@ public sealed class BakeCommandTests
 
         cli.Enter("bake");
 
-        Assert.Equal(["Tests/Oak.prefab", "Tests/Pine.prefab"], importer.Imported.Order());
+        Assert.Equal(["Tests/Oak.domain", "Tests/Pine.domain"], importer.Imported.Order());
     }
 
     [Fact]
@@ -31,9 +31,9 @@ public sealed class BakeCommandTests
         CountingImporter importer = new();
         using CliRun cli = new(CreateTrees(), gem => gem.Provides(_ => importer));
 
-        cli.Enter("bake Tests/Pine.prefab");
+        cli.Enter("bake Tests/Pine.domain");
 
-        Assert.Equal(["Tests/Pine.prefab"], importer.Imported);
+        Assert.Equal(["Tests/Pine.domain"], importer.Imported);
     }
 
     [Fact]
@@ -41,13 +41,13 @@ public sealed class BakeCommandTests
     {
         CountingImporter importer = new();
         using CliRun cli = new(
-            [.. CreateTrees(), new TestAsset("Forest/Ash.prefab", 3, nameof(Prefab))],
+            [.. CreateTrees(), new TestAsset("Forest/Ash.domain", 3, nameof(Domain))],
             gem => gem.Provides(_ => importer)
         );
 
         cli.Enter("bake Tests/Forest");
 
-        Assert.Equal(["Tests/Forest/Ash.prefab"], importer.Imported);
+        Assert.Equal(["Tests/Forest/Ash.domain"], importer.Imported);
     }
 
     [Fact]
@@ -61,18 +61,18 @@ public sealed class BakeCommandTests
     }
 
     private static ImmutableArray<TestAsset> CreateTrees() =>
-        [new("Oak.prefab", 1, nameof(Prefab)), new("Pine.prefab", 2, nameof(Prefab))];
+        [new("Oak.domain", 1, nameof(Domain)), new("Pine.domain", 2, nameof(Domain))];
 
-    // Gives an empty prefab for each .prefab file, and keeps the asset path of each file that it read.
-    private sealed class CountingImporter : IAssetImporter<Prefab>
+    // Gives an empty domain for each .domain file, and keeps the asset path of each file that it read.
+    private sealed class CountingImporter : IAssetImporter<Domain>
     {
         public int Version => 1;
 
-        public ImmutableArray<string> Extensions { get; } = [".prefab"];
+        public ImmutableArray<string> Extensions { get; } = [".domain"];
 
         public ConcurrentQueue<string> Imported { get; } = [];
 
-        public Task<Result<Prefab>> ImportAsync(
+        public Task<Result<Domain>> ImportAsync(
             AssetFile file,
             IProgress<LoadProgress>? progress,
             CancellationToken cancel
@@ -80,7 +80,7 @@ public sealed class BakeCommandTests
         {
             Imported.Enqueue(file.Path);
 
-            return Task.FromResult(Result.Success(new Prefab { Parts = [] }));
+            return Task.FromResult(Result.Success(new Domain { Parts = [] }));
         }
     }
 }

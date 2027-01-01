@@ -3,43 +3,43 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Magic.Media;
 
-namespace Magic.PrefabImporter;
+namespace Magic.DomainImporter;
 
 /// <summary>
-/// A <c>.prefab</c> file as it is written, <c>{ "entities": [ ... ] }</c>.
+/// A <c>.domain</c> file as it is written, <c>{ "entities": [ ... ] }</c>.
 /// </summary>
 [SuppressMessage(
     "Performance",
     "CA1812:Avoid uninstantiated internal classes",
     Justification = "The serializer makes it as it reads a file."
 )]
-internal sealed class PrefabFile
+internal sealed class DomainFile
 {
-    public ImmutableArray<PrefabFileEntity> Entities { get; set; } = [];
+    public ImmutableArray<DomainFileEntity> Entities { get; set; } = [];
 }
 
 /// <summary>
 /// One entity of a file: its name in messages, its tags, its components, and the entities under it.
 /// </summary>
 /// <remarks>
-/// When the entity names a prefab, the prefab's parts go under it too.
+/// When the entity names a domain, the domain's parts go under it too.
 /// </remarks>
 [SuppressMessage(
     "Performance",
     "CA1812:Avoid uninstantiated internal classes",
     Justification = "The serializer makes it as it reads a file."
 )]
-internal sealed class PrefabFileEntity
+internal sealed class DomainFileEntity
 {
     public string Name { get; set; } = string.Empty;
 
-    public AssetHandle<Prefab> Prefab { get; set; }
+    public AssetHandle<Domain> Domain { get; set; }
 
     public ImmutableArray<string> Tags { get; set; } = [];
 
-    public ImmutableArray<PrefabFileComponent> Components { get; set; } = [];
+    public ImmutableArray<DomainFileComponent> Components { get; set; } = [];
 
-    public ImmutableArray<PrefabFileEntity> Children { get; set; } = [];
+    public ImmutableArray<DomainFileEntity> Children { get; set; } = [];
 }
 
 /// <summary>
@@ -50,7 +50,7 @@ internal sealed class PrefabFileEntity
     "CA1812:Avoid uninstantiated internal classes",
     Justification = "The serializer makes it as it reads a file."
 )]
-internal sealed class PrefabFileComponent
+internal sealed class DomainFileComponent
 {
     public required ulong Id { get; set; }
 

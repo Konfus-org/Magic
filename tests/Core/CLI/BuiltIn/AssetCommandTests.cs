@@ -15,9 +15,9 @@ public sealed class AssetCommandTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
-        cli.Enter("new asset Tests/Tree.prefab");
+        cli.Enter("new asset Tests/Tree.domain");
 
-        Assert.Contains("Tests/Tree.prefab", Assert.Single(cli.Errors), StringComparison.Ordinal);
+        Assert.Contains("Tests/Tree.domain", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -25,9 +25,9 @@ public sealed class AssetCommandTests
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
-        cli.Enter("new asset Tests/Oak.prefab");
+        cli.Enter("new asset Tests/Oak.domain");
 
-        Assert.Contains(nameof(Prefab), Assert.Single(cli.Errors), StringComparison.Ordinal);
+        Assert.Contains(nameof(Domain), Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]

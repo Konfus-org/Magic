@@ -10,7 +10,7 @@ namespace Magic.WorldPersistence;
 // Reads the components of each entity of one save, and leaves out those that do not fit their types. The code of a gem
 // can change between a save and its read: a field goes or gets another type, or no gem declares the component type any
 // more. One such component must not cost the player the rest of the world, so the entity goes without it, as an entity
-// of a prefab file does. The log gets one error for each type, not one for each entity.
+// of a domain file does. The log gets one error for each type, not one for each entity.
 internal sealed class SavedComponentsJsonConverter(JsonFormat json, ComponentTypes types, Log log)
     : JsonConverter<EntityComponentCollection>
 {

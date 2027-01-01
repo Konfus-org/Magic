@@ -26,7 +26,7 @@ public sealed class ScriptContainerJsonConverterTests
     }
 
     [Fact]
-    public void AScriptOfAPrefabIsReadAsNotStarted()
+    public void AScriptOfADomainIsReadAsNotStarted()
     {
         (_, JsonFormat json) = CreateFormat();
 

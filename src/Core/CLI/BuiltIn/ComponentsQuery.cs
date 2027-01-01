@@ -15,7 +15,7 @@ namespace Magic.CLI.BuiltIn;
 /// value.
 /// </summary>
 /// <remarks>
-/// The domain query writes only what differs from a default, as a prefab file does, so a tool reads the defaults
+/// The domain query writes only what differs from a default, as a domain file does, so a tool reads the defaults
 /// from here instead of holding a copy of them. The types are Magic's own and those of each gem of the run.
 /// </remarks>
 internal static class ComponentsQuery
@@ -66,7 +66,7 @@ internal static class ComponentsQuery
         return described;
     }
 
-    // It reads the members of the JSON type, as the query command and the prefab reader do. A member that follows from
+    // It reads the members of the JSON type, as the query command and the domain reader do. A member that follows from
     // others is left out, because a file cannot set it.
     private static JsonArray DescribeFields(JsonTypeInfo jsonType, JsonObject defaults)
     {

@@ -5,7 +5,7 @@ using Magic.Files;
 using Magic.Gem;
 using Magic.Media;
 
-namespace Magic.PrefabImporter;
+namespace Magic.DomainImporter;
 
 public static class Registration
 {
@@ -17,6 +17,5 @@ public static class Registration
                 services.Get<ComponentTypes>(),
                 services.Get<TagNames>(),
                 services.Get<Log>()
-            ))
-            .Provides(static services => new DomainImporter(services.Get<Importer>()));
+            ));
 }

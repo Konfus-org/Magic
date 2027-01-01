@@ -16,7 +16,7 @@ using Xunit;
 namespace Magic.Tests.Worlds;
 
 /// <summary>
-/// The world: how it loads and unloads a domain, spawns a prefab, starts, follows a changed file and flushes.
+/// The world: how it loads and unloads a domain, spawns a domain, starts, follows a changed file and flushes.
 /// </summary>
 /// <remarks>
 /// Each part of a domain becomes an entity, at the position where the domain loads. A flush frees the script state
@@ -209,20 +209,20 @@ public sealed class WorldTests
     }
 
     [Fact]
-    public void SpawnOfAMissingPrefabMakesNoEntity()
+    public void SpawnOfAMissingDomainMakesNoEntity()
     {
         using TestRun run = CreateSceneRun();
 
         Finish(
             run,
-            run.Get<World>().SpawnAsync(new AssetHandle<Prefab>(99), new Transform(), null, CancellationToken.None)
+            run.Get<World>().SpawnAsync(new AssetHandle<Domain>(99), new Transform(), null, CancellationToken.None)
         );
 
         Assert.Empty(run.GetEntities());
     }
 
     [Fact]
-    public void SpawnPutsThePrefabUnderTheTransform()
+    public void SpawnPutsTheDomainUnderTheTransform()
     {
         using TestRun run = CreateTextRun(new TestProject(), yard: string.Empty, field: string.Empty);
 
@@ -230,7 +230,7 @@ public sealed class WorldTests
             run,
             run.Get<World>()
                 .SpawnAsync(
-                    new AssetHandle<Prefab>(BushId),
+                    new AssetHandle<Domain>(BushId),
                     new Transform { Position = new Vector3(0, 20, 0) },
                     null,
                     CancellationToken.None
@@ -247,7 +247,7 @@ public sealed class WorldTests
         Load(run, Scene.YardId, Vector3.Zero);
         Finish(
             run,
-            run.Get<World>().SpawnAsync(new AssetHandle<Prefab>(BushId), new Transform(), null, CancellationToken.None)
+            run.Get<World>().SpawnAsync(new AssetHandle<Domain>(BushId), new Transform(), null, CancellationToken.None)
         );
 
         run.Get<World>().UnloadAll();
@@ -354,31 +354,24 @@ public sealed class WorldTests
                 [
                     new TestAsset("Yard.domain", Scene.YardId, nameof(Domain), yard),
                     new TestAsset("Field.domain", FieldId, nameof(Domain), field),
-                    new TestAsset("Bush.prefab", BushId, nameof(Prefab), "7"),
+                    new TestAsset("Bush.domain", BushId, nameof(Domain), "7"),
                     new TestAsset("Field.realm", FieldRealmId, nameof(Realm), CreateRealm(FieldId)),
                 ],
             },
             [
                 FakeEcs.Register,
                 static gem =>
-                    gem.Provides(static _ => new TextImporter<Prefab>(
-                            ".prefab",
-                            static text =>
-                                ReadParts(text) is { Ok: true, Value: { } parts }
-                                    ? Result.Success(new Prefab { Parts = parts })
-                                    : Result.Failure("a word is no height.")
-                        ))
-                        .Provides(static _ => new TextImporter<Domain>(
-                            ".domain",
-                            static text =>
-                                ReadParts(text) is { Ok: true, Value: { } parts }
-                                    ? Result.Success(new Domain { Parts = parts })
-                                    : Result.Failure("a word is no height.")
-                        )),
+                    gem.Provides(static _ => new TextImporter<Domain>(
+                        ".domain",
+                        static text =>
+                            ReadParts(text) is { Ok: true, Value: { } parts }
+                                ? Result.Success(new Domain { Parts = parts })
+                                : Result.Failure("a word is no height.")
+                    )),
             ]
         );
 
-    private static Result<ImmutableArray<PrefabPart>> ReadParts(string text)
+    private static Result<ImmutableArray<DomainPart>> ReadParts(string text)
     {
         if (text.StartsWith("no", StringComparison.Ordinal))
             return Result.Failure("a word is no height.");
@@ -386,10 +379,10 @@ public sealed class WorldTests
         Tags tags = default;
         tags.Add(text.StartsWith("global", StringComparison.Ordinal) ? Tag.Global : Tag.Static);
 
-        return Result.Success<ImmutableArray<PrefabPart>>([
+        return Result.Success<ImmutableArray<DomainPart>>([
             .. text.Replace("global", string.Empty, StringComparison.Ordinal)
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(height => new PrefabPart
+                .Select(height => new DomainPart
                 {
                     Components =
                     [

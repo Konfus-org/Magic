@@ -13,7 +13,7 @@ namespace Magic.Worlds;
 /// </remarks>
 public sealed class LoadedDomain
 {
-    internal LoadedDomain(AssetHandle<Domain> asset, Vector3 position, ImmutableArray<PrefabPart> parts)
+    internal LoadedDomain(AssetHandle<Domain> asset, Vector3 position, ImmutableArray<DomainPart> parts)
     {
         Asset = asset;
         Position = position;
@@ -36,5 +36,5 @@ public sealed class LoadedDomain
     /// <summary>
     /// The parts of the file as the entities were made from them.
     /// </summary>
-    public ImmutableArray<PrefabPart> Parts { get; internal set; }
+    public ImmutableArray<DomainPart> Parts { get; internal set; }
 }

@@ -113,7 +113,7 @@ public struct ScriptContainer : IComponent, IEquatable<ScriptContainer>
 }
 
 /// <summary>
-/// One script of an entity: the <see cref="Script"/> asset, the values that a prefab gives it or that a save kept of
+/// One script of an entity: the <see cref="Script"/> asset, the values that a domain gives it or that a save kept of
 /// its copy, and whether that copy had started when the save took it.
 /// </summary>
 public readonly record struct ScriptSlot(AssetHandle<Script> Script, ScriptValues Values, bool IsStarted = false);

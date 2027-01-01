@@ -12,7 +12,7 @@ build. This page has the rules that no tool can check.
 Write the engine as data that flows through functions. `App` is the example: read it before you write code.
 Each thing is one of four kinds:
 
-- **Data:** plain values, such as `Domain` and `Prefab`.
+- **Data:** plain values, such as `Domain` and `Realm`.
 - **Databases:** one place that holds state and does little else, such as the database of the assets.
 - **Services:** what you call, such as `world.OpenAsync` and `assets.Find`.
 - **Steps:** work done in an order, as named methods that take values and return values. `App.Run` reads this way.

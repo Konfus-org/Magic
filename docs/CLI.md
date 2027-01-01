@@ -52,7 +52,7 @@ JSON to the file. `query settings` lists each setting, and `help` lists the subj
 not the asset files.
 
 - The JSON omits a field that holds what a new value of its type holds.
-- `base` holds what the prefab of the entity has, where the live world has a different value.
+- `base` holds what the file of the entity has, where the live world has a different value.
 - `--placed` prints each entity as the files of the domain place it, so a gem that changes an entity as it runs
   changes nothing that it prints.
 

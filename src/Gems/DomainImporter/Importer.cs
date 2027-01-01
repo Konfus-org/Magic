@@ -10,49 +10,49 @@ using Magic.Media.Pipeline;
 using Magic.Resources.Components;
 using Magic.Utils;
 
-namespace Magic.PrefabImporter;
+namespace Magic.DomainImporter;
 
 /// <summary>
-/// Reads <c>.prefab</c> files into <see cref="Prefab"/>s, with each entity as a part.
+/// Reads <c>.domain</c> files into <see cref="Domain"/>s, with each entity as a part.
 /// </summary>
 /// <remarks>
 /// A part has its components, read as their types by id, its tags as a <see cref="Tags"/>, and the entities under
-/// it, which include a prefab that it places. A file is made from the prefabs that load as it is read, so it is read
+/// it, which include a domain that it places. A file is made from the domains that load as it is read, so it is read
 /// again when one of them changes.
 /// </remarks>
 internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes types, TagNames tagNames, Log log)
-    : IAssetImporter<Prefab>
+    : IAssetImporter<Domain>
 {
     // A file with at least this many top entities reads them in parallel.
     private const int ParallelFrom = 64;
 
     private const int ProgressSteps = 20;
 
-    public ImmutableArray<string> Extensions { get; } = [".prefab"];
+    public ImmutableArray<string> Extensions { get; } = [".domain"];
 
-    public int Version => 1;
+    public int Version => 4;
 
-    public async Task<Result<Prefab>> ImportAsync(
+    public async Task<Result<Domain>> ImportAsync(
         AssetFile file,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
-        Result<PrefabFile> read = json.Read<PrefabFile>(file.Bytes.Span);
+        Result<DomainFile> read = json.Read<DomainFile>(file.Bytes.Span);
         if (!read.Ok)
             return Result.Failure(read.Error);
 
-        Result<Dictionary<ulong, Prefab>> placed = await LoadPlacedAsync(read.Value.Entities, file, progress, cancel)
+        Result<Dictionary<ulong, Domain>> placed = await LoadPlacedAsync(read.Value.Entities, file, progress, cancel)
             .ConfigureAwait(false);
         if (!placed.Ok)
             return Result.Failure(placed.Error);
 
-        // Telling how far the file's own top entities are, in coarse steps; a prefab one places tells its own.
+        // Telling how far the file's own top entities are, in coarse steps; a domain one places tells its own.
         string work = $"Reading {file.Path}";
-        ImmutableArray<PrefabFileEntity> entities = read.Value.Entities;
+        ImmutableArray<DomainFileEntity> entities = read.Value.Entities;
         int step = Math.Max(1, entities.Length / ProgressSteps);
         progress?.Report(new LoadProgress(work, 0, entities.Length));
-        PrefabPart[] parts = new PrefabPart[entities.Length];
+        DomainPart[] parts = new DomainPart[entities.Length];
         string?[] errors = new string?[entities.Length];
         int done = 0;
         if (entities.Length >= ParallelFrom)
@@ -74,11 +74,11 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
 
         progress?.Report(new LoadProgress(work, entities.Length, entities.Length));
 
-        return Result.Success(new Prefab { Parts = [.. parts] });
+        return Result.Success(new Domain { Parts = [.. parts] });
 
         void ReadAt(int index)
         {
-            Result<PrefabPart> part = ReadPart(entities[index], file, placed.Value);
+            Result<DomainPart> part = ReadPart(entities[index], file, placed.Value);
             if (part.Ok)
                 parts[index] = part.Value;
             else
@@ -91,24 +91,24 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
     }
 
     private static void CollectPlaced(
-        ImmutableArray<PrefabFileEntity> entities,
-        Dictionary<ulong, AssetHandle<Prefab>> handles
+        ImmutableArray<DomainFileEntity> entities,
+        Dictionary<ulong, AssetHandle<Domain>> handles
     )
     {
-        foreach (PrefabFileEntity entity in entities)
+        foreach (DomainFileEntity entity in entities)
         {
-            if (entity.Prefab != AssetHandle<Prefab>.None)
-                handles.TryAdd(entity.Prefab.Id, entity.Prefab);
+            if (entity.Domain != AssetHandle<Domain>.None)
+                handles.TryAdd(entity.Domain.Id, entity.Domain);
 
             CollectPlaced(entity.Children, handles);
         }
     }
 
-    private static string FindPlacerName(ImmutableArray<PrefabFileEntity> entities, ulong id)
+    private static string FindPlacerName(ImmutableArray<DomainFileEntity> entities, ulong id)
     {
-        foreach (PrefabFileEntity entity in entities)
+        foreach (DomainFileEntity entity in entities)
         {
-            if (entity.Prefab.Id == id)
+            if (entity.Domain.Id == id)
                 return entity.Name.Length > 0 ? entity.Name : "an entity";
 
             string name = FindPlacerName(entity.Children, id);
@@ -119,16 +119,16 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
         return string.Empty;
     }
 
-    private static string FindName(Result<ComponentType> type, PrefabFileComponent component) =>
+    private static string FindName(Result<ComponentType> type, DomainFileComponent component) =>
         type.Ok ? type.Value.Name : component.Id.ToString(CultureInfo.InvariantCulture);
 
-    // The parts of the prefab that it places come first, before the parts under it. A component that no code declares,
+    // The parts of the domain that it places come first, before the parts under it. A component that no code declares,
     // or whose values do not fit it, logs an error, and the part goes without it.
-    private Result<PrefabPart> ReadPart(PrefabFileEntity entity, AssetFile file, Dictionary<ulong, Prefab> placed)
+    private Result<DomainPart> ReadPart(DomainFileEntity entity, AssetFile file, Dictionary<ulong, Domain> placed)
     {
         string name = entity.Name.Length > 0 ? entity.Name : "an entity";
         ImmutableArray<IComponent>.Builder components = ImmutableArray.CreateBuilder<IComponent>();
-        foreach (PrefabFileComponent component in entity.Components)
+        foreach (DomainFileComponent component in entity.Components)
         {
             Result<ComponentType> type = types.Find(component.Id);
             Result<object> read = type.Ok ? json.Read(component.Values, type.Value.Type) : Result.Failure(type.Error);
@@ -156,16 +156,16 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
             components.Add(tags);
         }
 
-        ImmutableArray<PrefabPart>.Builder children = ImmutableArray.CreateBuilder<PrefabPart>();
-        if (entity.Prefab != AssetHandle<Prefab>.None)
+        ImmutableArray<DomainPart>.Builder children = ImmutableArray.CreateBuilder<DomainPart>();
+        if (entity.Domain != AssetHandle<Domain>.None)
         {
-            Prefab prefab = placed[entity.Prefab.Id];
-            children.AddRange(prefab.Parts);
+            Domain domain = placed[entity.Domain.Id];
+            children.AddRange(domain.Parts);
         }
 
-        foreach (PrefabFileEntity child in entity.Children)
+        foreach (DomainFileEntity child in entity.Children)
         {
-            Result<PrefabPart> part = ReadPart(child, file, placed);
+            Result<DomainPart> part = ReadPart(child, file, placed);
             if (!part.Ok)
                 return Result.Failure(part.Error);
 
@@ -173,32 +173,32 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
         }
 
         return Result.Success(
-            new PrefabPart
+            new DomainPart
             {
                 Name = entity.Name,
                 Components = components.ToImmutable(),
-                Placed = entity.Prefab,
+                Placed = entity.Domain,
                 Children = children.ToImmutable(),
             }
         );
     }
 
-    // Loads each prefab that the entities place, by its id: each one once, however many entities place it, and all of
+    // Loads each domain that the entities place, by its id: each one once, however many entities place it, and all of
     // them together.
-    private async Task<Result<Dictionary<ulong, Prefab>>> LoadPlacedAsync(
-        ImmutableArray<PrefabFileEntity> entities,
+    private async Task<Result<Dictionary<ulong, Domain>>> LoadPlacedAsync(
+        ImmutableArray<DomainFileEntity> entities,
         AssetFile file,
         IProgress<LoadProgress>? progress,
         CancellationToken cancel
     )
     {
-        Dictionary<ulong, AssetHandle<Prefab>> handles = [];
+        Dictionary<ulong, AssetHandle<Domain>> handles = [];
         CollectPlaced(entities, handles);
-        Dictionary<ulong, Prefab> placed = [];
+        Dictionary<ulong, Domain> placed = [];
         if (handles.Count == 0)
             return Result.Success(placed);
 
-        Result<Prefab>[] loaded = await Task.WhenAll(
+        Result<Domain>[] loaded = await Task.WhenAll(
                 handles.Values.Select(handle => assets.LoadAsync(handle, file.Id, progress, cancel))
             )
             .ConfigureAwait(false);
@@ -207,11 +207,11 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
         int at = 0;
         foreach (ulong id in handles.Keys)
         {
-            Result<Prefab> result = loaded[at++];
+            Result<Domain> result = loaded[at++];
             if (!result.Ok)
             {
                 return Result.Failure(
-                    $"{FindPlacerName(entities, id)} places a prefab that does not load: {result.Error}"
+                    $"{FindPlacerName(entities, id)} places a domain that does not load: {result.Error}"
                 );
             }
 

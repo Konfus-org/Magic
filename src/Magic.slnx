@@ -16,7 +16,7 @@
     <Project Path="Gems/AssetWatcher/AssetWatcher.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
-    <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
+    <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/WorldPersistence/WorldPersistence.csproj" />
     <Project Path="Gems/SdlPlatform/SdlPlatform.csproj" />
     <Project Path="Gems/SdlBindings/SdlBindings.csproj" />
@@ -67,7 +67,7 @@
     <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
     <Project Path="../tests/Gems/ErrorReport/ErrorReport.Tests.csproj" />
     <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
-    <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
+    <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/AmbientOcclusion/AmbientOcclusion.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/CascadedShadows/CascadedShadows.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/DeferredRendering/DeferredRendering.Tests.csproj" />

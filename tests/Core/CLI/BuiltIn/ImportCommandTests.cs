@@ -10,7 +10,7 @@ namespace Magic.Tests.CLI.BuiltIn;
 /// </summary>
 public sealed class ImportCommandTests
 {
-    private const string Outside = "Downloads/Oak.prefab";
+    private const string Outside = "Downloads/Oak.domain";
 
     [Fact]
     public void ImportCopiesTheFileIntoTheFolderOfTheProject()
@@ -20,7 +20,7 @@ public sealed class ImportCommandTests
 
         cli.Enter($"import {Outside}");
 
-        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Oak.prefab").Value);
+        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Oak.domain").Value);
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class ImportCommandTests
 
         cli.Enter($"import {Outside}");
 
-        Assert.Equal("Tests/Oak.prefab", (string?)cli.LastResult?["path"]);
+        Assert.Equal("Tests/Oak.domain", (string?)cli.LastResult?["path"]);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class ImportCommandTests
 
         cli.Enter($"import {Outside}");
 
-        Assert.Equal(nameof(Prefab), (string?)cli.LastResult?["type"]);
+        Assert.Equal(nameof(Domain), (string?)cli.LastResult?["type"]);
     }
 
     [Fact]
@@ -53,18 +53,18 @@ public sealed class ImportCommandTests
 
         cli.Enter($"import {Outside} Trees");
 
-        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Trees/Oak.prefab").Value);
+        Assert.Equal("oak"u8.ToArray(), cli.Run.Files.ReadBytes("Tests/Trees/Oak.domain").Value);
     }
 
     [Fact]
     public void ImportOverAnAssetOfThatNameFailsWithItsPath()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.WriteText("Downloads/Tree.prefab", string.Empty);
+        cli.Run.Files.WriteText("Downloads/Tree.domain", string.Empty);
 
-        cli.Enter("import Downloads/Tree.prefab");
+        cli.Enter("import Downloads/Tree.domain");
 
-        Assert.Contains("Tests/Tree.prefab", Assert.Single(cli.Errors), StringComparison.Ordinal);
+        Assert.Contains("Tests/Tree.domain", Assert.Single(cli.Errors), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -81,9 +81,9 @@ public sealed class ImportCommandTests
     public void ImportWithTheReplaceOptionKeepsTheIdOfTheAsset()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
-        cli.Run.Files.WriteText("Downloads/Tree.prefab", string.Empty);
+        cli.Run.Files.WriteText("Downloads/Tree.domain", string.Empty);
 
-        cli.Enter("import Downloads/Tree.prefab --replace");
+        cli.Enter("import Downloads/Tree.domain --replace");
 
         Assert.Equal(Scene.TreeId, (ulong?)cli.LastResult?["id"]);
     }

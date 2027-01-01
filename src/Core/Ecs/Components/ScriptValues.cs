@@ -3,7 +3,7 @@ using Magic.Resources.Components;
 namespace Magic.Ecs.Components;
 
 /// <summary>
-/// The values that a prefab gives one script of an entity, or the state that a save kept of a copy of it.
+/// The values that a domain gives one script of an entity, or the state that a save kept of a copy of it.
 /// </summary>
 /// <remarks>
 /// It holds only the number of the values in the <see cref="ScriptValueSets"/> of the run, so a

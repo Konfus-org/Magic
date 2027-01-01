@@ -12,25 +12,25 @@ using Magic.Worlds;
 namespace Magic.CLI.BuiltIn;
 
 /// <summary>
-/// <c>spawn</c>: puts a prefab, by its path, its id or its name, in the world at x y z, or a few metres in
+/// <c>spawn</c>: puts a domain, by its path, its id or its name, in the world at x y z, or a few metres in
 /// front of the player.
 /// </summary>
 /// <remarks>
-/// It holds <c>wait loaded</c> while the prefab comes, and prints the ids of the entities that it made as JSON.
+/// It holds <c>wait loaded</c> while the domain comes, and prints the ids of the entities that it made as JSON.
 /// </remarks>
 internal static class SpawnCommand
 {
-    // How far in front of the player a prefab spawned without a place goes.
+    // How far in front of the player a domain spawned without a place goes.
     private const float SpawnAheadMeters = 3;
 
     public static Command CreateCommand(Assets assets, World world)
     {
-        Parameter<string> name = new("prefab", "The path, the id or the name of the prefab");
+        Parameter<string> name = new("domain", "The path, the id or the name of the domain");
         Parameter<string[]> where = new("at", "x y z; none for in front of the player", []);
 
         return new Command(
             "spawn",
-            "Puts a prefab in the world at x y z, or a few metres in front of the player",
+            "Puts a domain in the world at x y z, or a few metres in front of the player",
             (arguments, cancel) => SpawnAsync(arguments.Get(name), arguments.Get(where), cancel)
         )
         {
@@ -39,7 +39,7 @@ internal static class SpawnCommand
 
         async Task<Result<JsonObject?>> SpawnAsync(string name, string[] where, CancellationToken cancel)
         {
-            Result<AssetHandle<Prefab>> found = CommandLookups.FindAsset<Prefab>(assets, name);
+            Result<AssetHandle<Domain>> found = CommandLookups.FindAsset<Domain>(assets, name);
             if (!found.Ok)
                 return Result.Failure($"{name} was not spawned: {found.Error}");
 

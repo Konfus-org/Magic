@@ -1,7 +1,7 @@
 {
     "entities": [
         // The player, at the spawn of the domain.
-        {"prefab": {"id": 100401}, "components": [{"id": 7018, "values": {"position": {"x": 20000, "y": 1151.45, "z": 19994}}}]},
+        {"domain": {"id": 100401}, "components": [{"id": 7018, "values": {"position": {"x": 20000, "y": 1151.45, "z": 19994}}}]},
         // Two tests of light that must not get in: a sealed room and a cave, far apart on the Cabin domain's terrain,
         // under the same sky, sun, moon and eye as the Cabin domain. The viewpoints LeakRoom, CaveMouth and CaveDeep
         // stand in them.

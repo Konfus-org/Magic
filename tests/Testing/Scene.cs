@@ -9,7 +9,7 @@ using Magic.Worlds;
 namespace Magic.Testing;
 
 /// <summary>
-/// A small scene for the tests of the commands: a prefab of two parts, a domain with the same two parts, a realm of that domain, and a
+/// A small scene for the tests of the commands: a domain of two parts, a domain with the same two parts, a realm of that domain, and a
 /// player.
 /// </summary>
 public static class Scene
@@ -28,7 +28,7 @@ public static class Scene
     /// </summary>
     public static ImmutableArray<TestAsset> Assets { get; } =
     [
-        new("Tree.prefab", TreeId, nameof(Prefab)),
+        new("Tree.domain", TreeId, nameof(Domain)),
         new("Yard.domain", YardId, nameof(Domain)),
         new("Yard.realm", YardRealmId, nameof(Realm), """{ "domains": [ { "domain": { "id": 2 } } ] }"""),
     ];
@@ -46,29 +46,18 @@ public static class Scene
     }
 
     /// <summary>
-    /// A gem that gives the tree for each <c>.prefab</c> file and the yard for each <c>.domain</c> file.
+    /// A gem that gives the two parts of the tree and of the yard for each <c>.domain</c> file.
     /// </summary>
     public static void Register(GemRegistration gem) =>
-        gem.Provides(static _ => new FixedImporter<Prefab>(
-                ".prefab",
-                new Prefab
-                {
-                    Parts =
-                    [
-                        new PrefabPart { Name = "Trunk", Components = [new Transform()] },
-                        new PrefabPart { Name = "Crown", Components = [new Transform()] },
-                    ],
-                }
-            ))
-            .Provides(static _ => new FixedImporter<Domain>(
-                ".domain",
-                new Domain
-                {
-                    Parts =
-                    [
-                        new PrefabPart { Name = "Trunk", Components = [new Transform()] },
-                        new PrefabPart { Name = "Crown", Components = [new Transform()] },
-                    ],
-                }
-            ));
+        gem.Provides(static _ => new FixedImporter<Domain>(
+            ".domain",
+            new Domain
+            {
+                Parts =
+                [
+                    new DomainPart { Name = "Trunk", Components = [new Transform()] },
+                    new DomainPart { Name = "Crown", Components = [new Transform()] },
+                ],
+            }
+        ));
 }

@@ -35,7 +35,7 @@ internal sealed class ScriptContainerJsonConverter(ScriptValueSets sets) : JsonC
             List<KeyValuePair<string, JsonElement>> held = ReadValues(slot);
 
             // A save took the copy of this script after it started, so its keys are the state of that copy, which Keep
-            // puts in the slot as a set of its own that the sweep frees once no slot holds it. The keys of a prefab are
+            // puts in the slot as a set of its own that the sweep frees once no slot holds it. The keys of a domain are
             // the values that the script starts with, one set that every file of equal values shares.
             AssetHandle<Script> script = new(asset);
             bool isStarted =

@@ -134,6 +134,7 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      the domains of a world, each with optional bounds. `World.OpenAsync` opens a realm and loads its domains
      without bounds. Core loads none of the ones with bounds: the `WorldStreaming` gem loads
      them by distance and by view, as a gem with an `Update` hook. There is no interface for streaming. The samples have one realm each in `samples/Realms`.
+   - Done, in review: `Prefab` and `Domain` are one asset type, `Domain`, as the owner asked.
    - The owner's three decisions: the loading screen, its fades and the settle wait leave `World`, and a project
      shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
      `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
@@ -262,6 +263,11 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
   - `Realm`, `RealmDomain`, `Bounds`, `LoadedRealm` and `World.Realm` are new public API, and
     `.realm` is a new file type. `World.OpenAsync`, `Project.EntryPoint` and the commands `open` and `go-to` take a
     realm, not a domain. The save format has version 4: a save holds the open realm.
+  - `Prefab` is gone: a prefab is a `Domain`. `PrefabPart` has the name `DomainPart`, a `.prefab` file is a
+    `.domain` file, and a part names a placed domain with `"domain": { "id": N }`. `World.SpawnAsync` takes a domain
+    and stays, because a spawn makes a copy each time and a load at one place makes one. The gem `PrefabImporter`
+    has the name `DomainImporter`. The sample prefabs `Cabin` and `Player` are `samples/Domains/House.domain` and
+    `samples/Domains/Player.domain`.
   - The `Chunk` component of the `WorldStreaming` gem is gone. The gem streams by the distance to a camera
     (`World.Streaming.Distance`, 256 m) and by the view of a camera, and unloads after `World.Streaming.UnloadSec`
     (10 s). The sample cameras have no far limit, so each domain in front of the camera loads.

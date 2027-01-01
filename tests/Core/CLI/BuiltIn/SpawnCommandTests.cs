@@ -9,12 +9,12 @@ using Xunit;
 namespace Magic.Tests.CLI.BuiltIn;
 
 /// <summary>
-/// <c>spawn</c> puts a prefab in the world, and prints the ids of its entities.
+/// <c>spawn</c> puts a domain in the world, and prints the ids of its entities.
 /// </summary>
 public sealed class SpawnCommandTests
 {
     [Fact]
-    public void SpawnPrintsTheIdOfEachEntityOfThePrefab()
+    public void SpawnPrintsTheIdOfEachEntityOfTheDomain()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
@@ -27,7 +27,7 @@ public sealed class SpawnCommandTests
     }
 
     [Fact]
-    public void SpawnPutsThePrefabAtThePosition()
+    public void SpawnPutsTheDomainAtThePosition()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
@@ -37,7 +37,7 @@ public sealed class SpawnCommandTests
     }
 
     [Fact]
-    public void SpawnWithNoPositionAndNoPlayerPutsThePrefabAtTheOrigin()
+    public void SpawnWithNoPositionAndNoPlayerPutsTheDomainAtTheOrigin()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
 
@@ -57,7 +57,7 @@ public sealed class SpawnCommandTests
     }
 
     [Fact]
-    public void SpawnOfAPrefabThatTheRunDoesNotHaveFailsWithItsName()
+    public void SpawnOfADomainThatTheRunDoesNotHaveFailsWithItsName()
     {
         using CliRun cli = new(Scene.Register);
 
@@ -67,7 +67,7 @@ public sealed class SpawnCommandTests
     }
 
     [Fact]
-    public void SpawnWithNoPositionPutsThePrefabInFrontOfThePlayer()
+    public void SpawnWithNoPositionPutsTheDomainInFrontOfThePlayer()
     {
         using CliRun cli = new(Scene.Assets, Scene.Register);
         World world = cli.Run.Get<World>();
