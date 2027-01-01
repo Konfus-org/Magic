@@ -108,9 +108,12 @@ public sealed class RenderGraph
 
     private readonly Log _log;
 
+    // The failures of the frame, for what Finish finds after the steps have run. What a step does tells its own frame.
+    private readonly RenderState _state;
+
     internal RenderGraph(RenderState state, Log log)
     {
-        State = state;
+        _state = state;
         _log = log;
     }
 
@@ -127,9 +130,6 @@ public sealed class RenderGraph
     // It is set after the graph is made, as the two need each other: the asks go from here to the resources, and the
     // resources record their uploads here. The graph is there in each run, and is made before any gem.
     internal GpuResources? Gpu { get; set; }
-
-    // The failures of the frame, for what Finish finds after the steps have run. What a step does tells its own frame.
-    internal RenderState State { get; }
 
     /// <summary>
     /// Begins a compute pass that runs <paramref name="shader"/> with <paramref name="constants"/>.
@@ -656,10 +656,7 @@ public sealed class RenderGraph
         foreach (ViewPasses view in _viewPasses.Memory.Span)
         {
             _images.Clear();
-            foreach (Image image in _viewImages.Memory.Span.Slice(view.ImageStart, view.ImageCount))
-            {
-                _images.Add(image);
-            }
+            _images.AddRange(_viewImages.Memory.Span.Slice(view.ImageStart, view.ImageCount));
 
             _viewRow = view.Row;
             int passStart = view.PassStart + insertedPasses;
@@ -1007,7 +1004,7 @@ public sealed class RenderGraph
         GpuUpload upload = Gpu is { } gpu ? gpu.Stage(_table, bytes) : default;
         if (upload.Buffer.IsNone)
         {
-            State.FailUpload(true);
+            _state.FailUpload(true);
 
             return;
         }
@@ -1050,7 +1047,7 @@ public sealed class RenderGraph
 
             if (index < image.FirstWritePass)
             {
-                State.Fail(
+                _state.Fail(
                     RenderFailureKind.Pass,
                     "An image is read before a pass writes it",
                     $"{pass.Name} reads {image.Key.Handle.Name}, which a later pass writes."

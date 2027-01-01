@@ -89,7 +89,6 @@ internal sealed class Rendering
     // Whether this frame shows the picture that the window keeps, and not its views.
     private bool _isWindowHeld;
 
-    // The light that lights the world in this frame, as Core's world step picked it, for the color of the cover.
     internal Rendering(
         Assets assets,
         World world,
@@ -290,7 +289,7 @@ internal sealed class Rendering
             _changed.Writer.TryWrite(changed.Id);
         }
 
-        _worldFrames.Back.Fill(_world);
+        _worldFrames.Back.Fill(_world.Entities);
         _worldFrames.Publish();
         _publisher.Publish(_world.Entities);
     }
@@ -544,7 +543,7 @@ internal sealed class Rendering
     }
 
     // A buffer of rows, which holds at least one row.
-    private static GpuBuffer GetRows<T>(
+    private static GpuBuffer GetRowBuffer<T>(
         in RenderFrame frame,
         RenderGraph graph,
         ResourceHandle<GpuBuffer> handle,
@@ -578,9 +577,9 @@ internal sealed class Rendering
     private bool TryUpload(in RenderFrame frame, RenderGraph graph, out GpuWorld world, WorldFrame worldFrame)
     {
         world = default;
-        GpuBuffer instances = GetRows(frame, graph, CoreResources.Instances, _instances.Rows);
-        GpuBuffer batches = GetRows(frame, graph, CoreResources.Batches, _instances.BatchRows);
-        GpuBuffer draws = GetRows(frame, graph, CoreResources.Draws, _instances.Draws);
+        GpuBuffer instances = GetRowBuffer(frame, graph, CoreResources.Instances, _instances.Rows);
+        GpuBuffer batches = GetRowBuffer(frame, graph, CoreResources.Batches, _instances.BatchRows);
+        GpuBuffer draws = GetRowBuffer(frame, graph, CoreResources.Draws, _instances.Draws);
         GpuBuffer constants = graph.GetBuffer(
             frame,
             new BufferDescription(CoreResources.WorldConstants, Unsafe.SizeOf<WorldConstants>())
@@ -636,11 +635,11 @@ internal sealed class Rendering
     private (Size Picture, float RenderScale) GetPictureSize()
     {
         if (_gpu.WindowTarget.IsNone)
-            return _upscaling.GetPictureSize(_settings, null);
+            return _upscaling.GetPictureSize(_settings.Resolution, null);
 
         TextureDescription window = _gpu.GetDescription(_gpu.WindowTarget);
 
-        return _upscaling.GetPictureSize(_settings, new Size(window.Width, window.Height));
+        return _upscaling.GetPictureSize(_settings.Resolution, new Size(window.Width, window.Height));
     }
 
     // Finds the views of the frame: each camera that draws into a render texture, then each that draws into the

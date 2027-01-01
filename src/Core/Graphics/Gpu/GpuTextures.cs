@@ -7,7 +7,7 @@ using Magic.Utils;
 namespace Magic.Graphics.Gpu;
 
 // The upload of the textures that materials sample, with their samplers, and of the render textures, through a
-// GpuResourceCache{TSource, T} each.
+// GpuResourceCache<TSource, T> each.
 // A texture loads on a worker at the first ask and is copied to the GPU on the render thread, level by level. Each
 // load makes its own texture, so one that loads again with another size leaves the texture in use as it is until
 // the new one is ready. A texture that nothing asked for in GpuResources.AssetUnusedSec seconds unloads,
@@ -70,8 +70,6 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
     // Ask in each frame that uses the texture, so that it stays on the GPU.
     public GpuState Get(MaterialParam param, out uint texture, out uint sampler)
     {
-        texture = 0;
-        sampler = 0;
         if (param.RenderTexture != AssetHandle<RenderTexture>.None)
         {
             GpuResource<GpuTexture> target = _renderTextures.Get(param.RenderTexture.Id);
@@ -136,9 +134,10 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
             }
         }
 
-        HeldTexture held = new(created.Value, GetSampler(source.Import.Filter, source.Import.Wrap));
-
-        return new GpuResource<HeldTexture>(GpuState.Ready, held);
+        return new GpuResource<HeldTexture>(
+            GpuState.Ready,
+            new HeldTexture(created.Value, GetSampler(source.Import.Filter, source.Import.Wrap))
+        );
     }
 
     public void Destroy(ulong id, HeldTexture value)

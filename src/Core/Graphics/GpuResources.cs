@@ -24,8 +24,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The seconds that a copy of an asset on the GPU, such as a model, a texture or a material's row, can go unused
     // before it unloads.
     // It is long, so that an asset that leaves the view for a moment does not load again. It counts seconds and not
-    // frames, so that it is as long at each frame rate: it was 600 frames, meant as about ten seconds at 60 frames a
-    // second, as the twin count of the pipelines in the GPU provider says.
+    // frames, so that it is as long at each frame rate.
     public const double AssetUnusedSec = 10;
 
     // The frames in a row that a named resource can go unused before it is destroyed. They are the frames in
@@ -41,10 +40,10 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The samplers by description. A sampler lives until the provider shuts down.
     private readonly Dictionary<SamplerDescription, GpuSampler> _samplers = [];
 
-    // Each buffer and texture that this made, by its heap id: its name, and whether an upload went into it.
-    private readonly Dictionary<uint, Made> _madeBuffers = [];
+    // Each buffer and texture that this made, by its heap id: its name.
+    private readonly Dictionary<uint, string> _madeBuffers = [];
 
-    private readonly Dictionary<uint, Made> _madeTextures = [];
+    private readonly Dictionary<uint, string> _madeTextures = [];
 
     // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the
     // next.
@@ -52,7 +51,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // What each texture that outlives its frame holds, by its heap id: the textures of the histories, and
     // the textures that GetKept gave.
-    private readonly Dictionary<uint, Fill> _fills = [];
+    private readonly Dictionary<uint, Fill> _textureFills = [];
 
     // What each buffer that GetKept gave holds, by its heap id.
     private readonly Dictionary<uint, Fill> _bufferFills = [];
@@ -184,7 +183,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Copies pixels, a whole level of the first layer tightly packed, into to's
     // level.
-    // It stages as Upload{T}(in RenderFrame, GpuBuffer, ReadOnlySpan{T}, ulong) does.
+    // It stages as the upload of rows does.
     // False when the ring has no room. Then nothing is copied, and the caller keeps the pixels as not sent.
     public bool Upload(
         in RenderFrame frame,
@@ -204,7 +203,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         pixels.CopyTo(upload.Bytes);
         graph.Copy(upload, to, level);
-        KeepUpload(_fills, to.Id);
+        KeepUpload(_textureFills, to.Id);
 
         return true;
     }
@@ -214,8 +213,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // buffer does not show what unloaded.
     public void ReportUse(GpuBuffer pool, long usedBytes)
     {
-        if (_madeBuffers.TryGetValue(pool.Id, out Made made))
-            metrics.GpuPoolUsages.Record(usedBytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, made.Name));
+        if (_madeBuffers.TryGetValue(pool.Id, out string? name))
+            metrics.GpuPoolUsages.Record(usedBytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, name));
     }
 
     // Gives what an ask made, or tells the frame why its step lacks it.
@@ -250,7 +249,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         Result<GpuTexture> created = api.CreateTexture(description);
         if (created.Ok)
-            _madeTextures[created.Value.Id] = new Made(description.Name);
+            _madeTextures[created.Value.Id] = description.Name;
 
         return created;
     }
@@ -260,7 +259,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         api.Destroy(texture);
         _madeTextures.Remove(texture.Id);
-        _fills.Remove(texture.Id);
+        _textureFills.Remove(texture.Id);
     }
 
     internal Result<GpuTexture> TryGetTransientTexture(in TextureDescription description, int view) =>
@@ -295,7 +294,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         if (!texture.Ok)
             return Result.Failure(texture.Error);
 
-        bool isStale = IsStale(_fills, texture.Value.Id, ofView.Handle, view, madeFrom);
+        bool isStale = IsStale(_textureFills, texture.Value.Id, ofView.Handle, view, madeFrom);
 
         return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
     }
@@ -474,7 +473,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             histories[history.Description.Name] = new JsonObject { ["hasPrevious"] = isWritten };
         }
 
-        foreach (Fill fill in _fills.Values)
+        foreach (Fill fill in _textureFills.Values)
         {
             if (fill.From is not null)
                 kept[fill.Name] = new JsonObject { ["isStale"] = IsStale(fill) };
@@ -498,7 +497,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Whether a pass that ran wrote the texture of a history in the frame before, with no flush after it.
     private bool IsWrittenInFrameBefore(GpuTexture texture)
     {
-        Fill fill = _fills.GetValueOrDefault(texture.Id);
+        Fill fill = _textureFills.GetValueOrDefault(texture.Id);
 
         return !IsStale(fill) && fill.Written + 1 == Frame;
     }
@@ -610,7 +609,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // probe's face that was copied while the shaders of the lighting built is drawn again.
     private void KeepWrites(in GpuCommands commands, ReadOnlySpan<bool> isLeftOut)
     {
-        if (_fills.Count + _bufferFills.Count == 0)
+        if (_textureFills.Count + _bufferFills.Count == 0)
             return;
 
         _incomplete.Clear();
@@ -626,11 +625,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
                 if (!use.Access.IsWrite())
                     continue;
 
-                KeepWrite(use.IsTexture ? _fills : _bufferFills, use.Id, isIncomplete, isUpload);
-                if (!isIncomplete)
-                    continue;
-
-                _incomplete.Add((use.IsTexture, use.Id));
+                KeepWrite(use.IsTexture ? _textureFills : _bufferFills, use.Id, isIncomplete, isUpload);
+                if (isIncomplete)
+                    _incomplete.Add((use.IsTexture, use.Id));
             }
         }
     }
@@ -698,8 +695,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
         History created = new(description, first.Value, second.Value, Frame, _askFrame);
         _histories[handle] = created;
-        _fills[first.Value.Id] = new Fill(name, view);
-        _fills[second.Value.Id] = new Fill(name, view);
+        _textureFills[first.Value.Id] = new Fill(name, view);
+        _textureFills[second.Value.Id] = new Fill(name, view);
 
         return Result.Success(created);
     }
@@ -787,7 +784,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     {
         Result<GpuBuffer> created = api.CreateBuffer(description);
         if (created.Ok)
-            _madeBuffers[created.Value.Id] = new Made(description.Name);
+            _madeBuffers[created.Value.Id] = description.Name;
 
         return created;
     }
@@ -801,13 +798,13 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Gets room in the frame's staging ring, and counts the bytes for the resource. A resource that this did not
     // make, such as a transient texture, has no name here.
-    private GpuUpload Stage(Dictionary<uint, Made> made, uint id, int bytes)
+    private GpuUpload Stage(Dictionary<uint, string> made, uint id, int bytes)
     {
         GpuUpload upload = api.BeginUpload(bytes);
         if (upload.Buffer.IsNone)
             return upload;
 
-        string name = made.TryGetValue(id, out Made into) ? into.Name : "Transient";
+        string name = made.TryGetValue(id, out string? into) ? into : "Transient";
         metrics.GpuUploadSizes.Add(bytes, new KeyValuePair<string, object?>(Metrics.ResourceTag, name));
 
         return upload;
@@ -841,8 +838,6 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         ulong Swapped,
         ulong Asked
     );
-
-    private readonly record struct Made(string Name);
 
     // Holds what a kept resource is made from, so that the value is compared and set with no boxing.
     private sealed class MadeFrom<T>

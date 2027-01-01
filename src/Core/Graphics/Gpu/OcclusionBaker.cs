@@ -34,6 +34,8 @@ internal sealed class OcclusionBaker
 
     private const int AtlasTexels = Sides * ViewTexels;
 
+    private const string Module = "Magic/Shading/Occlusion";
+
     private readonly ShaderEntry _vertex;
 
     private readonly ShaderEntry _pixel;
@@ -66,15 +68,10 @@ internal sealed class OcclusionBaker
 
     internal OcclusionBaker(Assets assets)
     {
-        _vertex = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionVertex", ShaderStage.Vertex);
-        _pixel = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeOcclusionPixel", ShaderStage.Pixel);
-        _maskedPixel = ShaderEntry.Create(
-            assets,
-            "Magic/Shading/Occlusion",
-            "BakeOcclusionMaskedPixel",
-            ShaderStage.Pixel
-        );
-        _compute = ShaderEntry.Create(assets, "Magic/Shading/Occlusion", "BakeVertexOcclusion");
+        _vertex = ShaderEntry.Create(assets, Module, "BakeOcclusionVertex", ShaderStage.Vertex);
+        _pixel = ShaderEntry.Create(assets, Module, "BakeOcclusionPixel", ShaderStage.Pixel);
+        _maskedPixel = ShaderEntry.Create(assets, Module, "BakeOcclusionMaskedPixel", ShaderStage.Pixel);
+        _compute = ShaderEntry.Create(assets, Module, "BakeVertexOcclusion");
     }
 
     // Goes on with the bake of the first mesh of world whose occlusion is pending, in

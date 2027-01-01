@@ -33,8 +33,6 @@ public enum GpuPassKind : byte
 /// </remarks>
 public readonly record struct GpuPass
 {
-    public GpuPass() { }
-
     public required string Name { get; init; }
 
     /// <summary>

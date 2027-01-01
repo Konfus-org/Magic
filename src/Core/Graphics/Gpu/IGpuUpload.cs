@@ -3,7 +3,7 @@ using Magic.Utils;
 
 namespace Magic.Graphics.Gpu;
 
-// The code of one asset type for a GpuResourceCache{TSource, T}: how to load an asset, put it on the
+// The code of one asset type for a GpuResourceCache<TSource, T>: how to load an asset, put it on the
 // GPU and destroy it.
 // After Bevy's RenderAsset (crates/bevy_render/src/render_asset.rs, Bevy v0.20.1,
 // https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs): Upload is its

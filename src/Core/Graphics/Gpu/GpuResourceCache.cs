@@ -13,7 +13,7 @@ namespace Magic.Graphics.Gpu;
 // keeps it while frames ask for it, and unloads it when they stop.
 // After Bevy's RenderAssets (crates/bevy_render/src/render_asset.rs, Bevy v0.20.1,
 // https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_render/src/render_asset.rs). An asset loads on a worker
-// through IGpuUpload{TSource, T}.LoadAsync, and goes on the GPU in an Update after that.
+// through IGpuUpload<TSource, T>.LoadAsync, and goes on the GPU in an Update after that.
 // An asset that nothing asked for since the time that Update gets unloads. One that loads stays until it
 // has loaded. Reload loads an asset again: what is on the GPU stays in use until the new one is there,
 // and is destroyed then. Until then its state is GpuState.Reloading. Render thread.

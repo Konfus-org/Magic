@@ -70,10 +70,10 @@ internal sealed class RangeAllocator
 
         // A free range at the end is not kept: the pool ends where it starts.
         (int lastFirst, int lastCount) = _free[^1];
-        if (lastFirst + lastCount != End)
-            return;
-
-        End = lastFirst;
-        _free.RemoveAt(_free.Count - 1);
+        if (lastFirst + lastCount == End)
+        {
+            End = lastFirst;
+            _free.RemoveAt(_free.Count - 1);
+        }
     }
 }

@@ -418,8 +418,7 @@ public sealed class GpuMaterials
             packed = PackParams(info.Fields, material, instance.Overrides, MemoryMarshal.Cast<byte, uint>(bytes));
         else
         {
-            Span<float> color = MemoryMarshal.Cast<byte, float>(bytes);
-            FailureColors.Slice(failure * 3, 3).CopyTo(color);
+            FailureColors.Slice(failure * 3, 3).CopyTo(MemoryMarshal.Cast<byte, float>(bytes));
         }
 
         MemoryMarshal.Write(CollectionsMarshal.AsSpan(_pool)[((int)offset - PropertiesBytes)..], in properties);

@@ -24,7 +24,7 @@ public sealed class StepInputs
 
     private StepInputs() { }
 
-    // Each type that the step asks for: taken for a Get{T}, which the step cannot run without.
+    // Each type that the step asks for: taken for a Get, which the step cannot run without.
     internal ImmutableArray<(Type Type, bool IsTaken)> Asked { get; private set; } = [];
 
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class StepInputs
         return null;
     }
 
-    // Builds the input of the step with build, or gives false when a Get{T} had no
+    // Builds the input of the step with build, or gives false when a Get had no
     // value.
     // When it gives false, the step does not run.
     internal bool TryBuild<TInput>(Func<StepInputs, TInput> build, out TInput input)

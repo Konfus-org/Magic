@@ -10,7 +10,8 @@ namespace Magic.Graphics.Worlds;
 /// </summary>
 /// <remarks>
 /// The lists are Core's own, good until the next frame's world. A batch draws its instances with one material
-/// shader and one pipeline. Each instance is one draw: the culling writes the draws of a batch at its
+/// shader and one pipeline. The instances of one batch and one mesh at one level of detail are
+/// one draw: the culling writes the draws of a batch at its
 /// <see cref="DrawBatch.FirstDraw"/>.
 /// </remarks>
 public readonly record struct GpuWorld

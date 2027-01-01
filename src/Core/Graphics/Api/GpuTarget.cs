@@ -22,9 +22,7 @@ public enum TargetLoad : byte
 /// </remarks>
 public readonly record struct GpuTarget
 {
-    public GpuTarget() { }
-
     public required GpuTexture Texture { get; init; }
 
-    public TargetLoad Load { get; init; } = TargetLoad.Keep;
+    public TargetLoad Load { get; init; }
 }

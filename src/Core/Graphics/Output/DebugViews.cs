@@ -28,8 +28,6 @@ public sealed class DebugViews
     /// </summary>
     public const string Final = "Final";
 
-    // Each change puts a new array here in one step, so a reader on any thread sees a whole one.
-
     // The view that shows; null for the finished picture.
     private volatile DebugView? _shown;
 
@@ -40,6 +38,7 @@ public sealed class DebugViews
     /// <summary>
     /// Each registered view, in the order of registration.
     /// </summary>
+    // Each change puts a new array here in one step, so a reader on any thread sees a whole one.
     public ImmutableArray<DebugView> All { get; private set; } = [];
 
     /// <summary>

@@ -258,7 +258,6 @@ internal sealed class Instances(
             AddRows(ref tracked);
         }
 
-        _dirty.Clear();
         PlaceGroups();
         CountMeshUses();
         Version++;
@@ -270,22 +269,22 @@ internal sealed class Instances(
             batchInstances[row.Batch]++;
         }
 
-        int first = 0;
+        int firstDraw = 0;
         int firstSlot = 0;
         for (int i = 0; i < Batches.Count; i++)
         {
             DrawBatch batch = Batches[i];
-            Batches[i] = batch with { FirstDraw = first };
+            Batches[i] = batch with { FirstDraw = firstDraw };
             BatchRows.Add(
                 new GpuBatch
                 {
-                    FirstDraw = (uint)first,
+                    FirstDraw = (uint)firstDraw,
                     MaxDraws = (uint)batch.MaxDraws,
                     Phase = (uint)batch.Phase,
                     FirstSlot = (uint)firstSlot,
                 }
             );
-            first += batch.MaxDraws;
+            firstDraw += batch.MaxDraws;
             firstSlot += batchInstances[i];
         }
     }
@@ -308,7 +307,6 @@ internal sealed class Instances(
         _usedModels.Add(renderer.Model);
         AssetHandle<Model> drawn = renderer.Model;
         bool isFailed = model.State == GpuState.Failed;
-        string? modelError = meshes.GetError(renderer.Model);
         if (isFailed)
         {
             model = meshes.Get(_defaultModel);
@@ -337,10 +335,13 @@ internal sealed class Instances(
         bool hasFailed = isFailed && materials.TryGetFailure(AssetFailureKind.Model, out failed);
         if (hasFailed)
         {
-            string path = GpuFailures.GetName(assets, renderer.Model.Id);
             failed = failed with
             {
-                Failure = failures.Get(AssetFailureKind.Model, path, modelError ?? "it did not load."),
+                Failure = failures.Get(
+                    AssetFailureKind.Model,
+                    GpuFailures.GetName(assets, renderer.Model.Id),
+                    meshes.GetError(renderer.Model) ?? "it did not load."
+                ),
             };
         }
 
@@ -389,15 +390,16 @@ internal sealed class Instances(
                 flags |= InstanceBits.ShadowCaster;
 
             int batch = GetBatch(material, castsShadows);
+            uint worldMesh = (uint)(model.Value.FirstMesh + mesh);
             Rows.Add(
                 new GpuInstance
                 {
                     Flags = (uint)flags,
-                    Mesh = (uint)(model.Value.FirstMesh + mesh),
+                    Mesh = worldMesh,
                     Material = material.Row,
                     Batch = (uint)batch,
                     Failure = material.Failure,
-                    FirstDraw = GetGroup(batch, (uint)(model.Value.FirstMesh + mesh)),
+                    FirstDraw = GetGroup(batch, worldMesh),
                 }
             );
             tracked.RowCount++;

@@ -39,11 +39,10 @@ public sealed class UpscalingSettings
 
     // The size of the picture of the views that draw into the window, whose drawn area is window,
     // and the part of it that the world draws at on each axis, more than 0 and at most 1.
-    internal (Size Picture, float RenderScale) GetPictureSize(ViewSettings settings, Size? window)
+    internal (Size Picture, float RenderScale) GetPictureSize(Size drawn, Size? window)
     {
         Size screen = window ?? new Size(1280, 720);
         Size target = Enabled && To is { Width: > 0, Height: > 0 } ? To : screen;
-        Size drawn = settings.Resolution;
         if (drawn is not { Width: > 0, Height: > 0 })
             return (target, 1);
 

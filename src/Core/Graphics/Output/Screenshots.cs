@@ -16,7 +16,7 @@ namespace Magic.Graphics.Output;
 // Saves the screenshots that were asked for: the window as a PNG, or the light of its views as a PFM.
 // Each frame saves one screenshot at most. A screenshot that asks for a debug view waits one frame, which draws
 // that view. The window is held for that frame, so it keeps the picture of the frame before. Render thread, but for
-// Capture and CaptureAsked.
+// CaptureAsked.
 internal sealed class Screenshots
 {
     private readonly IFileSystem _files;
@@ -69,18 +69,14 @@ internal sealed class Screenshots
     // that shows. Null for the finished picture.
     internal DebugView? DrawnView => _viewKey is { } key ? _debugViews.Find(key) : _debugViews.ShownView;
 
-    // Asks for a screenshot at path, which a later frame saves. That frame draws the debug view
-    // with the key view, or the view that shows when there is none.
-    // Any thread.
-    internal void Capture(string path, string? view = null) => _asked.Writer.TryWrite((path, view));
-
-    // Asks for each screenshot that an event of frame requests.
+    // Asks for each screenshot that an event of frame requests. A later frame saves it: that frame draws the debug
+    // view with the key that the event names, or the view that shows when it names none.
     // Game thread.
     internal void CaptureAsked(in Frame frame)
     {
         foreach (ScreenshotRequested asked in frame.Events.Get<ScreenshotRequested>())
         {
-            Capture(asked.Path, asked.View);
+            _asked.Writer.TryWrite((asked.Path, asked.View));
         }
     }
 

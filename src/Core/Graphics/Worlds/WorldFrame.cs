@@ -1,13 +1,12 @@
 using System.Runtime.InteropServices;
 using Magic.Ecs;
 using Magic.Resources.Components;
-using Magic.Worlds;
 
 namespace Magic.Graphics.Worlds;
 
 /// <summary>
-/// What the game thread hands the render thread each frame: the cameras, the renderers, the lights, the sky and the
-/// ambiances of the world.
+/// What the game thread hands the render thread each frame: the cameras, the lights, the post processing, the sky
+/// and the ambiances of the world.
 /// </summary>
 /// <remarks>
 /// The lists are reused from frame to frame, as a <see cref="Threading.Mailbox{T}"/> reuses its values.
@@ -64,9 +63,50 @@ public sealed class WorldFrame
     /// </summary>
     public Ambiance Ambiance { get; private set; } = new();
 
+    // Fills the frame from the world, whole.
+    internal void Fill(IEcs ecs)
+    {
+        _cameras.Clear();
+        _pointLights.Clear();
+        _spotLights.Clear();
+        _rectLights.Clear();
+        _directionalLights.Clear();
+        _postProcesses.Clear();
+        _ambiances.Clear();
+        Sky = null;
+        Ambiance = new Ambiance();
+        foreach (EcsChunk<Transform, Camera> chunk in ecs.Query<Transform, Camera>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                _cameras.Add((chunk.Entities[i], chunk.First[i], chunk.Second[i]));
+            }
+        }
+
+        AddPlaced(ecs, _pointLights);
+        AddPlaced(ecs, _spotLights);
+        AddPlaced(ecs, _rectLights);
+        AddPlaced(ecs, _directionalLights);
+        AddInVolumes(ecs, _postProcesses);
+
+        foreach (EcsChunk<Ambiance> chunk in ecs.Query<Ambiance>())
+        {
+            for (int i = 0; i < chunk.Entities.Length; i++)
+            {
+                AddAmbiance(ecs, chunk.Entities[i], chunk.First[i]);
+            }
+        }
+
+        foreach (EcsChunk<Sky> chunk in ecs.Query<Sky>())
+        {
+            if (chunk.First.Length > 0)
+                Sky = chunk.First[0];
+        }
+    }
+
     // Adds each component of type T of ecs to into, with
     // the transform of its entity.
-    internal static void AddPlaced<T>(IEcs ecs, List<(Transform, T)> into)
+    private static void AddPlaced<T>(IEcs ecs, List<(Transform, T)> into)
         where T : unmanaged, IComponent
     {
         foreach (EcsChunk<Transform, T> chunk in ecs.Query<Transform, T>())
@@ -80,7 +120,7 @@ public sealed class WorldFrame
 
     // Adds each component of type T of ecs to into,
     // with the Volume and the transform of its entity when it has them.
-    internal static void AddInVolumes<T>(IEcs ecs, List<(T, Volume?, Transform?)> into)
+    private static void AddInVolumes<T>(IEcs ecs, List<(T, Volume?, Transform?)> into)
         where T : unmanaged, IComponent
     {
         foreach (EcsChunk<T> chunk in ecs.Query<T>())
@@ -99,51 +139,10 @@ public sealed class WorldFrame
         }
     }
 
-    // Fills the frame from the world, whole.
-    internal void Fill(World world)
-    {
-        _cameras.Clear();
-        _pointLights.Clear();
-        _spotLights.Clear();
-        _rectLights.Clear();
-        _directionalLights.Clear();
-        _postProcesses.Clear();
-        _ambiances.Clear();
-        Sky = null;
-        Ambiance = new Ambiance();
-        foreach (EcsChunk<Transform, Camera> chunk in world.Entities.Query<Transform, Camera>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                _cameras.Add((chunk.Entities[i], chunk.First[i], chunk.Second[i]));
-            }
-        }
-
-        AddPlaced(world.Entities, _pointLights);
-        AddPlaced(world.Entities, _spotLights);
-        AddPlaced(world.Entities, _rectLights);
-        AddPlaced(world.Entities, _directionalLights);
-        AddInVolumes(world.Entities, _postProcesses);
-
-        foreach (EcsChunk<Ambiance> chunk in world.Entities.Query<Ambiance>())
-        {
-            for (int i = 0; i < chunk.Entities.Length; i++)
-            {
-                AddAmbiance(world, chunk.Entities[i], chunk.First[i]);
-            }
-        }
-
-        foreach (EcsChunk<Sky> chunk in world.Entities.Query<Sky>())
-        {
-            if (chunk.First.Length > 0)
-                Sky = chunk.First[0];
-        }
-    }
-
     // The ambiance with no volume is the world's. Each other one holds in its volume, over it.
-    private void AddAmbiance(World world, Entity entity, in Ambiance ambiance)
+    private void AddAmbiance(IEcs ecs, Entity entity, in Ambiance ambiance)
     {
-        if (!world.Entities.Has<Volume>(entity))
+        if (!ecs.Has<Volume>(entity))
         {
             Ambiance = ambiance;
 
@@ -151,11 +150,7 @@ public sealed class WorldFrame
         }
 
         _ambiances.Add(
-            (
-                ambiance,
-                world.Entities.Get<Volume>(entity),
-                world.Entities.Has<Transform>(entity) ? world.Entities.Get<Transform>(entity) : null
-            )
+            (ambiance, ecs.Get<Volume>(entity), ecs.Has<Transform>(entity) ? ecs.Get<Transform>(entity) : null)
         );
     }
 }

@@ -153,9 +153,15 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
    - Done, in review: only public API has XML docs. `CommandRunner` and `SetCommand` take the lifetime of the run,
      not the whole `App`. `DomainQuery` and `DomainDigest` are instances that hold their parts, so no method passes
-     eight parts on. Each file is read line by line. Slice 20 is complete. Next: slice 21.
+     eight parts on. Each file is read line by line. Slice 20 is complete.
    - For the naming pass: `query domain` prints the whole world, which holds many domains now.
 7. **Slice 21:** `src/Core/Graphics` (11,500 lines).
+   - Done, in review: only public API has XML docs. Each file is read line by line, and about 25 small things
+     went: a handle and a record with no use, duplicate lines, inverted `if`s, stale comments, two empty
+     constructors. `WorldFrame.Fill` takes the ECS, and `UpscalingSettings.GetPictureSize` takes the resolution.
+     Slice 21 is complete. Next: slice 22.
+   - Open, for the owner: `PendingCount` of `GpuResourceCache`, `GpuMeshes`, `GpuTextures` and `GpuMaterials` has
+     only tests as readers. It stays until the owner decides.
 8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).
 9. **Slice 23:** `DeferredRendering` (5,300 lines).
 10. **Slice 24:** the ten rendering feature gems and `RenderDoc` (8,000 lines).

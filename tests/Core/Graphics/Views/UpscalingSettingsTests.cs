@@ -19,7 +19,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { To = new Size(2560, 1440), Filter = UpscalingFilter.Temporal };
         ViewSettings view = new() { Resolution = new Size(1280, 720) };
 
-        (Size picture, float renderScale) = upscaling.GetPictureSize(view, window: null);
+        (Size picture, float renderScale) = upscaling.GetPictureSize(view.Resolution, window: null);
 
         Assert.Equal((new Size(2560, 1440), 0.5f), (picture, renderScale));
     }
@@ -30,7 +30,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { To = new Size(2560, 1440), Filter = UpscalingFilter.Linear };
         ViewSettings view = new() { Resolution = new Size(1280, 720) };
 
-        (Size picture, float renderScale) = upscaling.GetPictureSize(view, window: null);
+        (Size picture, float renderScale) = upscaling.GetPictureSize(view.Resolution, window: null);
 
         Assert.Equal((new Size(1280, 720), 1f), (picture, renderScale));
     }
@@ -41,7 +41,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { To = new Size(2000, 1000), Filter = UpscalingFilter.Linear };
         ViewSettings view = new() { Resolution = new Size(1000, 1000) };
 
-        (Size picture, _) = upscaling.GetPictureSize(view, window: null);
+        (Size picture, _) = upscaling.GetPictureSize(view.Resolution, window: null);
 
         Assert.Equal(new Size(1000, 500), picture);
     }
@@ -52,7 +52,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { To = new Size(1280, 720), Filter = UpscalingFilter.Linear };
         ViewSettings view = new() { Resolution = new Size(1920, 1080) };
 
-        (Size picture, _) = upscaling.GetPictureSize(view, window: null);
+        (Size picture, _) = upscaling.GetPictureSize(view.Resolution, window: null);
 
         Assert.Equal(new Size(1280, 720), picture);
     }
@@ -63,7 +63,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { Enabled = false, To = new Size(2560, 1440) };
         ViewSettings view = new() { Resolution = new Size(1920, 1080) };
 
-        (Size picture, _) = upscaling.GetPictureSize(view, window: new Size(800, 450));
+        (Size picture, _) = upscaling.GetPictureSize(view.Resolution, window: new Size(800, 450));
 
         Assert.Equal(new Size(800, 450), picture);
     }
@@ -74,7 +74,7 @@ public sealed class UpscalingSettingsTests
         UpscalingSettings upscaling = new() { To = new Size(2560, 1440), Filter = UpscalingFilter.Linear };
         ViewSettings view = new() { Resolution = Size.Empty };
 
-        (Size picture, _) = upscaling.GetPictureSize(view, window: null);
+        (Size picture, _) = upscaling.GetPictureSize(view.Resolution, window: null);
 
         Assert.Equal(new Size(2560, 1440), picture);
     }

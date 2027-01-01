@@ -12,8 +12,6 @@ internal static class CoreResources
 
     public static readonly ResourceHandle<GpuBuffer> EncodeOutputConstants = new("Encode output constants");
 
-    public static readonly ResourceHandle<GpuBuffer> DrawCoverConstants = new("Draw cover constants");
-
     public static readonly ResourceHandle<GpuBuffer> BakeOcclusionConstants = new("Bake occlusion constants");
 
     public static readonly ResourceHandle<GpuBuffer> OcclusionBakeView = new("Occlusion bake view");

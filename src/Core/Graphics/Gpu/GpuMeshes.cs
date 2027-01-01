@@ -14,7 +14,7 @@ using Magic.Utils;
 namespace Magic.Graphics.Gpu;
 
 // The upload of the models: the vertices and the indices of each model's meshes in one pool each, and a row for each
-// mesh, through a GpuResourceCache{TSource, T}.
+// mesh, through a GpuResourceCache<TSource, T>.
 // A model loads on a worker at the first ask, and its meshes go into the pools on the render thread when it has
 // loaded. A model that nothing asked for in GpuResources.AssetUnusedSec seconds unloads: its rows and
 // its ranges of the pools are free for the next model, and a pool ends earlier when its last range is free. Nothing
@@ -211,14 +211,13 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     // It is GpuState.Loading when the pools or the staging ring have no room; it is tried again next frame.
     public GpuResource<GpuModel> Upload(in RenderFrame frame, ulong id, LoadedModel source)
     {
-        LoadedModel model = source;
-        int[] slots = new int[model.Model.Meshes.Length];
+        int[] slots = new int[source.Model.Meshes.Length];
         GpuModel ranges = new(
             _rowRanges.Allocate(slots.Length),
-            _vertexRanges.Allocate(model.VertexCount),
-            model.VertexCount,
-            _indexRanges.Allocate(model.IndexCount),
-            model.IndexCount,
+            _vertexRanges.Allocate(source.VertexCount),
+            source.VertexCount,
+            _indexRanges.Allocate(source.IndexCount),
+            source.IndexCount,
             ImmutableCollectionsMarshal.AsImmutableArray(slots)
         );
         int firstMesh = ranges.FirstMesh;
@@ -234,8 +233,8 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
             FreeRanges(ranges);
             _needed = new ModelCounts(
                 _needed.Meshes + slots.Length,
-                _needed.Vertices + model.VertexCount,
-                _needed.Indices + model.IndexCount
+                _needed.Vertices + source.VertexCount,
+                _needed.Indices + source.IndexCount
             );
 
             return new GpuResource<GpuModel>(GpuState.Loading, default);
@@ -245,21 +244,21 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         Span<GpuMesh> rows = _gpu.Upload<GpuMesh>(
             frame,
             Meshes,
-            model.Model.Meshes.Length,
+            source.Model.Meshes.Length,
             (ulong)firstMesh * (ulong)Unsafe.SizeOf<GpuMesh>(),
             true
         );
-        if (rows.Length < model.Model.Meshes.Length)
+        if (rows.Length < source.Model.Meshes.Length)
         {
             FreeRanges(ranges);
 
             return new GpuResource<GpuModel>(GpuState.Loading, default);
         }
 
-        for (int i = 0; i < model.Model.Meshes.Length; i++)
+        for (int i = 0; i < source.Model.Meshes.Length; i++)
         {
-            Mesh mesh = model.Model.Meshes[i];
-            ExtraGeometry extra = model.Extra.IsDefault ? default : model.Extra[i];
+            Mesh mesh = source.Model.Meshes[i];
+            ExtraGeometry extra = source.Extra.IsDefault ? default : source.Extra[i];
             int vertexCount = mesh.Vertices.Length + extra.Vertices.Length;
             int indexCount = mesh.Indices.Length + extra.Indices.Length;
             Span<GpuVertex> vertices = _gpu.Upload<GpuVertex>(
@@ -278,7 +277,7 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
                 return new GpuResource<GpuModel>(GpuState.Loading, default);
             }
 
-            (Vector3 center, Vector3 halfExtents) = model.Bounds[i];
+            (Vector3 center, Vector3 halfExtents) = source.Bounds[i];
             PositionGrid grid = PositionGrid.Fit(center, halfExtents);
             ReadOnlySpan<Vertex> own = mesh.Vertices.Span;
             for (int v = 0; v < own.Length; v++)
@@ -313,10 +312,10 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
         uint version = _nextVersion++;
         ResizeRows();
 
-        for (int i = 0; i < model.Model.Meshes.Length; i++)
+        for (int i = 0; i < source.Model.Meshes.Length; i++)
         {
-            slots[i] = model.Model.Meshes[i].MaterialSlot;
-            ExtraGeometry extra = model.Extra.IsDefault ? default : model.Extra[i];
+            slots[i] = source.Model.Meshes[i].MaterialSlot;
+            ExtraGeometry extra = source.Extra.IsDefault ? default : source.Extra[i];
             _meshes[firstMesh + i] = rows[i];
             _meshList[firstMesh + i] = new WorldMesh(
                 new AssetHandle<Model>(id),

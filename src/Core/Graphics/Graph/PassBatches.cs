@@ -43,10 +43,8 @@ internal sealed class PassBatches
             int batch = 0;
             foreach (GpuUse use in uses)
             {
-                if (!_timelines.TryGetValue(GetKey(use), out Timeline timeline))
-                    continue;
-
-                batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
+                if (_timelines.TryGetValue(GetKey(use), out Timeline timeline))
+                    batch = Math.Max(batch, timeline.GetLastBatchBefore(use.Access) + 1);
             }
 
             AddUses(uses, batch);
