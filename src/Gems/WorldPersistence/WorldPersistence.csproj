@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A gem: Magic loads it from Gems/WorldPersistence/WorldPersistence.dll when a project lists WorldPersistence. -->
+  <PropertyGroup>
+    <!-- Shown beside the gem as Magic starts it. -->
+    <Description>Keeps the world: saves it to bytes and puts it back, and gives the save and load CLI commands. Provides IWorldPersistence.</Description>
+    <Version>1.0.0</Version>
+    <Authors>Konfus</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorldPersistence.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built against, never copied: the gem uses the Magic it runs in, so it shares its save types. -->
+    <ProjectReference Include="$(MagicRoot)src/Core/Magic.Core.csproj" Private="false" />
+  </ItemGroup>
+</Project>

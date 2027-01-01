@@ -14,6 +14,8 @@
     <ProjectReference Include="$(MagicRoot)src/Gems/CSharpScripting/CSharpScripting.csproj" />
     <!-- The ECS of the world that the systems run over. -->
     <ProjectReference Include="$(MagicRoot)src/Gems/ArchEcs/ArchEcs.csproj" />
+    <!-- What saves the world and puts it back, for the state of a script over a restart. -->
+    <ProjectReference Include="$(MagicRoot)src/Gems/WorldPersistence/WorldPersistence.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>
 </Project>

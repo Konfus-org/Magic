@@ -19,22 +19,10 @@ public readonly record struct Project
     public required ImmutableArray<string> Gems { get; init; }
 
     /// <summary>
-    /// The domain the run opens first; none opens the default one.
+    /// The domain that the run loads first; none loads the default one. Its scripts and gems load what else the game
+    /// needs.
     /// </summary>
     public AssetHandle<Domain> EntryPoint { get; init; }
-
-    /// <summary>
-    /// What shows while a domain replaces the world: the engine's own, or none for an empty world.
-    /// </summary>
-    /// <remarks>
-    /// The default is <c>Magic/Domains/Loading/Loading.domain</c>, by the id in its sidecar.
-    /// </remarks>
-    public AssetHandle<Domain> LoadingScreen { get; init; } = new(700);
-
-    /// <summary>
-    /// What is put at a domain's spawn as it replaces the world; none puts nothing.
-    /// </summary>
-    public AssetHandle<Prefab> Player { get; init; }
 
     /// <summary>
     /// The <c>.magic</c> file that the project was read from.

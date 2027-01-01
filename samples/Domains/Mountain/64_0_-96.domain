@@ -1,0 +1,5 @@
+{
+    "entities": [
+        {"name": "Terrain", "tags": ["static"], "components": [{"id": 7018, "values": {}}, {"id": 7011, "values": {"materials": [{"id": 300011}]}}, {"id": 7101, "values": {"source": {"id": 300001}, "size": 2048}}]}
+    ]
+}

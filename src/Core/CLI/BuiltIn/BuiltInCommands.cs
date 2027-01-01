@@ -113,6 +113,7 @@ internal static class BuiltInCommands
                 FlushCommand.CreateCommand(
                     services.Get<RenderGraph>(),
                     services.Get<World>(),
+                    services.Get<Threads>(),
                     services.Get<FrameHandoff>()
                 )
             )

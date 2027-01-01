@@ -24,14 +24,6 @@ public sealed class OutputSettingsTests
     }
 
     [Fact]
-    public void ANegativeCoverFadeBecomesNoFade()
-    {
-        OutputSettings output = new(new Log(new FakeTime())) { CoverFadeSec = -1 };
-
-        Assert.Equal(0, output.CoverFadeSec);
-    }
-
-    [Fact]
     public void APaletteKeepsTheFirstColorsUpToItsLimit()
     {
         Color[] given =

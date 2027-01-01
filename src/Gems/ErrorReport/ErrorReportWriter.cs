@@ -68,9 +68,9 @@ internal sealed class ErrorReportWriter(
         string[] domains =
         [
             .. world.Domains.Select(domain =>
-                assets.GetPath(domain) is { } path
+                assets.GetPath(domain.Asset) is { } path
                     ? Path.GetFileNameWithoutExtension(path)
-                    : domain.Id.ToString(CultureInfo.InvariantCulture)
+                    : domain.Asset.Id.ToString(CultureInfo.InvariantCulture)
             ),
         ];
         DateTimeOffset now = time.GetLocalNow();

@@ -259,6 +259,11 @@ internal sealed class Renderer
             return;
 
         _load = null;
+
+        // The run ends, which is no fault of the file.
+        if (load.IsCanceled)
+            return;
+
         Result<Material> loaded;
         if (load.IsCompletedSuccessfully)
             loaded = load.Result;

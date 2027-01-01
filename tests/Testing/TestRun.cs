@@ -110,10 +110,8 @@ public sealed class TestRun : Disposable
             Name = ProjectFolder,
             Gems = [],
             EntryPoint = project.EntryPoint,
-            Player = project.Player,
             Path = IFileSystem.Combine(ProjectFolder, "Tests.magic"),
         };
-        opened = opened with { LoadingScreen = project.LoadingScreen ?? opened.LoadingScreen };
         _app = _context.CreateApp();
         _app.IsHeadless = project.IsHeadless;
         _app.Owner = project.Owner;
@@ -201,7 +199,7 @@ public sealed class TestRun : Disposable
     }
 
     /// <summary>
-    /// Opens the first domain of the project, as the app does when a run starts, and runs frames until it is open.
+    /// Loads the first domain of the project, as the app does when a run starts, and runs frames until it is loaded.
     /// </summary>
     public void StartWorld()
     {
@@ -211,30 +209,29 @@ public sealed class TestRun : Disposable
 
     /// <summary>
     /// Starts the world from what the last run saved in <paramref name="restorePoint"/>, as the app does after a
-    /// restart, and runs frames until it is open.
+    /// restart, and runs frames until it is there.
     /// </summary>
     public void RestartWorld(Result<byte[]> restorePoint)
     {
-        Get<World>().Start(Task.FromResult(restorePoint), progress: null, CancellationToken.None);
+        Get<World>().Start(restorePoint, _app.Project?.EntryPoint ?? default, progress: null, CancellationToken.None);
         UpdateUntil(() => Get<World>().Started.IsCompleted);
     }
 
     /// <summary>
-    /// Saves the world, and runs frames until it is saved.
+    /// Saves the world.
     /// </summary>
     public byte[] SaveWorld()
     {
-        Task<Result<byte[]>> saving = Get<World>().SerializeAsync(CancellationToken.None);
-        UpdateUntil(() => saving.IsCompleted);
-        Result<byte[]> saved = Wait(saving);
+        Result<byte[]> saved = Get<World>().Save();
 
         return saved.Ok ? saved.Value : throw new InvalidOperationException($"The save failed: {saved.Error}");
     }
 
     /// <summary>
-    /// Starts to open the first domain of the project, and runs no frame.
+    /// Starts to load the first domain of the project, and runs no frame.
     /// </summary>
-    public void BeginWorld() => Get<World>().Start(saved: null, progress: null, CancellationToken.None);
+    public void BeginWorld() =>
+        Get<World>().Start(saved: null, _app.Project?.EntryPoint ?? default, progress: null, CancellationToken.None);
 
     /// <summary>
     /// Runs the update hooks of the gems.

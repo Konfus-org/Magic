@@ -33,9 +33,8 @@ reflection: a part that `Register` does not name stays inside the gem.
 - **Messages.** Gems talk through message structs. Each message is an `IEvent`. Publish one from any thread, and each
   gem reads it in the next frame from `frame.Events`, in the order of the gems. If a gem sets `IsHandled` on one, the
   gems after it do not get it.
-- **A replaced world.** A gem that keeps something for each entity compares what it holds with the entities each
-  frame: it adds what came and drops what went. A gem that must do work when the world is replaced has a part that
-  implements `IHookIntoDomainLoading`. The world awaits that part while the loading screen or the cover shows.
+- **A changed world.** A domain loads and unloads while the game runs. A gem that keeps something for each entity
+  compares what it holds with the entities each frame: it adds what came and drops what went.
 - **A restart.** What a run makes is new for that run. A restart keeps only the world and the settings of the gems.
 
 ## The JSON types of a gem
@@ -151,7 +150,7 @@ internal Command CreateCommand()
 - To let a tool read values, start the name with `query`, as in `query vram` ([Queries](CLI.md#queries)). Such a
   command also takes `--out`.
 - A name of two words puts the command under the first word, so `save settings` of Core is under the `save` of the
-  SaveFiles gem. Give a command a name that no other has: the first that Magic adds keeps the name.
+  WorldPersistence gem. Give a command a name that no other has: the first that Magic adds keeps the name.
 
 To let `set` and `query` reach the properties of a part, name the part in `Register` with
 `gem.Settings(static services => services.Get<Part>(), JsonTypes.Default.Part, "Category")`. The values of such a part
@@ -272,34 +271,26 @@ How the gem runs the copies:
   no gem makes copies of goes to the log one time.
 - A save holds the values of each copy.
 
-### DomainImporter
-
-Reads `.domain` files into domains. Provides `IAssetImporter<Domain>`.
-
-- A domain is a folder with its `.domain` file and its prefabs. `{}` is a full file.
-- Each `.chunk` file is a chunk. Its name is `x_y_z`, the place of the chunk counted in chunks, and its positions
-  are relative to the corner of the chunk.
-- Each `.global` file is at the origin of the domain. A `.prefab` file in the folder is not placed.
-
 ### PrefabImporter
 
-Reads `.prefab`, `.chunk` and `.global` files. Provides `IAssetImporter<Prefab>`.
+Reads `.prefab` and `.domain` files. Provides `IAssetImporter<Prefab>` and `IAssetImporter<Domain>`.
 
+- The two kinds of file have one form. A prefab is what the game spawns. A domain is what the world loads and
+  unloads: its positions start at the place where it loads.
 - A file is `{ "entities": [ ... ] }`. Each entity has a name, tags, components and the entities under it. An entity
   can name a prefab. The parts of the prefab then go under it.
 - A component is `{ "id": 7018, "values": { ... } }`: the id from the `.meta` of the component, and its values.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it.
 - If a prefab that a file names does not load, the file fails.
 
-### SaveFiles
+### WorldPersistence
 
-Writes the saves of the game as files, and reads them. Provides `ISaveSerializer`, and adds the CLI commands
-`save` and `load`.
+Saves the world to bytes and puts it back. Provides `IWorldPersistence`, which `World.Save` and `World.RestoreAsync`
+use, and adds the CLI commands `save` and `load`.
 
-- A save is the open domains and what the world changed in them: only the components that differ from what the
-  files of the domains make. For an entity that was spawned from a prefab, it is also the prefab and the place, so
-  the entity follows the file of the prefab after a load too.
-- If the prefab of an entity does not load, a load of the save logs an error and goes without the entity.
+- A save is the loaded domains, each with its position and what the world changed in it: only the components that
+  differ from what the file of the domain makes. An entity of no domain is in the save with all its components.
+- If a domain of a save does not load, a load of the save logs an error and goes without it.
 - Without this gem, a restart of the run keeps no world state.
 - A component with no type in the code, or with values that do not fit, logs an error. The entity goes without it, so
   a change of the code does not cost the rest of the world.
@@ -365,8 +356,8 @@ Compiles Slang entry points for the GPU provider. Provides `IShaderCompiler`. Ho
 Cuts a terrain model into sections, and gives each terrain entity its section.
 
 - Tag the model in its `.meta`: `"tags": ["terrain"]`. The frame of the model is the frame of the domain.
-- Put a terrain entity in the `.chunk` file at the corner of each section that holds terrain. It has a `Transform`,
-  a `Renderer` with the materials and no model, the tag `static`, and a `Terrain` that names the model.
+- Put a terrain entity at the corner of each section that holds terrain. It has a `Transform`, a `Renderer` with
+  the materials and no model, the tag `static`, and a `Terrain` that names the model and the size of the section.
 - The first load of a section cuts it and caches it. A change to the model or its `.meta` makes the sections again.
 - The sections share their borders at each level of detail, so two sections at different levels do not crack apart.
 - Core packs the positions of each mesh on a grid of its own. So the gem moves each vertex on the border of a tile to

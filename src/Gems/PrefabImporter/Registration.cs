@@ -17,5 +17,6 @@ public static class Registration
                 services.Get<ComponentTypes>(),
                 services.Get<TagNames>(),
                 services.Get<Log>()
-            ));
+            ))
+            .Provides(static services => new DomainImporter(services.Get<Importer>()));
 }

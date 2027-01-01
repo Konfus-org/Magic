@@ -45,7 +45,7 @@ internal static class OpenCommand
             Result<AssetHandle<Domain>> domain = CommandLookups.FindAsset<Domain>(app.Services.Get<Assets>(), path);
             if (domain.Ok)
             {
-                Result opened = await world
+                Result<LoadedDomain> opened = await world
                     .OpenAsync(domain.Value, app.Services.Get<ITerminal>().Progress, cancel)
                     .ConfigureAwait(false);
 

@@ -191,9 +191,6 @@ internal sealed class GemRegistry : Disposable
 
         if (part is IHookIntoWorldSave saveHooks)
             gem.SaveHooks.Add(saveHooks);
-
-        if (part is IHookIntoDomainLoading loadingHooks)
-            gem.LoadingHooks.Add(loadingHooks);
     }
 
     // A log sink ends after each other part, so that it gets each line of its run. In the same step, the log starts

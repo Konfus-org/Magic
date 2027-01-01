@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Magic.Ecs;
-using Magic.Media;
 using Magic.Resources.Components;
 using Magic.Worlds;
 
@@ -66,10 +64,6 @@ public sealed class WorldFrame
     /// </summary>
     public Ambiance Ambiance { get; private set; } = new();
 
-    public float CoverOpacity { get; private set; }
-
-    public ImmutableArray<AssetHandle<Domain>> Domains { get; private set; } = [];
-
     /// <summary>
     /// Adds each component of type <typeparamref name="T"/> of <paramref name="ecs"/> to <paramref name="into"/>, with
     /// the transform of its entity.
@@ -112,10 +106,8 @@ public sealed class WorldFrame
     /// <summary>
     /// Fills the frame from the world, whole.
     /// </summary>
-    internal void Fill(World world, float coverOpacity)
+    internal void Fill(World world)
     {
-        CoverOpacity = coverOpacity;
-        Domains = world.Domains;
         _cameras.Clear();
         _pointLights.Clear();
         _spotLights.Clear();

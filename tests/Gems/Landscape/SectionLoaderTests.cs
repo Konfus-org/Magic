@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Numerics;
 using Magic.Ecs;
 using Magic.Files;
@@ -13,11 +12,10 @@ using Xunit;
 namespace Magic.Landscape.Tests;
 
 /// <summary>
-/// The section that each terrain entity of a domain gets as the domain arrives.
+/// The section that each terrain entity gets from its position and its size.
 /// </summary>
 /// <remarks>
-/// Each test has a run with a yard whose one chunk places the prefab of the terrain. The hill is the source of the
-/// terrain, with one triangle in the sections <c>10/2_3</c> and <c>20/1_1</c>.
+/// The hill is the source of the terrain, with one triangle in the sections <c>10/2_3</c> and <c>20/1_1</c>.
 /// </remarks>
 [Collection<ArchWorlds>]
 public sealed class SectionLoaderTests
@@ -25,127 +23,53 @@ public sealed class SectionLoaderTests
     private const ulong HillId = 3;
 
     [Fact]
-    public void ATerrainEntityGetsTheSectionOfItsChunk()
+    public void ATerrainEntityGetsTheSectionAtItsPosition()
     {
-        using TestRun run = CreateRun(2, 0, 3);
-        Entity ground = CreateGround(run, chunks: 1);
-        Read(run, GetPlaced(chunks: 1));
+        using TestRun run = CreateRun();
+        Entity ground = CreateGround(run, new AssetHandle<Model>(HillId), size: 10, new Vector3(20, 0, 30));
 
-        Arrive(run);
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(GetSection(run, "10/2_3"), GetModel(run, ground));
     }
 
     [Fact]
-    public void ATerrainOverSeveralChunksGetsTheSectionThatSpansThem()
+    public void ATerrainEntityGetsTheSectionOfItsSize()
     {
-        using TestRun run = CreateRun(2, 0, 2);
-        Entity ground = CreateGround(run, chunks: 2);
-        Read(run, GetPlaced(chunks: 2));
+        using TestRun run = CreateRun();
+        Entity ground = CreateGround(run, new AssetHandle<Model>(HillId), size: 20, new Vector3(20, 0, 20));
 
-        Arrive(run);
+        run.Update(run.CreateNextFrame());
 
         Assert.Equal(GetSection(run, "20/1_1"), GetModel(run, ground));
     }
 
     [Fact]
-    public void ATerrainEntityOfADomainThatIsReadAgainGetsItsSection()
+    public void ATerrainWithNoSizeLogsAnError()
     {
-        using TestRun run = CreateRun(2, 0, 3);
-        Read(run, GetPlaced(chunks: 1));
-        Read(run, GetPlaced(chunks: 1));
-        Entity ground = CreateGround(run, chunks: 1);
+        using TestRun run = CreateRun();
+        CreateGround(run, new AssetHandle<Model>(HillId), size: 0, Vector3.Zero);
 
-        Arrive(run);
+        run.Update(run.CreateNextFrame());
 
-        Assert.Equal(GetSection(run, "10/2_3"), GetModel(run, ground));
-    }
-
-    [Fact]
-    public void TheSectionsOfADomainThatLeftAreDropped()
-    {
-        using TestRun run = CreateRun(2, 0, 3);
-        Entity ground = CreateGround(run, chunks: 1);
-        Read(run, GetPlaced(chunks: 1));
-        Read(run);
-
-        Arrive(run);
-
-        Assert.Equal(new AssetHandle<Model>(HillId), GetModel(run, ground));
-    }
-
-    [Theory]
-    [InlineData(2, 1, 3, 1)]
-    [InlineData(3, 0, 2, 2)]
-    [InlineData(2, 0, 3, 2)]
-    [InlineData(2, 0, 3, 0)]
-    public void ATerrainInAChunkThatIsNoCornerOfASectionLogsAnError(int x, int y, int z, int chunks)
-    {
-        using TestRun run = CreateRun(x, y, z);
-
-        Read(run, GetPlaced(chunks));
-
-        Assert.Contains(run.Logged.Messages, line => line.Contains($"spans {chunks} chunks", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData(2, 1, 3, 1)]
-    [InlineData(3, 0, 2, 2)]
-    [InlineData(2, 0, 3, 2)]
-    public void ATerrainInAChunkThatIsNoCornerOfASectionGetsNoSection(int x, int y, int z, int chunks)
-    {
-        using TestRun run = CreateRun(x, y, z);
-        Entity ground = CreateGround(run, chunks);
-        Read(run, GetPlaced(chunks));
-
-        Arrive(run);
-
-        Assert.Equal(new AssetHandle<Model>(HillId), GetModel(run, ground));
-    }
-
-    [Fact]
-    public void ATerrainWhosePrefabIsInNoChunkLogsAnError()
-    {
-        using TestRun run = CreateRun(2, 0, 3);
-
-        Read(
-            run,
-            [
-                new Terrain { Source = new AssetHandle<Model>(HillId), Chunks = 1 },
-                new Owner { Domain = new AssetHandle<Domain>(Scene.YardId), Prefab = new AssetHandle<Prefab>(99) },
-            ]
-        );
-
-        Assert.Contains(run.Logged.Messages, line => line.Contains("is in no chunk", StringComparison.Ordinal));
+        Assert.Contains(run.Logged.Errors, static line => line.Contains("has the size 0", StringComparison.Ordinal));
     }
 
     [Fact]
     public void ATerrainWhoseSourceHasNoTagLogsAnError()
     {
-        using TestRun run = CreateRun(2, 0, 3);
+        using TestRun run = CreateRun();
         AssetHandle<Model> plain = run.WriteAsset<Model>("Plain.glb", 4, string.Empty);
+        CreateGround(run, plain, size: 10, Vector3.Zero);
 
-        Read(run, [new Terrain { Source = plain, Chunks = 1 }, CreateOwner()]);
+        run.Update(run.CreateNextFrame());
 
         Assert.Contains(run.Logged.Messages, line => line.Contains("has no tag terrain", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void ASectionThatDoesNotLoadLogsAnError()
+    // A run whose project has the hill.
+    private static TestRun CreateRun()
     {
-        using TestRun run = CreateRun(7, 0, 7);
-        CreateGround(run, chunks: 1);
-        Read(run, GetPlaced(chunks: 1));
-
-        Arrive(run);
-
-        Assert.Contains(run.Logged.Messages, line => line.Contains("did not load", StringComparison.Ordinal));
-    }
-
-    // A run whose yard places the prefab of the terrain in the chunk at x, y, z.
-    private static TestRun CreateRun(int x, int y, int z)
-    {
-        Domain yard = new() { ChunkSize = 10, Chunks = [new Chunk(x, y, z, new AssetHandle<Prefab>(Scene.TreeId))] };
         Model hill = new()
         {
             Meshes =
@@ -165,9 +89,7 @@ public sealed class SectionLoaderTests
         TestRun run = new(
             Scene.Assets,
             ArchEcs.Registration.Register,
-            gem =>
-                gem.Provides(_ => new FixedImporter<Domain>(".domain", yard))
-                    .Provides(_ => new FixedImporter<Model>(".glb", hill)),
+            gem => gem.Provides(_ => new FixedImporter<Model>(".glb", hill)),
             Registration.Register
         );
 
@@ -183,23 +105,14 @@ public sealed class SectionLoaderTests
         return run;
     }
 
-    // The components that the read of the yard gives for its terrain.
-    private static ImmutableArray<IComponent> GetPlaced(int chunks) =>
-        [new Terrain { Source = new AssetHandle<Model>(HillId), Chunks = chunks }, CreateOwner()];
-
-    private static Owner CreateOwner() =>
-        new() { Domain = new AssetHandle<Domain>(Scene.YardId), Prefab = new AssetHandle<Prefab>(Scene.TreeId) };
-
-    // The terrain of the yard in the world. It draws the whole hill until it gets its section.
-    private static Entity CreateGround(TestRun run, int chunks) =>
+    // A terrain in the world, with no model until it gets its section.
+    private static Entity CreateGround(TestRun run, AssetHandle<Model> source, float size, Vector3 position) =>
         run.Get<World>()
-            .Entities.Create([.. GetPlaced(chunks), new Renderer { Model = new AssetHandle<Model>(HillId) }]);
-
-    private static void Read(TestRun run, params ImmutableArray<ImmutableArray<IComponent>> entities) =>
-        run.Wait(run.Get<SectionLoader>().OnDomainReadAsync(entities, CancellationToken.None));
-
-    private static void Arrive(TestRun run) =>
-        run.Wait(run.Get<SectionLoader>().OnDomainArrivedAsync(CancellationToken.None));
+            .Entities.Create([
+                new Terrain { Source = source, Size = size },
+                new Renderer(),
+                new Transform { Position = position },
+            ]);
 
     private static AssetHandle<Model> GetSection(TestRun run, string name) =>
         run.Get<Assets>().GetGenerated<Model, Model>(new AssetHandle<Model>(HillId), "terrain", name);

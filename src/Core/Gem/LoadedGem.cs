@@ -42,9 +42,6 @@ internal sealed class LoadedGem(
     // The render steps that it registered.
     public ImmutableArray<RenderStep> Steps { get; set; } = [];
 
-    // The parts that hook into the loading of a domain, which register when every gem renders.
-    public List<IHookIntoDomainLoading> LoadingHooks { get; } = [];
-
     // The parts that hook into a save of the world, which register when every gem is made.
     public List<IHookIntoWorldSave> SaveHooks { get; } = [];
 

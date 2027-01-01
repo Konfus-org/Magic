@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/PrefabImporter/PrefabImporter.dll when a project lists PrefabImporter. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Reads .prefab, .chunk and .global files: provides IAssetImporter&lt;Prefab&gt;.</Description>
+    <Description>Reads .prefab and .domain files: provides IAssetImporter&lt;Prefab&gt; and IAssetImporter&lt;Domain&gt;.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
   </PropertyGroup>

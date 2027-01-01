@@ -1,1 +1,38 @@
-{}
+{
+    "entities": [
+        {
+            "name": "Sky",
+            "components": [
+                { "id": 7013, "values": { "material": { "id": 4569236087865836549 } } }
+            ]
+        },
+        {
+            "name": "Ambiance",
+            "tags": [ "ambiance" ],
+            "components": [
+                { "id": 7001, "values": { "share": 0.0095 } }
+            ]
+        },
+        {
+            "name": "Camera",
+            "components": [
+                { "id": 7018, "values": { "position": { "x": 0, "y": 0, "z": -4.5 } } },
+                { "id": 7002, "values": {} }
+            ]
+        },
+        {
+            "name": "Sun",
+            "components": [
+                { "id": 7018, "values": { "rotation": { "x": 0.41554, "y": 0.2661, "z": -0.12854, "w": 0.86023 } } },
+                { "id": 7004, "values": { "mode": "sun", "color": { "r": 1, "g": 1, "b": 1 }, "intensity": 3 } }
+            ]
+        },
+        {
+            "name": "Question",
+            "components": [
+                { "id": 7018, "values": {} },
+                { "id": 7011, "values": { "model": { "id": 1529 }, "materials": [ { "id": 714 } ] } }
+            ]
+        }
+    ]
+}

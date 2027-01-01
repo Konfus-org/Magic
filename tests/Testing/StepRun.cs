@@ -267,7 +267,7 @@ public sealed class StepRun : Disposable
     public WorldFrame CreateWorldFrame()
     {
         WorldFrame frame = new();
-        frame.Fill(Get<World>(), 0);
+        frame.Fill(Get<World>());
 
         return frame;
     }

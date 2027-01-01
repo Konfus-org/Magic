@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using System.Numerics;
 using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -167,22 +168,17 @@ public sealed class DebugLinesTests
     }
 
     [Fact]
-    public void ALoadShowsWhatLoadsAndItsStep()
+    public void ALoadShowsThatTheWorldLoads()
     {
-        EndlessLoad load = new();
-        using TestRun run = new(
-            FakeEcs.Register,
-            gem => gem.Provides(_ => new FixedImporter<Domain>(".domain", new Domain())).Provides(_ => load),
-            ProvideUI,
-            Registration.Register
-        );
+        PendingImporter<Domain> load = new(".domain");
+        using TestRun run = new(FakeEcs.Register, gem => gem.Provides(_ => load), ProvideUI, Registration.Register);
         AssetHandle<Domain> yard = run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
-        _ = run.Get<World>().OpenAsync(yard, null, CancellationToken.None);
+        _ = run.Get<World>().LoadAsync(yard, Vector3.Zero, null, CancellationToken.None);
         run.UpdateUntil(() => load.IsWaitedFor);
 
         run.LateUpdate(run.CreateNextFrame());
 
-        Assert.Equal([$"Loading {TestRun.ProjectFolder}/Yard.domain...", "    Preparing 0 entities..."], GetLines(run));
+        Assert.Equal(["Loading..."], GetLines(run));
     }
 
     // A run whose settings show the line of the frame rate.

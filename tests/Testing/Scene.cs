@@ -9,7 +9,7 @@ using Magic.Worlds;
 namespace Magic.Testing;
 
 /// <summary>
-/// A small scene for the tests of the commands: a prefab of two parts, a domain that places it one time, and a
+/// A small scene for the tests of the commands: a prefab of two parts, a domain with the same two parts, and a
 /// player.
 /// </summary>
 public static class Scene
@@ -53,6 +53,13 @@ public static class Scene
             ))
             .Provides(static _ => new FixedImporter<Domain>(
                 ".domain",
-                new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(TreeId))] }
+                new Domain
+                {
+                    Parts =
+                    [
+                        new PrefabPart { Name = "Trunk", Components = [new Transform()] },
+                        new PrefabPart { Name = "Crown", Components = [new Transform()] },
+                    ],
+                }
             ));
 }

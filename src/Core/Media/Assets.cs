@@ -309,9 +309,7 @@ public sealed class Assets : Disposable
     /// <remarks>
     /// Call it from any thread. It loads as any asset does, from <see cref="AssetCache"/> while its source and its
     /// generator are as they were when it was cached, and else made again. Its id comes from the source's id, the tag
-    /// and the name, so it is the same in each run. A load of its id fails until something names it here, so a gem
-    /// names each one that a save can hold as the save's domain is read
-    /// (<see cref="Worlds.IHookIntoDomainLoading.OnDomainReadAsync"/>). Its path is the source's path, then <c>/</c>,
+    /// and the name, so it is the same in each run. A load of its id fails until something names it here. Its path is the source's path, then <c>/</c>,
     /// the tag when there is one, <c>/</c> and the name. The source can be a generated asset too, which has the tags of
     /// its own source.
     /// </remarks>

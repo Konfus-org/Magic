@@ -103,7 +103,7 @@ internal static class GoToCommand
         CancellationToken cancel
     )
     {
-        Result opened = await world.OpenAsync(domain, progress, cancel).ConfigureAwait(false);
+        Result<LoadedDomain> opened = await world.OpenAsync(domain, progress, cancel).ConfigureAwait(false);
 
         return opened.Ok ? Command.Done : Result.Failure($"{name} did not open: {opened.Error}");
     }

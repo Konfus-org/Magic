@@ -11,14 +11,10 @@ using Magic.Events;
 using Magic.Files;
 using Magic.Gem;
 using Magic.Graphics;
-using Magic.Graphics.Api;
 using Magic.Graphics.Gpu;
 using Magic.Graphics.Graph;
 using Magic.Graphics.Output;
-using Magic.Graphics.Shaders;
 using Magic.Graphics.Steps;
-using Magic.Graphics.Views;
-using Magic.Graphics.Worlds;
 using Magic.Input;
 using Magic.Media;
 using Magic.Media.Pipeline;
@@ -227,95 +223,6 @@ public sealed class App : Disposable
     // True after the exit: the process ends when the run ends.
     private bool IsExiting => _exiting.IsCancellationRequested;
 
-    // Core's renderer of the world. It comes after the gems, because one of them provides the GPU. Without a GPU, a
-    // run does not make it.
-    public static void RegisterRendering(GemRegistration gem) =>
-        gem.Provides(static services =>
-            {
-                RenderGraph graph = services.Get<RenderGraph>();
-                GpuResources gpu = new(
-                    services.Get<IGraphicsApi>(),
-                    services.Get<Threads>(),
-                    graph,
-                    services.Get<Metrics>()
-                );
-                graph.Gpu = gpu;
-
-                return gpu;
-            })
-            .Provides(static services => new GpuMeshes(
-                services.Get<Assets>(),
-                services.Get<GpuResources>(),
-                services.Get<RenderGraph>(),
-                services.Find<IExtraGeometry>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new GpuTextures(
-                services.Get<Assets>(),
-                services.Get<GpuResources>(),
-                services.Get<TextureSettings>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new GpuFailures(
-                services.Get<GpuResources>(),
-                services.Get<RenderGraph>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new GpuMaterials(
-                services.Get<Assets>(),
-                services.Get<GpuResources>(),
-                services.Get<RenderGraph>(),
-                services.Get<IShaderCompiler>(),
-                services.Get<GpuTextures>(),
-                services.Get<GpuFailures>(),
-                services.Get<Log>()
-            ))
-            .Provides(static services => new Cover(
-                services.Get<World>(),
-                services.Get<FrameHandoff>(),
-                services.Get<Threads>(),
-                services.Get<App>(),
-                services.Get<OutputSettings>(),
-                services.Get<TimeProvider>()
-            ))
-            .Provides(static services => new Rendering(
-                services.Get<Assets>(),
-                services.Get<World>(),
-                services.Get<FrameHandoff>(),
-                services.Get<Cover>(),
-                services.Get<GpuResources>(),
-                services.Get<GpuMeshes>(),
-                services.Get<GpuTextures>(),
-                services.Get<GpuMaterials>(),
-                services.Get<GpuFailures>(),
-                services.Get<ViewSettings>(),
-                services.Get<UpscalingSettings>(),
-                services.Get<OutputSettings>(),
-                services.Get<Log>()
-            ))
-            // The world goes to the render thread after the late hooks of the gems, which are made before this one.
-            .LateUpdate(static services => services.Get<Rendering>().Publish)
-            // The screenshots come before the end of the frame, which starts the hold of the window that they ask for.
-            .LateUpdate(static services => services.Get<Screenshots>().CaptureAsked)
-            .Render<Screenshots, ShownView>(static part => part.AppendToCapture)
-            .Render<Screenshots>(static part => part.FinalizeCapture)
-            .Render<Rendering>(static part => part.RenderEnd)
-            .Render<Rendering, GpuWorld>(static part => part.RenderWorld)
-            .Render<Rendering, ViewsInputs, RenderViews>(
-                static part => part.RenderViewList,
-                static inputs => new(inputs.Get<GpuWorld>(), inputs.Find<CaptureViews>())
-            )
-            .Render<Rendering, ViewInputs, RenderView>(
-                static part => part.RenderViewDepth,
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<GpuWorld>(), inputs.Find<TemporalJitter>())
-            )
-            .Render<Rendering, GpuWorld>(static part => part.RenderStart)
-            .Render<Rendering, ShowInputs, ShownView>(
-                static part => part.RenderShow,
-                static inputs => new(inputs.Get<RenderViews>(), inputs.Get<RenderView>(), inputs.Get<Picture>())
-            )
-            .DebugView(static services => services.Get<Rendering>().DepthView);
-
     /// <summary>
     /// Ends the run and then the process.
     /// </summary>
@@ -409,7 +316,7 @@ public sealed class App : Disposable
         }
 
         // The world of the last run as bytes, which a reload of the same project starts from. It stays in memory.
-        Task<Result<byte[]>>? worldBytes = null;
+        Result<byte[]>? worldBytes = null;
 
         while (true)
         {
@@ -431,7 +338,7 @@ public sealed class App : Disposable
             // nothing.
             bool isReloading = !IsExiting && Project == project && !_log.HasFatalError;
             _log.Info($"Closing {project.Name} and {(IsExiting ? "exiting" : "restarting")}.");
-            worldBytes = isReloading ? Services.Get<World>().SerializeNowAsync() : null;
+            worldBytes = isReloading ? Services.Get<World>().Save() : null;
 
             // The next run gets a new lifetime. It is already canceled if the process exits.
             lock (_lifetimeLock)
@@ -486,7 +393,6 @@ public sealed class App : Disposable
         // The world is made with the gems, as it takes the ECS of one of them, so it gets their hooks here.
         World world = Services.Get<World>();
         world.SaveHooks = started.SaveHooks;
-        world.LoadingHooks = started.LoadingHooks;
 
         return started;
     }
@@ -580,19 +486,17 @@ public sealed class App : Disposable
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
-            // The world is made from the ECS and the save serializer that the gems provide, so a part that takes the
+            // The world is made from the ECS and the persistence that the gems provide, so a part that takes the
             // world is made after them.
             .Provides(static services => new World(
                 services.Get<Assets>(),
                 services.Get<EventCoordinator>(),
                 services.Get<Threads>(),
-                services.Get<App>(),
                 services.Get<Metrics>(),
                 services.Get<MaterialSets>(),
                 services.Get<ScriptValueSets>(),
-                services.Get<JsonFormat>(),
                 services.Get<IEcs>(),
-                services.Find<ISaveSerializer>(),
+                services.Find<IWorldPersistence>(),
                 services.Get<TimeProvider>(),
                 services.Get<Log>()
             ))
@@ -617,7 +521,6 @@ public sealed class App : Disposable
             .Component(JsonTypes.Default.Camera)
             .Component(JsonTypes.Default.Contacts)
             .Component(JsonTypes.Default.DirectionalLight)
-            .Component(JsonTypes.Default.Owner)
             .Component(JsonTypes.Default.Physics)
             .Component(JsonTypes.Default.PointLight)
             .Component(JsonTypes.Default.PostProcess)
@@ -627,7 +530,6 @@ public sealed class App : Disposable
             .Component(JsonTypes.Default.ScriptContainer)
             .Component(JsonTypes.Default.Sky)
             .Component(JsonTypes.Default.Sound)
-            .Component(JsonTypes.Default.SpawnedPart)
             .Component(JsonTypes.Default.SpotLight)
             .Component(JsonTypes.Default.Tags)
             .Component(JsonTypes.Default.Transform)
@@ -691,7 +593,7 @@ public sealed class App : Disposable
 
     // One run, until its lifetime ends. The world starts from the bytes of the run before a reload, or from the entry
     // point of the project.
-    private void Play(StartedGems started, Task<Result<byte[]>>? worldBytes)
+    private void Play(StartedGems started, Result<byte[]>? worldBytes)
     {
         Task.Run(Services.Get<AssetCache>().Sweep).FireAndForget(_log);
         ExitIfNoWindow();
@@ -701,7 +603,7 @@ public sealed class App : Disposable
 
     // The calling thread is the game thread while the world starts, then the platform thread. It is the game thread
     // again for what ends, after the last frame of the game thread.
-    private void PumpThreads(StartedGems started, Task<Result<byte[]>>? worldBytes)
+    private void PumpThreads(StartedGems started, Result<byte[]>? worldBytes)
     {
         Threads threads = Services.Get<Threads>();
         World world = Services.Get<World>();
@@ -717,7 +619,7 @@ public sealed class App : Disposable
             EngineThread.Render,
             () => PumpRenderThread(steps, graph, screenshots, threads, frames, metrics)
         );
-        world.Start(worldBytes?.WaitAsync(Lifetime), _terminal.Progress, Lifetime);
+        world.Start(worldBytes, Project?.EntryPoint ?? AssetHandle<Domain>.None, _terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(
             EngineThread.Game,
             () => PumpGameThread(gems, threads, world, events, frames, metrics)

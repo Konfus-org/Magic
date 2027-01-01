@@ -1,7 +1,6 @@
 using Magic.Debugging;
 using Magic.Gem;
 using Magic.Media;
-using Magic.Threading;
 using Magic.Worlds;
 
 namespace Magic.Landscape;
@@ -14,7 +13,7 @@ public static class Registration
             .Provides(static services => new SectionLoader(
                 services.Get<Assets>(),
                 services.Get<World>(),
-                services.Get<Threads>(),
                 services.Get<Log>()
-            ));
+            ))
+            .Update(static services => services.Get<SectionLoader>().Update);
 }

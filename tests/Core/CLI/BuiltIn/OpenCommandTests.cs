@@ -1,3 +1,4 @@
+using System.Linq;
 using Magic.Media;
 using Magic.Testing;
 using Magic.Worlds;
@@ -17,7 +18,10 @@ public sealed class OpenCommandTests
 
         cli.Enter("open Yard");
 
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Equal(
+            [new AssetHandle<Domain>(Scene.YardId)],
+            cli.Run.Get<World>().Domains.Select(static domain => domain.Asset)
+        );
     }
 
     [Fact]
@@ -27,7 +31,10 @@ public sealed class OpenCommandTests
 
         cli.Enter("open Tests/Yard.domain");
 
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Equal(
+            [new AssetHandle<Domain>(Scene.YardId)],
+            cli.Run.Get<World>().Domains.Select(static domain => domain.Asset)
+        );
     }
 
     [Fact]

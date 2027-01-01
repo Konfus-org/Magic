@@ -46,7 +46,10 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to Yard");
 
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Equal(
+            [new AssetHandle<Domain>(Scene.YardId)],
+            cli.Run.Get<World>().Domains.Select(static domain => domain.Asset)
+        );
     }
 
     [Fact]
@@ -103,7 +106,10 @@ public sealed class GoToCommandTests
 
         cli.Enter("go-to Yard 1 2 3");
 
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Equal(
+            [new AssetHandle<Domain>(Scene.YardId)],
+            cli.Run.Get<World>().Domains.Select(static domain => domain.Asset)
+        );
     }
 
     [Fact]
@@ -126,7 +132,10 @@ public sealed class GoToCommandTests
 
         cli.Enter($"go-to {Scene.YardId}");
 
-        Assert.Equal([new AssetHandle<Domain>(Scene.YardId)], cli.Run.Get<World>().Domains);
+        Assert.Equal(
+            [new AssetHandle<Domain>(Scene.YardId)],
+            cli.Run.Get<World>().Domains.Select(static domain => domain.Asset)
+        );
     }
 
     [Fact]

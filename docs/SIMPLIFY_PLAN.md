@@ -125,6 +125,10 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      4. The replace, its six hooks, the turn and `Owner` go. Landscape, the CLI commands and the error report use the
         new calls.
      5. The docs and the tests follow.
+   - Done, in review: the steps 1, 3 and 4, in one commit, as Core does not build with one of them alone. The
+     samples show only their entry domain until step 2: the 1,156 old chunk files are `.domain` files that nothing
+     loads yet. The landscape of the Mountain domain is in `Mountain.domain` until step 2 gives it its own domain.
+   - Open for step 2: no script starts while a domain loads, so a stream of loads would hold the scripts back.
    - The owner's three decisions: the loading screen, its fades and the settle wait leave `World`, and a project
      shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
      `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
@@ -239,11 +243,43 @@ the owner's machine, which does not travel: ask the owner for them, or check eac
 - `EntityChange.Set`, `WorldChanges.Added` and `WorldChanges.Made` hold `EntityComponentCollection`, not a dictionary by type. A save of version 1 does not load.
 - `EntityChange` and `WorldChanges` hold the components of an entity by `Type`, not by the name of the struct.
 - The analyzer rule MG0004 is new: a component or a script is in a file with its own name.
+- The world has the shape of Simple-Magic:
+  - A `.domain` file is a flat list of entities, as a `.prefab` file is. The `.chunk` and `.global` files, the
+    `chunkSize` setting and the `DomainImporter` gem are gone: the `PrefabImporter` gem reads `.domain` files.
+  - `World` has `LoadAsync(domain, position)`, `Unload`, `UnloadAll` and `Domains` of `LoadedDomain`. `OpenAsync`
+    unloads all and loads one domain. An entity with the tag `global`, and each entity that the game made, stays
+    through an unload.
+  - The loading screen, the cover and its fade (`Rendering.Output.CoverFadeSec`), the settle wait, the preload of a
+    domain before it shows, `Project.LoadingScreen` and the `Loading` domain of Core are gone. The debug lines show
+    `Loading...` and no step.
+  - `Project.Player` and the automatic spawn of the player are gone. The entry domain of each sample places the
+    player prefab at its spawn.
+  - A changed `.domain` file makes its entities again: the changes of the game to them are lost. An entity that
+    was spawned from a prefab no longer follows the file of the prefab.
+  - `IHookIntoDomainLoading`, `Owner`, `SpawnedPart`, `ISaveSerializer`, `SaveData`, `WorldChanges`, `EntityChange`
+    and `WorldFrame.Domains` are gone from Core. `IWorldPersistence` is new public API.
+  - The gem `SaveFiles` has the name `WorldPersistence`. The save format has version 3: a save holds each loaded
+    domain with its position and its changes. `World.Save` runs on the game thread in one step.
+  - `Terrain` has `Size` in metres in place of `Chunks`, and the section comes from the position of the entity. A
+    terrain at a place that is no corner of a section logs no error.
+  - A load that the end of the run cancels is no error of the sky or of a lookup table.
 
 Tests changed in their setup only: `GpuMeshesTests`, `GpuMaterialsTests`, `GpuFailuresTests`, `DebugViewsTests`,
 `ReportRun`, `GemsTests`, `GemRegistryTests`, `TypeRegistryTests` (the name), `TestRun`, `FakeContext`,
 `ComponentJsonConverterTests`, `AssetsTests`, `ComponentTypesTests`, `ImporterTests` of `PrefabImporter`,
 `SaveSerializerTests`, `SaveCommandsTests`, `SectionLoaderTests`. No test checks less.
+
+Tests that went with a behaviour that the owner removed, for the world in the shape of Simple-Magic:
+
+- `CoverTests`, `ImporterTests` of `DomainImporter`, and the test of `CoverFadeSec` in `OutputSettingsTests`.
+- In `WorldTests`: the tests of the six load hooks, the loading screen, the settle limits, the player spawn, the
+  chunks, and a prefab file that the open world and the spawned entities follow. The tests of a save and a restore
+  are now `PersistenceTests` of the gem.
+- In `StreamerTests`: the six tests of a spawned entity that follows its prefab file, and the test that a changed
+  file keeps a value that the script changed.
+- In `SectionLoaderTests`: the tests of the load hooks, of a terrain in no chunk, and of a terrain that is at no
+  corner of a section.
+- In `SaveSerializerTests`: the test of an added entity, as a save has no such list now.
 
 ## Survey
 

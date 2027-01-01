@@ -39,11 +39,6 @@ internal sealed class DebugLines(
 
     private string _debugViewLine = string.Empty;
 
-    // The load whose step _loadingStepLine shows, so the line is made one time for each step.
-    private LoadingText? _loading;
-
-    private string _loadingStepLine = string.Empty;
-
     /// <summary>
     /// Has the debug UI show the lines from the next frame.
     /// </summary>
@@ -92,17 +87,8 @@ internal sealed class DebugLines(
             ui.DrawText(_debugViewLine);
         }
 
-        if (world.Loading is not { } loading)
-            return;
-
-        if (loading != _loading)
-        {
-            _loading = loading;
-            _loadingStepLine = $"    {loading.Step}";
-        }
-
-        ui.DrawText(loading.What);
-        ui.DrawText(_loadingStepLine);
+        if (world.IsLoading)
+            ui.DrawText("Loading...");
     }
 
     protected override void OnDispose() => _meter?.Dispose();

@@ -17,7 +17,7 @@ public sealed class Prefab : IAsset<Prefab>
 }
 
 /// <summary>
-/// One part of a prefab and where it goes in the world (<see cref="Worlds.World.GetPlaced()"/>).
+/// One part of a prefab and where it goes in the world (<see cref="Worlds.Placement.PlaceParts"/>).
 /// </summary>
 public readonly record struct PlacedPart(PrefabPart Part, Transform At);
 

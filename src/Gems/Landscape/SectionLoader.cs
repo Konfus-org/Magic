@@ -1,200 +1,91 @@
-using System.Collections.Immutable;
-using System.Linq;
 using Magic.Debugging;
 using Magic.Ecs;
 using Magic.Landscape.Resources.Components;
 using Magic.Media;
 using Magic.Resources.Components;
-using Magic.Threading;
-using Magic.Utils;
 using Magic.Worlds;
 
 namespace Magic.Landscape;
 
 /// <summary>
-/// Gives each entity with a <see cref="Terrain"/> the section of its source whose corner is its chunk's.
+/// Gives each entity with a <see cref="Terrain"/> the section of its source whose corner is the entity's position.
 /// </summary>
 /// <remarks>
 /// The sections are generated assets of the source (<see cref="Sections"/>): the first load of one makes and caches it,
 /// and each later load reads the cache. The model of a section is its full model: the culling of the levels of detail
-/// picks each mesh's level from its distance. As a domain arrives, under the cover, the gem gives each entity its model
-/// and waits for the models to load.
+/// picks each mesh's level from its distance. Game thread.
 /// </remarks>
-internal sealed class SectionLoader : Disposable, IHookIntoDomainLoading
+internal sealed class SectionLoader(Assets assets, World world, Log log)
 {
-    private readonly Assets _assets;
-
-    private readonly World _world;
-
-    private readonly Threads _threads;
-
-    private readonly Log _log;
-
-    // The section of each terrain entity's place, from the read of its domain. Game thread.
+    // The model of each section that an entity asked for; none for a section that cannot be made.
     private readonly Dictionary<SectionKey, AssetHandle<Model>> _sections = [];
 
-    // Stops the loads when the gem goes.
-    private readonly CancellationTokenSource _stop = new();
+    private readonly List<(Entity Entity, Renderer Renderer)> _changes = [];
 
-    internal SectionLoader(Assets assets, World world, Threads threads, Log log)
+    /// <summary>
+    /// Gives each terrain entity the model of its section, when it does not have it.
+    /// </summary>
+    public void Update(in Frame _)
     {
-        _assets = assets;
-        _world = world;
-        _threads = threads;
-        _log = log;
-        Track(() =>
-        {
-            _stop.Cancel();
-            _stop.Dispose();
-        });
-    }
-
-    public async Task OnDomainReadAsync(ImmutableArray<ImmutableArray<IComponent>> entities, CancellationToken cancel)
-    {
-        Dictionary<AssetHandle<Domain>, (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks)> domains = [];
-        // The sections of the domains that left are dropped, and those that this read names stay. This happens before
-        // the first await: the world runs its unload hooks more than once while this read still loads, so a set that
-        // they fill and clear would drop the sections that this read makes.
-        List<SectionKey> read = [];
-        foreach (ImmutableArray<IComponent> components in entities)
-        {
-            if (GetTerrain(components) is { } named)
-                read.Add(new SectionKey(named.Owner.Domain, named.Owner.Prefab, named.Terrain));
-        }
-
-        foreach (SectionKey key in _sections.Keys.Except(read).ToList())
-        {
-            _sections.Remove(key);
-        }
-
-        foreach (SectionKey key in read)
-        {
-            if (_sections.ContainsKey(key))
-                continue;
-
-            if (
-                !domains.TryGetValue(key.Domain, out (float Size, Dictionary<AssetHandle<Prefab>, Chunk> Chunks) domain)
-            )
-            {
-                Result<Domain> loaded = await _assets.LoadAsync(key.Domain, null, cancel).ConfigureAwait(false);
-                if (loaded.Ok)
-                    domain = (loaded.Value.ChunkSize, loaded.Value.Chunks.ToDictionary(chunk => chunk.Prefab));
-
-                // Only the game thread uses _sections, so each step after a load goes on there. A read that was
-                // canceled can still run here while the next one runs.
-                await _threads.Enter(EngineThread.Game);
-                if (!loaded.Ok)
-                    continue;
-
-                domains[key.Domain] = domain;
-            }
-
-            if (!domain.Chunks.TryGetValue(key.Prefab, out Chunk chunk))
-            {
-                _log.Error(
-                    $"A terrain entity of {_assets.GetPath(key.Prefab)} is in no chunk of its domain, so it draws "
-                        + "no terrain."
-                );
-
-                continue;
-            }
-
-            int span = key.Terrain.Chunks;
-            if (span < 1 || chunk.X % span != 0 || chunk.Y != 0 || chunk.Z % span != 0)
-            {
-                _log.Error(
-                    $"A terrain entity of {_assets.GetPath(key.Prefab)} spans {span} chunks: that must be 1 or more, "
-                        + "and the entity must be in a chunk at height 0 whose x and z are multiples of it. It draws "
-                        + "no terrain."
-                );
-
-                continue;
-            }
-
-            float size = domain.Size * span;
-            string name = Sections.GetName(size, chunk.X / span, chunk.Z / span);
-            AssetHandle<Model> full = _assets.GetGenerated<Model, Model>(key.Terrain.Source, Sections.TerrainTag, name);
-            if (full == AssetHandle<Model>.None)
-            {
-                _log.Error(
-                    $"The source of a terrain entity of {_assets.GetPath(key.Prefab)}, "
-                        + $"{_assets.GetPath(key.Terrain.Source)}, has no tag {Sections.TerrainTag} in its .meta, so it "
-                        + "draws no terrain."
-                );
-
-                continue;
-            }
-
-            _sections[key] = full;
-        }
-    }
-
-    public async Task OnDomainArrivedAsync(CancellationToken cancel)
-    {
-        await _threads.Enter(EngineThread.Game);
-
-        // The picks load together under the cover, until the settle limit or the gem's end. One that fails is logged,
-        // and its entity draws no terrain.
-        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancel, _stop.Token);
-        Result<Model>[] loads = await Task.WhenAll(Assign().Select(model => _assets.LoadAsync(model, null, stop.Token)))
-            .ConfigureAwait(false);
-        foreach (Result<Model> loaded in loads)
-        {
-            if (!loaded.Ok && !stop.IsCancellationRequested)
-                _log.Error($"A terrain model did not load: {loaded.Error}");
-        }
-    }
-
-    // The terrain of an entity and the prefab that placed it; null for an entity with no terrain.
-    private static (Terrain Terrain, Owner Owner)? GetTerrain(ImmutableArray<IComponent> components)
-    {
-        Terrain? terrain = null;
-        Owner? owner = null;
-        foreach (IComponent component in components)
-        {
-            if (component is Terrain held)
-                terrain = held;
-            else if (component is Owner placed)
-                owner = placed;
-        }
-
-        return terrain is { } found && owner is { } by ? (found, by) : null;
-    }
-
-    // Gives each terrain entity the full model of its section, and returns the models. Game thread.
-    private HashSet<AssetHandle<Model>> Assign()
-    {
-        HashSet<AssetHandle<Model>> models = [];
-        List<(Entity Entity, Renderer Renderer)> changes = [];
-        foreach (EcsChunk<Terrain, Renderer> chunk in _world.Entities.Query<Terrain, Renderer>())
+        foreach (EcsChunk<Terrain, Renderer> chunk in world.Entities.Query<Terrain, Renderer>())
         {
             for (int i = 0; i < chunk.Entities.Length; i++)
             {
                 Entity entity = chunk.Entities[i];
-                if (!_world.Entities.Has<Owner>(entity))
+                if (!world.Entities.Has<Transform>(entity))
                     continue;
 
-                Owner owner = _world.Entities.Get<Owner>(entity);
-                SectionKey key = new(owner.Domain, owner.Prefab, chunk.First[i]);
-                if (!_sections.TryGetValue(key, out AssetHandle<Model> section))
-                    continue;
-
-                models.Add(section);
-                if (chunk.Second[i].Model == section)
-                    continue;
-
-                changes.Add((entity, chunk.Second[i] with { Model = section }));
+                AssetHandle<Model> section = GetSection(chunk.First[i], world.Entities.Get<Transform>(entity));
+                if (section != AssetHandle<Model>.None && chunk.Second[i].Model != section)
+                    _changes.Add((entity, chunk.Second[i] with { Model = section }));
             }
         }
 
-        foreach ((Entity entity, Renderer renderer) in changes)
+        foreach ((Entity entity, Renderer renderer) in _changes)
         {
-            _world.Entities.Set(entity, renderer);
+            world.Entities.Set(entity, renderer);
         }
 
-        return models;
+        _changes.Clear();
     }
 
-    // A terrain in one chunk of a domain: which section it draws.
-    private readonly record struct SectionKey(AssetHandle<Domain> Domain, AssetHandle<Prefab> Prefab, Terrain Terrain);
+    // The model of the section whose corner is the position of the entity. An error is logged one time for each
+    // section that cannot be made.
+    private AssetHandle<Model> GetSection(in Terrain terrain, in Transform transform)
+    {
+        float size = terrain.Size;
+        bool isSized = float.IsFinite(size) && size > 0;
+        SectionKey key = new(
+            terrain.Source,
+            size,
+            isSized ? (int)MathF.Round(transform.Position.X / size) : 0,
+            isSized ? (int)MathF.Round(transform.Position.Z / size) : 0
+        );
+        if (_sections.TryGetValue(key, out AssetHandle<Model> section))
+            return section;
+
+        section = isSized
+            ? assets.GetGenerated<Model, Model>(
+                terrain.Source,
+                Sections.TerrainTag,
+                Sections.GetName(size, key.X, key.Z)
+            )
+            : AssetHandle<Model>.None;
+        if (!isSized)
+            log.Error($"A terrain entity has the size {size}, not a size above 0, so it draws no terrain.");
+        else if (section == AssetHandle<Model>.None)
+        {
+            log.Error(
+                $"The source of a terrain entity, {assets.GetPath(terrain.Source)}, has no tag {Sections.TerrainTag} "
+                    + "in its .meta, so it draws no terrain."
+            );
+        }
+
+        _sections[key] = section;
+
+        return section;
+    }
+
+    // One section of a source: its size in metres, and its place counted in sections.
+    private readonly record struct SectionKey(AssetHandle<Model> Source, float Size, int X, int Z);
 }

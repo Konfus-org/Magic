@@ -16,9 +16,8 @@
     <Project Path="Gems/AssetWatcher/AssetWatcher.csproj" />
     <Project Path="Gems/AssimpModelImporter/AssimpModelImporter.csproj" />
     <Project Path="Gems/DebugTools/DebugTools.csproj" />
-    <Project Path="Gems/DomainImporter/DomainImporter.csproj" />
     <Project Path="Gems/PrefabImporter/PrefabImporter.csproj" />
-    <Project Path="Gems/SaveFiles/SaveFiles.csproj" />
+    <Project Path="Gems/WorldPersistence/WorldPersistence.csproj" />
     <Project Path="Gems/SdlPlatform/SdlPlatform.csproj" />
     <Project Path="Gems/SdlBindings/SdlBindings.csproj" />
     <Project Path="Gems/SdlTextureImporter/SdlTextureImporter.csproj" />
@@ -65,7 +64,6 @@
     <Project Path="../tests/Gems/Bridge/Bridge.Tests.csproj" />
     <Project Path="../tests/Gems/CSharpScripting/CSharpScripting.Tests.csproj" />
     <Project Path="../tests/Gems/DebugTools/DebugTools.Tests.csproj" />
-    <Project Path="../tests/Gems/DomainImporter/DomainImporter.Tests.csproj" />
     <Project Path="../tests/Gems/ErrorReport/ErrorReport.Tests.csproj" />
     <Project Path="../tests/Gems/ImGuiDebugUI/ImGuiDebugUI.Tests.csproj" />
     <Project Path="../tests/Gems/PrefabImporter/PrefabImporter.Tests.csproj" />
@@ -83,7 +81,7 @@
     <Project Path="../tests/Gems/Rendering/SlangShaderCompiler/SlangShaderCompiler.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/TemporalAntiAliasing/TemporalAntiAliasing.Tests.csproj" />
     <Project Path="../tests/Gems/Rendering/VulkanGraphics/VulkanGraphics.Tests.csproj" />
-    <Project Path="../tests/Gems/SaveFiles/SaveFiles.Tests.csproj" />
+    <Project Path="../tests/Gems/WorldPersistence/WorldPersistence.Tests.csproj" />
     <Project Path="../tests/Gems/SdlPlatform/SdlPlatform.Tests.csproj" />
     <Project Path="../tests/Gems/SdlTextureImporter/SdlTextureImporter.Tests.csproj" />
     <Project Path="../tests/Gems/Landscape/Landscape.Tests.csproj" />

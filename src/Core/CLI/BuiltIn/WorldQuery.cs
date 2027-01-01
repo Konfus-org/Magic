@@ -36,7 +36,7 @@ internal static class WorldQuery
         {
             ["domains"] = new JsonArray([
                 .. world
-                    .Domains.Select(domain => assets.FindFile(domain.Id))
+                    .Domains.Select(domain => assets.FindFile(domain.Asset.Id))
                     .OfType<IndexedFile>()
                     .Select(AssetQuery.Describe),
             ]),

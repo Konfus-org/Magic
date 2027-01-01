@@ -110,16 +110,8 @@ internal sealed class StartedGems : IDisposable
         if (core.HasFailed || cli.HasFailed || rendering.HasFailed)
             throw new InvalidOperationException("Core was not started, so the run cannot start.");
 
-        // The world gets the hooks of each gem that was made. Once every gem renders, a gem that must take what no
-        // listed gem makes does not render until a gem that makes it registers, so it holds no domain's loading back
-        // either.
+        // The world gets the hooks of each gem that was made.
         SaveHooks = [.. _started.SelectMany(static gem => gem.SaveHooks)];
-        LoadingHooks =
-        [
-            .. _started
-                .Where(static gem => !gem.Steps.Any(static step => step.Missing is not null))
-                .SelectMany(static gem => gem.LoadingHooks),
-        ];
 
         // Each sink of the gems has the lines from before it was made.
         log.DropKeptLines();
@@ -132,8 +124,6 @@ internal sealed class StartedGems : IDisposable
     internal IReadOnlyList<LoadedGem> Started => _started;
 
     internal ImmutableArray<IHookIntoWorldSave> SaveHooks { get; }
-
-    internal ImmutableArray<IHookIntoDomainLoading> LoadingHooks { get; }
 
     public void Dispose() => _registry.Dispose();
 

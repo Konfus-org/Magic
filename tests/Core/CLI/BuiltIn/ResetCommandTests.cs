@@ -27,13 +27,13 @@ public sealed class ResetCommandTests
     {
         using CliRun cli = new();
         OutputSettings output = cli.Run.Get<OutputSettings>();
-        (int, float) atStart = (output.ColorBits, output.CoverFadeSec);
+        (int, bool) atStart = (output.ColorBits, output.Dithering);
         output.ColorBits = 3;
-        output.CoverFadeSec = 9;
+        output.Dithering = !output.Dithering;
 
         cli.Enter("reset Rendering.Output");
 
-        Assert.Equal(atStart, (output.ColorBits, output.CoverFadeSec));
+        Assert.Equal(atStart, (output.ColorBits, output.Dithering));
     }
 
     [Fact]

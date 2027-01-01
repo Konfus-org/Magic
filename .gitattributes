@@ -16,8 +16,8 @@
 *.otf binary
 *.ttf binary
 
-# The cabin forest's chunks: text, but a hundred thousand generated placements no diff should show.
-samples/Domains/Cabin/*_*_*.chunk -diff
+# The domains of the cabin forest: text, but a hundred thousand generated placements no diff should show.
+samples/Domains/Cabin/*_*_*.domain -diff
 
-# The Mountain domain's landscape: ten thousand generated tree placements.
-samples/Domains/Mountain/landscape.global -diff
+# The Mountain domain holds its landscape: ten thousand generated tree placements.
+samples/Domains/Mountain/Mountain.domain -diff

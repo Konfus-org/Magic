@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Drawing;
-using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
@@ -30,14 +29,12 @@ namespace Magic.Graphics;
 /// <c>RenderSteps</c> schedules these steps with the gems' steps on the render thread; they record into the shared
 /// graph.
 /// </remarks>
-internal sealed class Rendering : IHookIntoDomainLoading
+internal sealed class Rendering
 {
     // The name of the gem that Core's renderer is to a run.
     internal const string Name = "Rendering";
 
     // The frames that a new world draws with all it needs before it counts as settled.
-    private const int SettleFrames = 30;
-
     private readonly Mailbox<WorldFrame> _worldFrames = new();
 
     private readonly GpuResources _gpu;
@@ -54,21 +51,13 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     private readonly OcclusionBaker _occlusion;
 
-    private readonly Assets _assets;
-
     private readonly World _world;
-
-    private readonly FrameHandoff _frames;
-
-    private readonly Cover _loadCover;
 
     private readonly ViewSettings _settings;
 
     private readonly UpscalingSettings _upscaling;
 
     private readonly OutputSettings _outputSettings;
-
-    private readonly Log _log;
 
     private readonly FailureBanner _banner;
 
@@ -78,23 +67,17 @@ internal sealed class Rendering : IHookIntoDomainLoading
 
     private MeshUse[] _meshUseArray = [];
 
-    private ImmutableArray<AssetHandle<Domain>> _domains = [];
-
     private uint _frameIndex;
 
     // The RenderFrame.AppSec of the last frame of the world: the time of its asks for assets.
     private double _lastSec;
-
-    private TaskCompletionSource? _settled;
-
-    private int _settledFrames;
 
     private readonly List<ViewTarget> _views = [];
 
     // What each view keeps from its last frame, by its index.
     private readonly List<ViewHistory> _histories = [];
 
-    // The shaders that fill the window with one color: black behind the views, and the cover of a load.
+    // The shaders that fill the window with black behind the views.
     private readonly DrawShaders _cover;
 
     // The shaders that encode the picture of a view into its output.
@@ -105,21 +88,15 @@ internal sealed class Rendering : IHookIntoDomainLoading
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
     );
 
-    private float _coverOpacity;
-
     private GpuTexture _window;
 
     // Whether this frame shows the picture that the window keeps, and not its views.
     private bool _isWindowHeld;
 
     // The light that lights the world in this frame, as Core's world step picked it, for the color of the cover.
-    private Sun? _sun;
-
     internal Rendering(
         Assets assets,
         World world,
-        FrameHandoff frames,
-        Cover cover,
         GpuResources gpu,
         GpuMeshes meshes,
         GpuTextures textures,
@@ -127,14 +104,10 @@ internal sealed class Rendering : IHookIntoDomainLoading
         GpuFailures failures,
         ViewSettings settings,
         UpscalingSettings upscaling,
-        OutputSettings output,
-        Log log
+        OutputSettings output
     )
     {
-        _assets = assets;
         _world = world;
-        _frames = frames;
-        _loadCover = cover;
         _gpu = gpu;
         _meshes = meshes;
         _textures = textures;
@@ -143,7 +116,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
         _settings = settings;
         _upscaling = upscaling;
         _outputSettings = output;
-        _log = log;
         _instances = new Instances(assets, world.MaterialSets, meshes, materials, failures);
         _occlusion = new OcclusionBaker(assets);
         _cover = DrawShaders.CreateFullscreen(assets, "Magic/Core/Output", "DrawCoverPixel");
@@ -162,11 +134,9 @@ internal sealed class Rendering : IHookIntoDomainLoading
             return null;
 
         _frameIndex++;
-        bool isNew = !worldFrame.Domains.AsSpan().SequenceEqual(_domains.AsSpan());
-        _domains = worldFrame.Domains;
         bool isUnload = _gpu.TakeUnloadAsk();
-        // What the renderers keep from the frames before shows the world that is gone, and an unload frees it.
-        if (isNew || isUnload)
+        // An unload frees what the renderers keep from the frames before.
+        if (isUnload)
             _gpu.Flush();
 
         // An asset that no frame asked for since this time unloads. An unload keeps what the last frame asked for.
@@ -206,18 +176,14 @@ internal sealed class Rendering : IHookIntoDomainLoading
             PendingOcclusion = _occlusion.Bake(frame, graph, gpuWorld),
         };
 
-        CheckSettled();
-
         return gpuWorld;
     }
 
     /// <summary>
-    /// The start of the frame: takes the cover, and fills the window with black, or with the picture that it keeps.
+    /// The start of the frame: fills the window with black, or with the picture that it keeps.
     /// </summary>
     public void RenderStart(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
-        _sun = world.Sun;
-        _coverOpacity = world.Frame.CoverOpacity;
         _window = _gpu.WindowTarget;
         _isWindowHeld = graph.IsWindowHeld;
         if (_window.IsNone)
@@ -288,19 +254,9 @@ internal sealed class Rendering : IHookIntoDomainLoading
                 services.Get<GpuFailures>(),
                 services.Get<Log>()
             ))
-            .Provides(static services => new Cover(
-                services.Get<World>(),
-                services.Get<FrameHandoff>(),
-                services.Get<Threads>(),
-                services.Get<App>(),
-                services.Get<OutputSettings>(),
-                services.Get<TimeProvider>()
-            ))
             .Provides(static services => new Rendering(
                 services.Get<Assets>(),
                 services.Get<World>(),
-                services.Get<FrameHandoff>(),
-                services.Get<Cover>(),
                 services.Get<GpuResources>(),
                 services.Get<GpuMeshes>(),
                 services.Get<GpuTextures>(),
@@ -308,8 +264,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
                 services.Get<GpuFailures>(),
                 services.Get<ViewSettings>(),
                 services.Get<UpscalingSettings>(),
-                services.Get<OutputSettings>(),
-                services.Get<Log>()
+                services.Get<OutputSettings>()
             ))
             // The world goes to the render thread after the late hooks of the gems, which are made before this one.
             .LateUpdate(static services => services.Get<Rendering>().Publish)
@@ -347,7 +302,7 @@ internal sealed class Rendering : IHookIntoDomainLoading
             _changed.Writer.TryWrite(changed.Id);
         }
 
-        _worldFrames.Back.Fill(_world, _loadCover.Opacity);
+        _worldFrames.Back.Fill(_world);
         _worldFrames.Publish();
         _publisher.Publish(_world.Entities);
     }
@@ -569,45 +524,14 @@ internal sealed class Rendering : IHookIntoDomainLoading
     }
 
     /// <summary>
-    /// The end of the frame: the cover of a load and the frame's failures, over the window.
+    /// The end of the frame: the frame's failures, over the window.
     /// </summary>
     internal void RenderEnd(in RenderFrame frame, RenderGraph graph)
     {
-        // The last frame before a hold keeps its views, before the cover and the overlays draw over them.
+        // The last frame before a hold keeps its views, before the overlays draw over them.
         bool isHoldStart = graph.IsWindowHeld && !_isWindowHeld && !_window.IsNone;
         if (isHoldStart && GetHeldWindow(frame, graph) is { IsNone: false } held)
             graph.Blit(_window, held, Rectangle.Empty, TextureFilter.Nearest, RenderStage.Output);
-
-        if (!_window.IsNone && _coverOpacity > 0)
-        {
-            // The cover is an off-white while the light that lights the world is a sun or a light alone above the
-            // horizon, and black under a moon or at night.
-            bool isDay =
-                _sun is not { } light || (light.Mode != DirectionalLightMode.Moon && light.Illuminance != Vector3.Zero);
-            Vector3 color = isDay ? new Vector3(0.93f, 0.92f, 0.9f) : Vector3.Zero;
-            GpuBuffer cover = graph.GetConstants(
-                frame,
-                CoreResources.DrawCoverConstants,
-                new DrawCoverConstants { Color = new Vector4(color * _coverOpacity, _coverOpacity) }
-            );
-            TextureDescription window = _gpu.GetDescription(_window);
-            if (!frame.LacksResource)
-            {
-                graph
-                    .Draw(
-                        "Draw cover",
-                        _cover with
-                        {
-                            Blend = BlendMode.Alpha,
-                        },
-                        new GpuRenderTargets { Color = new GpuTarget { Texture = _window } },
-                        new GpuConstants(cover.Id),
-                        RenderStage.Cover
-                    )
-                    .Reads(cover)
-                    .DrawTriangle(new Rectangle(0, 0, window.Width, window.Height));
-            }
-        }
 
         _banner.Record(graph, frame);
     }
@@ -673,73 +597,6 @@ internal sealed class Rendering : IHookIntoDomainLoading
                 )
             )
             .Resource;
-    }
-
-    async Task IHookIntoDomainLoading.OnDomainLoadingAsync(
-        ImmutableArray<ImmutableArray<IComponent>> entities,
-        CancellationToken cancel
-    )
-    {
-        // What the entities draw starts to load now, and the loading screen waits until the models are on the GPU.
-        HashSet<AssetHandle<Model>> drawn = [];
-        foreach (ImmutableArray<IComponent> components in entities)
-        {
-            foreach (IComponent component in components)
-            {
-                if (component is not Renderer renderer || renderer.Model == AssetHandle<Model>.None)
-                    continue;
-
-                drawn.Add(renderer.Model);
-            }
-        }
-
-        if (drawn.Count == 0)
-            return;
-
-        await Task.WhenAll(drawn.Select(model => _assets.LoadAsync(model, null, cancel))).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Returns when the new world's models, materials and textures are on the GPU, and its views have drawn a few
-    /// frames, so the gems that blend over frames have settled.
-    /// </summary>
-    async Task IHookIntoDomainLoading.OnDomainArrivedAsync(CancellationToken cancel)
-    {
-        // The count of the settled frames starts once the render thread has the world that arrived: before that,
-        // nothing of it waits for the GPU yet.
-        await _frames.WaitUntilDrawnAsync(cancel).ConfigureAwait(false);
-        TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Interlocked.Exchange(ref _settled, settled)?.TrySetResult();
-        using CancellationTokenRegistration stop = cancel.Register(() => settled.TrySetCanceled(cancel));
-        await settled.Task.ConfigureAwait(false);
-    }
-
-    private void CheckSettled()
-    {
-        if (Volatile.Read(ref _settled) is not { } settled)
-            return;
-
-        // The wait ended before the renderer settled. What it still waited for goes to the log, so that a load that
-        // hit the settle limit says why. This thread owns the counts, so the line comes with the frame after the end.
-        if (settled.Task.IsCanceled)
-        {
-            _log.Warn(
-                $"The wait for the renderer to settle ended: {_meshes.PendingCount} models, {_textures.PendingCount} textures and "
-                    + $"{_materials.PendingCount} materials were not on the GPU, and {_settledFrames} of {SettleFrames} "
-                    + "frames in a row drew with all of them."
-            );
-            Interlocked.CompareExchange(ref _settled, null, settled);
-
-            return;
-        }
-
-        bool isPending = _meshes.PendingCount + _textures.PendingCount + _materials.PendingCount > 0;
-        _settledFrames = isPending ? 0 : _settledFrames + 1;
-        if (_settledFrames < SettleFrames)
-            return;
-
-        if (Interlocked.CompareExchange(ref _settled, null, settled) == settled)
-            settled.TrySetResult();
     }
 
     private bool TryUpload(in RenderFrame frame, RenderGraph graph, out GpuWorld world, WorldFrame worldFrame)

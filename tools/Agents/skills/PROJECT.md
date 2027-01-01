@@ -243,7 +243,7 @@ Each row is true of Magic's renderer. To change one is the user's decision.
 ### Views
 
 The test scene is the Cabin domain of `samples/Samples.magic`. A viewpoint is an entity with only a `Transform` and
-the tag `viewpoint`, in the globals of its domain. The CLI command `go-to <entity>` puts the camera there, so
+the tag `viewpoint`, in the file of its domain. The CLI command `go-to <entity>` puts the camera there, so
 two runs show the same picture. `query domain --tags viewpoint` lists the viewpoints of a domain. To add one,
 add such an entity: a positive pitch turns the camera down.
 
@@ -265,7 +265,7 @@ The scene leans to stylized realism. The sky fill, the fire and the lantern are 
 
 | Value | Where |
 | --- | --- |
-| The sky's light | `Brightness` of the `Sky` component in the `globals.global` of the domain. `query Rendering.Sky.Brightness` prints it |
+| The sky's light | `Brightness` of the `Sky` component in the `.domain` file of the domain. `query Rendering.Sky.Brightness` prints it |
 | The fire and the lantern | The cabin's prefab |
 
 The fire and the lantern each hold a `Flicker` script, which moves their intensity each frame. Before a still

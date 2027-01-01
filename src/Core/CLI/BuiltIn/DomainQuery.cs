@@ -117,7 +117,7 @@ internal static class DomainQuery
     /// </remarks>
     internal static ImmutableArray<Spawned> ReadWorld(World world)
     {
-        Dictionary<Owner, PlacedPart> placed = world.GetPlaced();
+        Dictionary<Entity, PlacedPart> placed = world.GetPlaced();
         List<Entity> alive = [];
         foreach (EcsChunk chunk in world.Entities.Query())
         {
@@ -129,12 +129,11 @@ internal static class DomainQuery
             .. alive.Select(entity =>
             {
                 IComponent[] components = world.Entities.GetComponents(entity);
-                Owner? owner = components.OfType<Owner>().Select(static owner => (Owner?)owner).FirstOrDefault();
 
                 return new Spawned(
                     entity.Id,
                     [.. components],
-                    owner is { } by && placed.TryGetValue(by, out PlacedPart part) ? part : null
+                    placed.TryGetValue(entity, out PlacedPart part) ? part : null
                 );
             }),
         ];
@@ -261,7 +260,7 @@ internal static class DomainQuery
                 ["path"] = project.Path,
                 ["screenshots"] = ScreenshotCommand.GetFolder(folders),
                 ["entryPoint"] = DescribeHandle(assets, project.EntryPoint.Id),
-                ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(assets, open.Id))]),
+                ["domains"] = new JsonArray([.. world.Domains.Select(open => DescribeHandle(assets, open.Asset.Id))]),
             },
             ["entities"] = entities,
             ["materials"] = DescribeMaterials(json, assets, used, log),

@@ -2,7 +2,7 @@
   <!-- A gem: Magic loads it from Gems/Landscape/Landscape.dll when a project lists Landscape. -->
   <PropertyGroup>
     <!-- Shown beside the gem as Magic starts it. -->
-    <Description>Cuts a model tagged terrain into sections on its domain's chunk grid, as generated assets, and gives each terrain entity its section as the domain loads.</Description>
+    <Description>Cuts a model tagged terrain into sections, as generated assets, and gives each terrain entity the section at its position.</Description>
     <Version>1.0.0</Version>
     <Authors>Konfus</Authors>
   </PropertyGroup>

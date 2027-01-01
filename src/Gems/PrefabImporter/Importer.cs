@@ -28,7 +28,7 @@ internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes ty
 
     private const int ProgressSteps = 20;
 
-    public ImmutableArray<string> Extensions { get; } = [".prefab", ".chunk", ".global"];
+    public ImmutableArray<string> Extensions { get; } = [".prefab"];
 
     public int Version => 1;
 

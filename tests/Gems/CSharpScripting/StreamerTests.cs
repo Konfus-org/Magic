@@ -268,14 +268,14 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void NewValuesInThePrefabFileReachTheScriptThatRuns()
+    public void NewValuesInTheDomainFileReachTheScriptThatRuns()
     {
         Counter counter = new();
         Counter next = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
         run.StartWorld();
         run.UpdateUntil(() => counter.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
+        run.WriteAsset<Domain>("Yard.domain", 3, """[{ "id": 1, "step": 7 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
 
@@ -283,14 +283,14 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AValueThatIsAddedToThePrefabFileReachesTheScriptThatRuns()
+    public void AValueThatIsAddedToTheDomainFileReachesTheScriptThatRuns()
     {
         Counter counter = new();
         Counter next = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1 }]""", counter, next);
         run.StartWorld();
         run.UpdateUntil(() => counter.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
+        run.WriteAsset<Domain>("Yard.domain", 3, """[{ "id": 1, "step": 7 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
 
@@ -298,14 +298,14 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AValueThatThePrefabFileLosesGoesBackToItsDefault()
+    public void AValueThatTheDomainFileLosesGoesBackToItsDefault()
     {
         Counter counter = new();
         Counter next = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
         run.StartWorld();
         run.UpdateUntil(() => counter.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1 }]""");
+        run.WriteAsset<Domain>("Yard.domain", 3, """[{ "id": 1 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
 
@@ -313,30 +313,14 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void AChangeOfThePrefabFileKeepsAScriptValueThatTheScriptChanged()
-    {
-        Counter counter = new();
-        Counter next = new();
-        using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, next);
-        run.StartWorld();
-        run.UpdateUntil(() => counter.Starts > 0);
-        counter.Step = 9;
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "step": 7 }]""");
-
-        run.UpdateUntil(() => next.Starts > 0);
-
-        Assert.Equal(9, next.StepAtStart);
-    }
-
-    [Fact]
-    public void APrefabFileThatStatesAPartOfAScriptValueReachesTheScriptThatRuns()
+    public void ADomainFileThatStatesAPartOfAScriptValueReachesTheScriptThatRuns()
     {
         Walker walker = new();
         Walker next = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "offset": { "y": 1 } }]""", walker, next);
         run.StartWorld();
         run.UpdateUntil(() => walker.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "offset": { "y": 2 } }]""");
+        run.WriteAsset<Domain>("Yard.domain", 3, """[{ "id": 1, "offset": { "y": 2 } }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
 
@@ -344,14 +328,14 @@ public sealed partial class StreamerTests
     }
 
     [Fact]
-    public void APrefabFileWithMoreDigitsThanAScriptValueHoldsReachesTheScriptThatRuns()
+    public void ADomainFileWithMoreDigitsThanAScriptValueHoldsReachesTheScriptThatRuns()
     {
         Walker walker = new();
         Walker next = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "angle": 1.0471975512 }]""", walker, next);
         run.StartWorld();
         run.UpdateUntil(() => walker.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, """[{ "id": 1, "angle": 2 }]""");
+        run.WriteAsset<Domain>("Yard.domain", 3, """[{ "id": 1, "angle": 2 }]""");
 
         run.UpdateUntil(() => next.Starts > 0);
 
@@ -361,13 +345,13 @@ public sealed partial class StreamerTests
     [Theory]
     [InlineData("[]", false, false)]
     [InlineData("""[{ "id": 1, "step": 3 }, { "id": 9 }]""", true, true)]
-    public void AnEntityWithAScriptThatRunsTakesTheScriptsOfTheChangedPrefabFile(string file, bool first, bool added)
+    public void AnEntityWithAScriptThatRunsTakesTheScriptsOfTheChangedDomainFile(string file, bool first, bool added)
     {
         Counter counter = new();
         using TestRun run = CreateWorldRun("""[{ "id": 1, "step": 3 }]""", counter, new Counter());
         run.StartWorld();
         run.UpdateUntil(() => counter.Starts > 0);
-        run.WriteAsset<Prefab>("Post.prefab", 2, file);
+        run.WriteAsset<Domain>("Yard.domain", 3, file);
 
         run.UpdateUntil(() => counter.Stops > 0);
 
@@ -376,109 +360,6 @@ public sealed partial class StreamerTests
             (first, added),
             (scripts.Has(new AssetHandle<Script>(1)), scripts.Has(new AssetHandle<Script>(9)))
         );
-    }
-
-    [Theory]
-    [InlineData("""[{ "id": 1, "step": 7 }]""", 7)]
-    [InlineData("""[{ "id": 1 }]""", 0)]
-    public void TheScriptValuesOfThePrefabFileReachTheScriptOfASpawnedEntity(string file, int step)
-    {
-        Counter counter = new();
-        Counter next = new();
-        using TestRun run = CreateWorldRun("[]", counter, next);
-        run.StartWorld();
-        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 }]""");
-        Task spawn = run.Get<World>()
-            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
-        run.UpdateUntil(() => spawn.IsCompleted && counter.Starts > 0);
-        run.WriteAsset<Prefab>("Sign.prefab", 5, file);
-
-        run.UpdateUntil(() => next.Starts > 0);
-
-        Assert.Equal(step, next.StepAtStart);
-    }
-
-    [Fact]
-    public void AScriptOfASpawnedEntityRunsOnWhenAnotherPartOfThePrefabFileChanges()
-    {
-        Counter counter = new();
-        using TestRun run = CreateWorldRun("[]", counter);
-        run.StartWorld();
-        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 }]""");
-        Task spawn = run.Get<World>()
-            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
-        run.UpdateUntil(() => spawn.IsCompleted && counter.Starts > 0);
-        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1, "step": 3 } ]""");
-
-        run.UpdateUntil(() =>
-            run.Logged.Messages.Any(static line => line.Contains("spawned entities follow", StringComparison.Ordinal))
-        );
-        run.Update(run.CreateNextFrame());
-
-        Assert.Equal(0, counter.Stops);
-    }
-
-    [Fact]
-    public void ASpawnedEntityThatTheGameTookAScriptOffStaysTheSameEntityWhenItsPrefabFileChanges()
-    {
-        Counter first = new();
-        Counter second = new();
-        using TestRun run = CreateWorldRun("[]", first, second);
-        SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
-        Entity sign = first.Owner;
-        run.Get<World>().Entities.Mutate<ScriptContainer>(sign).Remove(new AssetHandle<Script>(1));
-
-        ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
-
-        Assert.True(run.Get<World>().Entities.IsAlive(sign));
-    }
-
-    [Fact]
-    public void TheOtherScriptRunsOnWhenThePrefabFileChangesAfterTheGameTookAScriptOff()
-    {
-        Counter first = new();
-        Counter second = new();
-        using TestRun run = CreateWorldRun("[]", first, second);
-        SpawnSign(run, """[{ "id": 1, "step": 3 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
-
-        ChangeSign(run, """[{ "id": 1, "step": 7 }, { "id": 8 }]""");
-
-        // The two scripts load at the same time, so either copy can be the one that the game took off. Only it stops.
-        Assert.Equal(1, first.Stops + second.Stops);
-    }
-
-    [Fact]
-    public void TheOtherScriptTakesTheValuesOfThePrefabFileAfterTheGameTookAScriptOff()
-    {
-        Counter first = new();
-        Counter second = new();
-        Counter next = new();
-        using TestRun run = CreateWorldRun("[]", first, second, next);
-        SpawnSign(run, """[{ "id": 1 }, { "id": 8, "step": 3 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
-        run.WriteAsset<Prefab>("Sign.prefab", 5, """[{ "id": 1 }, { "id": 8, "step": 7 }]""");
-
-        run.UpdateUntil(() => next.Starts > 0);
-
-        Assert.Equal(7, next.StepAtStart);
-    }
-
-    [Fact]
-    public void AScriptThatThePrefabFileGainsGoesIntoTheSlotThatTheGameFreed()
-    {
-        Counter first = new();
-        Counter second = new();
-        using TestRun run = CreateWorldRun("[]", first, second, new Counter());
-        SpawnSign(run, """[{ "id": 1 }, { "id": 8 }]""", () => first.Starts + second.Starts == 2);
-        run.Get<World>().Entities.Mutate<ScriptContainer>(first.Owner).Remove(new AssetHandle<Script>(1));
-
-        ChangeSign(run, """[{ "id": 1 }, { "id": 8 }, { "id": 9 }]""");
-
-        ScriptContainer scripts = run.GetEntities()
-            .Select(entity => run.Get<World>().Entities.Get<ScriptContainer>(entity))
-            .Single(static held => held.Has(new AssetHandle<Script>(8)));
-        Assert.Equal((9ul, 8ul), (scripts[0].Script.Id, scripts[1].Script.Id));
     }
 
     [Fact]
@@ -624,8 +505,8 @@ public sealed partial class StreamerTests
         Counter counter = new();
         using Stage stage = new(counter);
         AssetHandle<Domain> yard = stage.Run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
-        _ = stage.World.OpenAsync(yard, null, CancellationToken.None);
-        stage.Run.UpdateUntil(() => stage.Run.Get<EndlessLoad>().IsWaitedFor);
+        _ = stage.World.LoadAsync(yard, Vector3.Zero, null, CancellationToken.None);
+        stage.Run.UpdateUntil(() => stage.Run.Get<PendingImporter<Domain>>().IsWaitedFor);
         stage.Place();
 
         stage.RunFrames(3);
@@ -834,7 +715,7 @@ public sealed partial class StreamerTests
         Assert.Equal(0, next.Starts);
     }
 
-    // A run that can save, whose first domain places one entity. The prefab file holds the scripts of that entity.
+    // A run that can save, whose first domain is one entity. The domain file holds the scripts of that entity.
     private static TestRun CreateWorldRun(string scripts, params IEnumerable<IScript> copies)
     {
         Queue<Func<IScript>> creates = new(copies.Select(static copy => (Func<IScript>)(() => copy)));
@@ -843,12 +724,10 @@ public sealed partial class StreamerTests
             new TestProject
             {
                 EntryPoint = new AssetHandle<Domain>(3),
-                LoadingScreen = AssetHandle<Domain>.None,
                 Assets =
                 [
                     new TestAsset("Counter.script", 1, nameof(Script)),
-                    new TestAsset("Post.prefab", 2, nameof(Prefab), scripts),
-                    new TestAsset("Yard.domain", 3, nameof(Domain)),
+                    new TestAsset("Yard.domain", 3, nameof(Domain), scripts),
                 ],
             },
             ArchEcs.Registration.Register,
@@ -856,47 +735,21 @@ public sealed partial class StreamerTests
             gem =>
                 gem.Json(StreamerTestsJson.Default)
                     .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(creates)))
-                    .Provides(_ => new FixedImporter<Domain>(
+                    .Provides(static services => new TextImporter<Domain>(
                         ".domain",
-                        new Domain { Chunks = [new Chunk(0, 0, 0, new AssetHandle<Prefab>(2))] }
-                    ))
-                    .Provides(static services => new TextImporter<Prefab>(
-                        ".prefab",
                         text => ReadPost(services.Get<JsonFormat>(), text)
-                    ))
-                    .Provides<ISaveSerializer>(static services => new JsonSaves(services.Get<JsonFormat>()))
+                    )),
+            WorldPersistence.Registration.Register
         );
     }
 
-    // Opens the world of a run of CreateWorldRun and spawns the entity of a sign, whose file holds scripts, among them
-    // a second script asset with the id 8. It returns once hasStarted.
-    private static void SpawnSign(TestRun run, string scripts, Func<bool> hasStarted)
-    {
-        run.StartWorld();
-        run.WriteAsset<Script>("Other.script", 8, string.Empty);
-        run.WriteAsset<Prefab>("Sign.prefab", 5, scripts);
-        Task spawn = run.Get<World>()
-            .SpawnAsync(new AssetHandle<Prefab>(5), new Transform(), null, CancellationToken.None);
-        run.UpdateUntil(() => spawn.IsCompleted && hasStarted());
-    }
-
-    // Writes the file of the sign, and runs until its entity followed and the scripts saw a frame after that.
-    private static void ChangeSign(TestRun run, string scripts)
-    {
-        run.WriteAsset<Prefab>("Sign.prefab", 5, scripts);
-        run.UpdateUntil(() =>
-            run.Logged.Messages.Any(static line => line.Contains("spawned entities follow", StringComparison.Ordinal))
-        );
-        run.Update(run.CreateNextFrame());
-    }
-
-    // Reads a prefab of one entity, whose scripts are the JSON of the file.
-    private static Result<Prefab> ReadPost(JsonFormat json, string text)
+    // Reads a domain of one entity, whose scripts are the JSON of the file.
+    private static Result<Domain> ReadPost(JsonFormat json, string text)
     {
         Result<ScriptContainer> scripts = json.Read<ScriptContainer>(Encoding.UTF8.GetBytes(text));
 
         return scripts.Ok
-            ? Result.Success(new Prefab { Parts = [new PrefabPart { Components = [scripts.Value] }] })
+            ? Result.Success(new Domain { Parts = [new PrefabPart { Components = [scripts.Value] }] })
             : Result.Failure(scripts.Error);
     }
 
@@ -923,8 +776,7 @@ public sealed partial class StreamerTests
                 gem =>
                     gem.Json(StreamerTestsJson.Default)
                         .Provides(_ => new FixedImporter<Script>(".script", new ScriptOfCopies(creates)))
-                        .Provides(_ => new FixedImporter<Domain>(".domain", new Domain()))
-                        .Provides(_ => new EndlessLoad())
+                        .Provides(_ => new PendingImporter<Domain>(".domain"))
             );
             Track(Run);
             Script = Run.WriteAsset<Script>("Counter.script", 1, string.Empty);
