@@ -11,13 +11,9 @@ using static Magic.AssimpModelImporter.assimp;
 
 namespace Magic.AssimpModelImporter;
 
-/// <summary>
-/// Reads FBX, glTF and OBJ files through assimp into <see cref="Model"/>s, with one mesh per material slot.
-/// </summary>
-/// <remarks>
-/// It flattens every node's meshes into the model's frame, triangulates them, and adds normals and tangents. The slots
-/// are in the order that the file first uses its materials.
-/// </remarks>
+// Reads FBX, glTF and OBJ files through assimp into Models, with one mesh per material slot.
+// It flattens every node's meshes into the model's frame, triangulates them, and adds normals and tangents. The slots
+// are in the order that the file first uses its materials.
 internal sealed unsafe class Importer : IAssetImporter<Model>
 {
     // The steps that bring a file into the engine's frame: left-handed, clockwise triangles, metres, node transforms

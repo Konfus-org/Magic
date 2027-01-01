@@ -4,9 +4,7 @@ using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
-/// <summary>
-/// Reads a <c>.slang</c> file, whose text is the shader.
-/// </summary>
+// Reads a .slang file, whose text is the shader.
 internal sealed class ShaderFile : IAssetImporter<Shader>
 {
     public int Version => 0;

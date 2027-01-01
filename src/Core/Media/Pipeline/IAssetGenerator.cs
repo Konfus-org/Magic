@@ -10,9 +10,7 @@ namespace Magic.Media.Pipeline;
 /// </remarks>
 public interface IAssetGenerator
 {
-    /// <summary>
-    /// Makes it generate its assets, until the subscription is disposed.
-    /// </summary>
+    // Makes it generate its assets, until the subscription is disposed.
     internal Subscription RegisterWith(Assets assets);
 }
 

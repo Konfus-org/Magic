@@ -10,37 +10,25 @@ using Magic.Utils;
 
 namespace Magic.Landscape;
 
-/// <summary>
-/// Cuts a model whose <c>.meta</c> has the tag <c>terrain</c> into its sections: square columns of all heights on a
-/// grid of the domain's frame, named <c>&lt;section size&gt;/&lt;x&gt;_&lt;z&gt;</c> by their width in metres and their
-/// place, counted in sections along x and z.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A section holds each triangle of the model whose center is in its column, with the vertices that it uses, relative
-/// to the column's corner at height 0. The model's frame is the domain's. A mesh of the model gives the section a mesh
-/// for each node of a quadtree over tiles of a quarter of the section: a node holds no more than
-/// <see cref="TrianglesPerTile"/> triangles, unless it is one tile. Each mesh keeps the material slot of its mesh.
-/// </para>
-/// <para>
-/// The root of the tree, the whole section, is always split, so the meshes of a section share their borders. The
-/// levels of detail keep a border that two meshes of a model share (meshopt_SimplifyLockBorder), so two sections at
-/// different levels do not crack apart. A section that is one mesh keeps no border, and the log says so.
-/// </para>
-/// <para>
-/// Core packs the positions of each mesh on a grid of its own, whose step along an axis is a power of two (<see
-/// cref="Mesh.GetPositionStep"/>). Two meshes draw a vertex that they share at one place only when it is on the coarser
-/// grid of the two. So each vertex on the border of a tile goes to the nearest point of a grid that the grid of each
-/// mesh holds: its step is the step of a mesh as wide as half the section, or as high as the model when that is more. A
-/// vertex inside a tile stays where the model has it. The corner of a section must be on that grid, which it is when
-/// the section's size is a whole number of metres.
-/// </para>
-/// </remarks>
+// Cuts a model whose .meta has the tag terrain into its sections: square columns of all heights on a
+// grid of the domain's frame, named <section size>/<x>_<z> by their width in metres and their
+// place, counted in sections along x and z.
+// A section holds each triangle of the model whose center is in its column, with the vertices that it uses, relative
+// to the column's corner at height 0. The model's frame is the domain's. A mesh of the model gives the section a mesh
+// for each node of a quadtree over tiles of a quarter of the section: a node holds no more than
+// TrianglesPerTile triangles, unless it is one tile. Each mesh keeps the material slot of its mesh.
+// The root of the tree, the whole section, is always split, so the meshes of a section share their borders. The
+// levels of detail keep a border that two meshes of a model share (meshopt_SimplifyLockBorder), so two sections at
+// different levels do not crack apart. A section that is one mesh keeps no border, and the log says so.
+// Core packs the positions of each mesh on a grid of its own, whose step along an axis is a power of two (<see
+// cref="Mesh.GetPositionStep"/>). Two meshes draw a vertex that they share at one place only when it is on the coarser
+// grid of the two. So each vertex on the border of a tile goes to the nearest point of a grid that the grid of each
+// mesh holds: its step is the step of a mesh as wide as half the section, or as high as the model when that is more. A
+// vertex inside a tile stays where the model has it. The corner of a section must be on that grid, which it is when
+// the section's size is a whole number of metres.
 internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
 {
-    /// <summary>
-    /// The tag in the <c>.meta</c> of a model that terrain is cut from.
-    /// </summary>
+    // The tag in the .meta of a model that terrain is cut from.
     internal const string TerrainTag = "terrain";
 
     // The most triangles that a node of tiles holds before it splits into its quarters, down to one tile. Magic's own
@@ -58,10 +46,8 @@ internal sealed class Sections(Log log) : IAssetGenerator<Model, Model>
 
     public int Version => 3;
 
-    /// <summary>
-    /// The name of the section of <paramref name="size"/> metres at <paramref name="x"/>, <paramref name="z"/>,
-    /// counted in sections.
-    /// </summary>
+    // The name of the section of size metres at x, z,
+    // counted in sections.
     public static string GetName(float size, int x, int z) =>
         string.Create(CultureInfo.InvariantCulture, $"{size}/{x}_{z}");
 

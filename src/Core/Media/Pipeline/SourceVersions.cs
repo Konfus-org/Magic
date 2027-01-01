@@ -9,23 +9,15 @@ using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
-/// <summary>
-/// What a file's version was when it last had its size and last write time, so a file that did not change is not read
-/// and hashed again to know its version.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A version is <see cref="AssetIndex.ComputeVersion"/> of the file, its sidecar's settings and its importer's
-/// version. A record holds it with the file's size and last write time, and a hash of the settings and the importer's
-/// version. A lookup is a hit only when all three match, so a change to the file, to its <c>.meta</c> or to the
-/// importer makes it a miss. A file that changes with the same size and the same write time is not seen.
-/// </para>
-/// <para>
-/// The records are kept in the user's cache folder for the project as one record, read the first time a lookup runs
-/// and written a short time after the last change, off the caller's thread. A lost or unreadable record only costs a
-/// read and a hash per file. Any thread.
-/// </para>
-/// </remarks>
+// What a file's version was when it last had its size and last write time, so a file that did not change is not read
+// and hashed again to know its version.
+// A version is AssetIndex.ComputeVersion of the file, its sidecar's settings and its importer's
+// version. A record holds it with the file's size and last write time, and a hash of the settings and the importer's
+// version. A lookup is a hit only when all three match, so a change to the file, to its .meta or to the
+// importer makes it a miss. A file that changes with the same size and the same write time is not seen.
+// The records are kept in the user's cache folder for the project as one record, read the first time a lookup runs
+// and written a short time after the last change, off the caller's thread. A lost or unreadable record only costs a
+// read and a hash per file. Any thread.
 internal sealed class SourceVersions : Disposable
 {
     private const string RecordName = "SourceVersions";
@@ -56,10 +48,8 @@ internal sealed class SourceVersions : Disposable
         _save = time.CreateTimer(_ => _saving = SaveAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
-    /// <summary>
-    /// What is known of <paramref name="file"/> now: its version when a record matches, and its size and write time to
-    /// keep a version under.
-    /// </summary>
+    // What is known of file now: its version when a record matches, and its size and write time to
+    // keep a version under.
     public Lookup LookUp(string file, JsonElement settings, int importerVersion)
     {
         ulong key = AssetIndex.ComputeVersion([], settings, importerVersion);
@@ -77,9 +67,7 @@ internal sealed class SourceVersions : Disposable
         return new Lookup(file, length, ticks, key, hit ? entry.Version : null);
     }
 
-    /// <summary>
-    /// Keeps <paramref name="version"/> as the version of the file <paramref name="lookup"/> was for.
-    /// </summary>
+    // Keeps version as the version of the file lookup was for.
     public void Remember(Lookup lookup, ulong version)
     {
         if (lookup.Length < 0)
@@ -89,9 +77,7 @@ internal sealed class SourceVersions : Disposable
         _ = _save.Change(_saveDelay, Timeout.InfiniteTimeSpan);
     }
 
-    /// <summary>
-    /// Writes the records that are not yet, and waits for it, for a short time.
-    /// </summary>
+    // Writes the records that are not yet, and waits for it, for a short time.
     [SuppressMessage(
         "Usage",
         "VSTHRD002:Avoid problematic synchronous waits",
@@ -176,10 +162,8 @@ internal sealed class SourceVersions : Disposable
             : _assetCache.WriteRecordAsync(RecordName, bytes);
     }
 
-    /// <summary>
-    /// What <see cref="LookUp"/> knew of a file: <paramref name="Length"/> is -1 when the file could not be read about,
-    /// and <paramref name="Version"/> is null when no record matches.
-    /// </summary>
+    // What LookUp knew of a file: Length is -1 when the file could not be read about,
+    // and Version is null when no record matches.
     public readonly record struct Lookup(string File, long Length, long Ticks, ulong Key, ulong? Version);
 
     private readonly record struct Entry(long Length, long Ticks, ulong Key, ulong Version);

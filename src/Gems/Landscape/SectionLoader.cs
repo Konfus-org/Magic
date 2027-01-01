@@ -7,14 +7,10 @@ using Magic.Worlds;
 
 namespace Magic.Landscape;
 
-/// <summary>
-/// Gives each entity with a <see cref="Terrain"/> the section of its source whose corner is the entity's position.
-/// </summary>
-/// <remarks>
-/// The sections are generated assets of the source (<see cref="Sections"/>): the first load of one makes and caches it,
-/// and each later load reads the cache. The model of a section is its full model: the culling of the levels of detail
-/// picks each mesh's level from its distance. Game thread.
-/// </remarks>
+// Gives each entity with a Terrain the section of its source whose corner is the entity's position.
+// The sections are generated assets of the source (Sections): the first load of one makes and caches it,
+// and each later load reads the cache. The model of a section is its full model: the culling of the levels of detail
+// picks each mesh's level from its distance. Game thread.
 internal sealed class SectionLoader(Assets assets, World world, Log log)
 {
     // The model of each section that an entity asked for; none for a section that cannot be made.
@@ -22,9 +18,7 @@ internal sealed class SectionLoader(Assets assets, World world, Log log)
 
     private readonly List<(Entity Entity, Renderer Renderer)> _changes = [];
 
-    /// <summary>
-    /// Gives each terrain entity the model of its section, when it does not have it.
-    /// </summary>
+    // Gives each terrain entity the model of its section, when it does not have it.
     public void Update(in Frame _)
     {
         foreach (EcsChunk<Terrain, Renderer> chunk in world.Entities.Query<Terrain, Renderer>())

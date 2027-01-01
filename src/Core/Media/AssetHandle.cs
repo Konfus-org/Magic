@@ -25,9 +25,7 @@ public readonly record struct AssetHandle<T>(ulong Id) : IAssetHandle
     public static AssetHandle<T> None => default;
 }
 
-/// <summary>
-/// An <see cref="AssetHandle{T}"/> of any type, for code that has only its value, such as the JSON format.
-/// </summary>
+// An AssetHandle{T} of any type, for code that has only its value, such as the JSON format.
 internal interface IAssetHandle
 {
     ulong Id { get; }

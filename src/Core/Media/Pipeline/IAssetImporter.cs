@@ -11,9 +11,7 @@ namespace Magic.Media.Pipeline;
 /// </remarks>
 public interface IAssetImporter
 {
-    /// <summary>
-    /// Makes it read the files of its type, until the subscription is disposed.
-    /// </summary>
+    // Makes it read the files of its type, until the subscription is disposed.
     internal Subscription RegisterWith(Assets assets);
 }
 

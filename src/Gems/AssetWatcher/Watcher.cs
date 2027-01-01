@@ -7,13 +7,9 @@ using Magic.Utils;
 
 namespace Magic.AssetWatcher;
 
-/// <summary>
-/// Watches the folder of each asset directory, and gives what changes to <see cref="Assets.Reload"/>
-/// once the files settle.
-/// </summary>
-/// <remarks>
-/// It is for development: a published game lists no such gem, so it holds no watch.
-/// </remarks>
+// Watches the folder of each asset directory, and gives what changes to Assets.Reload
+// once the files settle.
+// It is for development: a published game lists no such gem, so it holds no watch.
 internal sealed class Watcher : Disposable
 {
     // How long the files must stay unchanged before their changes are read. An editor that saves a file, or a build

@@ -55,9 +55,7 @@ namespace Magic.Media;
 /// </remarks>
 public sealed class Assets : Disposable
 {
-    /// <summary>
-    /// The root of the asset paths in Magic's built-in <c>Resources/</c>.
-    /// </summary>
+    // The root of the asset paths in Magic's built-in Resources/.
     private const string BuiltInRoot = "Magic";
 
     // Held only to swap Index, Loads and Parts: never across a wait, a file read or an importer.
@@ -89,18 +87,14 @@ public sealed class Assets : Disposable
 
     private readonly Metrics _metrics;
 
-    // Its Lifetime cancels the loads in progress.
-    private readonly App _app;
+    // Cancels the loads in progress when the run ends.
+    private readonly CancellationToken _lifetime;
 
     private readonly TimeProvider _time;
 
-    /// <summary>
-    /// Makes the assets with Magic's built-in folder and the asset types that Core's registration gives; add the rest with
-    /// <see cref="AddDirectory"/> and <see cref="RegisterTypes"/>.
-    /// </summary>
-    /// <remarks>
-    /// Core's importers come as Core's parts, as a gem's do.
-    /// </remarks>
+    // Makes the assets with Magic's built-in folder and the asset types that Core's registration gives; add the rest with
+    // AddDirectory and RegisterTypes.
+    // Core's importers come as Core's parts, as a gem's do.
     internal Assets(
         IFileSystem files,
         Folders folders,
@@ -109,10 +103,10 @@ public sealed class Assets : Disposable
         AssetCache assetCache,
         EventCoordinator events,
         Metrics metrics,
-        App app,
         IEnumerable<Func<Assets, AssetType>> coreTypes,
         TimeProvider time,
-        Log log
+        Log log,
+        CancellationToken lifetime
     )
     {
         _files = files;
@@ -122,7 +116,7 @@ public sealed class Assets : Disposable
         _assetCache = assetCache;
         _events = events;
         _metrics = metrics;
-        _app = app;
+        _lifetime = lifetime;
         _time = time;
         _log = log;
         _versions = Track(new SourceVersions(files, assetCache, time, log));
@@ -147,12 +141,8 @@ public sealed class Assets : Disposable
     /// </remarks>
     public IEnumerable<string> DirectoryFolders => Index.Directories.Select(static directory => directory.Folder);
 
-    /// <summary>
-    /// Whether an asset was asked for and has not landed yet.
-    /// </summary>
-    /// <remarks>
-    /// Any thread can read it.
-    /// </remarks>
+    // Whether an asset was asked for and has not landed yet.
+    // Any thread can read it.
     internal bool HasLoadsInFlight => Loads.Entries.Values.Any(entry => entry.Stage != AssetStage.Loaded);
 
     // What was asked for and made now. Any thread reads it, and only a holder of _gate writes it.
@@ -217,7 +207,7 @@ public sealed class Assets : Disposable
 
     /// <summary>
     /// The paths of the assets directly in the folder of <paramref name="file"/>, as <see cref="Find{T}"/> takes them,
-    /// such as the domains of a domain.
+    /// such as the modules beside a shader.
     /// </summary>
     /// <remarks>
     /// Call it from the <see cref="IAssetImporter{T}"/> that makes <paramref name="file"/>. The asset is then made
@@ -553,9 +543,7 @@ public sealed class Assets : Disposable
         return Result.Success(made);
     }
 
-    /// <summary>
-    /// Where the asset with <paramref name="id"/> is, for code that has only the id; null when no file has it.
-    /// </summary>
+    // Where the asset with id is, for code that has only the id; null when no file has it.
     internal string? GetPath(ulong id) => Index.FindFile(id)?.Path;
 
     // Each file with the name that its .meta gives the asset type T, in any asset directory.
@@ -563,15 +551,11 @@ public sealed class Assets : Disposable
         where T : class, IAsset<T> =>
         [.. Index.ById.Values.Where(file => file.Type == typeof(T).Name && Path.GetFileName(file.Path) == name)];
 
-    /// <summary>
-    /// Adds <paramref name="folder"/> to the asset directories, with the asset paths in it under
-    /// <paramref name="root"/>, and indexes them again.
-    /// </summary>
-    /// <remarks>
-    /// It comes after the directories added before it, which win a path that it shares with them, and before Magic's
-    /// built-in one, which all of them win over. A folder that does not exist, or that is added already, is left out.
-    /// Game thread.
-    /// </remarks>
+    // Adds folder to the asset directories, with the asset paths in it under
+    // root, and indexes them again.
+    // It comes after the directories added before it, which win a path that it shares with them, and before Magic's
+    // built-in one, which all of them win over. A folder that does not exist, or that is added already, is left out.
+    // Game thread.
     internal void AddDirectory(string folder, string root)
     {
         folder = folder.TrimEnd('/', '\\');
@@ -604,30 +588,20 @@ public sealed class Assets : Disposable
         );
     }
 
-    /// <summary>
-    /// Adds the asset types that <paramref name="gem"/> declares, so a <c>.meta</c> can name each, until the
-    /// subscription is disposed when the gem ends.
-    /// </summary>
-    /// <remarks>
-    /// Call it on the game thread.
-    /// </remarks>
+    // Adds the asset types that gem declares, so a .meta can name each, until the
+    // subscription is disposed when the gem ends.
+    // Call it on the game thread.
     internal Subscription RegisterTypes(string gem, IEnumerable<Func<Assets, AssetType>> types) =>
         _declared.Register(gem, types.Select(create => create(this)).Select(type => (type.Type.Name, type)));
 
-    /// <summary>
-    /// Asset type <typeparamref name="T"/>, with how these assets read its files.
-    /// </summary>
+    // Asset type T, with how these assets read its files.
     internal AssetType CreateType<T>()
         where T : class, IAsset<T> => new(typeof(T), RunImportAsync<T>);
 
-    /// <summary>
-    /// Makes a load of an asset type that no part reads yet wait until the subscription is disposed, as a part that is
-    /// not made yet may read it.
-    /// </summary>
-    /// <remarks>
-    /// Dispose the subscription when every gem is made. Then an asset asked for as a type that no part reads is read,
-    /// and fails as a type that no gem reads. Game thread.
-    /// </remarks>
+    // Makes a load of an asset type that no part reads yet wait until the subscription is disposed, as a part that is
+    // not made yet may read it.
+    // Dispose the subscription when every gem is made. Then an asset asked for as a type that no part reads is read,
+    // and fails as a type that no gem reads. Game thread.
     internal Subscription ExpectImporters()
     {
         lock (_gate)
@@ -645,14 +619,10 @@ public sealed class Assets : Disposable
         });
     }
 
-    /// <summary>
-    /// Has <paramref name="generator"/> make the generated assets of the assets of its type, until the subscription is
-    /// disposed when its gem ends.
-    /// </summary>
-    /// <remarks>
-    /// When another generator makes the same type from the same type for the same tag already, the assets stay with
-    /// that one, and it is an error.
-    /// </remarks>
+    // Has generator make the generated assets of the assets of its type, until the subscription is
+    // disposed when its gem ends.
+    // When another generator makes the same type from the same type for the same tag already, the assets stay with
+    // that one, and it is an error.
     internal Subscription RegisterGenerator<T, TMade>(IAssetGenerator<T, TMade> generator)
         where T : IAsset<T>
         where TMade : IAsset<TMade>
@@ -691,20 +661,14 @@ public sealed class Assets : Disposable
         });
     }
 
-    /// <summary>
-    /// Makes <paramref name="importer"/> read the files of <typeparamref name="T"/> that end in its extensions, until
-    /// the subscription is disposed when its gem ends.
-    /// </summary>
-    /// <remarks>
-    /// When another part reads one of its extensions already, the files stay with that part, and it is an error. An
-    /// asset asked for as the type, before anything read its file, starts now.
-    /// </remarks>
+    // Makes importer read the files of T that end in its extensions, until
+    // the subscription is disposed when its gem ends.
+    // When another part reads one of its extensions already, the files stay with that part, and it is an error. An
+    // asset asked for as the type, before anything read its file, starts now.
     internal Subscription RegisterImporter<T>(IAssetImporter<T> importer)
         where T : IAsset<T> => RegisterPart(new AssetFilePart(typeof(T), importer.Extensions, importer));
 
-    /// <summary>
-    /// Whether a part that is made reads <typeparamref name="T"/>'s files.
-    /// </summary>
+    // Whether a part that is made reads T's files.
     internal bool CanImport<T>()
         where T : IAsset<T> => Parts.FileParts.Any(static part => part.Type == typeof(T));
 
@@ -724,7 +688,7 @@ public sealed class Assets : Disposable
 
         foreach (TaskCompletionSource<Made> waiter in waiting)
         {
-            waiter.TrySetCanceled(_app.Lifetime);
+            waiter.TrySetCanceled(_lifetime);
         }
 
         // A write that the run leaves half done is a temporary file that the next run ignores; a short wait keeps the
@@ -778,10 +742,8 @@ public sealed class Assets : Disposable
             new KeyValuePair<string, object?>(Metrics.PhaseTag, phase)
         );
 
-    /// <summary>
-    /// Asset <paramref name="id"/> as <paramref name="type"/>, at once when it has loaded, else once it has been
-    /// imported; asked for by asset <paramref name="dependent"/>'s importer when that is not 0.
-    /// </summary>
+    // Asset id as type, at once when it has loaded, else once it has been
+    // imported; asked for by asset dependent's importer when that is not 0.
     private async Task<Made> RequestAsync(
         ulong id,
         ulong dependent,
@@ -806,10 +768,8 @@ public sealed class Assets : Disposable
         return made;
     }
 
-    /// <summary>
-    /// Imports asset <paramref name="id"/> as a <typeparamref name="T"/> on a worker, through the cache, and says what
-    /// it made.
-    /// </summary>
+    // Imports asset id as a T on a worker, through the cache, and says what
+    // it made.
     private async Task<Made> RunImportAsync<T>(
         ulong id,
         IndexedFile file,
@@ -1286,8 +1246,8 @@ public sealed class Assets : Disposable
         IProgress<LoadProgress>? progress
     )
     {
-        if (_app.Lifetime.IsCancellationRequested)
-            return (loads, Task.FromCanceled<Made>(_app.Lifetime));
+        if (_lifetime.IsCancellationRequested)
+            return (loads, Task.FromCanceled<Made>(_lifetime));
 
         if (dependent != 0)
         {
@@ -1383,7 +1343,7 @@ public sealed class Assets : Disposable
         IndexedFile file =
             index.FindFile(id) ?? throw new InvalidOperationException($"No asset has the id {id} to read.");
         object? importer = Parts.FindImporter(entry.Type, file.Path);
-        CancellationToken cancel = _app.Lifetime;
+        CancellationToken cancel = _lifetime;
         Task.Run(() => ReadFileAsync(id, entry, file, importer, cancel), cancel).FireAndForget(_log);
 
         return loads with
@@ -1452,7 +1412,7 @@ public sealed class Assets : Disposable
         object? before;
         lock (_gate)
         {
-            if (!Loads.Entries.TryGetValue(id, out entry) || _app.Lifetime.IsCancellationRequested)
+            if (!Loads.Entries.TryGetValue(id, out entry) || _lifetime.IsCancellationRequested)
                 return;
 
             if (entry.IsStale)

@@ -4,11 +4,9 @@ using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
-/// <summary>
-/// Reads the files of an asset type whose file is its class as JSON, such as a material.
-/// </summary>
-/// <param name="json">The format of the run.</param>
-/// <param name="extension">The extension of the type's files, such as <c>.mat</c>.</param>
+// Reads the files of an asset type whose file is its class as JSON, such as a material.
+// json: The format of the run.
+// extension: The extension of the type's files, such as .mat.
 internal sealed class JsonAssetFile<T>(JsonFormat json, string extension) : IAssetImporter<T>
     where T : IAsset<T>
 {

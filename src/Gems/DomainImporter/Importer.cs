@@ -12,14 +12,10 @@ using Magic.Utils;
 
 namespace Magic.DomainImporter;
 
-/// <summary>
-/// Reads <c>.domain</c> files into <see cref="Domain"/>s, with each entity as a part.
-/// </summary>
-/// <remarks>
-/// A part has its components, read as their types by id, its tags as a <see cref="Tags"/>, and the entities under
-/// it, which include a domain that it places. A file is made from the domains that load as it is read, so it is read
-/// again when one of them changes.
-/// </remarks>
+// Reads .domain files into Domains, with each entity as a part.
+// A part has its components, read as their types by id, its tags as a Tags, and the entities under
+// it, which include a domain that it places. A file is made from the domains that load as it is read, so it is read
+// again when one of them changes.
 internal sealed class Importer(Assets assets, JsonFormat json, ComponentTypes types, TagNames tagNames, Log log)
     : IAssetImporter<Domain>
 {

@@ -481,10 +481,10 @@ public sealed class App : Disposable
                 services.Get<AssetCache>(),
                 services.Get<EventCoordinator>(),
                 services.Get<Metrics>(),
-                services.Get<App>(),
                 gem.AssetTypes,
                 services.Get<TimeProvider>(),
-                services.Get<Log>()
+                services.Get<Log>(),
+                services.Get<App>().Lifetime
             ))
             // The world is made from the ECS and the persistence that the gems provide, so a part that takes the
             // world is made after them.

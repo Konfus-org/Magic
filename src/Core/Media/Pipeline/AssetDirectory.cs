@@ -6,33 +6,23 @@ using Magic.Utils;
 
 namespace Magic.Media.Pipeline;
 
-/// <summary>
-/// A folder that assets are found under, the root that the paths of its assets start with, and the files with a
-/// sidecar that it holds.
-/// </summary>
-/// <remarks>
-/// It is a value: <see cref="Read"/> and <see cref="Refresh"/> give a new one, so that a new
-/// <see cref="AssetIndex"/> reads no directory again.
-/// The root keeps the paths of two asset directories apart: Magic's built-in folder is <c>Magic</c>, a gem's is the
-/// gem's name and a project's is the project's name. Its file <c>Shaders/Core/Heap.slang</c> has the asset path
-/// <c>Magic/Shaders/Core/Heap.slang</c>.
-/// </remarks>
-/// <param name="Folder">The folder on disk, with no separator at its end.</param>
-/// <param name="Root">The first folder of each asset path in it.</param>
+// A folder that assets are found under, the root that the paths of its assets start with, and the files with a
+// sidecar that it holds.
+// It is a value: Read and Refresh give a new one, so that a new
+// AssetIndex reads no directory again.
+// The root keeps the paths of two asset directories apart: Magic's built-in folder is Magic, a gem's is the
+// gem's name and a project's is the project's name. Its file Shaders/Core/Heap.slang has the asset path
+// Magic/Shaders/Core/Heap.slang.
+// Folder: The folder on disk, with no separator at its end.
+// Root: The first folder of each asset path in it.
 internal sealed record AssetDirectory(string Folder, string Root)
 {
-    /// <summary>
-    /// The files with a sidecar under <see cref="Folder"/> as last read, in the order of their paths.
-    /// </summary>
+    // The files with a sidecar under Folder as last read, in the order of their paths.
     public ImmutableArray<IndexedFile> Files { get; init; } = [];
 
-    /// <summary>
-    /// This directory with its files as <paramref name="files"/> holds them now.
-    /// </summary>
-    /// <remarks>
-    /// A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
-    /// read in parallel.
-    /// </remarks>
+    // This directory with its files as files holds them now.
+    // A sidecar without its file is warned about, and a broken one is an error and gives no asset. The sidecars are
+    // read in parallel.
     public AssetDirectory Read(IFileSystem files, JsonFormat json, Log log)
     {
         Result<IndexedFile[]> read = ReadUnder(files, json, Folder, log);
@@ -45,13 +35,9 @@ internal sealed record AssetDirectory(string Folder, string Root)
         };
     }
 
-    /// <summary>
-    /// This directory with only <paramref name="touched"/>, asset paths, read again: what is gone leaves, and what is
-    /// there is read.
-    /// </summary>
-    /// <remarks>
-    /// A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
-    /// </remarks>
+    // This directory with only touched, asset paths, read again: what is gone leaves, and what is
+    // there is read.
+    // A touched path can be a file, its sidecar (counted as the file) or a folder, which stands for what is under it.
     public AssetDirectory Refresh(IFileSystem files, JsonFormat json, IReadOnlySet<string> touched, Log log)
     {
         // Most changes are in one directory: each other one stays as it is, with no sort.
@@ -78,15 +64,11 @@ internal sealed record AssetDirectory(string Folder, string Root)
         };
     }
 
-    /// <summary>
-    /// The asset path of <paramref name="file"/>, a file or folder under <see cref="Folder"/>: the root, then the path
-    /// under the folder, with <c>/</c>.
-    /// </summary>
+    // The asset path of file, a file or folder under Folder: the root, then the path
+    // under the folder, with /.
     public string GetPath(string file) => $"{Root}/{file[(Folder.Length + 1)..].Replace('\\', '/')}";
 
-    /// <summary>
-    /// The file or folder on disk at asset path <paramref name="path"/>, or null when the path is not under the root.
-    /// </summary>
+    // The file or folder on disk at asset path path, or null when the path is not under the root.
     public string? FindFile(string path)
     {
         if (path.StartsWith(Root + "/", StringComparison.OrdinalIgnoreCase))
@@ -95,12 +77,8 @@ internal sealed record AssetDirectory(string Folder, string Root)
         return path.Equals(Root, StringComparison.OrdinalIgnoreCase) ? Folder : null;
     }
 
-    /// <summary>
-    /// Whether <paramref name="file"/> is under <see cref="Folder"/>.
-    /// </summary>
-    /// <remarks>
-    /// The separator is part of the comparison, so that an Assets2 folder does not count as an Assets one.
-    /// </remarks>
+    // Whether file is under Folder.
+    // The separator is part of the comparison, so that an Assets2 folder does not count as an Assets one.
     public bool HasFile(string file) =>
         file.Replace('\\', '/').StartsWith(Folder.Replace('\\', '/') + "/", StringComparison.OrdinalIgnoreCase);
 

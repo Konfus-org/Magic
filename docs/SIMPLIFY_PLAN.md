@@ -139,6 +139,11 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      shows its own. A changed file makes the entities of its domain again, and the game's changes to them are lost.
      `SpawnAsync` stays for a prefab, and the project's start script spawns the player.
 5. **Slice 19:** `src/Core/Media`, with the importers, `AssetWatcher` and `Terrain` (6,600 lines).
+   - Done, in review: only public API has XML docs in the files of the slice. `Assets` takes the lifetime of the
+     run, not the whole `App`. `Assets.cs` and `AssetLoads.cs` are read line by line.
+   - Next: read the other files of `Media/Pipeline`, `AssetCache`, `Material`, and the importer gems.
+   - A finding for the owner: the default domain is the one asset in a folder of its own
+     (`Domains/Default/Default.domain`). As `Domains/Default.domain`, the index needs one rule less.
 6. **Slice 20:** `src/Core/CLI` (3,900 lines).
 7. **Slice 21:** `src/Core/Graphics` (11,500 lines).
 8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).

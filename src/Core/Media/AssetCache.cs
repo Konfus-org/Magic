@@ -137,13 +137,9 @@ public sealed class AssetCache
             _log.Warn($"{file} was not written, so it is made again next time: {written.Error}");
     }
 
-    /// <summary>
-    /// The bytes of the record <paramref name="name"/> in this user's cache folder for the project, or null when there
-    /// is none, it cannot be read or no project is open.
-    /// </summary>
-    /// <remarks>
-    /// A record is one file that a part keeps for itself, beside the entries and swept with them.
-    /// </remarks>
+    // The bytes of the record name in this user's cache folder for the project, or null when there
+    // is none, it cannot be read or no project is open.
+    // A record is one file that a part keeps for itself, beside the entries and swept with them.
     internal byte[]? ReadRecord(string name)
     {
         if (_project is null && _app.Project is null)
@@ -154,13 +150,9 @@ public sealed class AssetCache
         return read.Ok ? read.Value : null;
     }
 
-    /// <summary>
-    /// Keeps <paramref name="bytes"/> as the record <paramref name="name"/>, in place of what was there.
-    /// </summary>
-    /// <remarks>
-    /// As <see cref="WriteAsync{T}"/>, a reader never finds half a record, and a failure only logs a warning. With no
-    /// project open there is no cache folder, so nothing is kept, as <see cref="ReadRecord"/> finds nothing.
-    /// </remarks>
+    // Keeps bytes as the record name, in place of what was there.
+    // As WriteAsync{T}, a reader never finds half a record, and a failure only logs a warning. With no
+    // project open there is no cache folder, so nothing is kept, as ReadRecord finds nothing.
     internal async Task WriteRecordAsync(string name, ReadOnlyMemory<byte> bytes)
     {
         if (_project is null && _app.Project is null)
@@ -172,13 +164,9 @@ public sealed class AssetCache
             _log.Warn($"{file} was not written: {written.Error}");
     }
 
-    /// <summary>
-    /// Whether <see cref="ReadAsync{T}"/> finds <paramref name="key"/> cached as a <typeparamref name="T"/>, made from
-    /// <paramref name="version"/>.
-    /// </summary>
-    /// <remarks>
-    /// It reads only the start of the entry, so it is also true for an entry whose bytes the read refuses.
-    /// </remarks>
+    // Whether ReadAsync{T} finds key cached as a T, made from
+    // version.
+    // It reads only the start of the entry, so it is also true for an entry whose bytes the read refuses.
     internal bool Has<T>(ulong key, ulong version, IAssetCacheFormat<T> format)
     {
         if (IsEntryOf(GetEntryFile<T>(ProjectCacheFolder, key), version, format))

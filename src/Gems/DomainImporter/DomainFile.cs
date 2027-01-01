@@ -5,9 +5,7 @@ using Magic.Media;
 
 namespace Magic.DomainImporter;
 
-/// <summary>
-/// A <c>.domain</c> file as it is written, <c>{ "entities": [ ... ] }</c>.
-/// </summary>
+// A .domain file as it is written, { "entities": [ ... ] }.
 [SuppressMessage(
     "Performance",
     "CA1812:Avoid uninstantiated internal classes",
@@ -18,12 +16,8 @@ internal sealed class DomainFile
     public ImmutableArray<DomainFileEntity> Entities { get; set; } = [];
 }
 
-/// <summary>
-/// One entity of a file: its name in messages, its tags, its components, and the entities under it.
-/// </summary>
-/// <remarks>
-/// When the entity names a domain, the domain's parts go under it too.
-/// </remarks>
+// One entity of a file: its name in messages, its tags, its components, and the entities under it.
+// When the entity names a domain, the domain's parts go under it too.
 [SuppressMessage(
     "Performance",
     "CA1812:Avoid uninstantiated internal classes",
@@ -42,9 +36,7 @@ internal sealed class DomainFileEntity
     public ImmutableArray<DomainFileEntity> Children { get; set; } = [];
 }
 
-/// <summary>
-/// One component of an entity of a file: the id of its type's asset, and that type's JSON.
-/// </summary>
+// One component of an entity of a file: the id of its type's asset, and that type's JSON.
 [SuppressMessage(
     "Performance",
     "CA1812:Avoid uninstantiated internal classes",

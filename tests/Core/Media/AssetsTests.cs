@@ -861,7 +861,6 @@ public sealed class AssetsTests
                 new AssetCache(files, folders, _app, time, log),
                 Events,
                 Metrics,
-                _app,
                 [
                     static assets => assets.CreateType<Curve>(),
                     static assets => assets.CreateType<Material>(),
@@ -870,7 +869,8 @@ public sealed class AssetsTests
                     static assets => assets.CreateType<Texture>(),
                 ],
                 time,
-                log
+                log,
+                _app.Lifetime
             );
             Track(Assets);
             Track(
