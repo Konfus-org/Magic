@@ -294,15 +294,11 @@ internal sealed record AssetIndex
     }
 }
 
-// A generated asset: what stands for its file, with its id, type and path, and how it is made.
-// File:
-// Its id, the name of its type, and its path: its source's path, then /, its generator's tag when it has one,
-// / and its name. Its file, settings and tags are its source's.
-//
-// Create: Reads it from the cache, else makes it from its source and caches it.
-// FindKnownVersion:
-// Its version when it is known without a read of its source, else null.
-//
+// A generated asset: what stands for its file, and how it is made.
+// File has its id, the name of its type, and its path: the path of its source, then /, the tag of its generator when
+// it has one, / and its name. Its file, settings and tags are those of its source.
+// Create reads it from the cache, else makes it from its source and caches it.
+// FindKnownVersion gives its version when it is known without a read of its source, else null.
 internal sealed record GeneratedAsset(IndexedFile File, AssetImportRun Create, Func<ulong?> FindKnownVersion);
 
 /// <summary>
