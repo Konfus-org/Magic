@@ -7,7 +7,7 @@ using Vortice.Vulkan;
 namespace Magic.VulkanGraphics.Heap;
 
 // Makes, holds and frees the samplers of the heap, by their heap ids.
-internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap)
+internal sealed unsafe class VulkanSamplers(VkDeviceApi api, VulkanHeap heap)
     : Slots<VkSampler?>(VulkanHeap.MaxSamplers)
 {
     private const float LodClampNone = 1000;
@@ -32,13 +32,13 @@ internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap
             minLod = 0,
             maxLod = LodClampNone,
         };
-        VkResult result = device.Api.vkCreateSampler(&createInfo, out VkSampler sampler);
+        VkResult result = api.vkCreateSampler(&createInfo, out VkSampler sampler);
         if (result != VkResult.Success)
             return Result.Failure($"Vulkan did not make a sampler: {result}.");
 
         if (!TryAdd(sampler, out uint id))
         {
-            device.Api.vkDestroySampler(sampler);
+            api.vkDestroySampler(sampler);
 
             return Result.Failure($"the heap holds its {VulkanHeap.MaxSamplers} samplers already.");
         }
@@ -54,7 +54,7 @@ internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap
     {
         foreach (VkSampler? sampler in Items)
         {
-            device.Api.vkDestroySampler(sampler ?? VkSampler.Null);
+            api.vkDestroySampler(sampler ?? VkSampler.Null);
         }
     }
 }

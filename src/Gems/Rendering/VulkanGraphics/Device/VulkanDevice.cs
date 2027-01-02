@@ -66,10 +66,10 @@ internal sealed unsafe class VulkanDevice : Disposable
 
         Track(vkShutdown);
 
-        // Dozen, Vulkan over Direct3D 12, loads Direct3D 12 and each GPU's Direct3D driver, a few hundred MB, for GPUs
-        // a native driver gives already: the loader leaves it out, unless the user picks the drivers or no other driver
-        // gives a GPU. It reads the variable as it looks for drivers, so a device made again, as after a restart,
-        // decides again. The loader has no other way in: it reads only the variables of the process.
+        // Dozen, Vulkan over Direct3D 12, loads Direct3D 12 and each GPU's Direct3D driver, which use much memory, for
+        // GPUs a native driver gives already: the loader leaves it out, unless the user picks the drivers or no other
+        // driver gives a GPU. It reads the variable as it looks for drivers, so a device made again, as after a
+        // restart, decides again. The loader has no other way in: it reads only the variables of the process.
         bool isSkippingDozen =
             Environment.GetEnvironmentVariable(DisabledDriversVariable) is null
             && Environment.GetEnvironmentVariable(SelectedDriversVariable) is null;
@@ -531,8 +531,9 @@ internal sealed unsafe class VulkanDevice : Disposable
             );
         }
 
+        Pick fastest = usable.MaxBy(pick => pick.Score);
         if (named.Length == 0)
-            return usable.MaxBy(pick => pick.Score);
+            return fastest;
 
         int found = usable.FindIndex(pick =>
             pick.Limits.DeviceName.Contains(named, StringComparison.OrdinalIgnoreCase)
@@ -543,7 +544,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         string names = string.Join(", ", usable.Select(pick => pick.Limits.DeviceName));
         log.Warn($"Rendering.Gpu {named} names none of the GPUs that can draw ({names}), so the fastest draws.");
 
-        return usable.MaxBy(pick => pick.Score);
+        return fastest;
     }
 
     [SuppressMessage(

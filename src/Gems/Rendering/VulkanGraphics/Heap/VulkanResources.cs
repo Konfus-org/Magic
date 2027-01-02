@@ -17,8 +17,8 @@ internal sealed class VulkanResources : Disposable
         Track(Allocator);
         Buffers = new VulkanBuffers(device, Allocator, heap);
         Textures = new VulkanTextures(device, Allocator, heap);
-        Samplers = new VulkanSamplers(device, heap);
-        Pipelines = new VulkanPipelines(device, heap, meter, time);
+        Samplers = new VulkanSamplers(device.Api, heap);
+        Pipelines = new VulkanPipelines(device, heap.PipelineLayout, meter, time);
     }
 
     public VulkanAllocator Allocator { get; }

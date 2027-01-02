@@ -175,7 +175,17 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      `<Thing>Params`, `PassHeader` and `LoadParams`; make `FrameGlobals` from `WorldConstants` with a reserved heap
      id; rename `GpuView` to `ViewGlobals` and put its row in the pass header; remove `View`, `World` and the copies
      of `Exposure` from the params; count the uploads before and after.
-8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).
+8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines). Complete, with no run on a GPU yet.
+   - Done: comments in place of XML docs; `cmd` is `commandBuffer`; `SlangModule.Source` is `Text`; `ShaderCompiler`
+     takes the lifetime and has one `FindPath`; `VulkanSamplers` takes the API and `VulkanPipelines` the layout;
+     one `Add` in `VulkanTextures`; `UnusedFrames`; `_idleTimer`, `_releaseLock`, `frameIndex`.
+   - Open, for the owner (a change of behaviour, or no proof without a GPU): the stamp inside a pass in
+     `VulkanTimestamps`; the `_acquired < 0` guards of `VulkanSwapchain`; one clear of the barrier lists in `Flush`;
+     `AddTargetBarriers` through `AddBarriers`; the null checks of the block in `VulkanTransients`; the gauges that
+     get the allocator on each call; the optimization setting read on each compile; the global session made in the
+     first `Run`; the two key forms of `ShaderCache`; the log text of the placed transients.
+   - For the naming pass: `ShaderCache` is a format, `Slang.Target` holds more than targets, `Asked` of
+     `VulkanShaders`, `PushStages`, `levels`.
 9. **Slice 23:** `DeferredRendering` (5,300 lines).
 10. **Slice 24:** the ten rendering feature gems and `RenderDoc` (8,000 lines).
 11. **Slice 25:** `SdlPlatform`, `ImGuiDebugUI`, `DebugTools`, `ErrorReport`, `Bridge`, the scripting gems, the

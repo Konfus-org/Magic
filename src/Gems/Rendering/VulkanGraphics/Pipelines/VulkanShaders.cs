@@ -12,7 +12,7 @@ namespace Magic.VulkanGraphics.Pipelines;
 // Compiles the shaders that the graph's passes name, and builds their compute and draw pipelines on the first ask.
 // Each shader compiles for Vulkan on its first ask, and a compute shader is then built into its pipeline. Each draw
 // pipeline is built on its first draw, with its shaders and its target formats. A draw pipeline that no pass asks
-// for in UnusedSec seconds and UnusedFrameCount frames is destroyed. Call it only on the render thread. The
+// for in UnusedSec seconds and UnusedFrames frames is destroyed. Call it only on the render thread. The
 // compiles run on a worker.
 internal sealed class VulkanShaders : Disposable
 {
@@ -22,7 +22,7 @@ internal sealed class VulkanShaders : Disposable
 
     // Frames too: where a frame takes seconds, a pass that draws each few frames would build its pipeline again each
     // time, and the builds make the frames slower still.
-    private const int UnusedFrameCount = 120;
+    private const int UnusedFrames = 120;
 
     private readonly IShaderCompiler _compiler;
 
@@ -43,7 +43,7 @@ internal sealed class VulkanShaders : Disposable
     // By shaders and target formats, one byte for each color target. None for a pipeline that did not build.
     private readonly Dictionary<(DrawShaders Shaders, ulong Colors, GpuFormat Depth), Asked> _drawPipelines = [];
 
-    // Ends the running compiles when the provider goes, so nothing is built for a device that is gone.
+    // Ends the running compiles when the graphics API goes, so nothing is built for a device that is gone.
     private readonly CancellationTokenSource _stopping = new();
 
     // Counts the builds of draw pipelines that still have to end on a worker, and one more until the dispose.
@@ -160,7 +160,7 @@ internal sealed class VulkanShaders : Disposable
         }
     }
 
-    // Destroys each draw pipeline that no pass asked for in the last UnusedSec seconds and UnusedFrameCount frames, after the frames
+    // Destroys each draw pipeline that no pass asked for in the last UnusedSec seconds and UnusedFrames frames, after the frames
     // in flight are done with it.
     // Call it one time a frame, after the frame's asks.
     public void DestroyUnused()
@@ -183,7 +183,7 @@ internal sealed class VulkanShaders : Disposable
             }
 
             entry.UnusedFrameCount++;
-            if (entry.UnusedFrameCount < UnusedFrameCount || now - entry.Timestamp < unusedTicks)
+            if (entry.UnusedFrameCount < UnusedFrames || now - entry.Timestamp < unusedTicks)
                 continue;
 
             Asked unused = entry;

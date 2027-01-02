@@ -29,14 +29,14 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
     private readonly SlangWorkers _workers;
 
     public ShaderCompiler(
-        App app,
         Assets assets,
         AssetCache assetCache,
         Metrics metrics,
         SlangShaderCompilerSettings settings,
         int workerCount,
         TimeProvider time,
-        Log log
+        Log log,
+        CancellationToken lifetime
     )
     {
         _assets = assets;
@@ -45,25 +45,27 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         _time = time;
         _log = log;
         _modules = new ShaderModules(assets);
-        _workers = new SlangWorkers(workerCount, metrics, time, app.Lifetime);
+        _workers = new SlangWorkers(workerCount, metrics, time, lifetime);
         Track(_workers);
     }
 
     public async Task<Result<CompiledShader>> CompileAsync(ShaderEntry entry, CancellationToken cancel)
     {
-        if (_assets.GetPath(entry.Module) is not { } entryPath)
-            return Result.Failure($"the shader {entry.Module.Id} is not an asset.");
+        Result<string> entryFound = FindPath(entry.Module);
+        if (!entryFound.Ok)
+            return Result.Failure(entryFound.Error);
 
-        // The entry's module, then the module of each type argument.
+        string entryPath = entryFound.Value;
         List<string> roots = [entryPath];
         List<(string Path, string Type)> typeArguments = [];
         foreach (ShaderTypeArgument argument in entry.TypeArguments)
         {
-            if (_assets.GetPath(argument.Module) is not { } path)
-                return Result.Failure($"the shader {argument.Module.Id} is not an asset.");
+            Result<string> found = FindPath(argument.Module);
+            if (!found.Ok)
+                return Result.Failure(found.Error);
 
-            roots.Add(path);
-            typeArguments.Add((path, argument.Type));
+            roots.Add(found.Value);
+            typeArguments.Add((found.Value, argument.Type));
         }
 
         Result<ImmutableArray<SlangModule>> modules = await _modules.LoadAsync(roots, cancel).ConfigureAwait(false);
@@ -104,7 +106,6 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         return compiled;
     }
 
-    // Reflects the fields of the struct that type names, as a buffer lays them out; or why not.
     public async Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(
         ShaderTypeArgument type,
         CancellationToken cancel
@@ -116,8 +117,6 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         return reflected.Ok ? Result.Success(reflected.Value.Fields) : Result.Failure(reflected.Error);
     }
 
-    // Reflects the integer constant that the struct type names declares under
-    // name; or why not.
     public async Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel)
     {
         Result<Reflection> reflected = await ReflectAsync(
@@ -135,8 +134,6 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             : Result.Failure($"{type.Type} declares no integer constant {name}.");
     }
 
-    // Reflects whether the struct that type names implements the interface
-    // contract; or why that is not known.
     public async Task<Result<bool>> ReflectConformsAsync(
         ShaderTypeArgument type,
         string contract,
@@ -166,9 +163,11 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         CancellationToken cancel
     )
     {
-        if (_assets.GetPath(type.Module) is not { } path)
-            return Result.Failure($"the shader {type.Module.Id} is not an asset.");
+        Result<string> found = FindPath(type.Module);
+        if (!found.Ok)
+            return Result.Failure(found.Error);
 
+        string path = found.Value;
         Result<ImmutableArray<SlangModule>> modules = await _modules.LoadAsync([path], cancel).ConfigureAwait(false);
         if (!modules.Ok)
             return Result.Failure(modules.Error);
@@ -196,4 +195,10 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 
         return reflected;
     }
+
+    // Finds the path of the asset that module names; or why not.
+    private Result<string> FindPath(AssetHandle<Shader> module) =>
+        _assets.GetPath(module) is { } path
+            ? Result.Success(path)
+            : Result.Failure($"the shader {module.Id} is not an asset.");
 }

@@ -19,7 +19,7 @@ internal static unsafe partial class Slang
 
     // Makes the compiler's allocator give freed memory back at once, unless the user set the delay.
     // The allocator gives back memory that waited its delay only at a later allocation. After the pool stops its idle
-    // workers, nothing allocates, and their global sessions, about 1 GB, would stay committed for the whole run. The
+    // workers, nothing allocates, and their global sessions would stay committed for the whole run. The
     // allocator reads the variable as the library loads, so it is set before the first call. The compiler's API
     // has no call for it, so the variable of the process is the only way in.
     static Slang()

@@ -10,7 +10,6 @@ public static class Registration
     public static void Register(GemRegistration gem) =>
         gem.Settings(JsonTypes.Default.SlangShaderCompilerSettings, "Rendering")
             .Provides(static services => new ShaderCompiler(
-                services.Get<App>(),
                 services.Get<Assets>(),
                 services.Get<AssetCache>(),
                 services.Get<Metrics>(),
@@ -20,7 +19,8 @@ public static class Registration
                     services.Get<SlangShaderCompilerSettings>().MaxCompileWorkers
                 ),
                 services.Get<TimeProvider>(),
-                services.Get<Log>()
+                services.Get<Log>(),
+                services.Get<App>().Lifetime
             ))
             .Provides<IShaderCompiler>(static services => services.Get<ShaderCompiler>());
 }

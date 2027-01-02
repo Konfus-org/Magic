@@ -231,11 +231,12 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         // A frame that the GPU refuses can lose its number, so the number is taken now.
         ulong serial = frame.Serial;
 
-        // The frames before used the transient block too, so the frame's first use of it waits for all their work.
         Span<Recording> recordings = _recorder.Prepare(
             commands,
             out ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
         );
+
+        // The frames before used the transient block too, so the frame's first use of it waits for all their work.
         if (_transients.Place(commands, frame.Index, recordings))
             _recorder.WaitForAll(frame.CommandBuffer);
 
@@ -273,9 +274,6 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         BeginFrame();
     }
 
-    // query vram, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
-    // count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
-    // largest first.
     public Command CreateVramQuery() =>
         new(
             "query vram",
@@ -312,8 +310,6 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             }
         );
 
-    // query gpu, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
-    // the API validates, also for hazards between commands.
     public Command CreateGpuQuery() =>
         new(
             "query gpu",

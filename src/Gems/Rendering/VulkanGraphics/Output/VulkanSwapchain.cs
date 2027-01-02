@@ -228,7 +228,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         if (width == 0 || height == 0)
             return Result.Success((VkSwapchainKHR.Null, Array.Empty<GpuTexture>(), Array.Empty<VkSemaphore>()));
 
-        VkSurfaceFormatKHR format = PickFormat(device, surface, report);
+        VkSurfaceFormatKHR format = PickFormat(device, report);
         result = device.InstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(
             device.PhysicalDevice,
             surface,
@@ -337,12 +337,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
     }
 
     // Picks an sRGB 8-bit format that the surface has, else its first format.
-    private static VkSurfaceFormatKHR PickFormat(
-        VulkanDevice device,
-        VkSurfaceKHR surface,
-        Action<Log.Level, string> report
-    )
+    private static VkSurfaceFormatKHR PickFormat(VulkanDevice device, Action<Log.Level, string> report)
     {
+        VkSurfaceKHR surface = device.Surface;
         VkResult result = device.InstanceApi.vkGetPhysicalDeviceSurfaceFormatsKHR(
             device.PhysicalDevice,
             surface,

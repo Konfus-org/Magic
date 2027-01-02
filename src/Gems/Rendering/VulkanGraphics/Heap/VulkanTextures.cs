@@ -35,13 +35,11 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         if (!created.Ok)
             return Result.Failure(created.Error);
 
-        if (!TryAdd(created.Value, out uint id))
-        {
-            FreeImage(created.Value);
+        Result<uint> added = Add(created.Value);
+        if (!added.Ok)
+            return Result.Failure(added.Error);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.MaxTextures} textures already.");
-        }
-
+        uint id = added.Value;
         heap.WriteTexture(id, description, created.Value.View, created.Value.LevelViews);
         device.NameObject(VkObjectType.Image, created.Value.Image.Handle, description.Name);
 
@@ -65,14 +63,11 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
             Accesses = [GpuAccess.None],
             IsWindow = true,
         };
-        if (!TryAdd(texture, out uint id))
-        {
-            FreeImage(texture);
+        Result<uint> added = Add(texture);
+        if (!added.Ok)
+            return Result.Failure(added.Error);
 
-            return Result.Failure($"the heap holds its {VulkanHeap.MaxTextures} textures already.");
-        }
-
-        return Result.Success(new GpuTexture(id));
+        return Result.Success(new GpuTexture(added.Value));
     }
 
     // Gets the memory that a texture of description needs, with no image made.
@@ -165,7 +160,17 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
             initialLayout = VkImageLayout.Undefined,
         };
 
-    // A view that fails frees the image.
+    // Adds the texture to the heap and gives its id. A full heap frees the image of the texture.
+    private Result<uint> Add(VulkanTexture texture)
+    {
+        if (TryAdd(texture, out uint id))
+            return Result.Success(id);
+
+        FreeImage(texture);
+
+        return Result.Failure($"the heap holds its {VulkanHeap.MaxTextures} textures already.");
+    }
+
     private Result<VulkanTexture> AddViews(
         VkImage image,
         VmaAllocation_T* allocation,

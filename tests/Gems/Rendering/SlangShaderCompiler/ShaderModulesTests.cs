@@ -94,7 +94,7 @@ public sealed class ShaderModulesTests
             modules.LoadAsync(["Tests/Paint.slang"], TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal("int b;", read.Value[0].Source);
+        Assert.Equal("int b;", read.Value[0].Text);
     }
 
     [Fact]

@@ -5,7 +5,6 @@ using Magic.Graphics.Api;
 using Magic.Graphics.Shaders;
 using Magic.Utils;
 using Magic.VulkanGraphics.Device;
-using Magic.VulkanGraphics.Heap;
 using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Pipelines;
@@ -15,8 +14,12 @@ namespace Magic.VulkanGraphics.Pipelines;
 // Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
 // reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
 // Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
-internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
-    : IVulkanPipelines
+internal sealed unsafe class VulkanPipelines(
+    VulkanDevice device,
+    VkPipelineLayout layout,
+    Meter meter,
+    TimeProvider time
+) : IVulkanPipelines
 {
     private readonly Histogram<double> _buildDuration = meter.CreateHistogram<double>(
         "magic.gems.vulkan_graphics.pipeline.load.duration",
@@ -48,7 +51,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
                     module = module.Value,
                     pName = entry,
                 },
-                layout = heap.PipelineLayout,
+                layout = layout,
             };
             result = device.Api.vkCreateComputePipelines(VkPipelineCache.Null, 1, &createInfo, &pipeline);
         }
@@ -152,7 +155,7 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
             pDepthStencilState = &depth,
             pColorBlendState = &blend,
             pDynamicState = &dynamic,
-            layout = heap.PipelineLayout,
+            layout = layout,
         };
         VkPipeline pipeline;
         long buildStart = time.GetTimestamp();

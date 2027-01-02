@@ -50,30 +50,30 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         Track(() => _device.Api.vkDestroyQueryPool(_queries));
     }
 
-    // Makes the timestamps ready for a frame of passes passes, whose commands are in
-    // cmd, before its first pass.
+    // Makes the timestamps ready for a frame that has passes passes. The commands of the frame are in commandBuffer.
+    // Call it before the first pass of the frame.
     // The frame writes its timestamps only while something listens to the meter, and only when its queue has
     // timestamps. The pool grows to hold two timestamps for each pass. Call it only after the GPU is done with what
     // the frame last held.
-    public void Begin(VkCommandBuffer cmd, int passes)
+    public void Begin(VkCommandBuffer commandBuffer, int passes)
     {
         // A frame that the GPU refused was never completed, so its timestamps are still here.
         _written.Clear();
         uint needed = (uint)Math.Max(1, passes * 2);
         _isTimed = _device.TimestampBits > 0 && (_passDuration.Enabled || _frameDuration.Enabled) && TryHold(needed);
         if (_isTimed)
-            _device.Api.vkCmdResetQueryPool(cmd, _queries, 0, needed);
+            _device.Api.vkCmdResetQueryPool(commandBuffer, _queries, 0, needed);
     }
 
     // Writes the next timestamp, named; nothing when the frame is not timed.
-    public void Write(VkCommandBuffer cmd, string name, int pass)
+    public void Write(VkCommandBuffer commandBuffer, string name, int pass)
     {
         if (!_isTimed)
             return;
 
         uint query = (uint)_written.Count;
         _written.Add((name, pass));
-        _device.Api.vkCmdWriteTimestamp2(cmd, VkPipelineStageFlags2.AllCommands, _queries, query);
+        _device.Api.vkCmdWriteTimestamp2(commandBuffer, VkPipelineStageFlags2.AllCommands, _queries, query);
     }
 
     // Records the GPU time of the frame, of each pass and of each named stamp, after the GPU is done with the frame.

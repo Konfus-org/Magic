@@ -37,7 +37,7 @@ internal static class SlangProgram
                 return Result.Failure(loaded.Error);
 
             void* session = (void*)loaded.Value.Handle;
-            Dictionary<string, (string Source, nint Module)> loadedModules = loaded.Value.Modules;
+            Dictionary<string, (string Text, nint Module)> loadedModules = loaded.Value.Modules;
 
             // The entry point, composed with its module and the type arguments' modules into one program, so a type
             // argument is found in the program's own layout. The type arguments' modules go in the order they loaded.
@@ -104,7 +104,6 @@ internal static class SlangProgram
                 program = specialized;
             }
 
-            // Linked, then turned into SPIR-V.
             void* linked;
             result = Slang.Link(program, &linked, &diagnostics);
             messages = Slang.TakeDiagnostics(ref diagnostics);

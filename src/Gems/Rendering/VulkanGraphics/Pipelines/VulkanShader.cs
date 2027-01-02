@@ -3,7 +3,7 @@ using Magic.Graphics.Shaders;
 
 namespace Magic.VulkanGraphics.Pipelines;
 
-// A shader as the provider holds it: where its build is, and for a compute shader, its pipeline and group size.
+// A shader as the graphics API holds it: where its build is, and for a compute shader, its pipeline and group size.
 internal sealed class VulkanShader
 {
     // Where the compile is, and for a compute shader, the build of its pipeline.

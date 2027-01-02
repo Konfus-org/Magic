@@ -65,7 +65,7 @@ internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCac
         foreach (SlangModule module in modules)
         {
             Append(hash, module.Name);
-            Append(hash, module.Source);
+            Append(hash, module.Text);
         }
 
         return hash.GetCurrentHashAsUInt64();
@@ -73,33 +73,31 @@ internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCac
 
     public void Write(CompiledShader value, IBufferWriter<byte> bytes)
     {
-        // The threads per group, the length of the entry's name, the name, then the SPIR-V.
-        int nameBytes = Encoding.UTF8.GetByteCount(value.EntryPoint);
-        Span<byte> header = bytes.GetSpan(16 + nameBytes);
-        BinaryPrimitives.WriteUInt32LittleEndian(header, value.GroupSize.X);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[4..], value.GroupSize.Y);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[8..], value.GroupSize.Z);
-        BinaryPrimitives.WriteInt32LittleEndian(header[12..], nameBytes);
-        Encoding.UTF8.GetBytes(value.EntryPoint, header[16..]);
-        bytes.Advance(16 + nameBytes);
+        // The threads per group, the entry's name, then the SPIR-V.
+        Span<byte> groupSize = bytes.GetSpan(12);
+        BinaryPrimitives.WriteUInt32LittleEndian(groupSize, value.GroupSize.X);
+        BinaryPrimitives.WriteUInt32LittleEndian(groupSize[4..], value.GroupSize.Y);
+        BinaryPrimitives.WriteUInt32LittleEndian(groupSize[8..], value.GroupSize.Z);
+        bytes.Advance(12);
+        WriteText(bytes, value.EntryPoint);
         bytes.Write(value.Spirv.Span);
     }
 
     public Result<CompiledShader> Read(ReadOnlySpan<byte> bytes)
     {
         // Bytes cut short throw from a slice, which the caches take as a dirty entry.
-        int nameBytes = BinaryPrimitives.ReadInt32LittleEndian(bytes[12..]);
+        uint x = BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+        uint y = BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]);
+        uint z = BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..]);
+        ReadOnlySpan<byte> rest = bytes[12..];
+        string name = ReadText(ref rest);
 
         return Result.Success(
             new CompiledShader
             {
-                GroupSize = (
-                    BinaryPrimitives.ReadUInt32LittleEndian(bytes),
-                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]),
-                    BinaryPrimitives.ReadUInt32LittleEndian(bytes[8..])
-                ),
-                EntryPoint = Encoding.UTF8.GetString(bytes.Slice(16, nameBytes)),
-                Spirv = bytes[(16 + nameBytes)..].ToArray(),
+                GroupSize = (x, y, z),
+                EntryPoint = name,
+                Spirv = rest.ToArray(),
             }
         );
     }

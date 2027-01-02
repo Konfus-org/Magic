@@ -35,11 +35,11 @@ internal sealed class SlangWorkers : Disposable
 
     // Releases the workers _idleTime after the last work. Each piece of work starts it again, as a
     // debounce.
-    private readonly ITimer _idle;
+    private readonly ITimer _idleTimer;
 
     // Held while the timer releases the workers. The timer can still call after it is disposed, so the stop takes the
     // lock to wait for a release that runs, and _isStopped ends each later one.
-    private readonly Lock _release = new();
+    private readonly Lock _releaseLock = new();
 
     private bool _isStopped;
 
@@ -57,7 +57,7 @@ internal sealed class SlangWorkers : Disposable
             "s",
             "One phase of a shader's load."
         );
-        _idle = time.CreateTimer(_ => ReleaseWhenIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _idleTimer = time.CreateTimer(_ => ReleaseWhenIdle(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         // The work already running finishes, then the timer stops and a release that it began ends, before the workers
         // are freed. Waiting for them is safe: the frame loop has ended, and neither needs an engine thread.
@@ -68,8 +68,8 @@ internal sealed class SlangWorkers : Disposable
                 _slots.Wait();
             }
 
-            _idle.Dispose();
-            lock (_release)
+            _idleTimer.Dispose();
+            lock (_releaseLock)
             {
                 _isStopped = true;
             }
@@ -129,7 +129,7 @@ internal sealed class SlangWorkers : Disposable
                 {
                     if (worker is not null)
                         _free.Push(worker);
-                    _idle.Change(_idleTime, Timeout.InfiniteTimeSpan);
+                    _idleTimer.Change(_idleTime, Timeout.InfiniteTimeSpan);
                     _slots.Release();
                 }
             },
@@ -139,7 +139,7 @@ internal sealed class SlangWorkers : Disposable
     // Releases the workers when every slot is free. Work that holds a slot starts the timer again as it ends.
     private void ReleaseWhenIdle()
     {
-        lock (_release)
+        lock (_releaseLock)
         {
             if (_isStopped)
                 return;

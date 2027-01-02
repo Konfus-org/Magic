@@ -19,7 +19,7 @@ internal sealed unsafe class VulkanStaging
 
     private readonly int _alignment;
 
-    private readonly int _frameInFlight;
+    private readonly int _frameIndex;
 
     private readonly TimeProvider _time;
 
@@ -31,17 +31,17 @@ internal sealed unsafe class VulkanStaging
     // When the frame last needed more than Bytes, as a timestamp of _time.
     private long _neededTimestamp;
 
-    // Makes the ring of the frame in flight of index frameInFlight.
+    // Makes the ring of one frame in flight. frameIndex is the index of that frame.
     // Throws InvalidOperationException if the ring gets no memory.
-    public VulkanStaging(VulkanBuffers buffers, int alignment, int frameInFlight, TimeProvider time)
+    public VulkanStaging(VulkanBuffers buffers, int alignment, int frameIndex, TimeProvider time)
     {
         _buffers = buffers;
         _alignment = alignment;
-        _frameInFlight = frameInFlight;
+        _frameIndex = frameIndex;
         _time = time;
         Result<(uint Id, VulkanBuffer Buffer)> ring = CreateRing(Bytes);
         if (!ring.Ok)
-            throw new InvalidOperationException($"Frame {frameInFlight} has no staging ring: {ring.Error}");
+            throw new InvalidOperationException($"Frame {frameIndex} has no staging ring: {ring.Error}");
 
         _ring = ring.Value;
     }
@@ -102,11 +102,7 @@ internal sealed unsafe class VulkanStaging
     private Result<(uint Id, VulkanBuffer Buffer)> CreateRing(long bytes)
     {
         Result<GpuBuffer> created = _buffers.Create(
-            new BufferDescription(
-                new ResourceHandle<GpuBuffer>($"Staging {_frameInFlight}"),
-                bytes,
-                BufferUsages.Upload
-            )
+            new BufferDescription(new ResourceHandle<GpuBuffer>($"Staging {_frameIndex}"), bytes, BufferUsages.Upload)
         );
         if (!created.Ok)
             return Result.Failure($"the staging ring of {bytes} bytes was not made: {created.Error}");

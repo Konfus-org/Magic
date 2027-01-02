@@ -63,8 +63,8 @@ internal sealed class SlangWorker : Disposable
         {
             if (
                 session is not null
-                && session.Modules.TryGetValue(source.Path, out (string Source, nint Module) loaded)
-                && loaded.Source != source.Source
+                && session.Modules.TryGetValue(source.Path, out (string Text, nint Module) loaded)
+                && loaded.Text != source.Text
             )
             {
                 Drop(optimization);
@@ -94,7 +94,7 @@ internal sealed class SlangWorker : Disposable
             fixed (
                 byte* name = CString.ToBytes(source.Name),
                     path = CString.ToBytes(source.Path),
-                    text = CString.ToBytes(source.Source)
+                    text = CString.ToBytes(source.Text)
             )
             {
                 module = Slang.LoadModuleFromSourceString((void*)session.Handle, name, path, text, &diagnostics);
@@ -108,7 +108,7 @@ internal sealed class SlangWorker : Disposable
                 return Result.Failure($"{source.Path} did not compile:\n{messages}");
             }
 
-            session.Modules[source.Path] = (source.Source, (nint)module);
+            session.Modules[source.Path] = (source.Text, (nint)module);
         }
 
         return Result.Success(session);
