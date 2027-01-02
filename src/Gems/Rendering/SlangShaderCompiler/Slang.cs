@@ -3,13 +3,9 @@ using System.Text;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// The compiler's API, bound by hand: its C entry points, and its C++ interfaces called through their function tables.
-/// </summary>
-/// <remarks>
-/// Each method is at the index that slang.h declares (docs/GEMS.md, SlangShaderCompiler). The indices and layouts are
-/// those of the tag that the project builds. Check a new tag against them.
-/// </remarks>
+// The compiler's API, bound by hand: its C entry points, and its C++ interfaces called through their function tables.
+// Each method is at the index that slang.h declares (docs/GEMS.md, SlangShaderCompiler). The indices and layouts are
+// those of the tag that the project builds. Check a new tag against them.
 internal static unsafe partial class Slang
 {
     private const string Library = "slang-compiler";
@@ -21,24 +17,18 @@ internal static unsafe partial class Slang
     // back to the system.
     private const string PurgeDelayVariable = "MIMALLOC_PURGE_DELAY";
 
-    /// <summary>
-    /// Makes the compiler's allocator give freed memory back at once, unless the user set the delay.
-    /// </summary>
-    /// <remarks>
-    /// The allocator gives back memory that waited its delay only at a later allocation. After the pool stops its idle
-    /// workers, nothing allocates, and their global sessions, about 1 GB, would stay committed for the whole run. The
-    /// allocator reads the variable as the library loads, so it is set before the first call. The compiler's API
-    /// has no call for it, so the variable of the process is the only way in.
-    /// </remarks>
+    // Makes the compiler's allocator give freed memory back at once, unless the user set the delay.
+    // The allocator gives back memory that waited its delay only at a later allocation. After the pool stops its idle
+    // workers, nothing allocates, and their global sessions, about 1 GB, would stay committed for the whole run. The
+    // allocator reads the variable as the library loads, so it is set before the first call. The compiler's API
+    // has no call for it, so the variable of the process is the only way in.
     static Slang()
     {
         if (Environment.GetEnvironmentVariable(PurgeDelayVariable) is null)
             Environment.SetEnvironmentVariable(PurgeDelayVariable, "0");
     }
 
-    /// <summary>
-    /// Creates the global session, or null; free it with <see cref="Release"/>.
-    /// </summary>
+    // Creates the global session, or null; free it with Release.
     public static void* CreateGlobalSession()
     {
         void* session;
@@ -59,9 +49,7 @@ internal static unsafe partial class Slang
     public static int FindProfile(void* globalSession, byte* name) =>
         ((delegate* unmanaged<void*, byte*, int>)GetVTable(globalSession)[4])(globalSession, name);
 
-    /// <summary>
-    /// Loads the module, or null with <paramref name="outDiagnostics"/> saying why.
-    /// </summary>
+    // Loads the module, or null with outDiagnostics saying why.
     public static void* LoadModuleFromSourceString(
         void* session,
         byte* moduleName,
@@ -143,10 +131,8 @@ internal static unsafe partial class Slang
 
     public static nuint GetBlobSize(void* blob) => ((delegate* unmanaged<void*, nuint>)GetVTable(blob)[4])(blob);
 
-    /// <summary>
-    /// Takes the diagnostics' text, releases the blob and clears the pointer for the next call; empty when there are
-    /// none.
-    /// </summary>
+    // Takes the diagnostics' text, releases the blob and clears the pointer for the next call; empty when there are
+    // none.
     public static string TakeDiagnostics(ref void* diagnostics)
     {
         if (diagnostics == null)
@@ -241,9 +227,7 @@ internal static unsafe partial class Slang
 
     private static void** GetVTable(void* unknown) => *(void***)unknown;
 
-    /// <summary>
-    /// slang::SessionDesc, laid out as the C++ compiler lays it out on a 64-bit platform.
-    /// </summary>
+    // slang::SessionDesc, laid out as the C++ compiler lays it out on a 64-bit platform.
     [StructLayout(LayoutKind.Sequential)]
     public struct SessionDesc
     {
@@ -264,9 +248,7 @@ internal static unsafe partial class Slang
         public byte SkipSpirvValidation;
     }
 
-    /// <summary>
-    /// slang::TargetDesc.
-    /// </summary>
+    // slang::TargetDesc.
     [StructLayout(LayoutKind.Sequential)]
     public struct TargetDesc
     {
@@ -281,9 +263,7 @@ internal static unsafe partial class Slang
         public uint CompilerOptionEntryCount;
     }
 
-    /// <summary>
-    /// slang::CompilerOptionEntry: an option by its number, with its value, which the value's pointers align to 8.
-    /// </summary>
+    // slang::CompilerOptionEntry: an option by its number, with its value, which the value's pointers align to 8.
     [StructLayout(LayoutKind.Sequential)]
     public struct CompilerOptionEntry
     {
@@ -291,9 +271,7 @@ internal static unsafe partial class Slang
         public CompilerOptionValue Value;
     }
 
-    /// <summary>
-    /// slang::CompilerOptionValue: an integer or a string, as its kind says.
-    /// </summary>
+    // slang::CompilerOptionValue: an integer or a string, as its kind says.
     [StructLayout(LayoutKind.Sequential)]
     public struct CompilerOptionValue
     {
@@ -304,9 +282,7 @@ internal static unsafe partial class Slang
         public byte* StringValue1;
     }
 
-    /// <summary>
-    /// slang::SpecializationArg of kind Type.
-    /// </summary>
+    // slang::SpecializationArg of kind Type.
     [StructLayout(LayoutKind.Sequential)]
     public struct SpecializationArg
     {
@@ -314,9 +290,7 @@ internal static unsafe partial class Slang
         public void* Type;
     }
 
-    /// <summary>
-    /// The compiler options the gem sets, by slang::CompilerOptionName's numbers.
-    /// </summary>
+    // The compiler options the gem sets, by slang::CompilerOptionName's numbers.
     public static class Option
     {
         public const int MatrixLayoutRow = 9;
@@ -328,9 +302,7 @@ internal static unsafe partial class Slang
         public const int EmitSpirvDirectly = 58;
     }
 
-    /// <summary>
-    /// SlangCompileTarget and the other numbers the session is told.
-    /// </summary>
+    // SlangCompileTarget and the other numbers the session is told.
     public static class Target
     {
         public const int Spirv = 6;

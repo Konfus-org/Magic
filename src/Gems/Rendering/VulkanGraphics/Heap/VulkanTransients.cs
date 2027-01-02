@@ -8,20 +8,12 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Keeps the transient textures: textures that live inside one frame and share one block of memory.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A transient texture has one heap id for each frame in flight, so a gem can write the id into its constants when it
-/// asks. Its image is placed in the block when the frame is presented, from the lifetimes of the frame's passes. A
-/// frame's ids are not used by the other frames in flight, so their images and descriptors can change after the
-/// frame's fence.
-/// </para>
-/// <para>
-/// <see cref="TransientPlacement"/> says where in the block each texture goes.
-/// </para>
-/// </remarks>
+// Keeps the transient textures: textures that live inside one frame and share one block of memory.
+// A transient texture has one heap id for each frame in flight, so a gem can write the id into its constants when it
+// asks. Its image is placed in the block when the frame is presented, from the lifetimes of the frame's passes. A
+// frame's ids are not used by the other frames in flight, so their images and descriptors can change after the
+// frame's fence.
+// TransientPlacement says where in the block each texture goes.
 internal sealed class VulkanTransients(
     VulkanDevice device,
     VulkanTextures textures,
@@ -71,14 +63,10 @@ internal sealed class VulkanTransients(
     // same in each frame.
     private int _nextNumber;
 
-    /// <summary>
-    /// Gets the transient texture of the description's resource for frame <paramref name="frameInFlight"/>.
-    /// </summary>
-    /// <remarks>
-    /// The same resource gives the same id in each frame that runs as the same frame in flight. A changed description
-    /// makes the texture again, and puts the old one in <paramref name="trash"/>. A frame that asks for one resource
-    /// with two descriptions has two textures for one resource, so the second ask fails.
-    /// </remarks>
+    // Gets the transient texture of the description's resource for frame frameInFlight.
+    // The same resource gives the same id in each frame that runs as the same frame in flight. A changed description
+    // makes the texture again, and puts the old one in trash. A frame that asks for one resource
+    // with two descriptions has two textures for one resource, so the second ask fails.
     public Result<GpuTexture> TryGet(
         in TextureDescription description,
         int frameInFlight,
@@ -126,29 +114,17 @@ internal sealed class VulkanTransients(
         return Result.Success(new GpuTexture(id));
     }
 
-    /// <summary>
-    /// Places each transient texture of frame <paramref name="frameInFlight"/> in the block, from its lifetime in the
-    /// passes of <paramref name="commands"/> that <paramref name="recordings"/> record, and readies it for its first
-    /// use.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// It gives false when the frame has no transient texture.
-    /// </para>
-    /// <para>
-    /// The first use of each texture moves it from no access, as its contents do not carry. It waits for the last
-    /// uses of the textures that held its memory earlier in the frame. The caller puts a barrier over all work before
-    /// the frame's passes, for the frames before that used the block.
-    /// </para>
-    /// <para>
-    /// A texture that gets no memory has no image to use, so each pass that uses it is left out of the recording.
-    /// </para>
-    /// <para>
-    /// A draw pass whose shaders are not built yet still clears its targets, but a compute pass that is not built
-    /// writes nothing, so a pass that reads what it writes reads undefined contents, as the first frames of a kept
-    /// texture do.
-    /// </para>
-    /// </remarks>
+    // Places each transient texture of frame frameInFlight in the block, from its lifetime in the
+    // passes of commands that recordings record, and readies it for its first
+    // use.
+    // It gives false when the frame has no transient texture.
+    // The first use of each texture moves it from no access, as its contents do not carry. It waits for the last
+    // uses of the textures that held its memory earlier in the frame. The caller puts a barrier over all work before
+    // the frame's passes, for the frames before that used the block.
+    // A texture that gets no memory has no image to use, so each pass that uses it is left out of the recording.
+    // A draw pass whose shaders are not built yet still clears its targets, but a compute pass that is not built
+    // writes nothing, so a pass that reads what it writes reads undefined contents, as the first frames of a kept
+    // texture do.
     public bool Place(in GpuCommands commands, int frameInFlight, Span<Recording> recordings)
     {
         if (_asked.Count == 0)
@@ -190,10 +166,8 @@ internal sealed class VulkanTransients(
         return true;
     }
 
-    /// <summary>
-    /// Destroys each transient texture that no frame asked for in the last <see cref="UnusedFrames"/> frames before
-    /// frame <paramref name="serial"/>.
-    /// </summary>
+    // Destroys each transient texture that no frame asked for in the last UnusedFrames frames before
+    // frame serial.
     public void DestroyUnused(ulong serial, List<Trash> trash)
     {
         foreach ((ResourceHandle<GpuTexture> handle, Transient transient) in _named)
@@ -206,10 +180,8 @@ internal sealed class VulkanTransients(
         }
     }
 
-    /// <summary>
-    /// The state of the transient textures, as one sentence for a log: how many there are, how many the last frame
-    /// placed, and the size of the block that they share.
-    /// </summary>
+    // The state of the transient textures, as one sentence for a log: how many there are, how many the last frame
+    // placed, and the size of the block that they share.
     public string Describe() =>
         $"{_named.Count} transient textures, {_placed.Count} placed in a block of {_block?.Bytes ?? 0} bytes";
 

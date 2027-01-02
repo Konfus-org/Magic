@@ -5,13 +5,9 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Device;
 
-/// <summary>
-/// Translates Core's GPU words into Vulkan's, with one pure function for each word.
-/// </summary>
-/// <remarks>
-/// It covers formats, usages, and accesses with the stage, access and layout that each implies. It also throws for a
-/// Vulkan call that must succeed.
-/// </remarks>
+// Translates Core's GPU words into Vulkan's, with one pure function for each word.
+// It covers formats, usages, and accesses with the stage, access and layout that each implies. It also throws for a
+// Vulkan call that must succeed.
 internal static class VulkanExtensions
 {
     // The engine's word for each format a swapchain may come in.
@@ -56,10 +52,8 @@ internal static class VulkanExtensions
 
     extension(VkFormat format)
     {
-        /// <summary>
-        /// The engine's format for a swapchain's, or <see cref="GpuFormat.Unknown"/> for one the engine has no word
-        /// for.
-        /// </summary>
+        // The engine's format for a swapchain's, or GpuFormat.Unknown for one the engine has no word
+        // for.
         public GpuFormat ToGpu() => _windowFormats.GetValueOrDefault(format, GpuFormat.Unknown);
     }
 
@@ -159,9 +153,7 @@ internal static class VulkanExtensions
 
     extension(BlendMode blend)
     {
-        /// <summary>
-        /// The blend state a mode means, colors premultiplied.
-        /// </summary>
+        // The blend state a mode means, colors premultiplied.
         public VkPipelineColorBlendAttachmentState ToBlendState() =>
             blend switch
             {
@@ -191,9 +183,7 @@ internal static class VulkanExtensions
 
     extension(GpuAccess access)
     {
-        /// <summary>
-        /// The stages that touch a resource under <paramref name="access"/>, and how.
-        /// </summary>
+        // The stages that touch a resource under access, and how.
         public (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) ToStageAndAccess() =>
             access switch
             {
@@ -226,9 +216,7 @@ internal static class VulkanExtensions
 
     extension(VkResult result)
     {
-        /// <summary>
-        /// Throws if a call that the GPU cannot work without failed, and names <paramref name="what"/> it was to make.
-        /// </summary>
+        // Throws if a call that the GPU cannot work without failed, and names what it was to make.
         public void ThrowIfFailed(string what)
         {
             if (result != VkResult.Success)
@@ -236,9 +224,7 @@ internal static class VulkanExtensions
         }
     }
 
-    /// <summary>
-    /// The layout an image is kept in under <paramref name="access"/>.
-    /// </summary>
+    // The layout an image is kept in under access.
     // Not in an extension block: CA2208 takes the receiver of one for no parameter of a method that has others.
     public static VkImageLayout ToLayout(this GpuAccess access, bool isDepth) =>
         access switch

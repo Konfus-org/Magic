@@ -10,14 +10,10 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Turns a frame's <see cref="GpuCommands"/> into Vulkan commands, with the barriers each pass needs.
-/// </summary>
-/// <remarks>
-/// It puts the barriers of each batch's uses as one call before the batch, a debug group and timestamps around each
-/// pass, its draws inside dynamic rendering, and each command as the call it names. It keeps what each buffer and
-/// texture level was last used as, so a barrier knows what it moves from.
-/// </remarks>
+// Turns a frame's GpuCommands into Vulkan commands, with the barriers each pass needs.
+// It puts the barriers of each batch's uses as one call before the batch, a debug group and timestamps around each
+// pass, its draws inside dynamic rendering, and each command as the call it names. It keeps what each buffer and
+// texture level was last used as, so a barrier knows what it moves from.
 internal sealed unsafe class VulkanRecorder(
     VulkanDevice device,
     VulkanResources resources,
@@ -43,16 +39,12 @@ internal sealed unsafe class VulkanRecorder(
     // The names of the passes that logged a fault. A fault holds for many frames, so a pass logs only its first.
     private readonly HashSet<string> _loggedFaults = [];
 
-    /// <summary>
-    /// Finds how each pass of the frame is recorded, with the pipeline and group size of each in
-    /// <paramref name="bound"/>, both by the index of the pass and valid until the next call.
-    /// </summary>
-    /// <remarks>
-    /// A pass whose shaders are not built yet is left out, and what it writes keeps what it held. A draw pass of those
-    /// still clears the targets that it loads with <see cref="TargetLoad.Clear"/>, as a later pass can keep what the
-    /// clear wrote. The caller can leave a pass out of the recordings, such as a pass that uses a texture with no
-    /// memory, before <see cref="Record"/>.
-    /// </remarks>
+    // Finds how each pass of the frame is recorded, with the pipeline and group size of each in
+    // bound, both by the index of the pass and valid until the next call.
+    // A pass whose shaders are not built yet is left out, and what it writes keeps what it held. A draw pass of those
+    // still clears the targets that it loads with TargetLoad.Clear, as a later pass can keep what the
+    // clear wrote. The caller can leave a pass out of the recordings, such as a pass that uses a texture with no
+    // memory, before Record.
     public Span<Recording> Prepare(
         in GpuCommands commands,
         out ReadOnlySpan<(VulkanPipeline? Pipeline, (uint X, uint Y, uint Z) GroupSize)> bound
@@ -73,21 +65,13 @@ internal sealed unsafe class VulkanRecorder(
         return CollectionsMarshal.AsSpan(_recordings);
     }
 
-    /// <summary>
-    /// How <see cref="Prepare"/> records <paramref name="pass"/>, before the frame's image table is made.
-    /// </summary>
-    /// <remarks>
-    /// It starts the builds that the pass needs.
-    /// </remarks>
+    // How Prepare records pass, before the frame's image table is made.
+    // It starts the builds that the pass needs.
     public Recording GetRecording(in GpuPass pass) => GetRecording(pass, GetPipeline(pass, GetShader(pass)));
 
-    /// <summary>
-    /// Records the frame's passes as <see cref="Prepare"/> gave them, batch by batch, and gives how many barrier calls
-    /// it put in.
-    /// </summary>
-    /// <remarks>
-    /// A draw pass whose targets cannot be drawn into is left out in <paramref name="recordings"/>.
-    /// </remarks>
+    // Records the frame's passes as Prepare gave them, batch by batch, and gives how many barrier calls
+    // it put in.
+    // A draw pass whose targets cannot be drawn into is left out in recordings.
     public int Record(
         VulkanFrame frame,
         in GpuCommands commands,
@@ -117,9 +101,7 @@ internal sealed unsafe class VulkanRecorder(
         return barrierCalls;
     }
 
-    /// <summary>
-    /// Moves every level of a texture to <paramref name="access"/>.
-    /// </summary>
+    // Moves every level of a texture to access.
     public void TransitionTo(VkCommandBuffer cmd, VulkanTexture texture, GpuAccess access)
     {
         _bufferBarriers.Clear();
@@ -128,9 +110,7 @@ internal sealed unsafe class VulkanRecorder(
         Flush(cmd);
     }
 
-    /// <summary>
-    /// Makes each command after it wait for all the work before it, the frames before included.
-    /// </summary>
+    // Makes each command after it wait for all the work before it, the frames before included.
     public void WaitForAll(VkCommandBuffer cmd)
     {
         VkMemoryBarrier2 barrier = new()
@@ -144,10 +124,8 @@ internal sealed unsafe class VulkanRecorder(
         device.Api.vkCmdPipelineBarrier2(cmd, &dependency);
     }
 
-    /// <summary>
-    /// Copies the first <paramref name="bytes"/> of <paramref name="from"/> into <paramref name="to"/>, after the work
-    /// that used <paramref name="from"/> before is done with it.
-    /// </summary>
+    // Copies the first bytes of from into to, after the work
+    // that used from before is done with it.
     public void CopyBuffer(VkCommandBuffer cmd, VulkanBuffer from, VulkanBuffer to, ulong bytes)
     {
         _bufferBarriers.Clear();
@@ -770,19 +748,13 @@ internal sealed unsafe class VulkanRecorder(
     }
 }
 
-/// <summary>
-/// How <see cref="VulkanRecorder"/> records a pass of the prepared frame.
-/// </summary>
+// How VulkanRecorder records a pass of the prepared frame.
 internal enum Recording : byte
 {
     Recorded,
 
-    /// <summary>
-    /// Only the clears of a draw pass whose shaders are not built yet, so that what it clears is still cleared.
-    /// </summary>
-    /// <remarks>
-    /// The pass uses its targets alone.
-    /// </remarks>
+    // Only the clears of a draw pass whose shaders are not built yet, so that what it clears is still cleared.
+    // The pass uses its targets alone.
     ClearsOnly,
 
     LeftOut,

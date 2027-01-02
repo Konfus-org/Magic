@@ -3,10 +3,8 @@ using Magic.Utils;
 
 namespace Magic.VulkanGraphics.Device;
 
-/// <summary>
-/// Strings as Vulkan takes them: an array of pointers to UTF-8 bytes each ending in 0, held in native memory until
-/// disposed, which is after the call that reads them.
-/// </summary>
+// Strings as Vulkan takes them: an array of pointers to UTF-8 bytes each ending in 0, held in native memory until
+// disposed, which is after the call that reads them.
 internal sealed unsafe class NativeStrings : Disposable
 {
     public NativeStrings(IReadOnlyList<string> strings)

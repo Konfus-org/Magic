@@ -4,22 +4,14 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// What reflecting a struct found: its fields, or the integer constant asked of it, null when it declares none.
-/// </summary>
-/// <remarks>
-/// It is cached like a compiled shader, so a run whose shaders are all cached never starts the compiler. The cache
-/// names its folder after this type, so a new name makes each cached reflection unused.
-/// </remarks>
+// What reflecting a struct found: its fields, or the integer constant asked of it, null when it declares none.
+// It is cached like a compiled shader, so a run whose shaders are all cached never starts the compiler. The cache
+// names its folder after this type, so a new name makes each cached reflection unused.
 internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, long? Constant)
 {
-    /// <summary>
-    /// Reads with <paramref name="read"/> the type <paramref name="typeName"/> in the module at
-    /// <paramref name="typePath"/>, loaded into the worker's session at <paramref name="optimization"/>, or why not.
-    /// </summary>
-    /// <remarks>
-    /// <paramref name="read"/> gets the module's layout and the type, which both stay alive with the worker's session.
-    /// </remarks>
+    // Reads with read the type typeName in the module at
+    // typePath, loaded into the worker's session at optimization, or why not.
+    // read gets the module's layout and the type, which both stay alive with the worker's session.
     public static unsafe Result<Reflection> Read(
         SlangWorker worker,
         ShaderOptimization optimization,
@@ -51,12 +43,8 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
         return Result.Success(read((nint)layout, (nint)type));
     }
 
-    /// <summary>
-    /// Reads the fields of the struct <paramref name="type"/> in <paramref name="layout"/>, as a buffer lays them out.
-    /// </summary>
-    /// <remarks>
-    /// Each field has its name, offset and size, and a struct field also has the name of its type.
-    /// </remarks>
+    // Reads the fields of the struct type in layout, as a buffer lays them out.
+    // Each field has its name, offset and size, and a struct field also has the name of its type.
     public static unsafe Reflection ReadFields(nint layout, nint type)
     {
         // Slang's SlangTypeKind of a struct, and its SlangParameterCategory of a field's bytes.
@@ -86,13 +74,9 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
         return new Reflection(fields.MoveToImmutable(), null);
     }
 
-    /// <summary>
-    /// Reads the integer constant <paramref name="name"/> that the struct <paramref name="type"/> declares; null when
-    /// it declares none.
-    /// </summary>
-    /// <remarks>
-    /// The constant is a <c>static const</c> whose initializer is a literal.
-    /// </remarks>
+    // Reads the integer constant name that the struct type declares; null when
+    // it declares none.
+    // The constant is a static const whose initializer is a literal.
     public static unsafe Reflection ReadConstant(nint layout, nint type, string name)
     {
         void* variable;
@@ -109,13 +93,9 @@ internal readonly record struct Reflection(ImmutableArray<ShaderField> Fields, l
         );
     }
 
-    /// <summary>
-    /// Reads whether the struct <paramref name="type"/> implements the interface <paramref name="contract"/>, as a
-    /// constant of 1 or 0.
-    /// </summary>
-    /// <remarks>
-    /// It is 0 when the layout has no such interface.
-    /// </remarks>
+    // Reads whether the struct type implements the interface contract, as a
+    // constant of 1 or 0.
+    // It is 0 when the layout has no such interface.
     public static unsafe Reflection ReadConforms(nint layout, nint type, string contract)
     {
         void* super;

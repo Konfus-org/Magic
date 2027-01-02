@@ -13,13 +13,9 @@ using static Vortice.Vulkan.Vulkan;
 
 namespace Magic.VulkanGraphics.Device;
 
-/// <summary>
-/// Holds the instance, the GPU that was picked, and its device and queue, from the start of the gem to its end.
-/// </summary>
-/// <remarks>
-/// It picks the fastest GPU that has every baseline feature of IGraphicsApi and can show the window. If no GPU fits,
-/// the constructor throws, because the gem cannot run without one.
-/// </remarks>
+// Holds the instance, the GPU that was picked, and its device and queue, from the start of the gem to its end.
+// It picks the fastest GPU that has every baseline feature of IGraphicsApi and can show the window. If no GPU fits,
+// the constructor throws, because the gem cannot run without one.
 internal sealed unsafe class VulkanDevice : Disposable
 {
     private const string ValidationLayer = "VK_LAYER_KHRONOS_validation";
@@ -248,59 +244,40 @@ internal sealed unsafe class VulkanDevice : Disposable
 
     public uint QueueFamily { get; }
 
-    /// <summary>
-    /// The window's surface; null headless, or when the window gave none.
-    /// </summary>
+    // The window's surface; null headless, or when the window gave none.
     public VkSurfaceKHR Surface { get; } = VkSurfaceKHR.Null;
 
     public GpuLimits Limits { get; }
 
     public VkPhysicalDeviceMemoryProperties Memory { get; }
 
-    /// <summary>
-    /// Nanoseconds per timestamp tick.
-    /// </summary>
+    // Nanoseconds per timestamp tick.
     public float TimestampPeriod { get; }
 
-    /// <summary>
-    /// The valid bits of the queue's timestamps; 0 when the queue writes none.
-    /// </summary>
+    // The valid bits of the queue's timestamps; 0 when the queue writes none.
     public uint TimestampBits { get; }
 
     public bool HasValidation { get; }
 
-    /// <summary>
-    /// Whether the validation layer also looks for hazards between commands, such as a missing barrier.
-    /// </summary>
+    // Whether the validation layer also looks for hazards between commands, such as a missing barrier.
     public bool HasSyncValidation { get; }
 
-    /// <summary>
-    /// The API and the GPU, as the tags of the gem's meter: the API's version, the device's name and kind, and its
-    /// driver.
-    /// </summary>
+    // The API and the GPU, as the tags of the gem's meter: the API's version, the device's name and kind, and its
+    // driver.
     public IReadOnlyList<KeyValuePair<string, object?>> Description { get; }
 
     public bool HasDebugUtils { get; }
 
-    /// <summary>
-    /// Whether the driver says how much memory the process holds in each heap, and its budget, through
-    /// <c>VK_EXT_memory_budget</c>.
-    /// </summary>
+    // Whether the driver says how much memory the process holds in each heap, and its budget, through
+    // VK_EXT_memory_budget.
     public bool HasMemoryBudget { get; }
 
-    /// <summary>
-    /// Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
-    /// </summary>
+    // Whether a swapchain can say that it must never own the display, as a window that fills it otherwise can.
     public bool HasFullScreenExclusive { get; }
 
-    /// <summary>
-    /// Logs one error for the loss of the device, with what the driver knows of it.
-    /// </summary>
-    /// <remarks>
-    /// The device is lost one time, so each call after the first does nothing.
-    /// </remarks>
-    /// <param name="when">What the device did when the loss showed, to end the sentence "The GPU device was lost".
-    /// </param>
+    // Logs one error for the loss of the device, with what the driver knows of it.
+    // The device is lost one time, so each call after the first does nothing.
+    // when is what the device did when the loss showed: it ends the sentence "The GPU device was lost".
     public void ReportLoss(string when)
     {
         if (_hasLoggedLoss)
@@ -310,9 +287,7 @@ internal sealed unsafe class VulkanDevice : Disposable
         _log.Error($"The GPU device was lost {when}. {DescribeFault()}");
     }
 
-    /// <summary>
-    /// Names a Vulkan object for the debugger, when the debug extension is there and the name is not empty.
-    /// </summary>
+    // Names a Vulkan object for the debugger, when the debug extension is there and the name is not empty.
     public void NameObject(VkObjectType type, ulong handle, string name)
     {
         if (!HasDebugUtils || name.Length == 0)
@@ -323,12 +298,8 @@ internal sealed unsafe class VulkanDevice : Disposable
             _log.Verbose($"{name} was not named for the debugger: {result}.");
     }
 
-    /// <summary>
-    /// Waits until the GPU has run each frame that it got, so that what a frame uses can be destroyed.
-    /// </summary>
-    /// <remarks>
-    /// A wait that failed is logged, and the caller goes on: a GPU that is lost runs nothing more.
-    /// </remarks>
+    // Waits until the GPU has run each frame that it got, so that what a frame uses can be destroyed.
+    // A wait that failed is logged, and the caller goes on: a GPU that is lost runs nothing more.
     public void WaitIdle()
     {
         VkResult waited = Api.vkDeviceWaitIdle();

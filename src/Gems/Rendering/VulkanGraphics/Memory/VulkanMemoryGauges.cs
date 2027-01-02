@@ -2,10 +2,8 @@ using System.Diagnostics.Metrics;
 
 namespace Magic.VulkanGraphics.Memory;
 
-/// <summary>
-/// Publishes the memory of the GPU on the gem's meter: what the allocator holds, what the driver says, and what the
-/// GPU has.
-/// </summary>
+// Publishes the memory of the GPU on the gem's meter: what the allocator holds, what the driver says, and what the
+// GPU has.
 internal sealed class VulkanMemoryGauges(Meter meter)
 {
     private readonly Gauge<long> _usage = meter.CreateGauge<long>(
@@ -44,13 +42,9 @@ internal sealed class VulkanMemoryGauges(Meter meter)
         "Device memory the GPU has for the resources."
     );
 
-    /// <summary>
-    /// Records the memory that <paramref name="allocator"/> holds now, and <paramref name="deviceMemoryBytes"/>, the
-    /// device memory of the GPU.
-    /// </summary>
-    /// <remarks>
-    /// Call it one time for each frame.
-    /// </remarks>
+    // Records the memory that allocator holds now, and deviceMemoryBytes, the
+    // device memory of the GPU.
+    // Call it one time for each frame.
     public void Record(VulkanAllocator allocator, long deviceMemoryBytes)
     {
         // The driver is asked only while something listens. Without its budget, the driver's gauges have no value.

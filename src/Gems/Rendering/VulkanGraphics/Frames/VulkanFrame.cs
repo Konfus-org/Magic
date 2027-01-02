@@ -7,9 +7,7 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Holds what one frame in flight owns: its commands, its fence, its timestamps, its staging ring and its trash.
-/// </summary>
+// Holds what one frame in flight owns: its commands, its fence, its timestamps, its staging ring and its trash.
 internal sealed unsafe class VulkanFrame : Disposable
 {
     public VulkanFrame(
@@ -48,9 +46,7 @@ internal sealed unsafe class VulkanFrame : Disposable
         Staging = new VulkanStaging(buffers, device.Limits.UploadAlignment, index, time);
     }
 
-    /// <summary>
-    /// Which of the frames in flight it is, from 0.
-    /// </summary>
+    // Which of the frames in flight it is, from 0.
     public int Index { get; }
 
     public VkCommandPool Pool { get; }
@@ -59,25 +55,17 @@ internal sealed unsafe class VulkanFrame : Disposable
 
     public VkFence Fence { get; }
 
-    /// <summary>
-    /// Signaled when the window's image is the frame's to draw into.
-    /// </summary>
+    // Signaled when the window's image is the frame's to draw into.
     public VkSemaphore Acquired { get; }
 
     public VulkanTimestamps Timestamps { get; }
 
-    /// <summary>
-    /// The memory that the CPU fills and the frame's copies read.
-    /// </summary>
+    // The memory that the CPU fills and the frame's copies read.
     public VulkanStaging Staging { get; }
 
-    /// <summary>
-    /// The submission the GPU may still be running; 0 when none.
-    /// </summary>
+    // The submission the GPU may still be running; 0 when none.
     public ulong Serial { get; set; }
 
-    /// <summary>
-    /// Resources destroyed while the frame recorded, to free once it has run.
-    /// </summary>
+    // Resources destroyed while the frame recorded, to free once it has run.
     public List<Trash> Trash { get; } = [];
 }

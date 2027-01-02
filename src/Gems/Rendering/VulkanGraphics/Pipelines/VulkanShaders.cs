@@ -9,15 +9,11 @@ using Magic.Utils;
 
 namespace Magic.VulkanGraphics.Pipelines;
 
-/// <summary>
-/// Compiles the shaders that the graph's passes name, and builds their compute and draw pipelines on the first ask.
-/// </summary>
-/// <remarks>
-/// Each shader compiles for Vulkan on its first ask, and a compute shader is then built into its pipeline. Each draw
-/// pipeline is built on its first draw, with its shaders and its target formats. A draw pipeline that no pass asks
-/// for in <see cref="UnusedSec"/> seconds and <see cref="UnusedFrameCount"/> frames is destroyed. Call it only on the render thread. The
-/// compiles run on a worker.
-/// </remarks>
+// Compiles the shaders that the graph's passes name, and builds their compute and draw pipelines on the first ask.
+// Each shader compiles for Vulkan on its first ask, and a compute shader is then built into its pipeline. Each draw
+// pipeline is built on its first draw, with its shaders and its target formats. A draw pipeline that no pass asks
+// for in UnusedSec seconds and UnusedFrameCount frames is destroyed. Call it only on the render thread. The
+// compiles run on a worker.
 internal sealed class VulkanShaders : Disposable
 {
     // Seconds, so that a pass that pauses for a while does not build its pipeline again at any frame rate. The seconds
@@ -53,15 +49,8 @@ internal sealed class VulkanShaders : Disposable
     // Counts the builds of draw pipelines that still have to end on a worker, and one more until the dispose.
     private readonly CountdownEvent _builds = new(1);
 
-    /// <param name="compiler">Compiles the shaders.</param>
-    /// <param name="pipelines">Builds the pipelines from the compiled shaders.</param>
-    /// <param name="getFormat">
-    /// Gets the format of a target; <see cref="GpuFormat.Unknown"/> for a texture that is gone.
-    /// </param>
-    /// <param name="destroy">Destroys a pipeline once the frames that use it are done.</param>
-    /// <param name="threads">Brings what a worker built to the render thread.</param>
-    /// <param name="time">Tells how long no pass asked for a pipeline.</param>
-    /// <param name="log">Gets what did not build.</param>
+    // getFormat gives GpuFormat.Unknown for a texture that is gone. destroy destroys a pipeline once the frames that
+    // use it are done.
     public VulkanShaders(
         IShaderCompiler compiler,
         IVulkanPipelines pipelines,
@@ -87,14 +76,10 @@ internal sealed class VulkanShaders : Disposable
         Track(_stopping.Cancel);
     }
 
-    /// <summary>
-    /// The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
-    /// leaves its passes out for the frames that it takes.
-    /// </summary>
-    /// <remarks>
-    /// It is reloading while it compiles again, and then while a pipeline that drew with it is built again. What was
-    /// built before stays in use until then, so a gem that keeps a picture draws it only from a shader that is ready.
-    /// </remarks>
+    // The state of the shader: loading too while a pipeline that draws with it is built on a worker, so that a gem
+    // leaves its passes out for the frames that it takes.
+    // It is reloading while it compiles again, and then while a pipeline that drew with it is built again. What was
+    // built before stays in use until then, so a gem that keeps a picture draws it only from a shader that is ready.
     public GpuState GetState(in ShaderEntry entry)
     {
         VulkanShader shader = GetOrStart(entry);
@@ -110,20 +95,14 @@ internal sealed class VulkanShaders : Disposable
         return shader.RebuildingPipelineCount > 0 ? GpuState.Reloading : GpuState.Ready;
     }
 
-    /// <summary>
-    /// Gets the shader after it is built; null while it compiles for the first time or after it failed.
-    /// </summary>
+    // Gets the shader after it is built; null while it compiles for the first time or after it failed.
     public VulkanShader? Get(in ShaderEntry entry) => GetOrStart(entry) is { IsUsable: true } shader ? shader : null;
 
-    /// <summary>
-    /// Gets the pipeline that <paramref name="shaders"/> draw into <paramref name="targets"/> with, and starts to build
-    /// it on a worker at the first ask after both shaders are compiled.
-    /// </summary>
-    /// <remarks>
-    /// It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader, until
-    /// one of the two shaders compiles again. When one of the two compiles again, the pipeline is built again with no
-    /// ask, and the old one draws meanwhile.
-    /// </remarks>
+    // Gets the pipeline that shaders draw into targets with, and starts to build
+    // it on a worker at the first ask after both shaders are compiled.
+    // It gives none until the build ends, and after a failed build. A failed build also fails the pixel shader, until
+    // one of the two shaders compiles again. When one of the two compiles again, the pipeline is built again with no
+    // ask, and the old one draws meanwhile.
     public VulkanPipeline? Get(in DrawShaders shaders, in GpuRenderTargets targets)
     {
         if (Get(shaders.Vertex)?.Compiled is not { } vertex || Get(shaders.Pixel)?.Compiled is not { } pixel)
@@ -151,13 +130,9 @@ internal sealed class VulkanShaders : Disposable
         return null;
     }
 
-    /// <summary>
-    /// Compiles again each shader whose module or type argument is the asset with the id <paramref name="id"/>, as
-    /// its file changed.
-    /// </summary>
-    /// <remarks>
-    /// Each stays in use as it is until its new build lands, then the draw pipelines built from it are built again.
-    /// </remarks>
+    // Compiles again each shader whose module or type argument is the asset with the id id, as
+    // its file changed.
+    // Each stays in use as it is until its new build lands, then the draw pipelines built from it are built again.
     public void Reload(ulong id)
     {
         List<(ShaderEntry Entry, VulkanShader Shader)> changed = [];
@@ -185,13 +160,9 @@ internal sealed class VulkanShaders : Disposable
         }
     }
 
-    /// <summary>
-    /// Destroys each draw pipeline that no pass asked for in the last <see cref="UnusedSec"/> seconds and <see cref="UnusedFrameCount"/> frames, after the frames
-    /// in flight are done with it.
-    /// </summary>
-    /// <remarks>
-    /// Call it one time a frame, after the frame's asks.
-    /// </remarks>
+    // Destroys each draw pipeline that no pass asked for in the last UnusedSec seconds and UnusedFrameCount frames, after the frames
+    // in flight are done with it.
+    // Call it one time a frame, after the frame's asks.
     public void DestroyUnused()
     {
         int destroyed = 0;

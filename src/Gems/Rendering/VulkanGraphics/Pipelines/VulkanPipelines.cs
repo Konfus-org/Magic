@@ -10,16 +10,11 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Pipelines;
 
-/// <summary>
-/// Builds, holds and frees the pipelines.
-/// </summary>
-/// <remarks>
-/// A draw pipeline builds on a worker, which adds it to the held pipelines while the render thread uses them.
-///
-/// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
-/// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
-/// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
-/// </remarks>
+// Builds, holds and frees the pipelines.
+// A draw pipeline builds on a worker, which adds it to the held pipelines while the render thread uses them.
+// Each pipeline has the heap's one layout. A graphics pipeline takes no vertex layout, because the vertex entry
+// reads the vertices from the heap. Viewport and scissor are commands. The pipelines build with no pipeline cache of
+// Magic's: the driver keeps its own on the disk, and a cache of Magic's held all that it ever built in memory.
 internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
     : IVulkanPipelines
 {
@@ -173,22 +168,14 @@ internal sealed unsafe class VulkanPipelines(VulkanDevice device, VulkanHeap hea
         return Result.Success(Add(pipeline, VkPipelineBindPoint.Graphics));
     }
 
-    /// <summary>
-    /// Takes a pipeline out, to free after the frames in flight are done with it.
-    /// </summary>
+    // Takes a pipeline out, to free after the frames in flight are done with it.
     public void Remove(VulkanPipeline pipeline) => _held.TryRemove(pipeline, out _);
 
-    /// <summary>
-    /// Frees a removed pipeline that no frame uses.
-    /// </summary>
+    // Frees a removed pipeline that no frame uses.
     public void Free(VulkanPipeline pipeline) => device.Api.vkDestroyPipeline(pipeline.Pipeline);
 
-    /// <summary>
-    /// Frees each pipeline that is still held.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when the GPU is idle.
-    /// </remarks>
+    // Frees each pipeline that is still held.
+    // Call it only when the GPU is idle.
     public void FreeAll()
     {
         foreach ((VulkanPipeline pipeline, _) in _held)

@@ -4,24 +4,18 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// The program of one entry: the entry point with its module and the modules of its type arguments, which compiles to
-/// SPIR-V.
-/// </summary>
+// The program of one entry: the entry point with its module and the modules of its type arguments, which compiles to
+// SPIR-V.
 internal static class SlangProgram
 {
     // The most objects that one compile makes and releases: the entry point, the program, the specialized program,
     // the linked program and the code.
     private const int MaxOwned = 5;
 
-    /// <summary>
-    /// Compiles one entry to SPIR-V in the worker's session at <paramref name="optimization"/>, and releases all but
-    /// the session and its modules after.
-    /// </summary>
-    /// <remarks>
-    /// It loads the modules into the session in dependency order, then finds, specializes and links the entry. It is
-    /// pure over its inputs, apart from the worker it drives, which only this compile uses while it runs.
-    /// </remarks>
+    // Compiles one entry to SPIR-V in the worker's session at optimization, and releases all but
+    // the session and its modules after.
+    // It loads the modules into the session in dependency order, then finds, specializes and links the entry. It is
+    // pure over its inputs, apart from the worker it drives, which only this compile uses while it runs.
     public static unsafe Result<CompiledShader> Compile(
         SlangWorker worker,
         ImmutableArray<SlangModule> modules,

@@ -11,13 +11,9 @@ using static Vortice.Vulkan.Vulkan;
 
 namespace Magic.VulkanGraphics.Memory;
 
-/// <summary>
-/// Gives the memory of each buffer and texture, and tells how much memory the resources hold.
-/// </summary>
-/// <remarks>
-/// The memory comes from AMD's Vulkan Memory Allocator: a TLSF allocator over large blocks of each memory type. It
-/// gives an empty block back to the driver, but keeps one of each type.
-/// </remarks>
+// Gives the memory of each buffer and texture, and tells how much memory the resources hold.
+// The memory comes from AMD's Vulkan Memory Allocator: a TLSF allocator over large blocks of each memory type. It
+// gives an empty block back to the driver, but keeps one of each type.
 internal sealed unsafe class VulkanAllocator : Disposable
 {
     private readonly VulkanDevice _device;
@@ -52,21 +48,15 @@ internal sealed unsafe class VulkanAllocator : Disposable
         Track(() => vmaDestroyAllocator(Handle));
     }
 
-    /// <summary>
-    /// The allocator, as the calls that make and free a buffer or an image take it.
-    /// </summary>
+    // The allocator, as the calls that make and free a buffer or an image take it.
     public VmaAllocator_T* Handle { get; }
 
-    /// <summary>
-    /// Gets the memory that the allocator holds now, by the kind of heap that it is in.
-    /// </summary>
-    /// <remarks>
-    /// A heap with <c>VK_MEMORY_HEAP_DEVICE_LOCAL_BIT</c> is device memory. The other heaps are host memory that the
-    /// GPU can read, such as host staging. On most GPUs with unified memory, each heap is device-local. Thus all of
-    /// their memory is device memory, and the host bytes are 0. Some, such as AMD's APUs, also have a heap of host
-    /// memory. The driver's usage and budget are there only when the device has <c>VK_EXT_memory_budget</c>. They are
-    /// from the last <see cref="FetchBudget"/>, plus the allocator's changes since then.
-    /// </remarks>
+    // Gets the memory that the allocator holds now, by the kind of heap that it is in.
+    // A heap with VK_MEMORY_HEAP_DEVICE_LOCAL_BIT is device memory. The other heaps are host memory that the
+    // GPU can read, such as host staging. On most GPUs with unified memory, each heap is device-local. Thus all of
+    // their memory is device memory, and the host bytes are 0. Some, such as AMD's APUs, also have a heap of host
+    // memory. The driver's usage and budget are there only when the device has VK_EXT_memory_budget. They are
+    // from the last FetchBudget, plus the allocator's changes since then.
     public GpuMemory GetMemory()
     {
         VmaBudget* budgets = stackalloc VmaBudget[(int)VK_MAX_MEMORY_HEAPS];
@@ -101,23 +91,17 @@ internal sealed unsafe class VulkanAllocator : Disposable
         );
     }
 
-    /// <summary>
-    /// Asks the driver again for the usage and the budget of each heap, which <see cref="GetMemory"/> gives.
-    /// </summary>
-    /// <remarks>
-    /// Without it, the allocator asks the driver again only when it is next asked after 30 allocations and frees. It
-    /// is one driver call. It does nothing when the device does not have <c>VK_EXT_memory_budget</c>.
-    /// </remarks>
+    // Asks the driver again for the usage and the budget of each heap, which GetMemory gives.
+    // Without it, the allocator asks the driver again only when it is next asked after 30 allocations and frees. It
+    // is one driver call. It does nothing when the device does not have VK_EXT_memory_budget.
     public void FetchBudget()
     {
         if (_device.HasMemoryBudget)
             vmaSetCurrentFrameIndex(Handle, ++_budgetFetches);
     }
 
-    /// <summary>
-    /// Gets the bytes that the resources of each name hold, from the allocator's map of its blocks.
-    /// </summary>
-    /// <remarks>It walks every allocation, so a query calls it, never a frame.</remarks>
+    // Gets the bytes that the resources of each name hold, from the allocator's map of its blocks.
+    // It walks every allocation, so a query calls it, never a frame.
     public Dictionary<string, long> GetMemoryByName()
     {
         byte* map;
@@ -157,9 +141,7 @@ internal sealed unsafe class VulkanAllocator : Disposable
         }
     }
 
-    /// <summary>
-    /// Names <paramref name="allocation"/>, so that the allocator's statistics tell what holds the memory.
-    /// </summary>
+    // Names allocation, so that the allocator's statistics tell what holds the memory.
     public void Name(VmaAllocation_T* allocation, string name)
     {
         fixed (byte* pointer = CString.ToBytes(name))
@@ -168,10 +150,8 @@ internal sealed unsafe class VulkanAllocator : Disposable
         }
     }
 
-    /// <summary>
-    /// Allocates one block of device memory that meets <paramref name="requirements"/>, in an allocation of its own,
-    /// for textures that share it.
-    /// </summary>
+    // Allocates one block of device memory that meets requirements, in an allocation of its own,
+    // for textures that share it.
     public Result<VulkanMemoryBlock> AllocateBlock(in VkMemoryRequirements requirements, string name)
     {
         // VMA's AUTO usages need the create info of a buffer or an image, which memory alone does not have: the block
@@ -201,11 +181,7 @@ internal sealed unsafe class VulkanAllocator : Disposable
         );
     }
 
-    /// <summary>
-    /// Frees a block of memory at once.
-    /// </summary>
-    /// <remarks>
-    /// Call it only for a block that no frame in flight uses, such as when the GPU is idle.
-    /// </remarks>
+    // Frees a block of memory at once.
+    // Call it only for a block that no frame in flight uses, such as when the GPU is idle.
     public void FreeBlock(VulkanMemoryBlock block) => vmaFreeMemory(Handle, block.Allocation);
 }

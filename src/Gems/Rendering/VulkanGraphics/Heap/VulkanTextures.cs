@@ -8,9 +8,7 @@ using static Magic.VulkanGraphics.VmaMemoryUsage;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Makes, holds and frees the textures of the heap, by their heap ids.
-/// </summary>
+// Makes, holds and frees the textures of the heap, by their heap ids.
 internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
     : Slots<VulkanTexture>(VulkanHeap.MaxTextures)
 {
@@ -50,9 +48,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         return Result.Success(new GpuTexture(id));
     }
 
-    /// <summary>
-    /// Adds a window's image as a texture of the heap, which is drawn into and copied to, but never sampled.
-    /// </summary>
+    // Adds a window's image as a texture of the heap, which is drawn into and copied to, but never sampled.
     public Result<GpuTexture> AddWindowTexture(VkImage image, in TextureDescription description)
     {
         Result<VkImageView> view = CreateView(image, description, 0, description.LevelCount);
@@ -79,9 +75,7 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         return Result.Success(new GpuTexture(id));
     }
 
-    /// <summary>
-    /// Gets the memory that a texture of <paramref name="description"/> needs, with no image made.
-    /// </summary>
+    // Gets the memory that a texture of description needs, with no image made.
     public VkMemoryRequirements GetImageRequirements(in TextureDescription description)
     {
         VkImageCreateInfo createInfo = CreateImageInfo(description);
@@ -92,13 +86,9 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         return requirements.memoryRequirements;
     }
 
-    /// <summary>
-    /// Makes a texture of <paramref name="description"/> in <paramref name="block"/> at <paramref name="offset"/>, with
-    /// its views.
-    /// </summary>
-    /// <remarks>
-    /// The block keeps the memory, so the texture frees only its image and views.
-    /// </remarks>
+    // Makes a texture of description in block at offset, with
+    // its views.
+    // The block keeps the memory, so the texture frees only its image and views.
     public Result<VulkanTexture> CreateAliasing(
         VulkanMemoryBlock block,
         ulong offset,
@@ -116,21 +106,15 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
         return AddViews(image, null, description);
     }
 
-    /// <summary>
-    /// Frees a texture that no frame uses, and lets its id be taken again.
-    /// </summary>
+    // Frees a texture that no frame uses, and lets its id be taken again.
     public void Free(uint id, VulkanTexture texture)
     {
         FreeImage(texture);
         Release(id);
     }
 
-    /// <summary>
-    /// Frees the image and the views of a texture at once, and leaves its id as it is.
-    /// </summary>
-    /// <remarks>
-    /// Call it only for a texture that no frame in flight uses.
-    /// </remarks>
+    // Frees the image and the views of a texture at once, and leaves its id as it is.
+    // Call it only for a texture that no frame in flight uses.
     public void FreeImage(VulkanTexture texture)
     {
         foreach (VkImageView view in texture.LevelViews)
@@ -152,12 +136,8 @@ internal sealed unsafe class VulkanTextures(VulkanDevice device, VulkanAllocator
             vmaDestroyImage(allocator.Handle, texture.Image, texture.Allocation);
     }
 
-    /// <summary>
-    /// Frees each texture that the heap still holds.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when the GPU is idle.
-    /// </remarks>
+    // Frees each texture that the heap still holds.
+    // Call it only when the GPU is idle.
     public void FreeAll()
     {
         foreach (VulkanTexture texture in Items)

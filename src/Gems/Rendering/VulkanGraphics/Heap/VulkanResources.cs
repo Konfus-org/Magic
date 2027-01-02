@@ -6,13 +6,9 @@ using Magic.VulkanGraphics.Pipelines;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Holds the resources of the heap by their kind, and frees what the frames threw away.
-/// </summary>
-/// <remarks>
-/// A destroyed resource goes to the frame's trash, and is freed after the frames in flight are done with it. Its id
-/// waits as long.
-/// </remarks>
+// Holds the resources of the heap by their kind, and frees what the frames threw away.
+// A destroyed resource goes to the frame's trash, and is freed after the frames in flight are done with it. Its id
+// waits as long.
 internal sealed class VulkanResources : Disposable
 {
     public VulkanResources(VulkanDevice device, VulkanHeap heap, Meter meter, TimeProvider time)
@@ -35,9 +31,7 @@ internal sealed class VulkanResources : Disposable
 
     public VulkanPipelines Pipelines { get; }
 
-    /// <summary>
-    /// Frees what a frame threw away after no frame uses it, and lets its id be taken again.
-    /// </summary>
+    // Frees what a frame threw away after no frame uses it, and lets its id be taken again.
     public void Free(Trash trash)
     {
         switch (trash.Resource)

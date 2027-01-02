@@ -6,9 +6,7 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Measures the GPU time of one frame in flight and of each of its passes, from the timestamps that the frame writes.
-/// </summary>
+// Measures the GPU time of one frame in flight and of each of its passes, from the timestamps that the frame writes.
 internal sealed unsafe class VulkanTimestamps : Disposable
 {
     private const string PassTag = "magic.gems.vulkan_graphics.gpu.pass";
@@ -52,15 +50,11 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         Track(() => _device.Api.vkDestroyQueryPool(_queries));
     }
 
-    /// <summary>
-    /// Makes the timestamps ready for a frame of <paramref name="passes"/> passes, whose commands are in
-    /// <paramref name="cmd"/>, before its first pass.
-    /// </summary>
-    /// <remarks>
-    /// The frame writes its timestamps only while something listens to the meter, and only when its queue has
-    /// timestamps. The pool grows to hold two timestamps for each pass. Call it only after the GPU is done with what
-    /// the frame last held.
-    /// </remarks>
+    // Makes the timestamps ready for a frame of passes passes, whose commands are in
+    // cmd, before its first pass.
+    // The frame writes its timestamps only while something listens to the meter, and only when its queue has
+    // timestamps. The pool grows to hold two timestamps for each pass. Call it only after the GPU is done with what
+    // the frame last held.
     public void Begin(VkCommandBuffer cmd, int passes)
     {
         // A frame that the GPU refused was never completed, so its timestamps are still here.
@@ -71,9 +65,7 @@ internal sealed unsafe class VulkanTimestamps : Disposable
             _device.Api.vkCmdResetQueryPool(cmd, _queries, 0, needed);
     }
 
-    /// <summary>
-    /// Writes the next timestamp, named; nothing when the frame is not timed.
-    /// </summary>
+    // Writes the next timestamp, named; nothing when the frame is not timed.
     public void Write(VkCommandBuffer cmd, string name, int pass)
     {
         if (!_isTimed)
@@ -84,14 +76,10 @@ internal sealed unsafe class VulkanTimestamps : Disposable
         _device.Api.vkCmdWriteTimestamp2(cmd, VkPipelineStageFlags2.AllCommands, _queries, query);
     }
 
-    /// <summary>
-    /// Records the GPU time of the frame, of each pass and of each named stamp, after the GPU is done with the frame.
-    /// </summary>
-    /// <remarks>
-    /// Then it forgets the timestamps. The frame's time is from the first timestamp to the last. A pass's time is from
-    /// its first timestamp to its last, and a named stamp's time is from its pass's first, under its name. A frame with
-    /// no timestamps records nothing.
-    /// </remarks>
+    // Records the GPU time of the frame, of each pass and of each named stamp, after the GPU is done with the frame.
+    // Then it forgets the timestamps. The frame's time is from the first timestamp to the last. A pass's time is from
+    // its first timestamp to its last, and a named stamp's time is from its pass's first, under its name. A frame with
+    // no timestamps records nothing.
     public void Complete()
     {
         // Read back only while something listens to the meter. A frame that was not timed has no timestamps.

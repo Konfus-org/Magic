@@ -18,14 +18,10 @@ using Magic.VulkanGraphics.Pipelines;
 
 namespace Magic.VulkanGraphics;
 
-/// <summary>
-/// Runs the GPU through Vulkan 1.3, with one bindless heap, and submits one frame of commands at a time.
-/// </summary>
-/// <remarks>
-/// Core gives it each frame that the gems recorded. <see cref="Present"/> runs the frame, shows it and begins the
-/// next frame. The first frame begins when the object is made. To begin a frame, it waits for the frame two before,
-/// gets the window's image, and empties the staging ring for what records next.
-/// </remarks>
+// Runs the GPU through Vulkan 1.3, with one bindless heap, and submits one frame of commands at a time.
+// Core gives it each frame that the gems recorded. Present runs the frame, shows it and begins the
+// next frame. The first frame begins when the object is made. To begin a frame, it waits for the frame two before,
+// gets the window's image, and empties the staging ring for what records next.
 internal sealed class GraphicsApi : Disposable, IGraphicsApi
 {
     // How frames reach the window, read as each frame begins.
@@ -277,11 +273,9 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
         BeginFrame();
     }
 
-    /// <summary>
-    /// <c>query vram</c>, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
-    /// count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
-    /// largest first.
-    /// </summary>
+    // query vram, which prints the GPU memory: the device and the host memory in the allocator's blocks, their
+    // count, the driver's usage and budget, the device memory of the GPU, and the bytes of each resource by name,
+    // largest first.
     public Command CreateVramQuery() =>
         new(
             "query vram",
@@ -318,10 +312,8 @@ internal sealed class GraphicsApi : Disposable, IGraphicsApi
             }
         );
 
-    /// <summary>
-    /// <c>query gpu</c>, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
-    /// the API validates, also for hazards between commands.
-    /// </summary>
+    // query gpu, which prints the GPU that draws: the tags of the gem's meter, the device memory and whether
+    // the API validates, also for hazards between commands.
     public Command CreateGpuQuery() =>
         new(
             "query gpu",

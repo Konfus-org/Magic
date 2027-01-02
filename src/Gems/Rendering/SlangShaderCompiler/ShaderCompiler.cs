@@ -6,14 +6,10 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// Compiles Slang entries to SPIR-V and reflects their structs, and caches each result under a hash of its sources.
-/// </summary>
-/// <remarks>
-/// Each call reads the modules (<see cref="ShaderModules"/>), then reads the result from the cache
-/// (<see cref="ShaderCache"/>). Only a result that is not cached runs on a worker of the pool
-/// (<see cref="SlangWorkers"/>), so an unchanged entry never compiles twice.
-/// </remarks>
+// Compiles Slang entries to SPIR-V and reflects their structs, and caches each result under a hash of its sources.
+// Each call reads the modules (ShaderModules), then reads the result from the cache
+// (ShaderCache). Only a result that is not cached runs on a worker of the pool
+// (SlangWorkers), so an unchanged entry never compiles twice.
 internal sealed class ShaderCompiler : Disposable, IShaderCompiler
 {
     private readonly Assets _assets;
@@ -108,9 +104,7 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         return compiled;
     }
 
-    /// <summary>
-    /// Reflects the fields of the struct that <paramref name="type"/> names, as a buffer lays them out; or why not.
-    /// </summary>
+    // Reflects the fields of the struct that type names, as a buffer lays them out; or why not.
     public async Task<Result<ImmutableArray<ShaderField>>> ReflectAsync(
         ShaderTypeArgument type,
         CancellationToken cancel
@@ -122,10 +116,8 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
         return reflected.Ok ? Result.Success(reflected.Value.Fields) : Result.Failure(reflected.Error);
     }
 
-    /// <summary>
-    /// Reflects the integer constant that the struct <paramref name="type"/> names declares under
-    /// <paramref name="name"/>; or why not.
-    /// </summary>
+    // Reflects the integer constant that the struct type names declares under
+    // name; or why not.
     public async Task<Result<long>> ReflectConstantAsync(ShaderTypeArgument type, string name, CancellationToken cancel)
     {
         Result<Reflection> reflected = await ReflectAsync(
@@ -143,10 +135,8 @@ internal sealed class ShaderCompiler : Disposable, IShaderCompiler
             : Result.Failure($"{type.Type} declares no integer constant {name}.");
     }
 
-    /// <summary>
-    /// Reflects whether the struct that <paramref name="type"/> names implements the interface
-    /// <paramref name="contract"/>; or why that is not known.
-    /// </summary>
+    // Reflects whether the struct that type names implements the interface
+    // contract; or why that is not known.
     public async Task<Result<bool>> ReflectConformsAsync(
         ShaderTypeArgument type,
         string contract,

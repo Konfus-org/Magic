@@ -4,31 +4,20 @@ using Magic.Utils;
 
 namespace Magic.VulkanGraphics.Pipelines;
 
-/// <summary>
-/// Builds the pipelines that <see cref="VulkanShaders"/> asks for on the GPU.
-/// </summary>
+// Builds the pipelines that VulkanShaders asks for on the GPU.
 internal interface IVulkanPipelines
 {
-    /// <summary>
-    /// How many pipelines it holds.
-    /// </summary>
+    // How many pipelines it holds.
     int Count { get; }
 
-    /// <summary>
-    /// Builds the pipeline of the compute entry <paramref name="compute"/>, named <paramref name="name"/> for the
-    /// debugger.
-    /// </summary>
+    // Builds the pipeline of the compute entry compute, named name for the
+    // debugger.
     Result<VulkanPipeline> Create(CompiledShader compute, string name);
 
-    /// <summary>
-    /// Builds the pipeline that draws with <paramref name="shaders"/> into targets of <paramref name="colorFormats"/>
-    /// and <paramref name="depthFormat"/>. Any thread.
-    /// </summary>
-    /// <param name="vertex">The compiled vertex entry of <paramref name="shaders"/>.</param>
-    /// <param name="pixel">The compiled pixel entry of <paramref name="shaders"/>.</param>
-    /// <param name="shaders">How the pipeline tests depth, blends, culls and clamps depth, and its name.</param>
-    /// <param name="colorFormats">The color targets it draws into, in order; none for a depth-only draw.</param>
-    /// <param name="depthFormat">The depth target it draws into; <see cref="GpuFormat.Unknown"/> for none.</param>
+    // Builds the pipeline that draws with shaders into targets of colorFormats
+    // and depthFormat. Any thread.
+    // colorFormats is in the order of the targets, and is empty for a depth-only draw. depthFormat is
+    // GpuFormat.Unknown for no depth target.
     Result<VulkanPipeline> Create(
         CompiledShader vertex,
         CompiledShader pixel,

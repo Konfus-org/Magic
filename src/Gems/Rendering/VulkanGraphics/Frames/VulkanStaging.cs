@@ -4,13 +4,9 @@ using Magic.VulkanGraphics.Heap;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Holds the staging ring of one frame in flight: the memory that the CPU fills and the frame's copies read.
-/// </summary>
-/// <remarks>
-/// The ring grows when its frame needs more. It shrinks back after the frame needed no more than <see cref="Bytes"/>
-/// for a while. Call it only on the render thread.
-/// </remarks>
+// Holds the staging ring of one frame in flight: the memory that the CPU fills and the frame's copies read.
+// The ring grows when its frame needs more. It shrinks back after the frame needed no more than Bytes
+// for a while. Call it only on the render thread.
 internal sealed unsafe class VulkanStaging
 {
     // A staging ring's size while frames upload only what a normal frame does.
@@ -35,10 +31,8 @@ internal sealed unsafe class VulkanStaging
     // When the frame last needed more than Bytes, as a timestamp of _time.
     private long _neededTimestamp;
 
-    /// <summary>
-    /// Makes the ring of the frame in flight of index <paramref name="frameInFlight"/>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">If the ring gets no memory.</exception>
+    // Makes the ring of the frame in flight of index frameInFlight.
+    // Throws InvalidOperationException if the ring gets no memory.
     public VulkanStaging(VulkanBuffers buffers, int alignment, int frameInFlight, TimeProvider time)
     {
         _buffers = buffers;
@@ -52,12 +46,8 @@ internal sealed unsafe class VulkanStaging
         _ring = ring.Value;
     }
 
-    /// <summary>
-    /// Empties the ring for the uploads of the next frame.
-    /// </summary>
-    /// <remarks>
-    /// Call it only after the GPU is done with what the frame last held.
-    /// </remarks>
+    // Empties the ring for the uploads of the next frame.
+    // Call it only after the GPU is done with what the frame last held.
     public void Begin()
     {
         _offset = 0;
@@ -75,13 +65,9 @@ internal sealed unsafe class VulkanStaging
         _ring = smaller.Value;
     }
 
-    /// <summary>
-    /// Gets room for <paramref name="bytes"/> in the ring, and grows the ring when the frame needs more.
-    /// </summary>
-    /// <remarks>
-    /// The ring that a grown one replaces goes into <paramref name="trash"/>. It returns <c>default</c> when the ring
-    /// cannot grow, and the render graph tells that failure.
-    /// </remarks>
+    // Gets room for bytes in the ring, and grows the ring when the frame needs more.
+    // The ring that a grown one replaces goes into trash. It returns default when the ring
+    // cannot grow, and the render graph tells that failure.
     public GpuUpload Upload(int bytes, List<Trash> trash)
     {
         long offset = (_offset + _alignment - 1) / _alignment * _alignment;

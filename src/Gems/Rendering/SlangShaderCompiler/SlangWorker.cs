@@ -4,16 +4,12 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// One worker of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
-/// and a session for each optimization level that keeps the modules it loaded for the next compile.
-/// </summary>
-/// <remarks>
-/// Slang lets distinct global sessions run at the same time, but not two calls into one global session or what it
-/// made. It also keeps, for each thread, the global session that the thread made last, and reflection reads types
-/// through it. On a thread that ran the work of another worker, that is a global session that is in use or freed, and
-/// the read crashes. So a worker makes, uses and releases its global session only on its own thread.
-/// </remarks>
+// One worker of the pool: a thread of its own, which runs one piece of work at a time, with its own global session
+// and a session for each optimization level that keeps the modules it loaded for the next compile.
+// Slang lets distinct global sessions run at the same time, but not two calls into one global session or what it
+// made. It also keeps, for each thread, the global session that the thread made last, and reflection reads types
+// through it. On a thread that ran the work of another worker, that is a global session that is in use or freed, and
+// the read crashes. So a worker makes, uses and releases its global session only on its own thread.
 internal sealed class SlangWorker : Disposable
 {
     private readonly Dictionary<ShaderOptimization, LoadedSession> _sessions = [];
@@ -32,9 +28,7 @@ internal sealed class SlangWorker : Disposable
     // start.
     private nint _globalSession;
 
-    /// <summary>
-    /// Starts the worker's thread, which waits for work.
-    /// </summary>
+    // Starts the worker's thread, which waits for work.
     public SlangWorker()
     {
         Track(_posted);
@@ -42,13 +36,9 @@ internal sealed class SlangWorker : Disposable
         _thread.Start();
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> on the worker's thread.
-    /// </summary>
-    /// <remarks>
-    /// Give the worker its next work only after this task ends. The work fails when the compiler does not start. An
-    /// exception that the work throws ends the task.
-    /// </remarks>
+    // Runs work on the worker's thread.
+    // Give the worker its next work only after this task ends. The work fails when the compiler does not start. An
+    // exception that the work throws ends the task.
     public Task<Result<T>> RunAsync<T>(Func<SlangWorker, Result<T>> work)
     {
         TaskCompletionSource<Result<T>> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -58,15 +48,11 @@ internal sealed class SlangWorker : Disposable
         return done.Task;
     }
 
-    /// <summary>
-    /// Loads into the session at <paramref name="optimization"/> each of <paramref name="modules"/> that it has not
-    /// loaded yet; or the first module that does not compile.
-    /// </summary>
-    /// <remarks>
-    /// The session owns the modules, and frees them with itself. Modules that later compiles share, such as the heap,
-    /// load one time for each worker. A session that loaded another text of a module, or that a module did not compile
-    /// in, goes for a new one, because what imports that module can change with it. The worker's thread.
-    /// </remarks>
+    // Loads into the session at optimization each of modules that it has not
+    // loaded yet; or the first module that does not compile.
+    // The session owns the modules, and frees them with itself. Modules that later compiles share, such as the heap,
+    // load one time for each worker. A session that loaded another text of a module, or that a module did not compile
+    // in, goes for a new one, because what imports that module can change with it. The worker's thread.
     public unsafe Result<LoadedSession> LoadModules(
         ShaderOptimization optimization,
         ImmutableArray<SlangModule> modules
@@ -128,9 +114,7 @@ internal sealed class SlangWorker : Disposable
         return Result.Success(session);
     }
 
-    /// <summary>
-    /// Stops the thread, which releases each session, then the global session that made them.
-    /// </summary>
+    // Stops the thread, which releases each session, then the global session that made them.
     protected override void OnDispose()
     {
         _isStopping = true;

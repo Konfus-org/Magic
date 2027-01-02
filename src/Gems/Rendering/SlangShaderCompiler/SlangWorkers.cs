@@ -5,13 +5,9 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// The workers that compile at the same time (a pool): it runs each compile and each reflection on a
-/// <see cref="SlangWorker"/> of its own, and stops the workers when no work came for a while.
-/// </summary>
-/// <remarks>
-/// Any thread.
-/// </remarks>
+// The workers that compile at the same time (a pool): it runs each compile and each reflection on a
+// SlangWorker of its own, and stops the workers when no work came for a while.
+// Any thread.
 internal sealed class SlangWorkers : Disposable
 {
     // How long the workers stay started once nothing asks them for anything: long enough to bridge the gaps between a
@@ -82,20 +78,14 @@ internal sealed class SlangWorkers : Disposable
         });
     }
 
-    /// <summary>
-    /// How many workers a machine with <paramref name="processorCount"/> threads gets: at most half of them, and at most
-    /// <paramref name="maxWorkers"/>, but never less than one.
-    /// </summary>
+    // How many workers a machine with processorCount threads gets: at most half of them, and at most
+    // maxWorkers, but never less than one.
     public static int GetWorkerCount(int processorCount, int maxWorkers) =>
         Math.Clamp(processorCount / 2, 1, Math.Max(maxWorkers, 1));
 
-    /// <summary>
-    /// Runs <paramref name="work"/> on the thread of a free worker, when a slot is free.
-    /// </summary>
-    /// <remarks>
-    /// It records the wait for the slot, and the work under <paramref name="phase"/>. Work that comes after the gem is
-    /// disposed ends canceled, and so does work that still waits for its turn.
-    /// </remarks>
+    // Runs work on the thread of a free worker, when a slot is free.
+    // It records the wait for the slot, and the work under phase. Work that comes after the gem is
+    // disposed ends canceled, and so does work that still waits for its turn.
     public Task<Result<T>> RunAsync<T>(Func<SlangWorker, Result<T>> work, string phase, CancellationToken cancel) =>
         Task.Run(
             async () =>

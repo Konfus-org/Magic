@@ -8,22 +8,14 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Output;
 
-/// <summary>
-/// The window's images, each a texture of the heap while it lasts.
-/// </summary>
-/// <remarks>
-/// They are made for the window's size and the vsync setting, and made again when either changes or the surface says
-/// they are out of date. A frame takes an image with <see cref="Acquire"/> and gives it back with
-/// <see cref="Present"/>.
-/// </remarks>
+// The window's images, each a texture of the heap while it lasts.
+// They are made for the window's size and the vsync setting, and made again when either changes or the surface says
+// they are out of date. A frame takes an image with Acquire and gives it back with
+// Present.
 internal sealed unsafe class VulkanSwapchain : Disposable
 {
-    /// <summary>
-    /// How the window's images are used: drawn into, copied into by the output, and copied from by a screenshot.
-    /// </summary>
-    /// <remarks>
-    /// A surface must allow only the first, so a GPU whose surface does not allow each is not picked.
-    /// </remarks>
+    // How the window's images are used: drawn into, copied into by the output, and copied from by a screenshot.
+    // A surface must allow only the first, so a GPU whose surface does not allow each is not picked.
     public const VkImageUsageFlags ImageUsage =
         VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc;
 
@@ -81,15 +73,11 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         Track(() => Free(_device, _textures, _swapchain, _targets, _rendered));
     }
 
-    /// <summary>
-    /// Signaled when the current image is drawn, which presenting waits for.
-    /// </summary>
+    // Signaled when the current image is drawn, which presenting waits for.
     public VkSemaphore Rendered => _acquired < 0 ? VkSemaphore.Null : _rendered[_acquired];
 
-    /// <summary>
-    /// Takes the next image for a frame, remaking the images first when the window or <paramref name="isVSyncOn"/>
-    /// changed; none when the window is too small to draw into, or the surface gave none.
-    /// </summary>
+    // Takes the next image for a frame, remaking the images first when the window or isVSyncOn
+    // changed; none when the window is too small to draw into, or the surface gave none.
     public GpuTexture Acquire(VkSemaphore acquired, bool isVSyncOn)
     {
         _acquired = -1;
@@ -125,9 +113,7 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         return _targets[_acquired];
     }
 
-    /// <summary>
-    /// Shows the acquired image once <see cref="Rendered"/> is signaled.
-    /// </summary>
+    // Shows the acquired image once Rendered is signaled.
     public void Present()
     {
         if (_acquired < 0)
@@ -154,13 +140,9 @@ internal sealed unsafe class VulkanSwapchain : Disposable
         Report(Log.Level.Warn, $"The window did not take its image: {result}.");
     }
 
-    /// <summary>
-    /// Gives up the acquired image without showing it, for a frame that did not draw it.
-    /// </summary>
-    /// <remarks>
-    /// The window holds no more than a few images out at a time, so the images are made again at the next
-    /// <see cref="Acquire"/>, which takes the given-up image back.
-    /// </remarks>
+    // Gives up the acquired image without showing it, for a frame that did not draw it.
+    // The window holds no more than a few images out at a time, so the images are made again at the next
+    // Acquire, which takes the given-up image back.
     public void GiveUp()
     {
         _acquired = -1;

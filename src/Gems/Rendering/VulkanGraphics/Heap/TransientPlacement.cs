@@ -5,35 +5,23 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// The placement of the transient textures in the block of memory that they share: how long each one lives in a frame,
-/// and where it goes. It makes no Vulkan call.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The placement is the one of Ipotrick, "Practical, efficient render graphs", 2026
-/// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/): the longest lifetimes first, each at
-/// the lowest offset where no texture whose lifetime overlaps it is. Two textures whose lifetimes do not overlap share
-/// memory.
-/// </para>
-/// <para>
-/// A texture is placed by its held lifetime: the union of its lifetimes in each frame since it was made. The passes of
-/// a frame change from one frame to the next, as views update in turns, and a placement by each frame's own lifetimes
-/// moved the textures each frame, which made their images again. So each texture that lives is placed, also when the
-/// frame does not ask for it, and a held lifetime only grows: the placement settles, and changes only when a texture is
-/// made or destroyed, or a held lifetime grows.
-/// </para>
-/// </remarks>
+// The placement of the transient textures in the block of memory that they share: how long each one lives in a frame,
+// and where it goes. It makes no Vulkan call.
+// The placement is the one of Ipotrick, "Practical, efficient render graphs", 2026
+// (https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/): the longest lifetimes first, each at
+// the lowest offset where no texture whose lifetime overlaps it is. Two textures whose lifetimes do not overlap share
+// memory.
+// A texture is placed by its held lifetime: the union of its lifetimes in each frame since it was made. The passes of
+// a frame change from one frame to the next, as views update in turns, and a placement by each frame's own lifetimes
+// moved the textures each frame, which made their images again. So each texture that lives is placed, also when the
+// frame does not ask for it, and a held lifetime only grows: the placement settles, and changes only when a texture is
+// made or destroyed, or a held lifetime grows.
 internal static class TransientPlacement
 {
-    /// <summary>
-    /// Sets the last batch that uses each texture of <paramref name="asked"/>, with the stages and access of that batch,
-    /// and grows its held lifetime to hold each batch that uses it.
-    /// </summary>
-    /// <remarks>
-    /// A texture that no pass uses lives in the first batch alone.
-    /// </remarks>
-    /// <returns>True when a held lifetime grew.</returns>
+    // Sets the last batch that uses each texture of asked, with the stages and access of that batch,
+    // and grows its held lifetime to hold each batch that uses it.
+    // A texture that no pass uses lives in the first batch alone.
+    // Gives true when a held lifetime grew.
     public static bool FindLifetimes(
         in GpuCommands commands,
         ReadOnlySpan<Recording> recordings,
@@ -72,12 +60,8 @@ internal static class TransientPlacement
         return isGrown;
     }
 
-    /// <summary>
-    /// Sorts <paramref name="placed"/>, and gives each texture its offset in the block by its held lifetime.
-    /// </summary>
-    /// <returns>
-    /// The bytes that the placement needs, and the memory types that suit all of the textures.
-    /// </returns>
+    // Sorts placed, and gives each texture its offset in the block by its held lifetime.
+    // Gives the bytes that the placement needs, and the memory types that suit all of the textures.
     public static (ulong Bytes, uint Types) Place(List<Transient> placed)
     {
         // The longest lifetime first, then the biggest: the sand fills the glass around the stones. The number of each
@@ -96,10 +80,8 @@ internal static class TransientPlacement
         return (bytes, types);
     }
 
-    /// <summary>
-    /// Gets what the first use of <paramref name="transient"/> waits for: the last uses of each texture of
-    /// <paramref name="asked"/> that ends before it begins, in memory that it shares.
-    /// </summary>
+    // Gets what the first use of transient waits for: the last uses of each texture of
+    // asked that ends before it begins, in memory that it shares.
     public static (VkPipelineStageFlags2 Stages, VkAccessFlags2 Access) FindAliasWait(
         Transient transient,
         List<Transient> asked

@@ -10,24 +10,16 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// What the gem keeps in <see cref="AssetCache"/>: the key and the version of each compiled shader and each reflection,
-/// and their bytes.
-/// </summary>
-/// <remarks>
-/// A key names what was asked. A version is a hash of the compiler's tag and of the text of each module that the answer
-/// was made from, so an entry is dirty after an edit of one of its modules and after a build with a new compiler.
-/// </remarks>
+// What the gem keeps in AssetCache: the key and the version of each compiled shader and each reflection,
+// and their bytes.
+// A key names what was asked. A version is a hash of the compiler's tag and of the text of each module that the answer
+// was made from, so an entry is dirty after an edit of one of its modules and after a build with a new compiler.
 internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCacheFormat<Reflection>
 {
-    /// <summary>
-    /// Raised when the bytes written change shape, and when the compiler's options change.
-    /// </summary>
+    // Raised when the bytes written change shape, and when the compiler's options change.
     public int Version => 4;
 
-    /// <summary>
-    /// Gets the key of one compile from the entry, its stage, its type arguments and the optimization level.
-    /// </summary>
+    // Gets the key of one compile from the entry, its stage, its type arguments and the optimization level.
     public static ulong GetKey(
         string entryPath,
         in ShaderEntry entry,
@@ -49,10 +41,8 @@ internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCac
         return hash.GetCurrentHashAsUInt64();
     }
 
-    /// <summary>
-    /// Gets the key of one reflection from the path of the module, the struct and the <paramref name="constant"/>
-    /// asked of it, which is empty for the fields.
-    /// </summary>
+    // Gets the key of one reflection from the path of the module, the struct and the constant
+    // asked of it, which is empty for the fields.
     public static ulong GetReflectionKey(string path, string type, string constant)
     {
         XxHash64 hash = new();
@@ -65,10 +55,8 @@ internal sealed class ShaderCache : IAssetCacheFormat<CompiledShader>, IAssetCac
         return hash.GetCurrentHashAsUInt64();
     }
 
-    /// <summary>
-    /// Gets the version of what a compile or a reflection is made from: the tag of the compiler, then the name and the
-    /// text of each module, in order.
-    /// </summary>
+    // Gets the version of what a compile or a reflection is made from: the tag of the compiler, then the name and the
+    // text of each module, in order.
     public static ulong GetVersion(ImmutableArray<SlangModule> modules)
     {
         XxHash64 hash = new();

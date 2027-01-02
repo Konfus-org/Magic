@@ -9,14 +9,10 @@ using Magic.Utils;
 
 namespace Magic.SlangShaderCompiler;
 
-/// <summary>
-/// Reads the modules that a compile is made from: <see cref="Shader"/> assets and all that they import.
-/// </summary>
-/// <remarks>
-/// <c>import R.A.B;</c> names the shader that <see cref="ShaderModuleNames.GetModulePath"/> gives for <c>R/A/B</c>. A
-/// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
-/// shader that imports it, however far up. A file that comes where a missing module can be does so too. Any thread.
-/// </remarks>
+// Reads the modules that a compile is made from: Shader assets and all that they import.
+// import R.A.B; names the shader that ShaderModuleNames.GetModulePath gives for R/A/B. A
+// shader is recorded as made from each shader that it imports, so a change to a module tells of a change to each
+// shader that imports it, however far up. A file that comes where a missing module can be does so too. Any thread.
 internal sealed partial class ShaderModules(Assets assets)
 {
     // The asset paths that each shader imports, kept while the asset lives (a cache).
@@ -26,13 +22,9 @@ internal sealed partial class ShaderModules(Assets assets)
     [GeneratedRegex(@"^\s*(?:__exported\s+)?import\s+([A-Za-z_][\w.]*)\s*;", RegexOptions.Multiline)]
     private static partial Regex ImportLine { get; }
 
-    /// <summary>
-    /// Loads the modules at <paramref name="roots"/> and everything they import, each once, with imports before what
-    /// imports them.
-    /// </summary>
-    /// <remarks>
-    /// It reads one level of imports at a time, all of the level at once, then puts the modules in order.
-    /// </remarks>
+    // Loads the modules at roots and everything they import, each once, with imports before what
+    // imports them.
+    // It reads one level of imports at a time, all of the level at once, then puts the modules in order.
     public async Task<Result<ImmutableArray<SlangModule>>> LoadAsync(List<string> roots, CancellationToken cancel)
     {
         // Each module's text and the paths that it imports, by its path.

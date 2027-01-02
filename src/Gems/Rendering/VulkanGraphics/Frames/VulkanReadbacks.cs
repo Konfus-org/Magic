@@ -4,21 +4,15 @@ using Magic.VulkanGraphics.Heap;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Keeps the promises of the bytes of readback buffers, and gives each its bytes when the frames that can write its
-/// buffer are done.
-/// </summary>
-/// <remarks>
-/// Call it only on the render thread.
-/// </remarks>
+// Keeps the promises of the bytes of readback buffers, and gives each its bytes when the frames that can write its
+// buffer are done.
+// Call it only on the render thread.
 internal sealed unsafe class VulkanReadbacks
 {
     private readonly List<Readback> _waiting = [];
 
-    /// <summary>
-    /// Promises <paramref name="bytes"/> of <paramref name="buffer"/> for when frame <paramref name="serial"/> is
-    /// done: the frame that records now, which is the last that can write the buffer.
-    /// </summary>
+    // Promises bytes of buffer for when the frame serial is done. That is the frame that records now, which is the
+    // last that can write the buffer.
     public Task<Result<ReadOnlyMemory<byte>>> ReadBackAsync(
         uint id,
         VulkanBuffer buffer,
@@ -40,9 +34,7 @@ internal sealed unsafe class VulkanReadbacks
         return promise.Task;
     }
 
-    /// <summary>
-    /// Gives its bytes to each promise whose frame is <paramref name="completedSerial"/> or a frame before it.
-    /// </summary>
+    // Gives its bytes to each promise whose frame is completedSerial or a frame before it.
     public void Complete(ulong completedSerial)
     {
         for (int i = _waiting.Count - 1; i >= 0; i--)
@@ -58,10 +50,8 @@ internal sealed unsafe class VulkanReadbacks
         }
     }
 
-    /// <summary>
-    /// Fails each promise whose frame is <paramref name="serial"/> or a frame after it, for <paramref name="reason"/>:
-    /// from 0 when the GPU shuts down, or the frame that the GPU refused.
-    /// </summary>
+    // Fails each promise whose frame is serial or a frame after it, for reason:
+    // from 0 when the GPU shuts down, or the frame that the GPU refused.
     public void Fail(ulong serial, string reason)
     {
         for (int i = _waiting.Count - 1; i >= 0; i--)

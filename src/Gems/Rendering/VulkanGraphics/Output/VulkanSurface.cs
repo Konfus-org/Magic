@@ -5,16 +5,12 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Output;
 
-/// <summary>
-/// A window's Vulkan surface, made from its OS handles: the one place Vulkan meets each window system.
-/// </summary>
+// A window's Vulkan surface, made from its OS handles: the one place Vulkan meets each window system.
 internal static unsafe class VulkanSurface
 {
     private const string SurfaceExtension = "VK_KHR_surface";
 
-    /// <summary>
-    /// The instance extensions a surface on <paramref name="system"/> needs.
-    /// </summary>
+    // The instance extensions a surface on system needs.
     public static ImmutableArray<string> GetExtensions(WindowSystem system) =>
         system switch
         {
@@ -26,9 +22,7 @@ internal static unsafe class VulkanSurface
             _ => throw new ArgumentOutOfRangeException(nameof(system), system, "Vulkan knows no such window system."),
         };
 
-    /// <summary>
-    /// Creates a surface on the window that <paramref name="handle"/> names, which the caller destroys.
-    /// </summary>
+    // Creates a surface on the window that handle names, which the caller destroys.
     public static Result<VkSurfaceKHR> Create(VkInstanceApi api, WindowHandle handle)
     {
         VkSurfaceKHR surface = VkSurfaceKHR.Null;

@@ -4,10 +4,8 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// One transient texture: its id and place for each frame in flight, its last use in the frame being placed, and its
-/// held lifetime.
-/// </summary>
+// One transient texture: its id and place for each frame in flight, its last use in the frame being placed, and its
+// held lifetime.
 internal sealed class Transient(TextureDescription description, int number)
 {
     public TextureDescription Description { get; } = description;

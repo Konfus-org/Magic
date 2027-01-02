@@ -2,21 +2,15 @@ using System.Linq;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Holds resources of one kind by their heap ids, at most <paramref name="capacity"/>; id 0 is never taken.
-/// </summary>
-/// <remarks>
-/// The id of a removed resource stays taken until it is released, because the frames in flight can still name it. The
-/// type that makes the resources of a kind derives from it.
-/// </remarks>
+// Holds resources of one kind by their heap ids, at most capacity; id 0 is never taken.
+// The id of a removed resource stays taken until it is released, because the frames in flight can still name it. The
+// type that makes the resources of a kind derives from it.
 internal class Slots<T>(uint capacity)
 {
     private readonly List<T?> _items = [default];
     private readonly Stack<uint> _free = new();
 
-    /// <summary>
-    /// Every resource held.
-    /// </summary>
+    // Every resource held.
     protected IEnumerable<T> Items => _items.OfType<T>();
 
     public T? this[uint id] => id < _items.Count ? _items[(int)id] : default;
@@ -39,9 +33,7 @@ internal class Slots<T>(uint capacity)
         return true;
     }
 
-    /// <summary>
-    /// Takes the resource out and hands it back, its id still taken; null when there is none.
-    /// </summary>
+    // Takes the resource out and hands it back, its id still taken; null when there is none.
     public T? Remove(uint id)
     {
         T? item = this[id];
@@ -51,13 +43,9 @@ internal class Slots<T>(uint capacity)
         return item;
     }
 
-    /// <summary>
-    /// Puts <paramref name="item"/> under the taken <paramref name="id"/>, in place of the resource there.
-    /// </summary>
+    // Puts item under the taken id, in place of the resource there.
     public void Replace(uint id, T item) => _items[(int)id] = item;
 
-    /// <summary>
-    /// Lets a removed resource's id be taken again.
-    /// </summary>
+    // Lets a removed resource's id be taken again.
     protected void Release(uint id) => _free.Push(id);
 }

@@ -5,63 +5,37 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// The bindless heap: one descriptor set that every shader reads, with an array for each kind of resource.
-/// </summary>
-/// <remarks>
-/// Each resource is at the index that its handle holds. A texture takes its index in every array that its kind and
-/// format can be read through, and a slot for each mip level in the storage arrays. Thus one id reaches it however a
-/// shader declares it. The set is bound once per pass and never changes shape. Only its contents change as resources
-/// come and go. Core's shader module <c>Core/Heap.slang</c> declares the arrays that the shaders read. It owns the
-/// sizes and the bindings, and the constants here must be the same.
-/// </remarks>
+// The bindless heap: one descriptor set that every shader reads, with an array for each kind of resource.
+// Each resource is at the index that its handle holds. A texture takes its index in every array that its kind and
+// format can be read through, and a slot for each mip level in the storage arrays. Thus one id reaches it however a
+// shader declares it. The set is bound once per pass and never changes shape. Only its contents change as resources
+// come and go. Core's shader module Core/Heap.slang declares the arrays that the shaders read. It owns the
+// sizes and the bindings, and the constants here must be the same.
 internal sealed unsafe class VulkanHeap : Disposable
 {
-    /// <summary>
-    /// The most textures the heap holds; a texture's id is below this.
-    /// </summary>
-    /// <remarks>
-    /// It is <c>HeapTextures</c> of <c>Core/Heap.slang</c>.
-    /// </remarks>
+    // The most textures the heap holds; a texture's id is below this.
+    // It is HeapTextures of Core/Heap.slang.
     public const uint MaxTextures = 4096;
 
-    /// <summary>
-    /// The most buffers the heap holds.
-    /// </summary>
-    /// <remarks>
-    /// It is <c>HeapBuffers</c> of <c>Core/Heap.slang</c>.
-    /// </remarks>
+    // The most buffers the heap holds.
+    // It is HeapBuffers of Core/Heap.slang.
     public const uint MaxBuffers = 16384;
 
-    /// <summary>
-    /// The most samplers the heap holds.
-    /// </summary>
-    /// <remarks>
-    /// It is <c>HeapSamplers</c> of <c>Core/Heap.slang</c>.
-    /// </remarks>
+    // The most samplers the heap holds.
+    // It is HeapSamplers of Core/Heap.slang.
     public const uint MaxSamplers = 256;
 
-    /// <summary>
-    /// Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
-    /// </summary>
-    /// <remarks>
-    /// It is <c>LevelsPerTexture</c> of <c>Core/Heap.slang</c>.
-    /// </remarks>
+    // Mip levels each texture has room for in the storage arrays: level n of texture t is at t * this + n.
+    // It is LevelsPerTexture of Core/Heap.slang.
     public const uint LevelsPerTexture = 16;
 
-    /// <summary>
-    /// The sampled-image descriptors of the set: one array of 2D textures and one of 3D textures.
-    /// </summary>
+    // The sampled-image descriptors of the set: one array of 2D textures and one of 3D textures.
     public const uint MaxSampledImages = MaxTextures * 2;
 
-    /// <summary>
-    /// The storage-image descriptors of the set: one array of 2D levels and one of 3D levels.
-    /// </summary>
+    // The storage-image descriptors of the set: one array of 2D levels and one of 3D levels.
     public const uint MaxStorageImages = MaxTextures * LevelsPerTexture * 2;
 
-    /// <summary>
-    /// The stages the push constants reach: every stage a pipeline here has.
-    /// </summary>
+    // The stages the push constants reach: every stage a pipeline here has.
     public const VkShaderStageFlags PushStages = VkShaderStageFlags.AllGraphics | VkShaderStageFlags.Compute;
 
     // The binding of each array, as Core/Heap.slang declares it.
@@ -173,16 +147,12 @@ internal sealed unsafe class VulkanHeap : Disposable
         Track(() => _api.vkDestroyPipelineLayout(PipelineLayout));
     }
 
-    /// <summary>
-    /// Bytes of push constants: what <see cref="GpuConstants"/> holds.
-    /// </summary>
+    // Bytes of push constants: what GpuConstants holds.
     public static uint ConstantsBytes => (uint)sizeof(GpuConstants);
 
     public VkDescriptorSet Set { get; }
 
-    /// <summary>
-    /// The one layout every pipeline is built with: the heap's set and the push constants.
-    /// </summary>
+    // The one layout every pipeline is built with: the heap's set and the push constants.
     public VkPipelineLayout PipelineLayout { get; }
 
     public void WriteBuffer(uint id, VkBuffer buffer, ulong bytes)
@@ -205,10 +175,8 @@ internal sealed unsafe class VulkanHeap : Disposable
         _api.vkUpdateDescriptorSets(1, &write, 0, null);
     }
 
-    /// <summary>
-    /// Puts a texture where its kind and format are read: its whole view in the sampled array of its kind, and each
-    /// level's view in the storage array of its kind, when it can be written.
-    /// </summary>
+    // Puts a texture where its kind and format are read: its whole view in the sampled array of its kind, and each
+    // level's view in the storage array of its kind, when it can be written.
     public void WriteTexture(uint id, in TextureDescription description, VkImageView sampled, VkImageView[] levels)
     {
         bool is3D = description.Kind == TextureKind.Texture3D;

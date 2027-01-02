@@ -7,13 +7,9 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Frames;
 
-/// <summary>
-/// Holds the frames in flight, and takes each one from the start of its commands to the end of its work on the GPU.
-/// </summary>
-/// <remarks>
-/// Two frames take turns, so the CPU records frame n + 1 while the GPU draws frame n. The CPU never waits for more
-/// than one frame. Call it only on the render thread.
-/// </remarks>
+// Holds the frames in flight, and takes each one from the start of its commands to the end of its work on the GPU.
+// Two frames take turns, so the CPU records frame n + 1 while the GPU draws frame n. The CPU never waits for more
+// than one frame. Call it only on the render thread.
 internal sealed unsafe class VulkanFrames : Disposable
 {
     public const int InFlight = 2;
@@ -71,13 +67,9 @@ internal sealed unsafe class VulkanFrames : Disposable
 
     public VulkanFrame Current => _frames[_current];
 
-    /// <summary>
-    /// Moves to the next frame and makes it ready to record.
-    /// </summary>
-    /// <remarks>
-    /// It waits for the GPU to finish what that frame last held, frees its trash, finishes its readbacks and reads its
-    /// timestamps.
-    /// </remarks>
+    // Moves to the next frame and makes it ready to record.
+    // It waits for the GPU to finish what that frame last held, frees its trash, finishes its readbacks and reads its
+    // timestamps.
     public void Begin()
     {
         _current = (_current + 1) % InFlight;
@@ -109,19 +101,13 @@ internal sealed unsafe class VulkanFrames : Disposable
             .ThrowIfFailed("a frame's command buffer ready for its commands");
     }
 
-    /// <summary>
-    /// Ends the commands of the current frame and gives them to the GPU.
-    /// </summary>
-    /// <remarks>
-    /// It gives false when the GPU refused them: then the window's image is not drawn, and <paramref name="rendered"/>
-    /// is not signaled. A refused frame still waits for the window's image and signals its fence through a batch with
-    /// no commands, so that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses
-    /// that batch too, the frame holds no submission.
-    /// </remarks>
-    /// <param name="rendered">
-    /// What the GPU signals when the frame has drawn the window's image. Null for a frame that has no window's image:
-    /// such a frame also does not wait for one.
-    /// </param>
+    // Ends the commands of the current frame and gives them to the GPU.
+    // It gives false when the GPU refused them: then the window's image is not drawn, and rendered
+    // is not signaled. A refused frame still waits for the window's image and signals its fence through a batch with
+    // no commands, so that the next use of the frame does not wait forever. Its readbacks fail. If the GPU refuses
+    // that batch too, the frame holds no submission.
+    // The GPU signals rendered when the frame has drawn the window's image. It is null for a frame that has no
+    // window's image: such a frame also does not wait for one.
     public bool TrySubmit(VkSemaphore? rendered)
     {
         VulkanFrame frame = Current;
@@ -168,12 +154,8 @@ internal sealed unsafe class VulkanFrames : Disposable
         return false;
     }
 
-    /// <summary>
-    /// Finishes every frame that the GPU is done with, without waiting.
-    /// </summary>
-    /// <remarks>
-    /// It completes the readbacks and trash that wait while no frame begins, such as during the awaited start of a run.
-    /// </remarks>
+    // Finishes every frame that the GPU is done with, without waiting.
+    // It completes the readbacks and trash that wait while no frame begins, such as during the awaited start of a run.
     public void Poll()
     {
         foreach (VulkanFrame frame in _frames)

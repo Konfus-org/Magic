@@ -6,9 +6,7 @@ using Vortice.Vulkan;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Makes, holds and frees the samplers of the heap, by their heap ids.
-/// </summary>
+// Makes, holds and frees the samplers of the heap, by their heap ids.
 internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap)
     : Slots<VkSampler?>(VulkanHeap.MaxSamplers)
 {
@@ -50,12 +48,8 @@ internal sealed unsafe class VulkanSamplers(VulkanDevice device, VulkanHeap heap
         return Result.Success(new GpuSampler(id));
     }
 
-    /// <summary>
-    /// Frees each sampler that the heap still holds.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when the GPU is idle.
-    /// </remarks>
+    // Frees each sampler that the heap still holds.
+    // Call it only when the GPU is idle.
     public void FreeAll()
     {
         foreach (VkSampler? sampler in Items)

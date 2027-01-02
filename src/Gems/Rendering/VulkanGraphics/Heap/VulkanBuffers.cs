@@ -9,9 +9,7 @@ using static Magic.VulkanGraphics.VmaMemoryUsage;
 
 namespace Magic.VulkanGraphics.Heap;
 
-/// <summary>
-/// Makes, holds and frees the buffers of the heap, by their heap ids.
-/// </summary>
+// Makes, holds and frees the buffers of the heap, by their heap ids.
 internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator allocator, VulkanHeap heap)
     : Slots<VulkanBuffer>(VulkanHeap.MaxBuffers)
 {
@@ -73,12 +71,8 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         return Result.Success(new GpuBuffer(id));
     }
 
-    /// <summary>
-    /// Frees a buffer that no frame uses, and lets its id be taken again.
-    /// </summary>
-    /// <remarks>
-    /// The buffer can still be in the heap under that id, such as a staging ring that grew. It leaves the heap now.
-    /// </remarks>
+    // Frees a buffer that no frame uses, and lets its id be taken again.
+    // The buffer can still be in the heap under that id, such as a staging ring that grew. It leaves the heap now.
     public void Free(uint id, VulkanBuffer buffer)
     {
         if (ReferenceEquals(this[id], buffer))
@@ -88,12 +82,8 @@ internal sealed unsafe class VulkanBuffers(VulkanDevice device, VulkanAllocator 
         Release(id);
     }
 
-    /// <summary>
-    /// Frees each buffer that the heap still holds.
-    /// </summary>
-    /// <remarks>
-    /// Call it only when the GPU is idle.
-    /// </remarks>
+    // Frees each buffer that the heap still holds.
+    // Call it only when the GPU is idle.
     public void FreeAll()
     {
         foreach (VulkanBuffer buffer in Items)
