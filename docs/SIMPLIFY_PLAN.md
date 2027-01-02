@@ -184,6 +184,9 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      `AddTargetBarriers` through `AddBarriers`; the null checks of the block in `VulkanTransients`; the gauges that
      get the allocator on each call; the optimization setting read on each compile; the global session made in the
      first `Run`; the two key forms of `ShaderCache`; the log text of the placed transients.
+   - Fixed after a run on the owner's GPU: `World.IsLoading` counted each streamed load, so "Loading..." stayed on
+     and `wait loaded` did not end. It now counts the open of a realm and the restore of a save. Behaviour change,
+     approved: `World.Streaming.SeenDistance` (1,024 m) limits the domains that load because a camera sees them.
    - For the naming pass: `ShaderCache` is a format, `Slang.Target` holds more than targets, `Asked` of
      `VulkanShaders`, `PushStages`, `levels`.
 9. **Slice 23:** `DeferredRendering` (5,300 lines).

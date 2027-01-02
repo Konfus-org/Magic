@@ -11,6 +11,14 @@ public sealed class StreamingSettings
     public float Distance { get; set; } = 256;
 
     /// <summary>
+    /// A domain that a camera sees loads when the camera is at most this many metres from its bounds.
+    /// </summary>
+    /// <remarks>
+    /// A camera with no far limit thus does not load each domain in front of it.
+    /// </remarks>
+    public float SeenDistance { get; set; } = 1024;
+
+    /// <summary>
     /// A domain unloads when no camera was near it or saw it for this many seconds.
     /// </summary>
     /// <remarks>

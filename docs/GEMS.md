@@ -304,7 +304,8 @@ Loads the domains of the open realm that a camera is near or sees, and unloads t
   while the realm is open, and the gem does not touch it.
 - The positions of a domain start at the `min` of its bounds.
 - A domain loads when a camera is nearer to its bounds than `World.Streaming.Distance`, or when a camera sees its
-  bounds. A camera sees as far as its `far`, so a camera with no far limit loads each domain in front of it.
+  bounds and is nearer to them than `World.Streaming.SeenDistance`. A camera sees as far as its `far`.
+- `World.IsLoading` is true while a realm opens or a save is put back. A domain that streams in does not count.
 - Only a camera that draws into the window counts.
 - A domain unloads when no camera was near it or saw it for `World.Streaming.UnloadSec`.
 - A change of the entities of a domain is lost when the domain unloads.

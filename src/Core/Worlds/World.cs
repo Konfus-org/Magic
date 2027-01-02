@@ -100,7 +100,7 @@ public sealed class World : IWorldSettings
     public ImmutableArray<LoadedDomain> Domains { get; private set; } = [];
 
     /// <summary>
-    /// Whether a load of a domain runs now.
+    /// Whether a realm opens or a save is put back now. A domain that a gem streams in does not count.
     /// </summary>
     /// <remarks>
     /// Any thread can read it.
@@ -190,28 +190,15 @@ public sealed class World : IWorldSettings
         CancellationToken cancel
     )
     {
-        Result<Realm> read = await _assets.LoadAsync(realm, progress, cancel).ConfigureAwait(false);
-        if (!read.Ok)
-            return Result.Failure(read.Error);
-
-        await _threads.Enter(EngineThread.Game);
-        UnloadAll();
-        Realm = new LoadedRealm(realm, read.Value.Domains);
-        AssetHandle<Domain>[] always =
-        [
-            .. Realm.Domains.Where(static domain => domain.Bounds is null).Select(static domain => domain.Domain),
-        ];
-        Result<LoadedDomain>[] loaded = await Task.WhenAll(
-                always.Select(domain => LoadAsync(domain, Vector3.Zero, progress, cancel))
-            )
-            .ConfigureAwait(false);
-        for (int i = 0; i < loaded.Length; i++)
+        Interlocked.Increment(ref _loading);
+        try
         {
-            if (!loaded[i].Ok)
-                _log.Error($"{_assets.GetPath(always[i]) ?? "A domain"} of the realm did not load: {loaded[i].Error}");
+            return await OpenCountedAsync(realm, progress, cancel).ConfigureAwait(false);
         }
-
-        return Result.Success();
+        finally
+        {
+            Interlocked.Decrement(ref _loading);
+        }
     }
 
     /// <summary>
@@ -304,10 +291,21 @@ public sealed class World : IWorldSettings
     /// <remarks>
     /// It returns why not when no gem keeps the world, or the gem refuses the bytes. Then the world stays as it was.
     /// </remarks>
-    public Task<Result> RestoreAsync(byte[] bytes, IProgress<LoadProgress>? progress, CancellationToken cancel) =>
-        _persistence is { } persistence
-            ? persistence.RestoreAsync(this, bytes, progress, cancel)
-            : Task.FromResult<Result>(Result.Failure(NoPersistence));
+    public async Task<Result> RestoreAsync(byte[] bytes, IProgress<LoadProgress>? progress, CancellationToken cancel)
+    {
+        if (_persistence is not { } persistence)
+            return Result.Failure(NoPersistence);
+
+        Interlocked.Increment(ref _loading);
+        try
+        {
+            return await persistence.RestoreAsync(this, bytes, progress, cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _loading);
+        }
+    }
 
     /// <summary>
     /// The part of its file that made each entity of the loaded domains, and where the domain put it.
@@ -387,6 +385,36 @@ public sealed class World : IWorldSettings
 
     private static Transform ToTransform(Vector3 position) => new() { Position = position };
 
+    private async Task<Result> OpenCountedAsync(
+        AssetHandle<Realm> realm,
+        IProgress<LoadProgress>? progress,
+        CancellationToken cancel
+    )
+    {
+        Result<Realm> read = await _assets.LoadAsync(realm, progress, cancel).ConfigureAwait(false);
+        if (!read.Ok)
+            return Result.Failure(read.Error);
+
+        await _threads.Enter(EngineThread.Game);
+        UnloadAll();
+        Realm = new LoadedRealm(realm, read.Value.Domains);
+        AssetHandle<Domain>[] always =
+        [
+            .. Realm.Domains.Where(static domain => domain.Bounds is null).Select(static domain => domain.Domain),
+        ];
+        Result<LoadedDomain>[] loaded = await Task.WhenAll(
+                always.Select(domain => LoadAsync(domain, Vector3.Zero, progress, cancel))
+            )
+            .ConfigureAwait(false);
+        for (int i = 0; i < loaded.Length; i++)
+        {
+            if (!loaded[i].Ok)
+                _log.Error($"{_assets.GetPath(always[i]) ?? "A domain"} of the realm did not load: {loaded[i].Error}");
+        }
+
+        return Result.Success();
+    }
+
     private async Task<Result<LoadedDomain>> LoadNewAsync(
         AssetHandle<Domain> domain,
         Vector3 position,
@@ -395,7 +423,6 @@ public sealed class World : IWorldSettings
     )
     {
         long start = _metrics.WorldLoadDurations.Start(_time);
-        Interlocked.Increment(ref _loading);
         try
         {
             Result<Domain> read = await _assets.LoadAsync(domain, progress, cancel).ConfigureAwait(false);
@@ -417,7 +444,6 @@ public sealed class World : IWorldSettings
                 _loads.Remove((domain, position));
             }
 
-            Interlocked.Decrement(ref _loading);
             _metrics.WorldLoadDurations.RecordSince(
                 start,
                 _time,

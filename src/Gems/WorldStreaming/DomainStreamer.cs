@@ -75,7 +75,7 @@ internal sealed class DomainStreamer(World world, StreamingSettings settings, IW
 
             (AssetHandle<Domain>, Vector3) key = (entry.Domain, bounds.Min);
             float distance = GetDistance(bounds);
-            bool isWanted = distance <= settings.Distance || IsSeen(bounds);
+            bool isWanted = distance <= settings.Distance || (distance <= settings.SeenDistance && IsSeen(bounds));
             if (isWanted)
                 _wantedSecs[key] = frame.AppSec;
 

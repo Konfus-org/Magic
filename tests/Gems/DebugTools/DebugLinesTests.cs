@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using System.Numerics;
 using Magic.Gem;
 using Magic.Graphics.Output;
 using Magic.Input;
@@ -168,12 +167,17 @@ public sealed class DebugLinesTests
     }
 
     [Fact]
-    public void ALoadShowsThatTheWorldLoads()
+    public void ARealmThatOpensShowsThatTheWorldLoads()
     {
         PendingImporter<Domain> load = new(".domain");
         using TestRun run = new(FakeEcs.Register, gem => gem.Provides(_ => load), ProvideUI, Registration.Register);
-        AssetHandle<Domain> yard = run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
-        _ = run.Get<World>().LoadAsync(yard, Vector3.Zero, null, CancellationToken.None);
+        run.WriteAsset<Domain>("Yard.domain", 2, string.Empty);
+        AssetHandle<Realm> yard = run.WriteAsset<Realm>(
+            "Yard.realm",
+            3,
+            """{ "domains": [{ "domain": { "id": 2 } }] }"""
+        );
+        _ = run.Get<World>().OpenAsync(yard, null, CancellationToken.None);
         run.UpdateUntil(() => load.IsWaitedFor);
 
         run.LateUpdate(run.CreateNextFrame());
