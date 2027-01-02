@@ -99,6 +99,11 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
   for. The first build makes the native libraries from source, which takes about 20 minutes.
 - Set `DOTNET_ROOT` to the SDK folder before a run of Magic.
 - `plannotator` is not there: the owner reviews a commit in the chat or on GitHub.
+- Its branch is `refactor/simplify-magic-ntc8me`. The owner's `refactor/simplify-magic` is at `51bbce08` and does
+  not have the commits of the cloud session.
+- The cloud draws with the software driver llvmpipe. It is slow and its pictures are overexposed, so a picture
+  check needs a real GPU. Use `wait loaded` in a cloud run, not `wait drawn`.
+- `DOTNET_ROOT` must be set for a run, or Magic exits with 131.
 
 ## Queue, in order
 
@@ -189,6 +194,25 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      approved: `World.Streaming.SeenDistance` (1,024 m) limits the domains that load because a camera sees them.
    - For the naming pass: `ShaderCache` is a format, `Slang.Target` holds more than targets, `Asked` of
      `VulkanShaders`, `PushStages`, `levels`.
+   - **Next, approved by the owner: `World` holds only the world.** Do the steps in order, one commit each, with
+     the fast check, and a screenshot on a GPU for each step that changes behaviour.
+     1. Take a baseline screenshot at `51bbce08` and compare the roof of the cabin: the owner sees a line there
+        with fog above it. If the baseline has no line, bisect the commits since then. If it has the line, report
+        where it comes from.
+     2. `MaterialSets` and `ScriptValueSets` leave `World`. `MaterialSets` becomes a service, as `ScriptValueSets`
+        is. `World.Flush` becomes `ScriptValueSets.FreeUnheld(IEcs)`, and the sweep of `World.Pump` moves to
+        `MaterialSets`. Scripts ask for the service: a change of the public API.
+     3. `App` opens the entry realm or puts the world back. `World.StartAsync` and `World.Started` go, and
+        `CommandRunner` reads `IsLoading`.
+     4. `World.Save`, `World.RestoreAsync`, `World.SaveHooks` and `IWorldPersistence` go (option A). For a reload
+        of the gems, `App` writes the world with `JsonFormat` and reads it back, with no gem. The `WorldPersistence`
+        gem keeps the save files of a game and calls `IHookIntoWorldSave` itself. First read what the gem writes
+        (the open realm, the loaded domains, the script values, the globals): the snapshot of `App` must carry the
+        same, or a reload loses it. Report what it holds before the change.
+     5. `World.Pump` goes. `World` gets a public `ReloadAsync` for a domain and for the realm, and one place in Core
+        reads `AssetChanged` and calls the `Reload` of the owner by the type of the asset.
+     6. Later, a slice of its own: the other readers of `AssetChanged` (`Rendering`, `SetCommand`, the script
+        `Streamer`, the `Window`) get the same `Reload` shape.
 9. **Slice 23:** `DeferredRendering` (5,300 lines).
 10. **Slice 24:** the ten rendering feature gems and `RenderDoc` (8,000 lines).
 11. **Slice 25:** `SdlPlatform`, `ImGuiDebugUI`, `DebugTools`, `ErrorReport`, `Bridge`, the scripting gems, the
