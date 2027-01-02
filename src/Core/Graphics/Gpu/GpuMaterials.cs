@@ -120,9 +120,6 @@ public sealed class GpuMaterials
     // Counts the changes of a GpuMaterial: its shader, its row, its flags or its look.
     internal int Version { get; private set; }
 
-    // How many materials and material shaders load.
-    internal int PendingCount { get; private set; }
-
     // The bytes of the GpuMaterialProperties before each row. The twin of
     // MaterialPropertiesBytes in Surface/MaterialSurface.slang, which takes the size of the Slang twin.
     private static int PropertiesBytes => Unsafe.SizeOf<GpuMaterialProperties>();
@@ -191,12 +188,8 @@ public sealed class GpuMaterials
         _materials.Update(frame, keepSinceSec);
         _shaders.Update(frame, keepSinceSec);
         UnloadUnused(keepSinceSec);
-        int pending = 0;
         foreach ((MaterialInstance instance, RowEntry row) in _rows)
-        {
-            if (!Pack(instance, row))
-                pending++;
-        }
+            Pack(instance, row);
 
         Rows = _graph.GetBuffer(
             frame,
@@ -217,8 +210,6 @@ public sealed class GpuMaterials
             if (_gpu.Upload(frame, Rows, bytes, (ulong)start))
                 CollectionsMarshal.GetValueRefOrNullRef(_rows, instance) = row with { IsSent = true };
         }
-
-        PendingCount = pending;
     }
 
     // The material of instance on the GPU, or false while it or one of its textures loads; the
@@ -344,8 +335,7 @@ public sealed class GpuMaterials
     }
 
     // Packs the row of instance when its material and shader are known and it changed.
-    // Returns: False while it loads.
-    private bool Pack(MaterialInstance instance, RowEntry row)
+    private void Pack(MaterialInstance instance, RowEntry row)
     {
         int failure = FailureMaterialIds.IndexOf(instance.Handle.Id);
         Material? material = null;
@@ -353,11 +343,15 @@ public sealed class GpuMaterials
         {
             GpuResource<Material> loaded = _materials.Get(instance.Handle.Id);
             if (loaded.State == GpuState.Loading)
-                return false;
+                return;
 
             // The material failed: it draws as the failure of a material, whose row is its own.
             if (loaded.Value is null)
-                return PointAtFailure(instance, row, AssetFailureKind.Material, instance.Handle.Id);
+            {
+                PointAtFailure(instance, row, AssetFailureKind.Material, instance.Handle.Id);
+
+                return;
+            }
 
             material = loaded.Value;
         }
@@ -365,12 +359,15 @@ public sealed class GpuMaterials
         AssetHandle<Shader> shader = material?.Shader ?? _failureModule;
         GpuResource<MaterialShader> found = _shaders.Get(shader.Id);
         if (found.State == GpuState.Loading)
-            return false;
+            return;
 
         if (found.Value is not { } info)
         {
             // A failure's own shader that failed leaves nothing to wait for: its meshes draw nothing.
-            return failure >= 0 || PointAtFailure(instance, row, AssetFailureKind.Shader, shader.Id);
+            if (failure < 0)
+                PointAtFailure(instance, row, AssetFailureKind.Shader, shader.Id);
+
+            return;
         }
 
         // A material or a shader that loaded again, a value that was set in the material, or a texture that changed on
@@ -391,12 +388,9 @@ public sealed class GpuMaterials
             && ReferenceEquals(row.Source, material)
             && ReferenceEquals(row.Defaults, info.Defaults)
             && row.TexturesReplaced == _textures.ReplacedCount;
-        if (isPacked && !row.IsWaiting)
-            return true;
-
         // A row that waits for a texture is packed again only when a texture came or failed.
-        if (isPacked && row.TexturesVersion == _textures.Version)
-            return false;
+        if (isPacked && (!row.IsWaiting || row.TexturesVersion == _textures.Version))
+            return;
 
         // Asked before the row asks for its textures again, as it still names the ones that it was packed with. A
         // row that showed a failure was packed from no material.
@@ -485,8 +479,6 @@ public sealed class GpuMaterials
             info.Defaults,
             _textures.ReplacedCount
         );
-
-        return !isWaiting;
     }
 
     // The look of the last change of the material, of its shader or of a texture of the row that was packed now, or 1
@@ -519,10 +511,10 @@ public sealed class GpuMaterials
     }
 
     // Points the row of instance at the row of a failure, once that row is packed.
-    private bool PointAtFailure(MaterialInstance instance, RowEntry row, AssetFailureKind kind, ulong failed)
+    private void PointAtFailure(MaterialInstance instance, RowEntry row, AssetFailureKind kind, ulong failed)
     {
         if (!TryGetFailure(kind, out GpuMaterial material))
-            return false;
+            return;
 
         string reason =
             (kind == AssetFailureKind.Material ? _materials.GetError(failed) : _shaders.GetError(failed))
@@ -540,8 +532,6 @@ public sealed class GpuMaterials
             };
             Version++;
         }
-
-        return true;
     }
 
     // Gets a range of the pool for a row. Its bytes are what a row before it left, so the caller writes all of them.

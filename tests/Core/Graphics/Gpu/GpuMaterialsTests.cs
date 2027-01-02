@@ -67,7 +67,7 @@ public sealed class GpuMaterialsTests
 
         materials.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.NotEqual(0, materials.PendingCount);
+        Assert.False(materials.TryGet(CreateInstance(PaintId), out _));
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public sealed class GpuMeshesTests
 
         meshes.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.Equal(1, meshes.PendingCount);
+        Assert.Equal(GpuState.Loading, meshes.Get(new AssetHandle<Model>(CrateId)).State);
     }
 
     [Fact]

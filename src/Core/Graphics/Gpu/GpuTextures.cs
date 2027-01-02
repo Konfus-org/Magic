@@ -39,9 +39,6 @@ internal sealed class GpuTextures : IGpuUpload<Texture, GpuTextures.HeldTexture>
         );
     }
 
-    // How many textures and render textures load or wait to be copied.
-    public int PendingCount => _textures.PendingCount + _renderTextures.PendingCount;
-
     // Counts the changes of what Get gives: a texture that comes to the GPU, fails or unloads, and a
     // render texture that gets its texture.
     public int Version => _textures.Version + _renderTextures.Version;

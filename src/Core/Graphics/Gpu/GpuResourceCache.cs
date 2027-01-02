@@ -27,9 +27,6 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
     // The time of the last call of Update, as RenderFrame.AppSec: the time of each ask until the next call.
     private double _nowSec;
 
-    // How many assets load or wait to be uploaded.
-    public int PendingCount { get; private set; }
-
     // Counts the changes of what Get gives: an asset that comes onto the GPU, fails, is replaced there
     // or unloads.
     public int Version { get; private set; }
@@ -124,24 +121,15 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             Version++;
         }
 
-        int pending = 0;
         foreach ((ulong id, Entry entry) in _entries)
         {
             if (entry.Source is not { } source)
-            {
-                pending += entry.State == GpuState.Loading ? 1 : 0;
-
                 continue;
-            }
 
             // A new value that waits for room in the staging ring leaves the old one in use.
             GpuResource<T> made = upload.Upload(frame, id, source);
             if (made.State == GpuState.Loading)
-            {
-                pending++;
-
                 continue;
-            }
 
             // Written through a reference, which does not end the loop over the dictionary.
             ref Entry kept = ref CollectionsMarshal.GetValueRefOrNullRef(_entries, id);
@@ -162,8 +150,6 @@ internal sealed class GpuResourceCache<TSource, T>(IGpuUpload<TSource, T> upload
             kept = kept with { State = made.State, Value = made.Value };
             Version++;
         }
-
-        PendingCount = pending;
     }
 
     private async Task LoadAsync(ulong id) =>

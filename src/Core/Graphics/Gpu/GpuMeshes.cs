@@ -87,9 +87,6 @@ internal sealed class GpuMeshes : IGpuUpload<GpuMeshes.LoadedModel, GpuModel>
     // Counts the models that came onto the GPU, failed, left it or were renewed, so a change of what draws is seen.
     public int Version => _models.Version + _renewedCount;
 
-    // How many models load or wait to be copied.
-    public int PendingCount => _models.PendingCount;
-
     // Each mesh in the pools, by its index.
     // An index that holds no mesh has the version 0.
     public ReadOnlyMemory<WorldMesh> MeshList => _meshList;

@@ -168,8 +168,13 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
    - Approved, not started: one name rule for the 34 constants structs, `<Thing>Params`, with the same name in the
      `.slang` twin; and two shared uploads, `FrameGlobals` and `ViewGlobals`. It is a slice of its own that the owner
      checks on a GPU machine. Open question: what "Surface" holds in "Surface, Frame, World".
-   - Open, for the owner: `PendingCount` of `GpuResourceCache`, `GpuMeshes`, `GpuTextures` and `GpuMaterials` has
-     only tests as readers. It stays until the owner decides.
+   - Done: `PendingCount` of `GpuResourceCache`, `GpuMeshes`, `GpuTextures` and `GpuMaterials` is gone, as only
+     tests read it. Its five tests now read the state of the asset, and the fake GPU counts the uploads that it
+     refused. `Pack` and `PointAtFailure` of `GpuMaterials` return nothing.
+   - Approved plan of the constants slice, with no `Surface` (the word means the material surface): rename to
+     `<Thing>Params`, `PassHeader` and `LoadParams`; make `FrameGlobals` from `WorldConstants` with a reserved heap
+     id; rename `GpuView` to `ViewGlobals` and put its row in the pass header; remove `View`, `World` and the copies
+     of `Exposure` from the params; count the uploads before and after.
 8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).
 9. **Slice 23:** `DeferredRendering` (5,300 lines).
 10. **Slice 24:** the ten rendering feature gems and `RenderDoc` (8,000 lines).

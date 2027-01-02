@@ -53,7 +53,7 @@ public sealed class GpuTexturesTests
 
         textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.Equal(1, textures.PendingCount);
+        Assert.Equal(GpuState.Loading, textures.Get(CreateParam(WallId), out _, out _));
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public sealed class GpuTexturesTests
         {
             textures.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-            return textures.PendingCount > 0;
+            return api.RefusedUploadCount > 0;
         });
     }
 

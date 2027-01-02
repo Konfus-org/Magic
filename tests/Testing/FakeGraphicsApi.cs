@@ -67,6 +67,11 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public bool IsUploadFull { get; set; }
 
     /// <summary>
+    /// How many uploads got no bytes, because the staging ring had no room.
+    /// </summary>
+    public int RefusedUploadCount { get; private set; }
+
+    /// <summary>
     /// What each readback gives, or null for <see cref="ReadBackBytes"/>.
     /// </summary>
     public Task<Result<ReadOnlyMemory<byte>>>? ReadBack { get; set; }
@@ -184,7 +189,11 @@ public sealed class FakeGraphicsApi : IGraphicsApi
     public GpuUpload BeginUpload(int bytes)
     {
         if (IsUploadFull)
+        {
+            RefusedUploadCount++;
+
             return default;
+        }
 
         byte[] upload = new byte[bytes];
         _staged.Add(upload);

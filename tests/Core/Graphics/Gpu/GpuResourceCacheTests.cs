@@ -70,7 +70,7 @@ public sealed class GpuResourceCacheTests
 
         cache.Update(TestGpu.CreateFrame(0), keepSinceSec: 0);
 
-        Assert.Equal(1, cache.PendingCount);
+        Assert.Equal(GpuState.Loading, cache.Get(Asset).State);
     }
 
     [Fact]
