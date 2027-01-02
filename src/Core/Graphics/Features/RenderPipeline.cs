@@ -13,38 +13,38 @@ internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimePro
 {
     private const double RetryPauseSec = 3;
 
-    private readonly List<RenderFeature> _steps = [];
+    private readonly List<RenderFeature> _features = [];
 
-    private Range _viewSteps;
+    private Range _viewFeatures;
 
-    // The steps that make the views of the frame, in the order that they run.
+    // The features that make the views of the frame, in the order that they run.
     private ImmutableArray<RenderFeature> _viewsMakers = [];
 
-    // Whether a step that threw waits to run again.
-    public bool HasPausedStep => _steps.Exists(static step => step.RetrySec is not null);
+    // Whether a feature that threw waits to run again.
+    public bool HasPausedFeature => _features.Exists(static feature => feature.RetrySec is not null);
 
-    // Runs steps each frame, each after the steps that make what it takes, until the subscription
+    // Runs features each frame, each after the features that make what it takes, until the subscription
     // ends.
-    // It throws, with nothing changed, when two steps make one type that neither takes, or the steps take from each
-    // other in a cycle.
-    public Subscription Register(ImmutableArray<RenderFeature> steps)
+    // It throws, with nothing changed, when two features make one type that neither takes, or the features take from
+    // each other in a cycle.
+    public Subscription Register(ImmutableArray<RenderFeature> features)
     {
-        if (steps.IsEmpty)
+        if (features.IsEmpty)
             return Subscription.None;
 
-        Order([.. _steps, .. steps]);
+        Order([.. _features, .. features]);
 
-        return new Subscription(() => Order([.. _steps.Where(other => !steps.Contains(other))]));
+        return new Subscription(() => Order([.. _features.Where(other => !features.Contains(other))]));
     }
 
     public void Run(in Frame frame, RenderGraph graph, DebugView? debugView)
     {
         state.BeginFrame();
         RenderFrame once = new(frame, null, debugView, state);
-        (int first, int count) = _viewSteps.GetOffsetAndLength(_steps.Count);
+        (int first, int count) = _viewFeatures.GetOffsetAndLength(_features.Count);
         for (int i = 0; i < first; i++)
         {
-            Run(_steps[i], once, graph);
+            Run(_features[i], once, graph);
         }
 
         int views = FeatureInputs.ReadLast<RenderViews>(_viewsMakers)?.Count ?? 1;
@@ -56,26 +56,26 @@ internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimePro
             RenderFrame ofView = new(frame, view, debugView, state);
             for (int i = first; i < first + count; i++)
             {
-                Run(_steps[i], ofView, graph);
+                Run(_features[i], ofView, graph);
             }
         }
 
-        for (int i = first + count; i < _steps.Count; i++)
+        for (int i = first + count; i < _features.Count; i++)
         {
-            Run(_steps[i], once, graph);
+            Run(_features[i], once, graph);
         }
 
-        foreach (RenderFeature step in _steps)
+        foreach (RenderFeature feature in _features)
         {
-            if (step.Ticks == 0)
+            if (feature.Ticks == 0)
                 continue;
 
             metrics.HookDurations.Record(
-                (double)step.Ticks / time.TimestampFrequency,
-                new KeyValuePair<string, object?>(Metrics.GemNameTag, step.Gem),
+                (double)feature.Ticks / time.TimestampFrequency,
+                new KeyValuePair<string, object?>(Metrics.GemNameTag, feature.Gem),
                 new KeyValuePair<string, object?>(Metrics.HookTag, Metrics.GetHookName(Metrics.Hook.Render))
             );
-            step.Ticks = 0;
+            feature.Ticks = 0;
         }
     }
 
@@ -84,103 +84,106 @@ internal sealed class RenderPipeline(RenderState state, Metrics metrics, TimePro
         "CA1031:Do not catch general exception types",
         Justification = "Whatever a gem throws, it is a failure of the frame and the gem leaves it; the others go on."
     )]
-    private void Run(RenderFeature step, in RenderFrame frame, RenderGraph graph)
+    private void Run(RenderFeature feature, in RenderFrame frame, RenderGraph graph)
     {
         long start = metrics.HookDurations.Start(time);
-        state.BeginFeature(step);
-        if (step.Missing is null && (step.RetrySec is not { } retry || frame.AppSec >= retry))
+        state.BeginFeature(feature);
+        if (feature.Missing is null && (feature.RetrySec is not { } retry || frame.AppSec >= retry))
         {
             try
             {
-                step.Run(frame, graph);
-                step.RetrySec = null;
+                feature.Run(frame, graph);
+                feature.RetrySec = null;
             }
             catch (Exception ex)
             {
-                if (step.RetrySec is null)
-                    step.Failure = ($"{step.Gem} stopped rendering", $"It threw in Render: {ex}");
+                if (feature.RetrySec is null)
+                    feature.Failure = ($"{feature.Gem} stopped rendering", $"It threw in Render: {ex}");
 
-                step.RetrySec = frame.AppSec + RetryPauseSec;
+                feature.RetrySec = frame.AppSec + RetryPauseSec;
                 graph.LeaveOutOpenPass();
             }
         }
 
-        if (step.Missing is not null || step.RetrySec is not null)
-            frame.Fail(RenderFailureKind.Pass, step.Failure.What, step.Failure.Reason);
+        if (feature.Missing is not null || feature.RetrySec is not null)
+            frame.Fail(RenderFailureKind.Pass, feature.Failure.What, feature.Failure.Reason);
 
         state.EndFeature();
         if (start != 0)
-            step.Last.Ticks += time.GetTimestamp() - start;
+            feature.Last.Ticks += time.GetTimestamp() - start;
     }
 
-    // Orders each step after its makers. It throws, with nothing changed, when two make one type that neither takes,
+    // Orders each feature after its makers. It throws, with nothing changed, when two make one type that neither takes,
     // or there is a cycle.
-    private void Order(List<RenderFeature> steps)
+    private void Order(List<RenderFeature> features)
     {
         Dictionary<Type, ImmutableArray<RenderFeature>> makers = [];
-        foreach (RenderFeature step in steps)
+        foreach (RenderFeature feature in features)
         {
-            if (step.Output is not { } type)
+            if (feature.Output is not { } type)
                 continue;
 
             ImmutableArray<RenderFeature> chain = makers.GetValueOrDefault(type, []);
-            bool isMadeAgain = step.Inputs.Contains(type);
+            bool isMadeAgain = feature.Inputs.Contains(type);
             if (!isMadeAgain && chain is [RenderFeature first, ..] && !first.Inputs.Contains(type))
-                throw new InvalidOperationException($"Gems {first.Gem} and {step.Gem} both make {type.Name}.");
+                throw new InvalidOperationException($"Gems {first.Gem} and {feature.Gem} both make {type.Name}.");
 
-            makers[type] = isMadeAgain ? chain.Add(step) : chain.Insert(0, step);
+            makers[type] = isMadeAgain ? chain.Add(feature) : chain.Insert(0, feature);
         }
 
-        HashSet<RenderFeature> viewSteps = [.. steps.Where(static step => step.Inputs.Contains(typeof(RenderViews)))];
+        HashSet<RenderFeature> viewFeatures =
+        [
+            .. features.Where(static feature => feature.Inputs.Contains(typeof(RenderViews))),
+        ];
         while (
-            steps.Find(step =>
-                !viewSteps.Contains(step)
-                && step.Inputs.Any(input => step.GetMakers(makers, input).Any(viewSteps.Contains))
+            features.Find(feature =>
+                !viewFeatures.Contains(feature)
+                && feature.Inputs.Any(input => feature.GetMakers(makers, input).Any(viewFeatures.Contains))
             )
                 is { } taker
         )
         {
-            viewSteps.Add(taker);
+            viewFeatures.Add(taker);
         }
 
-        steps =
+        features =
         [
-            .. steps.OrderBy(step =>
-                step switch
+            .. features.OrderBy(feature =>
+                feature switch
                 {
                     { Inputs.IsEmpty: true, Output: null } => 2,
-                    _ when viewSteps.Contains(step) => 1,
+                    _ when viewFeatures.Contains(feature) => 1,
                     _ => 0,
                 }
             ),
         ];
-        List<RenderFeature> ordered = [with(steps.Count)];
-        while (steps.Count > 0)
+        List<RenderFeature> ordered = [with(features.Count)];
+        while (features.Count > 0)
         {
-            int next = steps.FindIndex(step =>
-                step.Inputs.All(input => step.GetMakers(makers, input).All(ordered.Contains))
+            int next = features.FindIndex(feature =>
+                feature.Inputs.All(input => feature.GetMakers(makers, input).All(ordered.Contains))
             );
             if (next < 0)
             {
-                string gems = string.Join(", ", steps.Select(static step => step.Gem));
+                string gems = string.Join(", ", features.Select(static feature => feature.Gem));
 
                 throw new InvalidOperationException($"Gems {gems} each take what another of them makes.");
             }
 
-            ordered.Add(steps[next]);
-            steps.RemoveAt(next);
+            ordered.Add(features[next]);
+            features.RemoveAt(next);
         }
 
-        foreach (RenderFeature step in ordered)
+        foreach (RenderFeature feature in ordered)
         {
-            step.Bind(makers);
-            step.Last = ordered.Last(other => other.Part == step.Part);
+            feature.Bind(makers);
+            feature.Last = ordered.Last(other => other.Part == feature.Part);
         }
 
-        int firstViewStep = ordered.FindIndex(viewSteps.Contains);
-        _viewSteps = firstViewStep < 0 ? ^0.. : firstViewStep..(firstViewStep + viewSteps.Count);
+        int firstViewFeature = ordered.FindIndex(viewFeatures.Contains);
+        _viewFeatures = firstViewFeature < 0 ? ^0.. : firstViewFeature..(firstViewFeature + viewFeatures.Count);
         _viewsMakers = makers.GetValueOrDefault(typeof(RenderViews), []);
-        _steps.Clear();
-        _steps.AddRange(ordered);
+        _features.Clear();
+        _features.AddRange(ordered);
     }
 }

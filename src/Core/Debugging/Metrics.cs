@@ -97,7 +97,7 @@ public sealed class Metrics : Disposable
         GpuFlushes = meter.CreateCounter<int>(
             "magic.core.gpu.flushes",
             "{flush}",
-            "The times that each step lost what the frames before drew."
+            "The times that each feature lost what the frames before drew."
         );
     }
 

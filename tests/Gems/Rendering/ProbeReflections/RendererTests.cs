@@ -305,7 +305,7 @@ public sealed class RendererTests
         return last;
     }
 
-    // Runs the steps of a frame in the order of the engine: the capture view, whose picture goes into the cube, and
+    // Runs the features of a frame in the order of the engine: the capture view, whose picture goes into the cube, and
     // then the view of the camera.
     private static (CaptureView? Capture, ReflectionProbes? Probes) Render(
         RenderTestRun run,

@@ -16,11 +16,11 @@ namespace Magic.DeferredRendering;
 /// The deferred renderer: it makes the G-buffer of each of Core's views, draws the surfaces into it and lights them.
 /// </summary>
 /// <remarks>
-/// It has three render steps: the light rows, once a frame; and, for each of Core's views, the draw, which makes the
+/// It has three render features: the light rows, once a frame; and, for each of Core's views, the draw, which makes the
 /// G-buffer and draws the prepass and the transparency's layers into it with the draws that the culling kept, and the
 /// light, which lights what the prepass drew with the images and the records that other gems made, then lights the
 /// transparency's layers over it. The shading draws the debug view that shows when it is a
-/// <see cref="SurfaceDebugView"/>. The steps run on the render thread.
+/// <see cref="SurfaceDebugView"/>. The features run on the render thread.
 /// </remarks>
 internal sealed class Renderer
 {
@@ -55,7 +55,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The light rows step, once a frame: a row for each point, spot and rect light of the world.
+    /// The light rows feature, once a frame: a row for each point, spot and rect light of the world.
     /// </summary>
     public WorldLights? RenderLightRows(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
     {
@@ -73,7 +73,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The draw step: the images of one of Core's views, at its size, and its prepass, which draws its surfaces into
+    /// The draw feature: the images of one of Core's views, at its size, and its prepass, which draws its surfaces into
     /// the G-buffer.
     /// </summary>
     public GBuffer? RenderSurfaces(in RenderFrame frame, RenderGraph graph, in SurfaceDrawInputs input)
@@ -150,7 +150,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The light step: the clusters and the lights of one view, the light of the surfaces that the prepass drew, and
+    /// The light feature: the clusters and the lights of one view, the light of the surfaces that the prepass drew, and
     /// the transparency's layers over it.
     /// </summary>
     /// <remarks>
@@ -240,13 +240,13 @@ internal sealed class Renderer
 }
 
 /// <summary>
-/// What the draw step takes: one of Core's views, the world, and the draws that the culling kept.
+/// What the draw feature takes: one of Core's views, the world, and the draws that the culling kept.
 /// </summary>
 internal readonly record struct SurfaceDrawInputs(RenderView View, GpuWorld World, DrawLists Draws);
 
 /// <summary>
-/// What the light step takes: the G-buffer of the view, which the draw step drew, the world, its lights, the draws that
-/// the culling kept, and the environment light and the reflection probes when gems make them.
+/// What the light feature takes: the G-buffer of the view, which the draw feature drew, the world, its lights, the
+/// draws that the culling kept, and the environment light and the reflection probes when gems make them.
 /// </summary>
 /// <remarks>
 /// Other gems write the images that the shading reads (<see cref="SurfaceImages"/>).

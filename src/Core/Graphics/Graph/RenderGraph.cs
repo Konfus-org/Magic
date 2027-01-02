@@ -18,9 +18,9 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core holds one graph. <c>RenderPipeline</c> schedules Core and gem render steps, which record passes into the graph.
-/// The result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears, blits
-/// and readbacks.
+/// Core holds one graph. <c>RenderPipeline</c> schedules Core and gem render features, which record passes into the
+/// graph. The result of <see cref="Finish"/> goes to <see cref="IGraphicsApi.Present"/>. Transfers are uploads, clears,
+/// blits and readbacks.
 /// </para>
 /// <para>
 /// A gem shares an image of each view with other gems through an <see cref="ImageKey"/>: <see cref="Write"/> and
@@ -110,7 +110,8 @@ public sealed class RenderGraph
 
     private readonly Log _log;
 
-    // The failures of the frame, for what Finish finds after the steps have run. What a step does tells its own frame.
+    // The failures of the frame, for what Finish finds after the features have run. What a feature does tells its own
+    // frame.
     private readonly RenderState _state;
 
     internal RenderGraph(RenderState state, Log log)
@@ -202,7 +203,7 @@ public sealed class RenderGraph
     /// must declare the use.
     /// </para>
     /// <para>
-    /// A step that reads in the next frame what it writes now asks for <see cref="GetPrevious"/> of the same
+    /// A feature that reads in the next frame what it writes now asks for <see cref="GetPrevious"/> of the same
     /// description. Core then keeps the texture for one more frame.
     /// </para>
     /// </remarks>
@@ -225,11 +226,12 @@ public sealed class RenderGraph
     /// <para>
     /// It gives none for a new name and after a changed description, such as a new size. It also gives none after a
     /// frame that did not ask, and after a frame that left out a pass that writes the texture, or that makes what such
-    /// a pass reads, such as a pass whose shader builds. A step that gets none starts again from what this frame holds.
+    /// a pass reads, such as a pass whose shader builds. A feature that gets none starts again from what this frame
+    /// holds.
     /// </para>
     /// <para>
     /// Core keeps the texture of each frame for the next frame, and tells from the passes that ran if it holds what
-    /// the step wrote. So the step keeps no texture, no swap of two textures and no count of frames.
+    /// the feature wrote. So the feature keeps no texture, no swap of two textures and no count of frames.
     /// </para>
     /// </remarks>
     /// <returns>
@@ -243,22 +245,23 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the texture under the description's name that stays from frame to frame, for the frame's view, and
-    /// whether the step must fill it.
+    /// whether the feature must fill it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <paramref name="madeFrom"/> is the value that the step makes the contents from, such as the constants of the
+    /// <paramref name="madeFrom"/> is the value that the feature makes the contents from, such as the constants of the
     /// sky for the sky's light. The texture is stale when it is new, after a changed description, when
     /// <paramref name="madeFrom"/> is not equal to that of the ask before, and after a flush. It stays stale until a
-    /// frame in which each pass that writes it ran. So a step fills the texture in each frame that gives it as stale,
-    /// and a pass that the frame left out, such as a pass whose shader builds, is recorded again in the next frame.
+    /// frame in which each pass that writes it ran. So a feature fills the texture in each frame that gives it as
+    /// stale, and a pass that the frame left out, such as a pass whose shader builds, is recorded again in the next
+    /// frame.
     /// </para>
     /// <para>
     /// An upload fills the texture as a pass does. What an upload gave last is not stale after a flush: it is the
-    /// step's own data, which no frame before made.
+    /// feature's own data, which no frame before made.
     /// </para>
     /// <para>
-    /// Ask in each frame that uses the texture. One that no frame asked for in a few frames is destroyed. The step
+    /// Ask in each frame that uses the texture. One that no frame asked for in a few frames is destroyed. The feature
     /// keeps no copy of <paramref name="madeFrom"/> and no count of frames.
     /// </para>
     /// </remarks>
@@ -291,7 +294,7 @@ public sealed class RenderGraph
 
     /// <summary>
     /// Gets the buffer under the description's name that stays from frame to frame, for the frame's view, and whether
-    /// the step must fill it.
+    /// the feature must fill it.
     /// </summary>
     /// <remarks>
     /// See <see cref="GetKept{TFrom}(in RenderFrame, in TextureDescription, in TFrom)"/>. An upload fills the buffer as
@@ -329,7 +332,7 @@ public sealed class RenderGraph
     /// <remarks>
     /// While each frame asks with the same description, each ask gives the same buffer. When only the size changes,
     /// the new buffer gets as much of the old contents as fits, before the frame's passes. A buffer that no frame
-    /// asked for in a few frames is destroyed. A step that must know if the buffer still holds what it filled asks
+    /// asked for in a few frames is destroyed. A feature that must know if the buffer still holds what it filled asks
     /// for <see cref="GetKept{TFrom}(in RenderFrame, in BufferDescription, in TFrom)"/>.
     /// </remarks>
     /// <returns>
@@ -399,12 +402,12 @@ public sealed class RenderGraph
     public GpuState GetState(params ReadOnlySpan<ShaderEntry> shaders) => Gpu?.GetState(shaders) ?? GpuState.Failed;
 
     /// <summary>
-    /// Whether each of <paramref name="shaders"/> is built, so that a step can record the passes that run them.
+    /// Whether each of <paramref name="shaders"/> is built, so that a feature can record the passes that run them.
     /// </summary>
     /// <remarks>
-    /// When one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader. A step asks it first,
+    /// When one of them failed, it tells <paramref name="frame"/> that the gem lacks a shader. A feature asks it first,
     /// and returns for this frame when the answer is false. The first ask starts the builds. While a shader builds, it
-    /// tells nothing. A step that must tell a shader that builds from one that failed asks <see cref="GetState"/>.
+    /// tells nothing. A feature that must tell a shader that builds from one that failed asks <see cref="GetState"/>.
     /// </remarks>
     public bool IsReady(in RenderFrame frame, params ReadOnlySpan<ShaderEntry> shaders)
     {
@@ -849,7 +852,7 @@ public sealed class RenderGraph
             Level = level,
         };
 
-    // Gives the GPU's resources, or tells the frame that its step lacks what it asks for.
+    // Gives the GPU's resources, or tells the frame that its feature lacks what it asks for.
     private bool TryGetGpu(in RenderFrame frame, [NotNullWhen(true)] out GpuResources? gpu)
     {
         gpu = Gpu;

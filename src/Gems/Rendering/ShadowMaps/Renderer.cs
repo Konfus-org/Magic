@@ -23,12 +23,12 @@ namespace Magic.ShadowMaps;
 /// THIRD-PARTY-NOTICES.md), in <see cref="LightViews"/>.
 /// </para>
 /// <para>
-/// It has three render steps for each view. The views step takes the <see cref="CasterViews"/> that another gem made,
-/// such as the cascades of the sun, and adds its views after them: the six cube faces of each point light, each spot
-/// light, then the six cube faces of each rect light, in the order of the world's lights. The culling keeps what each
-/// of them sees. The draw step draws each view's list into its map, and makes the <see cref="DrawnShadowMaps"/>. The
-/// surfaces step writes the shadows of the maps at each surface into the renderer's
-/// <see cref="SurfaceImages.LocalLightVisibility"/>, which a renderer's shading reads.
+/// It has three render features for each view. The views feature takes the <see cref="CasterViews"/> that another gem
+/// made, such as the cascades of the sun, and adds its views after them: the six cube faces of each point light, each
+/// spot light, then the six cube faces of each rect light, in the order of the world's lights. The culling keeps what
+/// each of them sees. The draw feature draws each view's list into its map, and makes the
+/// <see cref="DrawnShadowMaps"/>. The surfaces feature writes the shadows of the maps at each surface into the
+/// renderer's <see cref="SurfaceImages.LocalLightVisibility"/>, which a renderer's shading reads.
 /// </para>
 /// <para>
 /// Each caster view has a depth texture of its own, not a tile of an atlas: the GPU provider sets the viewport to the
@@ -66,7 +66,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
     private readonly List<ResourceHandle<GpuBuffer>> _drawConstants = [];
 
     /// <summary>
-    /// The views step: the views of the lights that cast shadows, as Bevy's <c>prepare_lights</c> makes them.
+    /// The views feature: the views of the lights that cast shadows, as Bevy's <c>prepare_lights</c> makes them.
     /// </summary>
     /// <remarks>
     /// They come after the views that another gem made, such as the sun's.
@@ -81,7 +81,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
         state.FirstList = DrawLists.FirstCasterList + casters.ClipFromWorld.Length;
 
         // With nothing that casts a shadow, no light needs a map. A capture view shares the camera's maps of the
-        // lights, which do not follow the view (the draw step).
+        // lights, which do not follow the view (the draw feature).
         if (!CasterDepth.HasCasters(input.World) || input.View.CaptureOf is not null)
             return casters;
 
@@ -152,7 +152,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
     }
 
     /// <summary>
-    /// The draw step: each caster view's casters into its map, and the constants that the surfaces step reads.
+    /// The draw feature: each caster view's casters into its map, and the constants that the surfaces feature reads.
     /// </summary>
     public DrawnShadowMaps? RenderShadowMaps(in RenderFrame frame, RenderGraph graph, in ShadowDrawInputs input)
     {
@@ -234,7 +234,8 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
     }
 
     /// <summary>
-    /// The surfaces step: the shadows of the maps at each surface of the view, into the image that the shading reads.
+    /// The surfaces feature: the shadows of the maps at each surface of the view, into the image that the shading
+    /// reads.
     /// </summary>
     /// <remarks>
     /// It writes the image when a light casts a shadow and the maps are drawn.
@@ -399,7 +400,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
 
     // Draws the casters that the culling kept for the caster view of face into its kept map, with
     // CasterDepth. A kept map carries from frame to frame, and with a draw index of -1 it is not drawn.
-    // Returns: False when the step stops, because an ask of the step failed.
+    // Returns: False when the feature stops, because an ask of the feature failed.
     private bool TryDrawCasterView(
         in RenderFrame frame,
         RenderGraph graph,
@@ -452,7 +453,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
         if (frame.LacksResource)
             return false;
 
-        // The lists of the views of the lights come after those of the views that the step took.
+        // The lists of the views of the lights come after those of the views that the feature took.
         _casterDepth.Draw(graph, world, draws, state.FirstList + index, map, drawConstants, viewRow, false, false);
 
         return true;
@@ -465,7 +466,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
     }
 
     // A face of a point or rect light or the view of a spot light: the name of its map, the texels along an edge of
-    // the map, its index in the views that the step adds, which is -1 when its kept map is not drawn in this frame,
+    // the map, its index in the views that the feature adds, which is -1 when its kept map is not drawn in this frame,
     // and what its kept map is made from.
     private readonly record struct LightFace(ResourceHandle<GpuTexture> Map, int Size, int DrawIndex, MapKey Key);
 
@@ -482,7 +483,7 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
         bool HasProxies
     );
 
-    // What the step counts for the kept map of one light.
+    // What the feature counts for the kept map of one light.
     private struct KeptLight
     {
         // The world's count of the frames in which an instance moved, as of the last frame.
@@ -503,13 +504,13 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
 
         public CullViewMode[] Modes = [];
 
-        // The list of the draws of the first view that the step adds: after the lists of the views that it took.
+        // The list of the draws of the first view that the feature adds: after the lists of the views that it took.
         public int FirstList;
 
-        // The frame in which the draw step drew all of Maps, which a capture view shares; none before.
+        // The frame in which the draw feature drew all of Maps, which a capture view shares; none before.
         public uint DrawnFrame = uint.MaxValue;
 
-        // The views that are drawn in this frame, in the order that the step adds them to CasterViews.
+        // The views that are drawn in this frame, in the order that the feature adds them to CasterViews.
         public List<CasterView> Views { get; } = [];
 
         // The index in Faces of the first face of each light of the world, by its index; -1 for a light
@@ -530,8 +531,8 @@ internal sealed class Renderer(ShadowMapsSettings settings, LightShadowSettings 
 }
 
 /// <summary>
-/// What the views step takes: the view, the world, its lights, the caster views of another gem, and the proxies of the
-/// meshes.
+/// What the views feature takes: the view, the world, its lights, the caster views of another gem, and the proxies of
+/// the meshes.
 /// </summary>
 /// <remarks>
 /// The caster views of another gem, such as the sun's, come before those of the lights. The culling of this frame gives
@@ -546,11 +547,11 @@ internal readonly record struct ShadowViewInputs(
 );
 
 /// <summary>
-/// What the draw step takes: the view, the world, its lights, their views, and the draws that the culling kept for
+/// What the draw feature takes: the view, the world, its lights, their views, and the draws that the culling kept for
 /// each.
 /// </summary>
 /// <remarks>
-/// The step takes the views so that it does not run in a frame whose views step did not.
+/// The feature takes the views so that it does not run in a frame whose views feature did not.
 /// </remarks>
 internal readonly record struct ShadowDrawInputs(
     RenderView View,
@@ -561,9 +562,9 @@ internal readonly record struct ShadowDrawInputs(
 );
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of the view, the world's lights, and the maps.
+/// What the surfaces feature takes: the G-buffer of the view, the world's lights, and the maps.
 /// </summary>
 /// <remarks>
-/// The renderer drew the G-buffer. The maps are none when the draw step drew none.
+/// The renderer drew the G-buffer. The maps are none when the draw feature drew none.
 /// </remarks>
 internal readonly record struct ShadowSurfaceInputs(GBuffer GBuffer, WorldLights Lights, DrawnShadowMaps? Maps);

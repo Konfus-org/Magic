@@ -128,7 +128,7 @@ public sealed class VolumeEffectsTests
     public void AViewKeepsThe64VolumesOfTheHighestPriority()
     {
         using RenderTestRun run = CreateRun();
-        // The world's step sorts the rows by priority, with the highest last.
+        // The world's feature sorts the rows by priority, with the highest last.
         VolumeEffects.Row[] rows = [.. Enumerable.Range(0, 66).Select(static i => CreateAmbianceRow(z: 100 + i))];
 
         CameraView? view = RenderCameraView(run, [], default, rows);

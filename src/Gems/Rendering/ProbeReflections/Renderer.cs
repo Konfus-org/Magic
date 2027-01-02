@@ -21,18 +21,18 @@ namespace Magic.ProbeReflections;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The light step runs for each camera's view. It finds the probes whose boxes meet the view's frustum, at most
+/// The light feature runs for each camera's view. It finds the probes whose boxes meet the view's frustum, at most
 /// <see cref="GpuReflectionProbes.MaxCount"/>, nearest the camera first, and gives the shading the filtered light of
 /// each one that has it. It filters a probe's cube once, in the frame after its last face is new. A view that sees no
 /// probe gets none, and the frame records nothing for it.
 /// </para>
 /// <para>
-/// The capture step runs once a frame, before the views. A probe that a view saw in the last frames, and whose cube is
-/// missing, that moved, whose sun turned more than a texel of its cube or changed its light since its cube was drawn,
-/// or whose world got its instances again since then, asks for one capture view a frame from its place: a face of its
-/// cube. One probe draws at a time. The face step copies the capture view's picture into the face of the cube, in nits.
-/// A probe keeps its cube while no view sees it, and draws it again only when it is lost, so it costs nothing out of
-/// view.
+/// The capture feature runs once a frame, before the views. A probe that a view saw in the last frames, and whose cube
+/// is missing, that moved, whose sun turned more than a texel of its cube or changed its light since its cube was
+/// drawn, or whose world got its instances again since then, asks for one capture view a frame from its place: a face
+/// of its cube. One probe draws at a time. The face feature copies the capture view's picture into the face of the
+/// cube, in nits. A probe keeps its cube while no view sees it, and draws it again only when it is lost, so it costs
+/// nothing out of view.
 /// </para>
 /// <para>
 /// Render thread, but for <see cref="Publish"/>.
@@ -52,8 +52,9 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
     // The field of view of a face, in degrees: a quarter turn, so the six faces meet.
     private const float FaceFieldOfView = 90;
 
-    // The runs of the capture step after a view last saw a probe in which the probe still draws its cube. The capture
-    // step runs before the light step of the views, so a probe that a view saw in the frame before is 1 run old.
+    // The runs of the capture feature after a view last saw a probe in which the probe still draws its cube. The
+    // capture feature runs before the light feature of the views, so a probe that a view saw in the frame before is 1
+    // run old.
     private const uint SeenRuns = 1;
 
     private readonly Mailbox<List<WorldProbe>> _published = new();
@@ -93,8 +94,8 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
 
     private int _cubeNames;
 
-    // The runs of the capture step. The frames without a world have none, so a probe stays seen across them and draws
-    // its cube at once after them.
+    // The runs of the capture feature. The frames without a world have none, so a probe stays seen across them and
+    // draws its cube at once after them.
     private uint _captureRuns;
 
     /// <summary>
@@ -120,7 +121,7 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
     }
 
     /// <summary>
-    /// The capture step: keeps the cube of each probe, and asks for the face that this frame draws.
+    /// The capture feature: keeps the cube of each probe, and asks for the face that this frame draws.
     /// </summary>
     /// <returns>The capture view of the face, or none while no probe in view draws its cube.</returns>
     public CaptureViews? RenderCaptures(in RenderFrame frame, RenderGraph graph, in GpuWorld world)
@@ -167,7 +168,7 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
     }
 
     /// <summary>
-    /// The face step: the picture of the capture view of a probe into its face of the probe's cube, or the debug
+    /// The face feature: the picture of the capture view of a probe into its face of the probe's cube, or the debug
     /// view.
     /// </summary>
     /// <returns>The debug view's picture while it shows on a camera's view; else none, and the picture stays.</returns>
@@ -177,7 +178,7 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
         if (view.CaptureOf is null)
             return frame.DebugView == FacesView ? ShowFaces(frame, graph, view, input.Picture) : null;
 
-        // The capture step asks for one capture view a frame, the one of the cube that it draws.
+        // The capture feature asks for one capture view a frame, the one of the cube that it draws.
         if (_capturing is not { } cube || view.CaptureOf != cube.View)
             return null;
 
@@ -215,7 +216,7 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
     }
 
     /// <summary>
-    /// The light step: the probes that the view sees, with their light, and the filter of a probe whose cube is new.
+    /// The light feature: the probes that the view sees, with their light, and the filter of a probe whose cube is new.
     /// </summary>
     /// <returns>The probes, or none for a capture view and while the view sees no probe with light.</returns>
     public ReflectionProbes? RenderProbes(in RenderFrame frame, RenderGraph graph, in RenderView view)
@@ -409,7 +410,7 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
 
     // Asks the graph for each cube and its light, so it keeps them while no view sees the probe, and draws a cube
     // again when the graph lost it. A probe that the world no longer holds loses its cube, and so does each probe when
-    // the setting of the size changed: the light step makes a cube of the new size for a probe in view.
+    // the setting of the size changed: the light feature makes a cube of the new size for a probe in view.
     private void KeepCubes(in RenderFrame frame, RenderGraph graph)
     {
         _alive.Clear();
@@ -512,12 +513,12 @@ internal sealed class Renderer(ProbeReflectionsSettings settings, Assets assets,
         // Whether the filter made the light of a cube.
         public bool IsLit { get; set; }
 
-        // The run of the capture step in whose frame a view last saw the probe.
+        // The run of the capture feature in whose frame a view last saw the probe.
         public uint SeenRun { get; set; }
     }
 }
 
 /// <summary>
-/// What the face step takes for each view: the view and its lit picture.
+/// What the face feature takes for each view: the view and its lit picture.
 /// </summary>
 internal readonly record struct ProbeFaceInputs(RenderView View, Picture Picture);

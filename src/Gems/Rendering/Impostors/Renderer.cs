@@ -27,8 +27,8 @@ namespace Magic.Impostors;
 /// the grid nearest its camera.
 /// </para>
 /// <para>
-/// The plugin bakes in Godot's editor and saves the atlases. Here the step bakes a mesh's atlases on the GPU when its
-/// count of instances first reaches <see cref="ImpostorsSettings.MinInstances"/>, one mesh a frame, and keeps them
+/// The plugin bakes in Godot's editor and saves the atlases. Here the feature bakes a mesh's atlases on the GPU when
+/// its count of instances first reaches <see cref="ImpostorsSettings.MinInstances"/>, one mesh a frame, and keeps them
 /// while the mesh's model is on the GPU. The culling then sends an instance to its impostor when its bounding sphere is
 /// small enough on screen for the texels of a view of the atlas. The bake uses the material of the mesh's first
 /// instance, so the impostor of a mesh that two materials draw shows that one material.
@@ -247,7 +247,7 @@ internal sealed class Renderer(ImpostorsSettings settings, Assets assets)
     }
 
     /// <summary>
-    /// The G-buffer step: draws the impostor quads of each view into its G-buffer.
+    /// The G-buffer feature: draws the impostor quads of each view into its G-buffer.
     /// </summary>
     /// <remarks>
     /// They draw after the renderer's batches of the same list, early then late, so that the late culling sees the
@@ -623,8 +623,8 @@ internal sealed class Renderer(ImpostorsSettings settings, Assets assets)
 }
 
 /// <summary>
-/// What the G-buffer step takes for each view: its G-buffer, the world, the draws that the culling kept, and the
-/// impostors of the first step.
+/// What the G-buffer feature takes for each view: its G-buffer, the world, the draws that the culling kept, and the
+/// impostors of the first feature.
 /// </summary>
 /// <remarks>
 /// The renderer drew the G-buffer, and the quads read its constants.

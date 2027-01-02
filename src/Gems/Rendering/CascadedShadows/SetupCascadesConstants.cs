@@ -55,7 +55,7 @@ internal record struct SetupCascadesConstants
     public GpuBuffer KeptFits;
 
     /// <summary>
-    /// The rows of the sun's views that the surfaces step reads.
+    /// The rows of the sun's views that the surfaces feature reads.
     /// </summary>
     /// <remarks>
     /// The fitted rows of the first views come first, then the rows that the kept maps were drawn with.

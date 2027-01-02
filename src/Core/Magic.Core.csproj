@@ -9,7 +9,7 @@
   <ItemGroup>
     <!-- The host starts the run through Core's own members. -->
     <InternalsVisibleTo Include="Magic" />
-    <!-- The tests drive the render steps' order directly. -->
+    <!-- The tests drive the render features' order directly. -->
     <InternalsVisibleTo Include="Core.Tests" />
     <!-- The test support makes Core's objects for the test of a gem, which cannot make them. -->
     <InternalsVisibleTo Include="Testing" />

@@ -28,17 +28,17 @@ the rest of the run.
 
 ### Report a failure from a gem
 
-The render graph reports what a step asks it for: a resource that was not made, a shader that did not build, and an
-upload that has no room. A step does not report these again.
+The render graph reports what a feature asks it for: a resource that was not made, a shader that did not build, and an
+upload that has no room. A feature does not report these again.
 
-A gem reports a failure of its own in its render step, such as a material that it cannot draw:
+A gem reports a failure of its own in its render feature, such as a material that it cannot draw:
 
 1. Tell the frame that it failed, with a short constant text for the picture and the reason for the log.
-2. Return from the step for this frame. Do not record the passes that need what failed.
+2. Return from the feature for this frame. Do not record the passes that need what failed.
 3. Try again in the next frame, and report again in each frame that still fails.
 
 Do not stop the gem for the rest of the run, and do not log the failure yourself. The graph logs it one time. Core
-runs a step that threw again after a pause of a few seconds.
+runs a feature that threw again after a pause of a few seconds.
 
 ## Vulkan validation
 

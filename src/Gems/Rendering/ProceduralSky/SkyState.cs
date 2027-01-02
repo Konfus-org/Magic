@@ -24,7 +24,7 @@ internal sealed class SkyState(IEcs ecs)
     private readonly IEcs _ecs = ecs;
 
     /// <summary>
-    /// The directional light that lights the world, as Core's world step picks it.
+    /// The directional light that lights the world, as Core's world feature picks it.
     /// </summary>
     /// <remarks>
     /// A tool that lights the same scene reads <c>query Rendering.Sky.Sun</c>. With no directional light, it has

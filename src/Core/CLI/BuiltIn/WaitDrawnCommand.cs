@@ -4,7 +4,7 @@ using Magic.Utils;
 
 namespace Magic.CLI.BuiltIn;
 
-// wait drawn: waits until a frame of the world as it is now is drawn, with each shader that its steps run
+// wait drawn: waits until a frame of the world as it is now is drawn, with each shader that its features run
 // built.
 internal static class WaitDrawnCommand
 {
@@ -17,7 +17,7 @@ internal static class WaitDrawnCommand
                 if (graph.Gpu is not { } gpu)
                     return Result.Failure("wait drawn cannot finish: this run has no GPU provider.");
 
-                // A step leaves its passes out while a shader of it is built for the first time, so such a frame
+                // A feature leaves its passes out while a shader of it is built for the first time, so such a frame
                 // does not show the world as it is. A shader that fails is an error of the frame, and ends the wait.
                 do
                 {

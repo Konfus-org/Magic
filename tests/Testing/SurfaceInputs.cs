@@ -7,7 +7,7 @@ using Magic.Graphics.Worlds;
 namespace Magic.Testing;
 
 /// <summary>
-/// What the renderer gem gives the steps of the other rendering gems, for the tests of those steps.
+/// What the renderer gem gives the features of the other rendering gems, for the tests of those features.
 /// </summary>
 public static class SurfaceInputs
 {

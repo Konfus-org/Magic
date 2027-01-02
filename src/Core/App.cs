@@ -269,14 +269,14 @@ public sealed class App : Disposable
         Environment.Exit(0);
     }
 
-    // One frame of the render thread: the render steps record the GPU work of the frame, and the GPU gets it.
-    internal static void Render(in Frame frame, RenderPipeline steps, RenderGraph graph, Screenshots screenshots)
+    // One frame of the render thread: the render features record the GPU work of the frame, and the GPU gets it.
+    internal static void Render(in Frame frame, RenderPipeline pipeline, RenderGraph graph, Screenshots screenshots)
     {
-        steps.Run(frame, graph, screenshots.DrawnView);
+        pipeline.Run(frame, graph, screenshots.DrawnView);
         graph.Gpu?.Present(graph.Finish());
 
-        // The frame of a paused step does not ask for what that step needs, so it must not count against it.
-        if (!steps.HasPausedStep)
+        // The frame of a paused feature does not ask for what that feature needs, so it must not count against it.
+        if (!pipeline.HasPausedFeature)
             graph.Gpu?.DestroyUnused();
     }
 
@@ -612,13 +612,13 @@ public sealed class App : Disposable
         FrameHandoff frames = Services.Get<FrameHandoff>();
         Metrics metrics = Services.Get<Metrics>();
         FrameHooks gems = new(started.Started, metrics, _time, _log);
-        RenderPipeline steps = Services.Get<RenderPipeline>();
+        RenderPipeline pipeline = Services.Get<RenderPipeline>();
         RenderGraph graph = Services.Get<RenderGraph>();
         Screenshots screenshots = Services.Get<Screenshots>();
 
         using Subscription renderThread = threads.Start(
             EngineThread.Render,
-            () => PumpRenderThread(steps, graph, screenshots, threads, frames, metrics)
+            () => PumpRenderThread(pipeline, graph, screenshots, threads, frames, metrics)
         );
         world.Start(worldBytes, Project?.EntryPoint ?? AssetHandle<Realm>.None, _terminal.Progress, Lifetime);
         using Subscription gameThread = threads.Start(
@@ -719,7 +719,7 @@ public sealed class App : Disposable
 
     // The render thread never waits for the game thread: each frame draws the newest frame that was published.
     private void PumpRenderThread(
-        RenderPipeline steps,
+        RenderPipeline pipeline,
         RenderGraph graph,
         Screenshots screenshots,
         Threads threads,
@@ -737,7 +737,7 @@ public sealed class App : Disposable
             if (frame.Index > 0)
                 metrics.RenderFrameDurations.Record(frame.AppDeltaSec);
 
-            Render(frame, steps, graph, screenshots);
+            Render(frame, pipeline, graph, screenshots);
             frames.MarkDrawn();
         }
     }

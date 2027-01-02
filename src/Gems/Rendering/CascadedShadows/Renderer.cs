@@ -24,10 +24,10 @@ namespace Magic.CascadedShadows;
 /// each surface.
 /// </para>
 /// <para>
-/// It has three render steps for each view. The views step makes the first <see cref="CasterViews"/>: the cascades of
-/// the sun for the view. A gem that casts the shadows of other lights takes them and adds its views after them. The
-/// culling keeps what each of them sees. The draw step draws each cascade's list into its map, and makes the
-/// <see cref="DrawnCascades"/>. The surfaces step writes the sun's shadow at each surface into the renderer's
+/// It has three render features for each view. The views feature makes the first <see cref="CasterViews"/>: the
+/// cascades of the sun for the view. A gem that casts the shadows of other lights takes them and adds its views after
+/// them. The culling keeps what each of them sees. The draw feature draws each cascade's list into its map, and makes
+/// the <see cref="DrawnCascades"/>. The surfaces feature writes the sun's shadow at each surface into the renderer's
 /// <see cref="SurfaceImages.DirectionalVisibility"/>, which a renderer's shading reads.
 /// </para>
 /// <para>
@@ -52,8 +52,8 @@ internal sealed class Renderer
     public const int CascadeCount = 4;
 
     /// <summary>
-    /// The debug view of the sun's cascades, which the surfaces step draws over the base color that the shading draws
-    /// for it.
+    /// The debug view of the sun's cascades, which the surfaces feature draws over the base color that the shading
+    /// draws for it.
     /// </summary>
     public static readonly DebugView CascadesView = new SurfaceDebugView(
         "CascadedShadows",
@@ -168,7 +168,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The views step: the cascades of the sun for the view, as the first views that cast shadows.
+    /// The views feature: the cascades of the sun for the view, as the first views that cast shadows.
     /// </summary>
     /// <returns>The views of the cascades: none with no sun, or before the passes that fit them are ready.</returns>
     public CasterViews? RenderCascadeViews(in RenderFrame frame, RenderGraph graph, in CascadeViewInputs input)
@@ -200,7 +200,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The draw step: each cascade's casters into its map, and the constants that the surfaces step reads.
+    /// The draw feature: each cascade's casters into its map, and the constants that the surfaces feature reads.
     /// </summary>
     public DrawnCascades? RenderCascades(in RenderFrame frame, RenderGraph graph, in CascadeDrawInputs input)
     {
@@ -219,7 +219,7 @@ internal sealed class Renderer
             FittedCount = CascadeCount,
         };
 
-        // The surfaces step reads the rows of the sun's views that the GPU wrote in this frame
+        // The surfaces feature reads the rows of the sun's views that the GPU wrote in this frame
         // (fetch_directional_shadow), so its pass waits for them, and each map.
         Span<Resource> reads = stackalloc Resource[CascadeCount + 1];
         reads[0] = cascades.ShadingRows;
@@ -242,11 +242,11 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The surfaces step: the sun's shadow at each surface of the view, into the image that the shading reads.
+    /// The surfaces feature: the sun's shadow at each surface of the view, into the image that the shading reads.
     /// </summary>
     /// <remarks>
-    /// The shadow is that of the cascades and that in screen space. The step runs when the world has a sun and its maps
-    /// are drawn. It also draws the cascade view while its debug view shows.
+    /// The shadow is that of the cascades and that in screen space. The feature runs when the world has a sun and its
+    /// maps are drawn. It also draws the cascade view while its debug view shows.
     /// </remarks>
     public void RenderSunShadows(in RenderFrame frame, RenderGraph graph, in SunShadowSurfaceInputs input)
     {
@@ -317,7 +317,7 @@ internal sealed class Renderer
         return handles;
     }
 
-    // The buffer of the view row of the indexth cascade of the step's view. The passes that fit a
+    // The buffer of the view row of the indexth cascade of the feature's view. The passes that fit a
     // cascade write it, and the cascade's map draws with it.
     private static GpuBuffer GetViewRow(in RenderFrame frame, RenderGraph graph, int index) =>
         graph.GetBuffer(frame, new BufferDescription(_viewRows[index], Unsafe.SizeOf<GpuView>()));
@@ -390,7 +390,7 @@ internal sealed class Renderer
     // The cascades of the sun for the view, which the GPU makes in CullStage.LightViewSetup: the static
     // split of Bevy's calculate_cascade_bounds, then each cascade fitted to the samples of this frame's whole
     // prepass that it holds, as the tight partition bounds of Sample Distribution Shadow Maps. The culling,
-    // the maps and the surfaces step read what it writes in the same frame, so a sudden move of the camera finds
+    // the maps and the surfaces feature read what it writes in the same frame, so a sudden move of the camera finds
     // every surface in a cascade. Before its passes are ready, it gives none, and the sun casts no shadow. The
     // camera's view keeps the maps from FirstKeptSunView on across frames
     // (AddKeptSunMaps). A capture view has its own cascades, fitted to its own depth, and keeps no map:
@@ -503,7 +503,7 @@ internal sealed class Renderer
     // Draws the casters that the culling kept for the indexth cascade into its map, with
     // CasterDepth and the view row that the GPU wrote (FitCascades). A kept map carries
     // from frame to frame, and is cleared only in a frame that draws it.
-    // Returns: False when the step stops, because an ask of the step failed.
+    // Returns: False when the feature stops, because an ask of the feature failed.
     private bool TryDrawCascade(
         in RenderFrame frame,
         RenderGraph graph,
@@ -576,7 +576,7 @@ internal sealed class Renderer
     }
 
     // The cascades that a view fitted in this frame, whose matrices are on the GPU. CullRows are the rows of the sun's
-    // views that the culling reads. ShadingRows are those that the surfaces step reads: the same ones, or in the
+    // views that the culling reads. ShadingRows are those that the surfaces feature reads: the same ones, or in the
     // camera's view the rows that the kept maps were drawn with. KeptClears are the arguments and the counts of the
     // draws that clear the kept maps, none in a capture view, and HasProxies tells whether the kept maps draw with the
     // proxies, which they are made from. MapSize is the DirectionalMapSize that the cascades are fitted for: the setting
@@ -592,7 +592,7 @@ internal sealed class Renderer
 }
 
 /// <summary>
-/// What the views step takes: the view, the world, whose sun casts the shadow, and the proxies of the meshes.
+/// What the views feature takes: the view, the world, whose sun casts the shadow, and the proxies of the meshes.
 /// </summary>
 /// <remarks>
 /// The culling of this frame gives the proxies to the kept maps of the sun.
@@ -600,14 +600,14 @@ internal sealed class Renderer
 internal readonly record struct CascadeViewInputs(RenderView View, GpuWorld World, MeshProxies? Proxies);
 
 /// <summary>
-/// What the draw step takes: the world, and the draws that the culling kept for each view that casts shadows.
+/// What the draw feature takes: the world, and the draws that the culling kept for each view that casts shadows.
 /// </summary>
 internal readonly record struct CascadeDrawInputs(GpuWorld World, DrawLists Draws);
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of the view, the world, and the maps of the cascades.
+/// What the surfaces feature takes: the G-buffer of the view, the world, and the maps of the cascades.
 /// </summary>
 /// <remarks>
-/// The renderer drew the G-buffer. The maps are none when the draw step drew none.
+/// The renderer drew the G-buffer. The maps are none when the draw feature drew none.
 /// </remarks>
 internal readonly record struct SunShadowSurfaceInputs(GBuffer GBuffer, GpuWorld World, DrawnCascades? Maps);

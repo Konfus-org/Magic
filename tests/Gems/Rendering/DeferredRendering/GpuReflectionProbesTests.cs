@@ -4,7 +4,7 @@ using Xunit;
 namespace Magic.DeferredRendering.Tests;
 
 /// <summary>
-/// The rows of the probes, which a step compares to see if what it made from them is stale.
+/// The rows of the probes, which a feature compares to see if what it made from them is stale.
 /// </summary>
 public sealed class GpuReflectionProbesTests
 {

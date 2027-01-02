@@ -15,7 +15,7 @@ namespace Magic.Graphics;
 // The resources of the GPU: each texture and buffer by its handle, made on the first ask and destroyed when no
 // frame asks for it, each sampler by its description, made on the first ask and kept until the GPU provider shuts
 // down, and each upload into them.
-// Core's steps ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
+// Core's features ask it for what they use, in each frame that uses it, and upload through it. The gems ask the
 // RenderGraph, which asks it. It makes and destroys the resources through the
 // IGraphicsApi of the GPU provider, and keeps what each one got.
 // Call members on the render thread, unless a member says otherwise.
@@ -28,11 +28,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     public const double AssetUnusedSec = 10;
 
     // The frames in a row that a named resource can go unused before it is destroyed. They are the frames in
-    // which each step could ask.
+    // which each feature could ask.
     private const int UnusedFrames = 3;
 
     // The named textures and buffers, each with the frame that last asked for it, as a count of the frames in which
-    // each step could ask.
+    // each feature could ask.
     private readonly Dictionary<ResourceHandle<GpuTexture>, Named<TextureDescription, GpuTexture>> _textures = [];
 
     private readonly Dictionary<ResourceHandle<GpuBuffer>, Named<BufferDescription, GpuBuffer>> _buffers = [];
@@ -45,7 +45,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     private readonly Dictionary<uint, string> _madeTextures = [];
 
-    // The histories by the handle of their resource: each texture that a step writes in one frame and reads in the
+    // The histories by the handle of their resource: each texture that a feature writes in one frame and reads in the
     // next.
     private readonly Dictionary<ResourceHandle<GpuTexture>, History> _histories = [];
 
@@ -60,7 +60,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // to the most passes of a frame.
     private bool[] _leftOut = [];
 
-    // What the passes of the frame in record left without all that its step makes (KeepWrites).
+    // What the passes of the frame in record left without all that its feature makes (KeepWrites).
     private readonly HashSet<(bool IsTexture, uint Id)> _incomplete = [];
 
     // The frame of the last flush. What a pass wrote in a frame before it is forgotten.
@@ -69,14 +69,14 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The frame of the last flush of each view alone, by the index of the view. It grows to the most views flushed.
     private ulong[] _viewFlushFrames = [];
 
-    // Whether a step of the frame in record asked for a shader that is built for the first time.
+    // Whether a feature of the frame in record asked for a shader that is built for the first time.
     private bool _asksBuildingShader;
 
     // Whether the last frame that was presented waited for a shader or a pipeline that is built for the first time,
     // for the other threads.
     private bool _isBuildingShaders;
 
-    // Each shader that a step asked for.
+    // Each shader that a feature asked for.
     private readonly HashSet<ShaderEntry> _askedShaders = [];
 
     // The shaders whose file changed, and that are not built again yet. One that failed waits here for its repair.
@@ -88,7 +88,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Set by an unload on any thread. The render thread takes it at the next frame of the world.
     private bool _isUnloadAsked;
 
-    // The count of the frames presented in which each step could ask for what it keeps.
+    // The count of the frames presented in which each feature could ask for what it keeps.
     private ulong _askFrame;
 
     public GpuTexture WindowTarget => api.WindowTarget;
@@ -100,7 +100,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // The count of the frames presented, which names the frame that records now.
     public ulong Frame { get; private set; }
 
-    // Gives what an ask made, or tells the frame why its step lacks it.
+    // Gives what an ask made, or tells the frame why its feature lacks it.
     public static T Take<T>(in RenderFrame frame, Result<T> created)
         where T : struct
     {
@@ -164,7 +164,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     // Write them before the frame is presented. Zero rows record nothing. When the ring has no room, it gives an empty
     // span and tells the frame (RenderFrame.LacksResource), and the caller keeps the rows as not sent.
     // A buffer that was not made gets nothing: its ask told the frame. With isAlone, which a stream
-    // of the world chooses, a dropped upload is told and does not stop the step that runs: the world's textures and
+    // of the world chooses, a dropped upload is told and does not stop the feature that runs: the world's textures and
     // meshes keep what was not sent and send it in a later frame, so the rest of the world is drawn without them.
     public Span<T> Upload<T>(
         scoped in RenderFrame frame,
@@ -265,7 +265,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     public Result<GpuTexture> TryGetTransientTexture(in TextureDescription description, int view) =>
         api.TryGetTransientTexture(description with { Handle = description.Handle.ForView(view) });
 
-    // The texture of this frame under the name: the one that a history keeps for the next frame, when a step asked
+    // The texture of this frame under the name: the one that a history keeps for the next frame, when a feature asked
     // for the previous of the name, else a transient texture.
     public Result<GpuTexture> TryGetFrameTexture(in TextureDescription description, int? view)
     {
@@ -278,7 +278,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return history.Ok ? Result.Success(history.Value.Current) : Result.Failure(history.Error);
     }
 
-    // The texture under the name, which stays, and whether it lacks what a step makes from madeFrom: it is new, no
+    // The texture under the name, which stays, and whether it lacks what a feature makes from madeFrom: it is new, no
     // pass that ran wrote it since madeFrom changed, or a flush came after the write.
     public Result<Kept<GpuTexture>> TryGetKept<TFrom>(in TextureDescription description, int? view, in TFrom madeFrom)
         where TFrom : struct, IEquatable<TFrom>
@@ -299,7 +299,8 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return Result.Success(new Kept<GpuTexture>(texture.Value, isStale));
     }
 
-    // The buffer under the name, which stays, and whether it lacks what a step makes from madeFrom, as for a texture.
+    // The buffer under the name, which stays, and whether it lacks what a feature makes from madeFrom, as for a
+    // texture.
     public Result<Kept<GpuBuffer>> TryGetKept<TFrom>(in BufferDescription description, int? view, in TFrom madeFrom)
         where TFrom : struct, IEquatable<TFrom>
     {
@@ -334,7 +335,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return Result.Success(IsWrittenInFrameBefore(previous) ? previous : GpuTexture.None);
     }
 
-    // The ask that tells no frame, for what has no step: the image table of the render graph and the failure banner.
+    // The ask that tells no frame, for what has no feature: the image table of the render graph and the failure banner.
     public Result<GpuBuffer> TryGetBuffer(in BufferDescription asked, int view = 0)
     {
         BufferDescription description = asked with { Handle = asked.Handle.ForView(view) };
@@ -400,7 +401,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return answer;
     }
 
-    // Forgets what the passes of the frames before drew, so that each step starts again: each ask for a previous
+    // Forgets what the passes of the frames before drew, so that each feature starts again: each ask for a previous
     // texture gives none until a frame writes it again.
     // Render thread. It holds for the asks that come after it in the frame that records.
     public void Flush()
@@ -440,9 +441,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
 
     // Counts the frame as one that asked for what it needs, and destroys each named resource that no frame asked for
     // in a few frames.
-    // Do not call it for a frame that left out a step that threw. That step runs again after its pause, and so does
-    // each step that takes what it makes. What they keep across frames, such as the pools of the world, must then
-    // hold what they sent.
+    // Do not call it for a frame that left out a feature that threw. That feature runs again after its pause, and so
+    // does each feature that takes what it makes. What they keep across frames, such as the pools of the world, must
+    // then hold what they sent.
     public void DestroyUnused()
     {
         DestroyUnused(_textures, static (resources, texture) => resources.Destroy(texture));
@@ -456,12 +457,12 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         _askFrame++;
     }
 
-    // Whether what a step kept in the frame goes on in this frame: the frame is the one before, with no flush since.
+    // Whether what a feature kept in the frame goes on in this frame: the frame is the one before, with no flush since.
     public bool IsFrameBefore(ulong frame) => frame + 1 == Frame && frame >= _flushFrame;
 
     // What Core keeps on the GPU, as query resources prints it: the count of the named textures, buffers and samplers,
     // for each history, whether the last frame wrote it, so that the next frame can read it, and for each kept
-    // resource, whether its step must make it again.
+    // resource, whether its feature must make it again.
     private JsonObject Describe()
     {
         JsonObject histories = [];
@@ -502,9 +503,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         return !IsStale(fill) && fill.Written + 1 == Frame;
     }
 
-    // Whether the resource lacks what its step makes: no pass that ran wrote it since its step last changed what it
-    // is made from, a flush came after the write, or the frame of the write left out a pass that writes it or that
-    // makes what such a pass reads. What an upload gave last holds over a flush: it is the step's own data, which no
+    // Whether the resource lacks what its feature makes: no pass that ran wrote it since its feature last changed what
+    // it is made from, a flush came after the write, or the frame of the write left out a pass that writes it or that
+    // makes what such a pass reads. What an upload gave last holds over a flush: it is the feature's own data, which no
     // frame before made.
     private bool IsStale(in Fill fill)
     {
@@ -527,7 +528,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
             fill.Uploaded = Frame;
     }
 
-    // Whether the kept resource with the id lacks what a step makes from madeFrom. It keeps madeFrom for the next
+    // Whether the kept resource with the id lacks what a feature makes from madeFrom. It keeps madeFrom for the next
     // ask, and a changed one forgets the write.
     private bool IsStale<T, TFrom>(
         Dictionary<uint, Fill> fills,
@@ -578,7 +579,7 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // Whether the provider left a pass out for a shader or a pipeline that is still built. The provider starts the
-    // build of a pipeline when it first gets the pass, which is after the steps of the frame asked for the state.
+    // build of a pipeline when it first gets the pass, which is after the features of the frame asked for the state.
     private bool IsBuildingLeftOut(in GpuCommands commands, ReadOnlySpan<bool> isLeftOut)
     {
         ReadOnlySpan<GpuPass> passes = commands.Passes.Span;
@@ -811,11 +812,11 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
     }
 
     // A named resource, the description it was made to, and the frame that last asked for it, as a count of the
-    // frames in which each step could ask.
+    // frames in which each feature could ask.
     private record struct Named<TDescription, T>(TDescription Description, T Made, ulong Asked);
 
     // What a texture or a buffer that outlives its frame holds: the view that it is of, or null when the views share
-    // it, and for a kept one, what its step said that it is made from. Then the last frame in which a pass that ran
+    // it, and for a kept one, what its feature said that it is made from. Then the last frame in which a pass that ran
     // wrote it, or null when none did since that changed, the last frame that left out a pass that writes it, the last
     // frame that uploaded into it, and whether the last pass that wrote it copied uploads.
     private record struct Fill(
@@ -828,9 +829,9 @@ internal sealed class GpuResources(IGraphicsApi api, Threads threads, RenderGrap
         bool IsWrittenByUpload = false
     );
 
-    // A texture that a step writes in one frame and reads in the next: the texture of the frame that asked last, the
+    // A texture that a feature writes in one frame and reads in the next: the texture of the frame that asked last, the
     // texture of the frame that asked before it, the frame of their last swap, and the frame that last asked, as a
-    // count of the frames in which each step could ask.
+    // count of the frames in which each feature could ask.
     private record struct History(
         TextureDescription Description,
         GpuTexture Current,

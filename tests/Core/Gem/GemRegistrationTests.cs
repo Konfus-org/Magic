@@ -206,7 +206,7 @@ public sealed class GemRegistrationTests
     }
 
     [Fact]
-    public void ARenderStepOfAGemGoesWhenTheRunEnds()
+    public void ARenderFeatureOfAGemGoesWhenTheRunEnds()
     {
         FakeRenderer painter = new();
         TestRun run = CreateDrawingRun(new MemoryFileSystem(), painter);
@@ -220,7 +220,7 @@ public sealed class GemRegistrationTests
     }
 
     [Fact]
-    public void ARenderStepOfAGemRunsOneTimeInAFrameOfTheNextRun()
+    public void ARenderFeatureOfAGemRunsOneTimeInAFrameOfTheNextRun()
     {
         FakeRenderer painter = new();
         MemoryFileSystem files = new();

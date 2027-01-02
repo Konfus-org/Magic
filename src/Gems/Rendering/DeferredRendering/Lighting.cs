@@ -47,7 +47,7 @@ internal sealed class Lighting(Assets assets)
     /// While the table of the rect lights is not on the GPU, the clusters hold no rect light, and the other lights
     /// light the view.
     /// </remarks>
-    /// <returns>None when an ask of the step failed, which the frame is told.</returns>
+    /// <returns>None when an ask of the feature failed, which the frame is told.</returns>
     public LitSurfaces? Draw(
         in RenderFrame frame,
         RenderGraph graph,

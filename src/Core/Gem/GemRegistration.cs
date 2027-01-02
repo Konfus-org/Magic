@@ -63,7 +63,7 @@ public sealed class GemRegistration
     // In the order of the calls, which is the order that each kind runs in.
     internal List<(Metrics.Hook Kind, Func<Services, FrameHook> Create)> Hooks { get; } = [];
 
-    internal List<Func<Services, RenderFeature>> Steps { get; } = [];
+    internal List<Func<Services, RenderFeature>> Features { get; } = [];
 
     internal List<Func<Services, Command>> Commands { get; } = [];
 
@@ -138,76 +138,79 @@ public sealed class GemRegistration
         LateUpdate(services => IgnoreFrame(hook(services)));
 
     /// <summary>
-    /// Runs a render step of the part <typeparamref name="TPart"/>, which the gem provides, on the render thread.
+    /// Runs a render feature of the part <typeparamref name="TPart"/>, which the gem provides, on the render thread.
     /// </summary>
     /// <remarks>
-    /// The step takes nothing from the other steps and makes nothing for them.
+    /// The feature takes nothing from the other features and makes nothing for them.
     /// </remarks>
-    /// <param name="step">The method of the part that is the step, as <c>static part => part.DrawOverlay</c>.</param>
-    public GemRegistration Render<TPart>(Func<TPart, Renders> step)
+    /// <param name="feature">
+    /// The method of the part that is the feature, as <c>static part => part.DrawOverlay</c>.
+    /// </param>
+    public GemRegistration Render<TPart>(Func<TPart, Renders> feature)
         where TPart : class
     {
-        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part)));
+        AddFeature<TPart>(part => RenderFeature.Create(part, Name, feature(part)));
 
         return this;
     }
 
     /// <summary>
-    /// Runs a render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/>, after
-    /// the steps that make what it takes.
+    /// Runs a render feature of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/>, after
+    /// the features that make what it takes.
     /// </summary>
-    /// <param name="step">The method of the part that is the step.</param>
+    /// <param name="feature">The method of the part that is the feature.</param>
     /// <param name="inputs">
-    /// How the input is built from what the steps before it made, for an input that is a record of other steps'
-    /// outputs. Left out, the input is one output of another step.
+    /// How the input is built from what the features before it made, for an input that is a record of other features'
+    /// outputs. Left out, the input is one output of another feature.
     /// </param>
     public GemRegistration Render<TPart, TInput>(
-        Func<TPart, RendersFrom<TInput>> step,
+        Func<TPart, RendersFrom<TInput>> feature,
         Func<FeatureInputs, TInput>? inputs = null
     )
         where TPart : class
         where TInput : struct
     {
-        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part), inputs));
+        AddFeature<TPart>(part => RenderFeature.Create(part, Name, feature(part), inputs));
 
         return this;
     }
 
     /// <summary>
-    /// Runs a render step of the part <typeparamref name="TPart"/> that makes a <typeparamref name="TOutput"/> for
-    /// other steps.
+    /// Runs a render feature of the part <typeparamref name="TPart"/> that makes a <typeparamref name="TOutput"/> for
+    /// other features.
     /// </summary>
-    /// <param name="step">The method of the part that is the step.</param>
-    public GemRegistration Render<TPart, TOutput>(Func<TPart, RendersInto<TOutput>> step)
+    /// <param name="feature">The method of the part that is the feature.</param>
+    public GemRegistration Render<TPart, TOutput>(Func<TPart, RendersInto<TOutput>> feature)
         where TPart : class
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part)));
+        AddFeature<TPart>(part => RenderFeature.Create(part, Name, feature(part)));
 
         return this;
     }
 
     /// <summary>
-    /// Runs a render step of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/> and
+    /// Runs a render feature of the part <typeparamref name="TPart"/> that takes a <typeparamref name="TInput"/> and
     /// makes a <typeparamref name="TOutput"/>.
     /// </summary>
-    /// <param name="step">The method of the part that is the step.</param>
+    /// <param name="feature">The method of the part that is the feature.</param>
     /// <param name="inputs">
-    /// How the input is built from what the steps before it made. Left out, the input is one output of another step.
+    /// How the input is built from what the features before it made. Left out, the input is one output of another
+    /// feature.
     /// </param>
     /// <remarks>
-    /// A part with more than one render step has one call for each:
+    /// A part with more than one render feature has one call for each:
     /// <c>gem.Render&lt;Renderer, GBuffer, Picture&gt;(static part => part.RenderLight)</c>.
     /// </remarks>
     public GemRegistration Render<TPart, TInput, TOutput>(
-        Func<TPart, Renders<TInput, TOutput>> step,
+        Func<TPart, Renders<TInput, TOutput>> feature,
         Func<FeatureInputs, TInput>? inputs = null
     )
         where TPart : class
         where TInput : struct
         where TOutput : struct
     {
-        AddStep<TPart>(part => RenderFeature.Create(part, Name, step(part), inputs));
+        AddFeature<TPart>(part => RenderFeature.Create(part, Name, feature(part), inputs));
 
         return this;
     }
@@ -381,8 +384,8 @@ public sealed class GemRegistration
 
     private static FrameHook IgnoreFrame(Action hook) => (in Frame _) => hook();
 
-    private void AddStep<TPart>(Func<TPart, RenderFeature> create)
-        where TPart : class => Steps.Add(services => create(services.Get<TPart>()));
+    private void AddFeature<TPart>(Func<TPart, RenderFeature> create)
+        where TPart : class => Features.Add(services => create(services.Get<TPart>()));
 
     // A generated JSON type knows the context that it is of.
     private void AddContext(JsonTypeInfo jsonType)

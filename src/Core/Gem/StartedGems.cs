@@ -35,7 +35,7 @@ internal sealed class StartedGems : IDisposable
 
     private readonly DebugViews _debugViews;
 
-    private readonly RenderPipeline _renderSteps;
+    private readonly RenderPipeline _pipeline;
 
     private readonly Log _log;
 
@@ -57,7 +57,7 @@ internal sealed class StartedGems : IDisposable
         ComponentTypes componentTypes,
         ScriptTypes scriptTypes,
         DebugViews debugViews,
-        RenderPipeline renderSteps,
+        RenderPipeline pipeline,
         Project? project,
         Log log
     )
@@ -68,7 +68,7 @@ internal sealed class StartedGems : IDisposable
         _commands = commands;
         _scriptTypes = scriptTypes;
         _debugViews = debugViews;
-        _renderSteps = renderSteps;
+        _pipeline = pipeline;
         _log = log;
 
         // For the query that names the gems of the run.
@@ -177,7 +177,7 @@ internal sealed class StartedGems : IDisposable
             gem.Hooks = registration
                 .Hooks.GroupBy(static hook => hook.Kind, hook => hook.Create(_services))
                 .ToDictionary(static kind => kind.Key, static kind => kind.ToImmutableArray());
-            gem.Steps = [.. registration.Steps.Select(step => step(_services))];
+            gem.Features = [.. registration.Features.Select(create => create(_services))];
             DebugView[] views = [.. registration.DebugViews.Select(create => create(_services))];
             Command[] commands = [.. registration.Commands.Select(create => create(_services))];
             _registry.EndWithRun(_debugViews.Register(views));
@@ -201,7 +201,7 @@ internal sealed class StartedGems : IDisposable
         // A gem that makes what another makes, or closes a cycle, renders nothing; the others go on.
         try
         {
-            _registry.EndWithRun(_renderSteps.Register(gem.Steps));
+            _registry.EndWithRun(_pipeline.Register(gem.Features));
         }
         catch (InvalidOperationException ex)
         {

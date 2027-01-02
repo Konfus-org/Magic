@@ -19,7 +19,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
     // The type that it makes, or null for none.
     public abstract Type? Output { get; }
 
-    // The types that it takes from the steps before it.
+    // The types that it takes from the features before it.
     public ImmutableArray<Type> Inputs { get; } = [.. inputs.Asked.Select(static input => input.Type)];
 
     public Type? Missing { get; private set; }
@@ -38,7 +38,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
 
     protected FeatureInputs FeatureInputs { get; } = inputs;
 
-    // A step that takes and makes nothing.
+    // A feature that takes and makes nothing.
     public static RenderFeature Create(object part, string gem, Renders render) =>
         new RenderFeature<None, None>(
             part,
@@ -92,7 +92,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
 
     public abstract void Run(in RenderFrame frame, RenderGraph graph);
 
-    // Reads from the steps of makers that run before it, and finds what it lacks.
+    // Reads from the features of makers that run before it, and finds what it lacks.
     public void Bind(IReadOnlyDictionary<Type, ImmutableArray<RenderFeature>> makers)
     {
         Missing = null;
@@ -115,7 +115,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
         ForgetMade();
     }
 
-    // The steps of makers that make type before this one.
+    // The features of makers that make type before this one.
     public ImmutableArray<RenderFeature> GetMakers(
         IReadOnlyDictionary<Type, ImmutableArray<RenderFeature>> makers,
         Type type
@@ -135,7 +135,7 @@ internal abstract class RenderFeature(object part, string gem, FeatureInputs inp
     public readonly record struct None;
 }
 
-// A RenderFeature that makes a TOutput for the steps after it.
+// A RenderFeature that makes a TOutput for the features after it.
 internal abstract class RenderFeature<TOutput>(object part, string gem, FeatureInputs inputs)
     : RenderFeature(part, gem, inputs)
     where TOutput : struct

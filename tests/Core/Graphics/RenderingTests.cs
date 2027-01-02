@@ -22,8 +22,8 @@ using Color = Magic.Media.Color;
 namespace Magic.Tests.Graphics;
 
 /// <summary>
-/// The frames that Core draws around the render steps of the gems: a view for each camera, the picture of each view in
-/// the window, and the screenshots.
+/// The frames that Core draws around the render features of the gems: a view for each camera, the picture of each view
+/// in the window, and the screenshots.
 /// </summary>
 /// <remarks>
 /// A gem of the test paints each view, as a renderer does, and keeps the views that it got. The window has 64 by 32

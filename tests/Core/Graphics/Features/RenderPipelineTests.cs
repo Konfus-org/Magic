@@ -53,11 +53,11 @@ public sealed class RenderPipelineTests
     public void RegisterThrowsWhenTwoGemsMakeOneType()
     {
         using Metrics metrics = new();
-        RenderPipeline steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
-        steps.Register(CreateSteps(new World([], new View(1))));
+        RenderPipeline pipeline = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
+        pipeline.Register(CreateFeatures(new World([], new View(1))));
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            steps.Register(CreateSteps(new World([], new View(2))))
+            pipeline.Register(CreateFeatures(new World([], new View(2))))
         );
 
         Assert.Contains(nameof(View), error.Message, StringComparison.Ordinal);
@@ -67,10 +67,10 @@ public sealed class RenderPipelineTests
     public void RegisterThrowsWhenInputsFormACycle()
     {
         using Metrics metrics = new();
-        RenderPipeline steps = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
-        steps.Register(CreateSteps(new Egg()));
+        RenderPipeline pipeline = new(new RenderState(new Log(new FakeTime())), metrics, new FakeTime());
+        pipeline.Register(CreateFeatures(new Egg()));
 
-        Assert.Throws<InvalidOperationException>(() => steps.Register(CreateSteps(new Hen())));
+        Assert.Throws<InvalidOperationException>(() => pipeline.Register(CreateFeatures(new Hen())));
     }
 
     [Fact]
@@ -119,18 +119,18 @@ public sealed class RenderPipelineTests
         RenderState state = new(log);
         RenderGraph graph = new(state, log);
         using Metrics metrics = new();
-        RenderPipeline steps = new(state, metrics, new FakeTime());
+        RenderPipeline pipeline = new(state, metrics, new FakeTime());
         foreach (object part in parts)
         {
-            steps.Register(CreateSteps(part));
+            pipeline.Register(CreateFeatures(part));
         }
 
-        steps.Run(TestRun.CreateFrame(), graph, null);
+        pipeline.Run(TestRun.CreateFrame(), graph, null);
         graph.Finish();
     }
 
-    // The steps of a part, as its gem registers them.
-    private static ImmutableArray<RenderFeature> CreateSteps(object part) =>
+    // The features of a part, as its gem registers them.
+    private static ImmutableArray<RenderFeature> CreateFeatures(object part) =>
         part switch
         {
             World world => [RenderFeature.Create(world, Gem, (in RenderFrame _, RenderGraph _) => world.Render())],

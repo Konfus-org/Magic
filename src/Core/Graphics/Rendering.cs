@@ -22,8 +22,8 @@ using Magic.Worlds;
 
 namespace Magic.Graphics;
 
-// Core's render steps, each render form after each form whose output it takes.
-// RenderPipeline schedules these steps with the gems' steps on the render thread; they record into the shared
+// Core's render features, each render form after each form whose output it takes.
+// RenderPipeline schedules these features with the gems' features on the render thread; they record into the shared
 // graph.
 internal sealed class Rendering(
     Assets assets,
@@ -299,7 +299,7 @@ internal sealed class Rendering(
         _publisher.Publish(_world.Entities);
     }
 
-    // The views of this frame, as the views step found them.
+    // The views of this frame, as the views feature found them.
     public RenderViews? RenderViewList(in RenderFrame _, RenderGraph _1, in ViewsInputs input)
     {
         (Size window, float renderScale) = GetPictureSize();
@@ -312,7 +312,7 @@ internal sealed class Rendering(
         return new RenderViews(_views.Count, window, renderScale, _upscaling.Filter);
     }
 
-    // The view step: the depth and the row of one view.
+    // The view feature: the depth and the row of one view.
     public RenderView? RenderViewDepth(in RenderFrame frame, RenderGraph graph, in ViewInputs input)
     {
         ViewTarget target = _views[frame.View];
@@ -342,7 +342,7 @@ internal sealed class Rendering(
 
         ViewHistory history = _histories[frame.View];
         // The view has no frame before after a new size, a frame that did not draw it, a replaced world, a flush, and
-        // when its index was another camera's, whose history the views step forgot.
+        // when its index was another camera's, whose history the views feature forgot.
         bool isReset = history.Size != size || !_gpu.IsFrameBefore(history.Frame);
         ViewMatrices matrices = target.GetMatrices(size, jitter);
         // The jitter moves the projection by its pixels, right and down for a positive offset. With row vectors, the
@@ -740,7 +740,7 @@ internal sealed class Rendering(
         }
     }
 
-    // A view of the frame as the views step found it: its camera and the entity of that camera, the size it goes out
+    // A view of the frame as the views feature found it: its camera and the entity of that camera, the size it goes out
     // at, its render texture or its section of the window, and for a capture view the camera's view whose shadows and
     // light it uses. A capture view has the entity of that view's camera.
     private readonly record struct ViewTarget(
@@ -795,10 +795,10 @@ internal sealed class Rendering(
     );
 }
 
-// What the views step takes: the frame's world, and the views that gems ask for.
+// What the views feature takes: the frame's world, and the views that gems ask for.
 internal readonly record struct ViewsInputs(GpuWorld World, CaptureViews? Captures);
 
-// What the view step takes: the frame's views and world, and the jitter that a gem that resolves asks for.
+// What the view feature takes: the frame's views and world, and the jitter that a gem that resolves asks for.
 internal readonly record struct ViewInputs(RenderViews Views, GpuWorld World, TemporalJitter? Jitter);
 
 // What the output's show takes for one view: the frame's views, the view and its picture.

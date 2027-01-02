@@ -5,7 +5,7 @@ using Xunit;
 namespace Magic.Tests.Graphics.Features;
 
 /// <summary>
-/// The frame that a render step gets, and what the step tells it of a failure.
+/// The frame that a render feature gets, and what the feature tells it of a failure.
 /// </summary>
 public sealed class RenderFrameTests
 {

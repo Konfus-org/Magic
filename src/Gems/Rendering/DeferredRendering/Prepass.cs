@@ -42,7 +42,7 @@ internal sealed class Prepass(Assets assets, ShaderEntry meshVertex)
     /// A batch whose shader is not built is not drawn, and <paramref name="frame"/> is told when the shader failed.
     /// </remarks>
     /// <returns>
-    /// No buffer when an ask of the step failed, which the frame is told.
+    /// No buffer when an ask of the feature failed, which the frame is told.
     /// </returns>
     public GpuBuffer Draw(
         in RenderFrame frame,

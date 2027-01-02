@@ -17,7 +17,7 @@ reflection: a part that `Register` does not name stays inside the gem.
 | --- | --- |
 | `Provides<T>` | A part, made from what it takes: `services.Get<T>()`, or `services.Find<T>()` if optional |
 | `Update`, `FixedUpdate`, `LateUpdate` | A hook, which runs each frame on the game thread |
-| `Render` | A render step, which runs on the render thread ([Rendering](RENDERING.md#steps)) |
+| `Render` | A render feature, which runs on the render thread ([Rendering](RENDERING.md#features)) |
 | `Settings`, `Component`, `Asset<T>`, `Script`, `Json` | Data, which needs no part |
 | `Command`, `DebugView` | A CLI command, a debug view |
 

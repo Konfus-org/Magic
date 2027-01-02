@@ -10,17 +10,17 @@ using Xunit;
 namespace Magic.Tests.Graphics.Features;
 
 /// <summary>
-/// The render steps that gems register, as the frames of a run call them.
+/// The render features that gems register, as the frames of a run call them.
 /// </summary>
 /// <remarks>
-/// Each test registers its steps as a gem does, and draws the frames with the GPU in memory.
+/// Each test registers its features as a gem does, and draws the frames with the GPU in memory.
 /// </remarks>
 public sealed class RendersTests
 {
     private const StringComparison Ordinal = StringComparison.Ordinal;
 
     [Fact]
-    public void AStepThatThrowsDoesNotStopTheOthers()
+    public void AFeatureThatThrowsDoesNotStopTheOthers()
     {
         FakeGraphicsApi api = new();
         using TestRun run = CreateRun(
@@ -36,7 +36,7 @@ public sealed class RendersTests
     }
 
     [Fact]
-    public void AStepThatThrowsIsLoggedWithItsGemAndItsReason()
+    public void AFeatureThatThrowsIsLoggedWithItsGemAndItsReason()
     {
         Lines lines = new();
         using TestRun run = CreateRun(
@@ -52,7 +52,7 @@ public sealed class RendersTests
     }
 
     [Fact]
-    public void ThePassThatAStepLeftOpenWhenItThrewDoesNotRun()
+    public void ThePassThatAFeatureLeftOpenWhenItThrewDoesNotRun()
     {
         FakeGraphicsApi api = new();
         using TestRun run = CreateRun(
@@ -70,7 +70,7 @@ public sealed class RendersTests
     [InlineData(1, 1)]
     [InlineData(2.9, 1)]
     [InlineData(3.1, 2)]
-    public void AStepThatThrewRunsAgainAfterThreeSeconds(double sec, int runs)
+    public void AFeatureThatThrewRunsAgainAfterThreeSeconds(double sec, int runs)
     {
         int count = 0;
         using TestRun run = CreateRun(
@@ -92,7 +92,7 @@ public sealed class RendersTests
     }
 
     [Fact]
-    public void AStepRunsOneTimeForEachView()
+    public void AFeatureRunsOneTimeForEachView()
     {
         List<int> views = [];
         using TestRun run = new(gem =>
@@ -114,7 +114,7 @@ public sealed class RendersTests
     }
 
     [Fact]
-    public void AStepWhoseInputNoGemMakesFailsTheFrameWithTheInput()
+    public void AFeatureWhoseInputNoGemMakesFailsTheFrameWithTheInput()
     {
         Lines lines = new();
         using TestRun run = CreateRun(
@@ -134,7 +134,7 @@ public sealed class RendersTests
     }
 
     [Fact]
-    public void AStepFindsWhatAnotherMade()
+    public void AFeatureFindsWhatAnotherMade()
     {
         Lamp? found = null;
         using TestRun run = new(

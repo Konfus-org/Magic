@@ -23,7 +23,7 @@
 //   split, and each shadow edge with it, from frame to frame.
 // - The camera's view keeps the maps of its far cascades across frames (KeepSunMaps). Each
 //   draws again in its turn, every other frame, with a fit that is wider than the fit of the frame, and at once
-//   when it does not hold the fit of the frame or the sun turned. The surfaces step reads each map with the matrix
+//   when it does not hold the fit of the frame or the sun turned. The surfaces feature reads each map with the matrix
 //   that drew it. This is Magic's own, with no source.
 module "CascadedShadows/SetupCascades";
 import Magic.Core.Math;
@@ -114,8 +114,8 @@ struct SetupCascadesConstants
     float kept_map_growth;
     // The fit that each kept map was drawn with, kept across frames.
     ArrayRef<KeptFit> kept_fits;
-    // The rows of the sun's views that the surfaces step reads: the fitted rows of the first views, then the rows that
-    // the kept maps were drawn with.
+    // The rows of the sun's views that the surfaces feature reads: the fitted rows of the first views, then the rows
+    // that the kept maps were drawn with.
     ArrayRef<GpuCullView> shading_rows;
     // The arguments of the draw that clears a kept map, then its count for each kept map.
     BufferRef clears;
@@ -445,9 +445,9 @@ SunViewFit CreateKeptFit(SetupCascadesConstants setup, SunViewFit wanted, float 
 // every other frame, when it lacks what it was drawn with, when its fit does not serve the fit of this frame
 // (CanReuseFit), and when the sun turned by more than a texel across its depth. Its fit is then the fit of this
 // frame, wider (CreateKeptFit). The pass writes the culling's row of each kept map: its fit's row in a frame that
-// draws it, and else a row that the culling skips. It writes the rows that the surfaces step reads: the fitted row of
-// each first view, and the row of the fit that drew each kept map, with the far bound of this frame's cascade. And it
-// writes the count of the draw that clears each kept map: 1 in a frame that draws it.
+// draws it, and else a row that the culling skips. It writes the rows that the surfaces feature reads: the fitted row
+// of each first view, and the row of the fit that drew each kept map, with the far bound of this frame's cascade. And
+// it writes the count of the draw that clears each kept map: 1 in a frame that draws it.
 [shader("compute")]
 [numthreads(4, 1, 1)]
 public void KeepSunMaps(uint3 id : SV_DispatchThreadID)

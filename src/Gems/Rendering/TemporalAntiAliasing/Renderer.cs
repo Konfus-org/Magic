@@ -23,8 +23,8 @@ namespace Magic.TemporalAntiAliasing;
 /// (https://github.com/google/filament, commit 56fd585c).
 /// </para>
 /// <para>
-/// The jitter step runs for each view, before the view is made, from the part of its output's size that Core draws it
-/// at (<see cref="RenderViews.RenderScale"/>). The resolve step runs for each view. It upscales at most
+/// The jitter feature runs for each view, before the view is made, from the part of its output's size that Core draws
+/// it at (<see cref="RenderViews.RenderScale"/>). The resolve feature runs for each view. It upscales at most
 /// <see cref="MaxUpscaling"/> times on each axis, and the output upscales the rest. It writes the view's history, and
 /// reads the history that the frame before wrote, which the render graph keeps. Render thread.
 /// </para>
@@ -42,14 +42,14 @@ internal sealed class Renderer(Assets assets)
     private readonly ShaderEntry _resolve = ShaderEntry.Create(assets, "TemporalAntiAliasing/Taa", "ResolveTaa");
 
     /// <summary>
-    /// The jitter step: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
+    /// The jitter feature: Bevy's <c>prepare_taa_jitter</c>, the offset of this frame from the sequence.
     /// </summary>
     /// <remarks>
     /// Bevy's offset moves the picture right and down for a positive offset, as Magic's views apply it.
     /// </remarks>
     public static TemporalJitter? RenderJitter(in RenderFrame frame, RenderGraph _, in RenderViews views)
     {
-        // Hard pixels: no jitter, and the resolve step leaves the picture.
+        // Hard pixels: no jitter, and the resolve feature leaves the picture.
         if (views.Filter == UpscalingFilter.Nearest)
             return null;
 
@@ -69,11 +69,11 @@ internal sealed class Renderer(Assets assets)
     }
 
     /// <summary>
-    /// The resolve step: Bevy's <c>temporal_anti_alias</c> and <c>prepare_taa_history_textures</c> for one view.
+    /// The resolve feature: Bevy's <c>temporal_anti_alias</c> and <c>prepare_taa_history_textures</c> for one view.
     /// </summary>
     /// <returns>
     /// The resolved picture, or none while the shader builds, when it failed, or when what the pass reads or writes is
-    /// not made. Then the steps that take it use the lit picture.
+    /// not made. Then the features that take it use the lit picture.
     /// </returns>
     public Picture? RenderResolve(in RenderFrame frame, RenderGraph graph, in TaaInputs input)
     {
@@ -161,7 +161,7 @@ internal sealed class Renderer(Assets assets)
 }
 
 /// <summary>
-/// What the resolve step takes: the G-buffer of the view, its picture, and the frame's views for how the picture
+/// What the resolve feature takes: the G-buffer of the view, its picture, and the frame's views for how the picture
 /// gets larger.
 /// </summary>
 internal readonly record struct TaaInputs(GBuffer GBuffer, Picture Picture, RenderViews Views);

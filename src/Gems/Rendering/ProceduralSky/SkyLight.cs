@@ -47,7 +47,7 @@ internal sealed class SkyLight(Assets assets)
     /// <summary>
     /// Records the sky cube and its filter when the sky changed, and gives the maps to the shading.
     /// </summary>
-    /// <param name="frame">The frame of the step.</param>
+    /// <param name="frame">The frame of the feature.</param>
     /// <param name="graph">The graph that takes the passes.</param>
     /// <param name="sky">The sky's constants without the cube.</param>
     /// <returns>The sky's light, or none while its shaders build, or when what it writes is not made.</returns>

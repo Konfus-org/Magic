@@ -75,7 +75,7 @@ The rules:
 - `Dispose` frees what the gem started, when none of its work still runs on a worker.
 - Where Core needs something from a gem, a part implements an interface of Core. Add the interface when a gem first
   needs it.
-- Gems talk through message structs (`IEvent`), and pass what they draw as the data of the render steps. A gem never
+- Gems talk through message structs (`IEvent`), and pass what they draw as the data of the render features. A gem never
   takes another gem's part to draw.
 - Work that a hook starts on a worker arrives in a later frame, as a message.
 - A change of the world is a call on `World`. Work over many entities is a function over chunks.

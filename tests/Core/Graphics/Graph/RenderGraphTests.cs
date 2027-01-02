@@ -12,7 +12,7 @@ using Xunit;
 namespace Magic.Tests.Graphics.Graph;
 
 /// <summary>
-/// The passes of a frame in the order that they run, and what a step gets from the GPU for them.
+/// The passes of a frame in the order that they run, and what a feature gets from the GPU for them.
 /// </summary>
 public sealed class RenderGraphTests
 {
@@ -193,7 +193,7 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
-    public void AStepReadsWhatTheRowsOfABufferName()
+    public void AFeatureReadsWhatTheRowsOfABufferName()
     {
         using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
@@ -346,7 +346,7 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
-    public void RowsThatAStepWritesAfterItAskedForThemAreUploaded()
+    public void RowsThatAFeatureWritesAfterItAskedForThemAreUploaded()
     {
         using RenderTestRun run = new();
         GpuBuffer rows = run.CreateBuffer("Rows");
@@ -384,7 +384,7 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
-    public void AStepThatAsksForRowsWithNoRoomInTheFrameGetsNone()
+    public void AFeatureThatAsksForRowsWithNoRoomInTheFrameGetsNone()
     {
         using RenderTestRun run = new();
         run.Api.IsUploadFull = true;

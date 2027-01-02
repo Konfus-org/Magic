@@ -20,11 +20,12 @@ using Magic.Worlds;
 namespace Magic.Testing;
 
 /// <summary>
-/// The render graph over the GPU in memory, for the test of a render step that the test calls itself.
+/// The render graph over the GPU in memory, for the test of a render feature that the test calls itself.
 /// </summary>
 /// <remarks>
-/// A test makes the part of a gem, begins a frame, calls the step with inputs of its own, and presents the frame to
-/// see the passes that the step recorded. No gem's step runs by itself, so the frame holds only what the test called.
+/// A test makes the part of a gem, begins a frame, calls the feature with inputs of its own, and presents the frame to
+/// see the passes that the feature recorded. No gem's feature runs by itself, so the frame holds only what the test
+/// called.
 /// </remarks>
 public sealed class RenderTestRun : Disposable
 {
@@ -72,12 +73,12 @@ public sealed class RenderTestRun : Disposable
     public GpuMaterials Materials => _run.Get<GpuMaterials>();
 
     /// <summary>
-    /// The graph that a step records into.
+    /// The graph that a feature records into.
     /// </summary>
     public RenderGraph Graph => _run.Get<RenderGraph>();
 
     /// <summary>
-    /// The assets of the run, which know no shader file: a step asks for its shaders by their names all the same.
+    /// The assets of the run, which know no shader file: a feature asks for its shaders by their names all the same.
     /// </summary>
     public Assets Assets => _run.Get<Assets>();
 
@@ -132,7 +133,7 @@ public sealed class RenderTestRun : Disposable
     }
 
     /// <summary>
-    /// Takes in the materials that loaded, as Core does in each frame before the steps run.
+    /// Takes in the materials that loaded, as Core does in each frame before the features run.
     /// </summary>
     public void UpdateMaterials(in RenderFrame frame) => Materials.Update(frame, keepSinceSec: 0);
 
@@ -177,13 +178,13 @@ public sealed class RenderTestRun : Disposable
     public void DeleteAsset(string name) => _run.DeleteAsset(name);
 
     /// <summary>
-    /// Makes a buffer for an input of a step.
+    /// Makes a buffer for an input of a feature.
     /// </summary>
     public GpuBuffer CreateBuffer(string name) =>
         Api.CreateBuffer(new BufferDescription(new ResourceHandle<GpuBuffer>(name), 256)).Value;
 
     /// <summary>
-    /// Makes a texture for an input of a step.
+    /// Makes a texture for an input of a feature.
     /// </summary>
     public GpuTexture CreateTexture(string name, Size size) =>
         Api.CreateTexture(

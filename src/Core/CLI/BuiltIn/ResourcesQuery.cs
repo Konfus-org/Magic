@@ -12,7 +12,7 @@ internal static class ResourcesQuery
     public static Command CreateCommand(RenderGraph graph) =>
         new(
             "query resources",
-            "Prints the count of the GPU's named resources, each history, and each resource that a step keeps",
+            "Prints the count of the GPU's named resources, each history, and each resource that a feature keeps",
             (_, cancel) => DescribeAsync(graph, cancel)
         );
 

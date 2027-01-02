@@ -17,7 +17,7 @@ namespace Magic.DeferredRendering;
 /// </summary>
 /// <remarks>
 /// A target with no caster is cleared with no draw. Its passes are in <see cref="CullStage.LightViews"/>. Call
-/// <see cref="FindFailedShaders"/> one time in a step before its draws. Render thread.
+/// <see cref="FindFailedShaders"/> one time in a feature before its draws. Render thread.
 /// </remarks>
 public sealed class CasterDepth(Assets assets)
 {

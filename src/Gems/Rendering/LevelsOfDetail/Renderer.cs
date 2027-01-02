@@ -33,7 +33,7 @@ namespace Magic.LevelsOfDetail;
 /// index, the gem clears the rows of the index.
 /// </para>
 /// <para>
-/// The step runs on the render thread, once a frame.
+/// The feature runs on the render thread, once a frame.
 /// </para>
 /// </remarks>
 internal sealed class Renderer : Disposable, IExtraGeometry
@@ -86,8 +86,8 @@ internal sealed class Renderer : Disposable, IExtraGeometry
     {
         ReadOnlySpan<WorldMesh> meshes = world.MeshList.Span;
 
-        // Levels that land while the step runs wait for the next frame: the rows of their meshes are sent first, and a
-        // second copy to the same rows in one frame has no order.
+        // Levels that land while the feature runs wait for the next frame: the rows of their meshes are sent first, and
+        // a second copy to the same rows in one frame has no order.
         int loaded = _loaded.Count;
         if (_meshesVersion != world.MeshesVersion)
         {

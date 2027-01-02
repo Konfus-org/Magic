@@ -160,6 +160,14 @@ All in `Core.Tests`: `AssetsTests.DirectoryFoldersAreTheFoldersThatTheRunReadsIt
      went: a handle and a record with no use, duplicate lines, inverted `if`s, stale comments, two empty
      constructors. `WorldFrame.Fill` takes the ECS, and `UpscalingSettings.GetPictureSize` takes the resolution.
      Slice 21 is complete. Next: slice 22.
+   - Done, in review, from the owner's notes: a render step is a `RenderFeature` in the `RenderPipeline`, with
+     `FeatureInputs`, in `Graphics/Features`. The word in comments, docs and test names is "feature". `CoreResources`
+     is gone: each handle is with its one user. `BeginFeature` takes the feature. `PositionGrid` is
+     `PositionPacking`. `StepRun` is `RenderTestRun`. MG0005: a member of a type that is not public is not
+     `internal`. With public constructors, IDE0290 made 14 classes use a primary constructor.
+   - Approved, not started: one name rule for the 34 constants structs, `<Thing>Params`, with the same name in the
+     `.slang` twin; and two shared uploads, `FrameGlobals` and `ViewGlobals`. It is a slice of its own that the owner
+     checks on a GPU machine. Open question: what "Surface" holds in "Surface, Frame, World".
    - Open, for the owner: `PendingCount` of `GpuResourceCache`, `GpuMeshes`, `GpuTextures` and `GpuMaterials` has
      only tests as readers. It stays until the owner decides.
 8. **Slice 22:** `VulkanGraphics` and `SlangShaderCompiler` (8,300 lines).

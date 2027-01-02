@@ -360,8 +360,8 @@ internal sealed class Renderer(Assets assets, GpuMaterials materials)
 
     // Records a pass for each pixel effect of camera, each on the picture that the one before
     // wrote, the first one on picture. An effect whose shader is not built is left out.
-    // Returns: The last picture, which is picture when the view has no effect. Null when the step stops, because an
-    // ask of the step failed.
+    // Returns: The last picture, which is picture when the view has no effect. Null when the feature stops, because an
+    // ask of the feature failed.
     private GpuTexture? ApplyPixelEffects(
         in RenderFrame frame,
         RenderGraph graph,

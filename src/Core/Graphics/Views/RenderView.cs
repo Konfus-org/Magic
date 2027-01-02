@@ -62,9 +62,9 @@ public readonly record struct RenderView
     /// spot and rect lights, it uses; it fits its own cascade of the sun.
     /// </summary>
     /// <remarks>
-    /// It is null for the view of a camera. A step that makes sense only for a picture that someone sees, such as a
-    /// resolve, a post effect or a reflection of the screen, does nothing for a capture view, and a step that keeps a
-    /// map around the camera gives it the map of that view.
+    /// It is null for the view of a camera. A feature that makes sense only for a picture that someone sees, such as a
+    /// resolve, a post effect or a reflection of the screen, does nothing for a capture view, and a feature that keeps
+    /// a map around the camera gives it the map of that view.
     /// </remarks>
     public int? CaptureOf { get; init; }
 }

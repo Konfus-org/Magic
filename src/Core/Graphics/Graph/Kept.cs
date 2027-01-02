@@ -9,7 +9,7 @@ namespace Magic.Graphics.Graph;
 /// </summary>
 /// <param name="Resource">The resource, or none when it was not made.</param>
 /// <param name="IsStale">
-/// Whether the resource lacks what its step makes, so that the step fills it in this frame.
+/// Whether the resource lacks what its feature makes, so that the feature fills it in this frame.
 /// </param>
 public readonly record struct Kept<T>(T Resource, bool IsStale)
     where T : struct;

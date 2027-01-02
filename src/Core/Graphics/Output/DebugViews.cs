@@ -12,8 +12,8 @@ namespace Magic.Graphics.Output;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each gem registers the views of its own data, so no gem holds a list of another gem's views. A step reads the view
-/// that shows from <see cref="RenderFrame.DebugView"/> and draws it when it is one of its own.
+/// Each gem registers the views of its own data, so no gem holds a list of another gem's views. A feature reads the
+/// view that shows from <see cref="RenderFrame.DebugView"/> and draws it when it is one of its own.
 /// </para>
 /// <para>
 /// <c>query Debug.Views.All</c> lists the views, and <c>set Debug.Views.Shown Output.Depth</c> shows one;

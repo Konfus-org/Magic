@@ -4,7 +4,7 @@ using Magic.Graphics.Api;
 namespace Magic.Testing;
 
 /// <summary>
-/// What a test asks of the passes that a render step recorded.
+/// What a test asks of the passes that a render feature recorded.
 /// </summary>
 public static class PassExtensions
 {

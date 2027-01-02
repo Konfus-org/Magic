@@ -6,7 +6,7 @@ using Magic.Worlds;
 namespace Magic.Graphics.Features;
 
 /// <summary>
-/// One frame as a render step sees it: its clocks, the view that the step runs for, and what failed in it.
+/// One frame as a render feature sees it: its clocks, the view that the feature runs for, and what failed in it.
 /// </summary>
 /// <remarks>
 /// Core gives it to each <c>Render</c>. Use it only on the render thread, and only in the call that it was given to.
@@ -35,7 +35,7 @@ public readonly record struct RenderFrame
     public double AppDeltaSec => _frame.AppDeltaSec;
 
     /// <summary>
-    /// The view that the step runs for, from 0 (<see cref="RenderViews"/>); 0 in a step that runs once a frame.
+    /// The view that the feature runs for, from 0 (<see cref="RenderViews"/>); 0 in a feature that runs once a frame.
     /// </summary>
     /// <remarks>
     /// A gem keeps what it holds for each view by this.
@@ -46,8 +46,9 @@ public readonly record struct RenderFrame
     /// The debug view that the window shows in place of the finished picture; null for the finished picture.
     /// </summary>
     /// <remarks>
-    /// It is the same for each step and each view of the frame. A step that registered it draws it, and a step that
-    /// did not draws as it does for the finished picture. A step does work for its own views only while one shows.
+    /// It is the same for each feature and each view of the frame. A feature that registered it draws it, and a feature
+    /// that did not draws as it does for the finished picture. A feature does work for its own views only while one
+    /// shows.
     /// </remarks>
     public DebugView? DebugView { get; }
 
@@ -60,12 +61,12 @@ public readonly record struct RenderFrame
     public ReadOnlySpan<(RenderFailureKind Kind, string What)> Failures => _state.Failures;
 
     /// <summary>
-    /// Whether an ask or an upload of this step failed in this run, so that the step lacks what it uses.
+    /// Whether an ask or an upload of this feature failed in this run, so that the feature lacks what it uses.
     /// </summary>
     /// <remarks>
     /// The render graph sets it and tells the frame: a failed ask with the name of the gem, and a failed upload as
-    /// uploads that are dropped. A step reads it after its asks and before it records its passes, and returns when it
-    /// is true.
+    /// uploads that are dropped. A feature reads it after its asks and before it records its passes, and returns when
+    /// it is true.
     /// </remarks>
     public bool LacksResource => _state.LacksResource;
 
@@ -93,13 +94,13 @@ public readonly record struct RenderFrame
     /// </remarks>
     public void Fail(RenderFailureKind kind, string what, string reason) => _state.Fail(kind, what, reason);
 
-    // Tells that an ask of this step failed with the reason, so that the step lacks a resource.
+    // Tells that an ask of this feature failed with the reason, so that the feature lacks a resource.
     internal void FailAsk(string reason) => _state.FailAsk(reason);
 
-    // Tells that a shader that this step runs did not build.
+    // Tells that a shader that this feature runs did not build.
     internal void FailShader() => _state.FailShader();
 
-    // Tells that an upload was dropped. One that is alone does not leave this step without what it uses.
+    // Tells that an upload was dropped. One that is alone does not leave this feature without what it uses.
     internal void FailUpload(bool isAlone) => _state.FailUpload(isAlone);
 }
 
@@ -152,7 +153,7 @@ internal sealed class RenderState(Log log)
         Fail(
             RenderFailureKind.Shader,
             _feature?.LacksShader ?? "The frame lacks a shader",
-            "a shader that the step runs did not build."
+            "a shader that the feature runs did not build."
         );
 
     public void FailUpload(bool isAlone)

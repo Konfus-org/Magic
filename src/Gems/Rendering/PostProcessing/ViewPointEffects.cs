@@ -13,7 +13,7 @@ namespace Magic.PostProcessing;
 /// material, and a row for each Core <see cref="Resources.Components.Ambiance"/> with a volume in sight.
 /// </para>
 /// <para>
-/// It holds for the steps of its view in its frame. The rows of one effect shader are together, the lowest priority
+/// It holds for the features of its view in its frame. The rows of one effect shader are together, the lowest priority
 /// first, and in the order of the world where two have the same. The gem that applies an effect gives its shader the
 /// rows that <see cref="Find"/> returns, and declares a read of <see cref="Rows"/> on the pass.
 /// </para>

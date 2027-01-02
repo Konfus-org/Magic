@@ -12,7 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/SkyOcclusion/SkyOcclusion.csproj" />
-    <!-- The gem whose data its steps take. -->
+    <!-- The gem whose data its features take. -->
     <ProjectReference Include="$(MagicRoot)src/Gems/Rendering/DeferredRendering/DeferredRendering.csproj" />
     <ProjectReference Include="$(MagicRoot)tests/Testing/Testing.csproj" />
   </ItemGroup>

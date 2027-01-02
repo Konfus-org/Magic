@@ -31,7 +31,7 @@ namespace Magic.SkyOcclusion;
 /// <see cref="SkyOcclusionSettings.RedrawDistance"/> from where
 /// it was drawn, when the world's instances are replaced or change in count, when an instance moves within the map,
 /// or when the render graph tells that the map does not hold its heights, such as after a flush. Between redraws the
-/// map keeps its heights, and the views step gives the culling no view. A redraw is whole only when each draw of the
+/// map keeps its heights, and the views feature gives the culling no view. A redraw is whole only when each draw of the
 /// depths ran: a frame can leave one out, such as while its pipeline builds, and the map is then drawn again in the
 /// next frame. The talk gives no numbers, so they are Magic's, in <see cref="SkyOcclusionSettings"/>.
 /// </para>
@@ -107,7 +107,7 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The views step: the view from above, centered on the camera at whole texels.
+    /// The views feature: the view from above, centered on the camera at whole texels.
     /// </summary>
     /// <remarks>
     /// The whole texels keep the map from swimming as the camera moves.
@@ -115,7 +115,7 @@ internal sealed class Renderer
     /// <returns>The view, or none when the map keeps what it drew.</returns>
     public AuxiliaryViews? RenderTopView(in RenderFrame frame, RenderGraph graph, in SkyOcclusionViewInputs input)
     {
-        // A capture view stands at its camera and reads the camera's map (the draw step).
+        // A capture view stands at its camera and reads the camera's map (the draw feature).
         if (input.View.CaptureOf is not null)
             return default(AuxiliaryViews);
 
@@ -164,7 +164,8 @@ internal sealed class Renderer
     }
 
     /// <summary>
-    /// The draw step: the maps of the heights from above, and the part of the sky that each surface of the view sees.
+    /// The draw feature: the maps of the heights from above, and the part of the sky that each surface of the view
+    /// sees.
     /// </summary>
     /// <remarks>
     /// The maps are the depth from above, its heights blurred and their horizons. The part of the sky goes into the
@@ -199,12 +200,12 @@ internal sealed class Renderer
         RenderView view = gbuffer.View;
         GpuWorld world = input.World;
         DrawLists draws = input.Draws;
-        // The size and the extent that the views step made the map from this frame: a setting that changes between the
-        // two steps takes effect in the next frame.
+        // The size and the extent that the views feature made the map from this frame: a setting that changes between
+        // the two features takes effect in the next frame.
         int size = state.Map.Size;
 
-        // The same maps as the views step got in this frame, so the map is stale here when that step gave its view. A
-        // capture view gets the maps of its camera's view, which that view drew.
+        // The same maps as the views feature got in this frame, so the map is stale here when that feature gave its
+        // view. A capture view gets the maps of its camera's view, which that view drew.
         Maps maps = GetMaps(owner is { } ownerView ? frame.ForView(ownerView) : frame, graph, state.Map);
         bool isRedrawn = maps.IsStale && owner is null;
 
@@ -435,7 +436,7 @@ internal sealed class Renderer
             },
             map
         );
-        // The horizons do not depend on the count of the moves: a move bakes them again in strips (the draw step).
+        // The horizons do not depend on the count of the moves: a move bakes them again in strips (the draw feature).
         MapKey horizonKey = map with
         {
             Moves = 0,
@@ -644,13 +645,13 @@ internal sealed class Renderer
 
         public readonly float[] TexelSizes = new float[1];
 
-        // What the views step made the map from this frame.
+        // What the views feature made the map from this frame.
         public MapKey Map;
 
-        // The frame in which the draw step last had its maps, which a capture view of the frame shares; none before.
+        // The frame in which the draw feature last had its maps, which a capture view of the frame shares; none before.
         public uint DrawnFrame = uint.MaxValue;
 
-        // The camera's position when the views step last gave the view of a draw.
+        // The camera's position when the views feature last gave the view of a draw.
         public Vector3 DrawnCamera;
 
         // Counts the times that the camera moved SkyOcclusionSettings.RedrawDistance from DrawnCamera.
@@ -670,17 +671,18 @@ internal sealed class Renderer
 }
 
 /// <summary>
-/// What the views step takes for each view: the view, and the world whose instances the map holds.
+/// What the views feature takes for each view: the view, and the world whose instances the map holds.
 /// </summary>
 internal readonly record struct SkyOcclusionViewInputs(RenderView View, GpuWorld World);
 
 /// <summary>
-/// What the draw step takes for each view: its G-buffer, the world, the view from above, and the draws for that view.
+/// What the draw feature takes for each view: its G-buffer, the world, the view from above, and the draws for that
+/// view.
 /// </summary>
 /// <remarks>
 /// The draws are those that the culling kept for the view from above. The renderer drew the G-buffer, with the
-/// transparency's layers. The step takes the view from above so that it does not run in a frame whose views step did
-/// not.
+/// transparency's layers. The feature takes the view from above so that it does not run in a frame whose views feature
+/// did not.
 /// </remarks>
 internal readonly record struct SkyOcclusionSurfaceInputs(
     GBuffer GBuffer,

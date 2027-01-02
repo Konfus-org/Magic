@@ -16,7 +16,7 @@ namespace Magic.Tests.Graphics;
 /// </summary>
 /// <remarks>
 /// A resource is made again when its description changes, and destroyed when no frame asks for it. A kept resource
-/// lacks what its step makes until a pass writes it, and again after a flush.
+/// lacks what its feature makes until a pass writes it, and again after a flush.
 /// </remarks>
 public sealed class GpuResourcesTests
 {
@@ -367,7 +367,7 @@ public sealed class GpuResourcesTests
         Assert.False(IsTableStale(resources));
     }
 
-    // Writes the kept table in a frame whose step asks for its vertex shader and for its pixel shader, which has a
+    // Writes the kept table in a frame whose feature asks for its vertex shader and for its pixel shader, which has a
     // material.
     private static void WriteTable(GpuResources resources)
     {

@@ -47,7 +47,7 @@ public sealed class TestRun : Disposable
     private readonly FrameHooks _hooks;
 
     // What the render thread of the app holds for the whole run, so a test can render a frame after the run ended.
-    private readonly RenderPipeline _renderSteps;
+    private readonly RenderPipeline _pipeline;
 
     private readonly RenderGraph _graph;
 
@@ -125,7 +125,7 @@ public sealed class TestRun : Disposable
         _gems = _app.Start(loaded);
         Track(_gems);
         _hooks = new FrameHooks(_gems.Started, Get<Debugging.Metrics>(), Get<TimeProvider>(), Get<Debugging.Log>());
-        _renderSteps = Get<RenderPipeline>();
+        _pipeline = Get<RenderPipeline>();
         _graph = Get<RenderGraph>();
         _screenshots = Get<Screenshots>();
     }
@@ -291,12 +291,12 @@ public sealed class TestRun : Disposable
     public void LateUpdate(in Frame frame) => _hooks.LateUpdate(frame);
 
     /// <summary>
-    /// Runs the render steps of the gems and presents their passes, as the render thread does with a frame.
+    /// Runs the render features of the gems and presents their passes, as the render thread does with a frame.
     /// </summary>
     /// <remarks>
     /// The world of the frame is the one that the last <see cref="LateUpdate"/> gave.
     /// </remarks>
-    public void Render(in Frame frame) => App.Render(frame, _renderSteps, _graph, _screenshots);
+    public void Render(in Frame frame) => App.Render(frame, _pipeline, _graph, _screenshots);
 
     /// <summary>
     /// Writes an asset file with its sidecar into the project of the run, and tells the assets that it changed.

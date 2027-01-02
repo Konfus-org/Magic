@@ -38,20 +38,20 @@ namespace Magic.PostProcessing;
 /// where the volume is and the params of the material, for the shader that applies the effect to read at each point.
 /// When it sees more volumes of one effect than apply, it gets the rows of the highest priority. Each
 /// <see cref="Ambiance"/> with a volume gets a row in the same way, with its values as the params. The world's
-/// ambiance, with no volume, is under them: the renderer applies it, and the surfaces step moves it towards theirs.
+/// ambiance, with no volume, is under them: the renderer applies it, and the surfaces feature moves it towards theirs.
 /// </para>
 /// <para>
-/// It has three render steps: the world, once a frame, which collects the effects of the volumes, the view, once
-/// for each view, and the surfaces, once for each view after the renderer drew it. The surfaces step writes
+/// It has three render features: the world, once a frame, which collects the effects of the volumes, the view, once
+/// for each view, and the surfaces, once for each view after the renderer drew it. The surfaces feature writes
 /// <see cref="SurfaceImages.EnvironmentVisibility"/>, <see cref="SurfaceImages.AmbientLight"/> and
-/// <see cref="SurfaceImages.AmbientFloor"/>. The steps run on the render thread.
+/// <see cref="SurfaceImages.AmbientFloor"/>. The features run on the render thread.
 /// </para>
 /// </remarks>
 internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler compiler, Assets assets, Log log)
 {
     // The most volumes of one point effect that apply in a view. Each pixel that reads the effect tests each of
     // them, so more cost each pixel. A view that sees more keeps those of the highest priority, which apply over the
-    // others, and the step logs a warning one time for the effect.
+    // others, and the feature logs a warning one time for the effect.
     private const int MaxPointVolumes = 64;
 
     // The bytes of a point effect's params in a row, after its GpuVolume: the most that the point
@@ -104,7 +104,7 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
     );
 
     /// <summary>
-    /// The world step: takes the rows of the frame from Core's world on the GPU.
+    /// The world feature: takes the rows of the frame from Core's world on the GPU.
     /// </summary>
     /// <remarks>
     /// An effect whose material still loads, or whose contracts the compiler has not told yet, has none yet.
@@ -158,14 +158,14 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
     }
 
     /// <summary>
-    /// The view step: gives one of Core's views the effects that hold at its camera and those that it sees.
+    /// The view feature: gives one of Core's views the effects that hold at its camera and those that it sees.
     /// </summary>
     /// <returns>The view with its effects, whose lists the next view writes again.</returns>
     public CameraView? RenderCameraView(in RenderFrame frame, RenderGraph graph, in CameraViewInputs input)
     {
         RenderView view = input.View;
-        // Without the world step, which pauses after it throws, the view keeps the volumes that the step had collected.
-        // The view goes on, as the tonemap needs it.
+        // Without the world feature, which pauses after it throws, the view keeps the volumes that the feature had
+        // collected. The view goes on, as the tonemap needs it.
         WorldEffects effects = input.Effects ?? new WorldEffects(_cameraRows, _pointRows);
 
         // The pixel effects and the camera effects: the params of each, as the volumes at the camera blend them.
@@ -286,7 +286,7 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
     }
 
     /// <summary>
-    /// The surfaces step: writes the images of each of the gem's point effects that the view sees.
+    /// The surfaces feature: writes the images of each of the gem's point effects that the view sees.
     /// </summary>
     public void RenderVolumes(in RenderFrame frame, RenderGraph graph, in VolumeSurfaceInputs input)
     {
@@ -297,7 +297,7 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
         if (sky.Count == 0 && ambiance.Count == 0)
             return;
 
-        // The check comes before the step writes an image. An image that no step writes has its default in the
+        // The check comes before the feature writes an image. An image that no feature writes has its default in the
         // shading.
         if (!graph.IsReady(frame, _surfaceVolumes))
             return;
@@ -447,7 +447,7 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
 }
 
 /// <summary>
-/// The effects of the world's volumes in one frame, for the view step.
+/// The effects of the world's volumes in one frame, for the view feature.
 /// </summary>
 /// <param name="CameraRows">The pixel effects and the camera effects, the lowest priority first.</param>
 /// <param name="PointRows">
@@ -456,16 +456,16 @@ internal sealed class VolumeEffects(GpuMaterials materials, IShaderCompiler comp
 internal readonly record struct WorldEffects(List<VolumeEffects.Row> CameraRows, List<VolumeEffects.Row> PointRows);
 
 /// <summary>
-/// What the view step takes: one of Core's views, and the effects of the world's volumes, or null in a frame in which
-/// the world step did not end.
+/// What the view feature takes: one of Core's views, and the effects of the world's volumes, or null in a frame in
+/// which the world feature did not end.
 /// </summary>
 internal readonly record struct CameraViewInputs(RenderView View, WorldEffects? Effects);
 
 /// <summary>
-/// What the surfaces step takes: the G-buffer of one of Core's views, Core's world, and the view with its effects.
+/// What the surfaces feature takes: the G-buffer of one of Core's views, Core's world, and the view with its effects.
 /// </summary>
 /// <remarks>
 /// The renderer drew the G-buffer, with the transparency's layers. The world gives its light and its ambiance, and the
-/// step reads the point effects of the view.
+/// feature reads the point effects of the view.
 /// </remarks>
 internal readonly record struct VolumeSurfaceInputs(GBuffer GBuffer, GpuWorld World, CameraView Camera);

@@ -3,20 +3,20 @@ using System.Collections.Immutable;
 namespace Magic.Graphics.Features;
 
 /// <summary>
-/// What a render step takes from the steps before it, by type: a gem builds the input of its step from it, as
+/// What a render feature takes from the features before it, by type: a gem builds the input of its feature from it, as
 /// <c>inputs =&gt; new SurfaceDrawInputs(inputs.Get&lt;RenderView&gt;(), inputs.Find&lt;MeshLevels&gt;())</c>.
 /// </summary>
 /// <remarks>
-/// Core calls the gem's function once to learn what the step takes, and then once each frame before the step runs.
-/// Without a value for each <see cref="Get{T}"/>, the step does not run that frame. Keep the function to the calls of
-/// this class and a <c>new</c>.
+/// Core calls the gem's function once to learn what the feature takes, and then once each frame before the feature
+/// runs. Without a value for each <see cref="Get{T}"/>, the feature does not run that frame. Keep the function to the
+/// calls of this class and a <c>new</c>.
 /// </remarks>
 public sealed class FeatureInputs
 {
     // The types that the function asks for, while Core learns them; null after.
     private List<(Type Type, bool IsTaken)>? _asked;
 
-    // The steps that make each type, in the order that they run, which this step reads from.
+    // The features that make each type, in the order that they run, which this feature reads from.
     private ImmutableDictionary<Type, ImmutableArray<RenderFeature>> _makers = [];
 
     // Whether a Get of the build that runs now had no value.
@@ -24,11 +24,11 @@ public sealed class FeatureInputs
 
     private FeatureInputs() { }
 
-    // Each type that the step asks for: taken for a Get, which the step cannot run without.
+    // Each type that the feature asks for: taken for a Get, which the feature cannot run without.
     internal ImmutableArray<(Type Type, bool IsTaken)> Asked { get; private set; } = [];
 
     /// <summary>
-    /// What a step before this one made this frame, which the step cannot run without.
+    /// What a feature before this one made this frame, which the feature cannot run without.
     /// </summary>
     public T Get<T>()
         where T : struct
@@ -42,12 +42,12 @@ public sealed class FeatureInputs
     }
 
     /// <summary>
-    /// What a step before this one made this frame, or null while no step makes it.
+    /// What a feature before this one made this frame, or null while no feature makes it.
     /// </summary>
     public T? Find<T>()
         where T : struct => Read<T>(isTaken: false);
 
-    // The inputs of the step that build makes its input with, with what it asks for.
+    // The inputs of the feature that build makes its input with, with what it asks for.
     internal static FeatureInputs Learn<TInput>(Func<FeatureInputs, TInput> build)
     {
         FeatureInputs inputs = new() { _asked = [] };
@@ -71,9 +71,9 @@ public sealed class FeatureInputs
         return null;
     }
 
-    // Builds the input of the step with build, or gives false when a Get had no
+    // Builds the input of the feature with build, or gives false when a Get had no
     // value.
-    // When it gives false, the step does not run.
+    // When it gives false, the feature does not run.
     internal bool TryBuild<TInput>(Func<FeatureInputs, TInput> build, out TInput input)
     {
         _isLacking = false;

@@ -101,7 +101,7 @@ internal sealed class Renderer
     private static Vector3 DefaultGroundBottomColor => new(0.0331f, 0.02425f, 0.01593f);
 
     /// <summary>
-    /// The cube step: the sky in all directions, filtered into the light that the surfaces get from the sky.
+    /// The cube feature: the sky in all directions, filtered into the light that the surfaces get from the sky.
     /// </summary>
     /// <remarks>
     /// It draws and filters again only when the sky or its light changed, or the sun turned by a texel of the cube.
@@ -114,7 +114,7 @@ internal sealed class Renderer
         TryCreateConstants(frame, world, out SkyConstants constants) ? _light.Render(frame, graph, constants) : null;
 
     /// <summary>
-    /// The draw step: the sky over the view's lit picture, where the prepass found no surface.
+    /// The draw feature: the sky over the view's lit picture, where the prepass found no surface.
     /// </summary>
     public void RenderSky(in RenderFrame frame, RenderGraph graph, in SkyDrawInputs input)
     {

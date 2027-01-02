@@ -20,7 +20,7 @@ public enum EngineThread : byte
     Game,
 
     /// <summary>
-    /// Where the render steps of the gems run, at the GPU's pace.
+    /// Where the render features of the gems run, at the GPU's pace.
     /// </summary>
     /// <remarks>
     /// This thread owns the GPU.

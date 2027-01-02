@@ -172,6 +172,6 @@ public sealed class WorldEffectsTests
         WorldEffects? effects = part.RenderWorld(frame, run.Graph, CreateWorld(run));
         run.Present();
 
-        return effects ?? throw new InvalidOperationException("The step gave no effects.");
+        return effects ?? throw new InvalidOperationException("The feature gave no effects.");
     }
 }

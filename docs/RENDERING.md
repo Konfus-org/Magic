@@ -7,7 +7,7 @@ A project lists the gems that it wants in its `.magic` file.
 
 Core names no type, shader, stage or failure of a gem, so a project can replace each gem. A record or an image is in
 the gem that makes it, and a gem that reads it references that gem. One exception: an input that an optional gem
-fills is in the gem that reads it. A gem that is not listed leaves its records out, and the steps that take them as
+fills is in the gem that reads it. A gem that is not listed leaves its records out, and the features that take them as
 optional inputs run without them.
 
 ```mermaid
@@ -23,33 +23,33 @@ flowchart LR
 
 Each arrow is a reference. A second renderer brings its own records, and the gems that draw into it reference it.
 
-## Steps
+## Features
 
-A render step is a method of the `Renderer` of a gem that takes records and gives a record. Start at `Renders` and
-`RenderGraph`. The method has the form that fits the step:
+A render feature is a method of the `Renderer` of a gem that takes records and gives a record. Start at `Renders` and
+`RenderGraph`. The method has the form that fits the feature:
 
-| Form | The step |
+| Form | The feature |
 | --- | --- |
 | `Renders` | Takes nothing from other gems and makes nothing for them |
 | `RendersFrom<TInput>` | Takes their output |
 | `RendersInto<TOutput>` | Makes its own output |
 | `Renders<TInput, TOutput>` | Does both |
 
-`Register` names each step with one `Render` call, which gives the method: `static part => part.RenderLight`. An
+`Register` names each feature with one `Render` call, which gives the method: `static part => part.RenderLight`. An
 input is one output of another gem, or a record of such outputs that the call builds from `FeatureInputs`. An output is
 one type, made for the gems that take it.
 
-- A step runs after the steps that make its inputs. A step that takes the views, or the output of such a step, runs
-  one time for each view.
-- An input with a nullable type is optional. Without the gem that makes it, the step runs without it.
-- More than one step can give the same record, when each later one also takes it. Each reader gets the newest one,
+- A feature runs after the features that make its inputs. A feature that takes the views, or the output of such a
+  feature, runs one time for each view.
+- An input with a nullable type is optional. Without the gem that makes it, the feature runs without it.
+- More than one feature can give the same record, when each later one also takes it. Each reader gets the newest one,
   in the order of the project's gems. The picture and the caster views work this way, so each gem works without the
   other.
 - A stage gives the order of the passes in a frame. Core names the stages of its own passes, and a gem names its
   stages between them.
-- A gem can share a picture of the view through an image of Core, with no record between the steps. The first write
+- A gem can share a picture of the view through an image of Core, with no record between the features. The first write
   sets the image, and each later write multiplies into it. A read with no writer gives the default.
-- A step reads the settings of its gem directly. Core writes them one member at a time, so a frame can see one old
+- A feature reads the settings of its gem directly. Core writes them one member at a time, so a frame can see one old
   member and one new member.
 - `query <category>` lists the settings of a gem, and `set` changes one. The category of each rendering setting is
   `Rendering`, or a category under it, such as `Rendering.Shadows` for the settings of the shadows of each gem.
@@ -152,32 +152,32 @@ the finished frame.
 
 - Each view has a summary, which `query Debug.Views.All` gives. The gem of the debug lines names the view while it
   shows ([DebugTools](DEBUGGING.md#debugtools)).
-- A step does work for its own views only while one shows.
+- A feature does work for its own views only while one shows.
 - A Data view shows as it is. A Light view goes through the temporal gem and the post effects as the picture does.
 
 `screenshot --hdr` saves the window before the exposure and the tonemap, in nits.
 
 ## Change the renderer
 
-A gem works only through the render graph, which its step gets with the frame. Core owns each resource of the GPU:
+A gem works only through the render graph, which its feature gets with the frame. Core owns each resource of the GPU:
 no gem holds a texture, a buffer or a sampler from frame to frame.
 
-- **Publish what a step draws as data.** A `LateUpdate` hook of the `Renderer` publishes it, and the `Renderer` owns
+- **Publish what a feature draws as data.** A `LateUpdate` hook of the `Renderer` publishes it, and the `Renderer` owns
   the hand-off to the render thread. The newest value goes through a `Mailbox<T>`, and what must not be lost goes
   through a `Channel<T>`.
-- **Keep the state of a view by its view.** A step that runs one time for each view keeps what it holds for a view by
+- **Keep the state of a view by its view.** A feature that runs one time for each view keeps what it holds for a view by
   the view of its frame.
 - **Declare each resource that a pass reads or writes,** also one that its shader reads through an id in its
   constants. The graph runs a pass as early as its declared uses let it, also before a pass of an earlier stage.
-- **Wait for the shaders.** A step draws nothing until each shader entry point that it runs is built. It asks the
+- **Wait for the shaders.** A feature draws nothing until each shader entry point that it runs is built. It asks the
   graph first, and returns for this frame when they are not ready.
-- **Check the asks.** A step makes its asks for resources, then checks one time that none failed before it records
+- **Check the asks.** A feature makes its asks for resources, then checks one time that none failed before it records
   its passes. The graph reports the failed ask
   ([Report a failure from a gem](DEBUGGING.md#report-a-failure-from-a-gem)).
-- **Say how long a resource lives** when you ask for it. A step keeps no record of the frames in which it ran:
+- **Say how long a resource lives** when you ask for it. A feature keeps no record of the frames in which it ran:
   - A texture of this frame keeps nothing from the frame before. Its first use in each frame writes all of it.
   - A previous texture is what the frame before wrote under the same name, or none.
-  - A kept resource stays, and tells when it is stale. The step fills it in each frame that gives it as stale.
+  - A kept resource stays, and tells when it is stale. The feature fills it in each frame that gives it as stale.
 - **A flush** makes each previous texture none and each kept resource stale: the CLI command `flush`, a
   replaced world, a shader that is built again after its file changed, and a frame that left out the pass that writes
   the resource or a pass that makes what its writer reads.

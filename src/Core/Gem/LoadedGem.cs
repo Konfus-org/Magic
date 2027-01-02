@@ -39,8 +39,8 @@ internal sealed class LoadedGem(
     // What it runs each frame, by the kind of hook, each kind in the order of its calls.
     public Dictionary<Metrics.Hook, ImmutableArray<FrameHook>> Hooks { get; set; } = [];
 
-    // The render steps that it registered.
-    public ImmutableArray<RenderFeature> Steps { get; set; } = [];
+    // The render features that it registered.
+    public ImmutableArray<RenderFeature> Features { get; set; } = [];
 
     // The parts that hook into a save of the world, which register when every gem is made.
     public List<IHookIntoWorldSave> SaveHooks { get; } = [];
